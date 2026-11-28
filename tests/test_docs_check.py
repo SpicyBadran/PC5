@@ -480,3 +480,67 @@ class RepositoryTest(unittest.TestCase):
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
+
+
+class TableShapeTest(Fixture):
+    """The rule that found a table this repository had been rendering wrongly for six commits.
+
+    A missing pipe is the one documentation defect that no link check, heading check or cited-path
+    check can see, and a row spliced by a script loses it silently: the table still draws, one column
+    narrower, with the leftover text as a paragraph beneath it.
+    """
+
+    TABLE = ("| Field | Value | Note |\n|---|---|---|\n"
+             "| first | one | ok |\n")
+
+    def test_a_row_missing_a_delimiter_is_reported(self):
+        self.write("docs/t.md", self.TABLE + "| second | two and three merged |\n")
+        hits = [p for p in self.problems() if "table row" in p]
+        self.assertEqual(len(hits), 1, hits)
+        self.assertIn("2 cells", hits[0])
+        self.assertIn("3", hits[0])
+
+    def test_a_row_that_lost_its_closing_pipe_is_reported(self):
+        # The shape `docs/PROGRESS.md` reached: a sentence spliced into the last cell, which ate the
+        # `|` that ended the row. Everything below it becomes prose, and the row count never changes.
+        self.write("docs/t.md", self.TABLE + "| second | two | three and a spliced tail\n"
+                                             "that continues here |\n")
+        hits = [p for p in self.problems() if "does not end with a `|`" in p]
+        self.assertEqual(len(hits), 1, hits)
+
+    def test_a_complete_table_is_left_alone(self):
+        self.write("docs/t.md", self.TABLE + "| second | two | three |\n")
+        self.assertEqual([p for p in self.problems() if "table row" in p], [])
+
+    def test_a_pipe_inside_quoted_output_is_not_a_broken_row(self):
+        """The tolerance, and its reason.
+
+        `docs/ARCHITECTURE.md` and one adversarial review quote literal tool output shaped
+        `usability=ok|unsupported` inside a code span. GitHub splits cells on that pipe, so the row
+        has more raw pipes than its delimiter — but no cell was lost, and the fix is a formatting
+        choice about somebody else's quoted output (`\\|`, which a code span then prints, or a rewrite
+        that stops being verbatim). Counting the row with code spans removed sees the intended shape,
+        which is why both counts have to disagree before this says anything.
+        """
+        self.write("docs/t.md", "| Field | Value | Note |\n|---|---|---|\n"
+                                "| fb | reports `usability=ok|unsupported` | ok |\n")
+        self.assertEqual([p for p in self.problems() if "table row" in p], [])
+
+    def test_a_frozen_evidence_record_is_not_repaired_by_a_gate(self):
+        """`evidence/` is history; a shape rule over it would demand inventing a cell."""
+        self.write("evidence/2026-01-01-x/FINDINGS.md",
+                   "| ID | Severity | Note | Fix |\n|---|---|---|---|\n| F-1 | low | short |\n")
+        self.assertEqual([p for p in self.problems() if "table row" in p], [])
+
+    def test_a_generated_table_is_the_generator_owner_of_its_shape(self):
+        # `tools/presentation.py` validates those blocks against `roadmap.json`; two validators for
+        # one fact is how a prose check and a generated page once disagreed about the licence.
+        self.write("README.md", "<!-- pc5:status:begin -->\n"
+                                "| A | B | C |\n|---|---|---|\n| one | two |\n"
+                                "<!-- pc5:status:end -->\n")
+        self.assertEqual([p for p in self.problems() if "table row" in p], [])
+
+    def test_the_real_tree_is_free_of_the_defect_this_rule_found(self):
+        problems = docs_check.check(REPO)
+        self.assertEqual([p for p in problems if "table row" in p], [],
+                         "a spliced table row is a rendering bug, not a style preference")

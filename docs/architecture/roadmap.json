@@ -1453,10 +1453,14 @@
         "the core library stays net8.0 with zero package references, so its tests run on any host, and that boundary is enforced by a test"
       ],
       "evidence": [
-        "tests/test_pc5_app_structure.py"
+        "tests/test_pc5_app_structure.py",
+        "docs/evidence/2026-11-28-app-windows-build/record.json",
+        "app/tests/PC5.Core.Tests/ServiceRegistryTests.cs",
+        "app/tests/PC5.Core.Tests/TestBackendLifecycleTests.cs",
+        "app/tests/PC5.Core.Tests/FirmwareArtifactTests.cs"
       ],
       "release_gating": true,
-      "notes": "Covers directive M2. Contracts and the test backend are written; the Windows-only halves (hypervisor, GPU, device model) are not. Evidence holds the gate that enforces the boundary, which is the part this host can actually verify."
+      "notes": "Covers directive M2. Where each acceptance line is asserted, named file first rather than claimed in aggregate: the backend's ceiling declaration and the claim sentence a status may support in `TestBackendLifecycleTests.cs`; the yes/no/unknown capability contract with its evidence line and its does-not line in `SettingsAndLogTests.cs`; the firmware described by what was measured, never silently matched, in `FirmwareArtifactTests.cs`; the lifecycle's total transition table in `ExecutionStateMachineTests.cs`; and the core's `net8.0`-with-zero-package-references boundary in `tests/test_pc5_app_structure.py`. Those suites ran green on two operating systems in one hosted job (run `46161850904`: 50 of 50 on `windows-latest`, and `core-portable` green on `ubuntu-latest` at the same commit). The duplicate-registration line was the exception, and it is the reason `app/tests/PC5.Core.Tests/ServiceRegistryTests.cs` exists: `ServiceRegistry.Register` does refuse a second owner, but nothing tested the refusal — only a Python gate over `App.xaml.cs` spoke about it, and that gate can see whether the composition root registers a contract twice, not whether the registry would catch it elsewhere. Its own note in this file claimed every line was covered; the claim was written before it was checked, and the check is the grep in EXP-Y. State stays `in_progress` for ADR-033's reason: `WindowsHostProbe` has been compiled on Windows and never executed there, so it has no executed validation record, and the hypervisor, GPU and device-model halves are not written at all. A green suite says the contracts behave; it does not say a probe measured a machine."
     },
     {
       "id": "M25",

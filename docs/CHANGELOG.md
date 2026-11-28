@@ -11,6 +11,23 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- `tools/docs_check.py` — a table-shape rule, added because the file's other rules are all indifferent
+  to a pipe. It reports a row whose cell count disagrees with its own delimiter row (in *both* readings:
+  raw, and with code spans removed) and a row that lost its closing `|`, and it stays quiet inside
+  generated blocks and under `evidence/`. Seven tests in `tests/test_docs_check.py` pin it, including
+  the two tolerances and the reason for each: a `|` inside quoted tool output (`usability=ok|unsupported`
+  in `docs/ARCHITECTURE.md`) is a GitHub rendering quirk whose fix would stop a quote being verbatim,
+  and a dated findings record must not be repaired by inventing a cell.
+- `app/tests/PC5.Core.Tests/ServiceRegistryTests.cs` — the assertion M24 names and this repository did
+  not have. `ServiceRegistry.Register<T>` has always refused a second owner for a contract
+  (`Pc5Exception`, `Category.Internal`, a next step that says which registration to remove), and
+  nothing tested it: the only check was a Python gate over `App.xaml.cs`, which can see whether the
+  composition root registers a contract twice but not whether the registry would catch it. Four cases
+  now pin the refusal, that first-registration-wins is *first* rather than *last*, that
+  `TryResolve` agrees with `Resolve` instead of encoding a second policy, and that a null service is
+  refused before it can become a silent owner. It cannot be compiled here (no `dotnet`), so the next
+  hosted run is the check, and the failure mode is bounded: a C# error in this file reddens the two
+  *test* steps and leaves `Build PC5.exe` green.
 - `docs/evidence/2026-11-28-app-windows-build/` — the hosted record behind this branch's first green
   Windows job, filed as a prose README plus `record.json`: the executable's name, byte length and hash
   prefix (`PC5.exe: 152064 bytes, sha256 93702DE9C9606B79`), 50/50 tests on `windows-latest`, the
@@ -363,6 +380,30 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- `docs/EXPERIMENTS.md` — `EXP-Q`'s row had been rendering as a truncated row plus a stray paragraph
+  since `fe57972` annotated it *in place*: the script's matched text ran 1,298 characters past the
+  intended end, so the row lost four cells (Status, Evidence, Next) and the annotation landed between
+  `EXP-U` and `EXP-V`, where a markdown table reads it as prose. The row is restored from `fe57972^`
+  rather than retyped, with only the annotation sentence inserted where it was meant to go, and the
+  blank lines that split the register into headerless fragments are gone. The new table rule is what
+  found it, which is the whole argument for checks over care: nothing was wrong with the row's
+  *content*, and a human reviewing that diff saw a plausible table.
+- `docs/PROGRESS.md` — three rows of the claims table had the same shape defect from earlier edits on
+  this branch (`| Claim | Grade | Basis |` with the grade and basis merged into one cell, and the
+  Windows-application row split across five lines). Repaired, and the two whose *content* had also gone
+  stale — "not yet green on Windows", "49 of 50 … does not" — now say what the runs established, with
+  the superseded sentence kept where it reads as history rather than as the current state.
+- `tools/docs_check.py` — the new rule formatted its messages with `path.relative_to(ROOT)`, which
+  raises `ValueError` for any tree that is not this checkout, and so broke on the fixture harness every
+  other rule in the file is tested through. `relative()` falls back to the path as given, because the
+  wrong reflex here was to loosen the rule to make the test pass.
+- `docs/architecture/roadmap.json` — `M24`'s note claimed every one of its acceptance lines was
+  asserted by a test in `app/tests/PC5.Core.Tests`. Grepping for the assertion disproved it for the
+  duplicate-registration line, so the note now names the file that carries each one and says plainly
+  which one needed a test written. This is the same mistake this changelog has recorded three times in
+  other people's tools — a check that no longer checks, a gate that passes vacuously, a comment that
+  promises a test that does not exist — and it is caught here by the only method that works: read the
+  claim, then look for the thing it names.
 - A gate written to keep the new annotation honest nearly shipped the bug it was meant to catch: the
   first draft interpolated `$rec.maximum_evidence_level`, `$rec.milestone`, `$rec.tests_passed` and
   `$rec.tests_total`, and `tools/app_evidence.py` emits none of those — `ConvertFrom-Json` returns

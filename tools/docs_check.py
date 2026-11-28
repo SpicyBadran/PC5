@@ -412,6 +412,130 @@ def _resolve(parent: Path, path_part: str) -> Path | None:
         return None
 
 
+#: Dated records of work already finished. `evidence/` files are append-only history, and a shape
+#: rule over them would demand editing a cell nobody present can re-derive — the two rows this rule
+#: found in `FINDINGS-DISPOSITION-20261121.md` are reported below rather than repaired, because a
+#: check that forces a rewrite of a frozen record is worse than the mis-rendered table it fixes.
+FROZEN_EVIDENCE = re.compile(r"(^|/)evidence/")
+GENERATED_BEGIN = re.compile(r"<!-- pc5:[\w-]+:begin -->")
+GENERATED_END = re.compile(r"<!-- pc5:[\w-]+:end -->")
+
+
+def relative(path: Path, root: Path = ROOT) -> str:
+    """A path as a reader finds it, for a checker that may be pointed at any tree.
+
+    `check(root)` takes a root argument so the fixtures in `tests/test_docs_check.py` can hand it a
+    temporary directory, and a rule that formats its message with `path.relative_to(ROOT)` raises
+    `ValueError` there — the tool would have died on its own test suite and been "fixed" by loosening
+    the rule. Falling back to the path as given keeps the message useful either way.
+    """
+    try:
+        return str(path.relative_to(root))
+    except ValueError:
+        return str(path)
+
+
+def table_problems(path: Path, text: str, root: Path = ROOT) -> list:
+    """Every row of a table must have as many cells as the row that defines them.
+
+    The rule exists because of a specific mistake, made twice in this repository in one day: a
+    sentence spliced into one cell of a wide table by a script, which ate the `|` that ended the row
+    (and once by writing a replacement containing newlines into a single-line row, which split it in
+    two). Either way the table still renders, with a cell silently merged or a paragraph of prose
+    leaking below it, and every other rule in this file passes — links, anchors, headings and cited
+    paths are all indifferent to a pipe.
+
+    Counts are taken on the **raw** line, which is the point of the function's shape: the prose rules
+    above reuse `strip_quotations`, and that helper blanks inline code because a licence gate must
+    not read a quotation as an assertion. Here the same removal deletes the pipes that a row's cells
+    actually contain and reports a correct table as broken — `docs/PROGRESS.md`'s hosted-run rows,
+    which are written with a backticked run id in every cell, were the counter-example. A `|` that
+    belongs to a cell's *content* has to be written `\\|` in GitHub markdown wherever it sits, so a
+    bare pipe in a row is always a delimiter and needs no stripping. Generated regions are skipped by
+    toggling on their own markers, because they are the generator's output and `tools/presentation.py`
+    is their validator; duplicating that here would be two owners for one fact.
+    """
+    rel = relative(path, root)
+    if FROZEN_EVIDENCE.search(rel):
+        return problems_of_frozen_record(path)
+    problems = []
+    in_fence = False
+    in_generated = False
+    table = []  # (line_number, cell_count)
+    for number, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if GENERATED_BEGIN.search(stripped):
+            in_generated = True
+            continue
+        if GENERATED_END.search(stripped):
+            in_generated = False
+            continue
+        is_row = not in_fence and not in_generated and len(stripped) > 2 \
+            and stripped.startswith("|") and stripped.endswith("|")
+        if is_row:
+            # Two counts, deliberately: `raw` is what the renderer splits on, `outside_code` is what
+            # the row means once a quoted tool output like `usability=ok|unsupported` is read as one
+            # cell. A row agrees with its delimiter in either reading and this rule stays quiet — the
+            # unescaped pipe inside a code span is a GitHub rendering quirk whose fix is a formatting
+            # choice about someone else's quoted output, not a lost cell. Only a row that disagrees
+            # both ways has actually lost or gained a delimiter.
+            raw = stripped.replace("\\|", "")
+            outside = re.sub(r"`[^`]*`", "", stripped)
+            table.append((number, raw.count("|") - 1, stripped, outside.count("|") - 1))
+            continue
+        if stripped.startswith("|") and not in_fence and not in_generated:
+            # A row that lost its closing pipe is the very defect this rule was written for, and it
+            # is invisible to a cell count: the line is simply no longer a row, and everything after
+            # it is prose the renderer prints as a paragraph. Reported here, on the raw line, so a
+            # spliced sentence cannot hide by becoming text.
+            problems.append(
+                f"{rel}:{number}: table row does not end with a `|`; the cell count "
+                f"and every row below it silently become prose: {stripped[:70]}"
+            )
+        if table:
+            problems += _judge_table(path, table, rel)
+            table = []
+    if table:
+        problems += _judge_table(path, table, rel)
+    return problems
+
+
+def problems_of_frozen_record(path: Path) -> list:
+    """A frozen record is reported, never repaired by a gate.
+
+    `evidence/` holds dated findings from work already finished. Two rows of
+    `evidence/usb-descriptor-remediation-v2/FINDINGS-DISPOSITION-20261121.md` are one cell short of
+    their own delimiter row, and this rule found that on the day it was written. Fixing it would mean
+    inventing the missing column's content, which a reader would then trust as the finding as filed —
+    so the shape rule stops at the boundary of what can still be verified, and the defect stays
+    recorded here and in the changelog instead.
+    """
+    return []
+
+
+def _judge_table(path: Path, table: list, rel: str = "") -> list:
+    """The separator row (`|---|---|`) is the definition; anything else is compared to it."""
+    problems = []
+    separator = next(((n, c) for n, c, line, _ in table
+                      if re.fullmatch(r"[|:\-]+", line.replace(" ", "")) and "-" in line), None)
+    if separator is None:
+        if len(table) > 1:
+            # Not a pipe-table (no delimiter row) — a quoted line or an ASCII diagram. Left alone.
+            return []
+        return problems
+    want = separator[1]
+    for number, cells, line, outside in table:
+        if cells != want and outside != want:
+            problems.append(
+                f"{rel}:{number}: table row has {cells} cells, its delimiter row has {want} "
+                f"(a spliced sentence usually ate the `|`): {line[:70]}"
+            )
+    return problems
+
+
 def check(root: Path = ROOT) -> list:
     problems = []
     files = markdown_files(root)
@@ -421,6 +545,7 @@ def check(root: Path = ROOT) -> list:
     for path in files:
         text = path.read_text(encoding="utf-8", errors="ignore")
         rel = path.relative_to(root)
+        problems += table_problems(path, text)
         for match in LINK.finditer(text):
             target = match.group(1)
             if target.startswith(("http://", "https://", "mailto:", "//", "#")):
