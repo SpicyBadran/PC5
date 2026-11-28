@@ -9,12 +9,18 @@
 
 ## 1. Prerequisites on the host
 
+- **The Windows App SDK runtime must be installed**, because `PC5.App` builds *unpackaged*
+  (`WindowsPackageType=None`, so `M23` ships `PC5.exe` without a manifest or a signature). A clean
+  machine with no runtime will fail to activate `Microsoft.WindowsAppSDK` types at launch, and
+  that is a host prerequisite rather than a defect — check it before filing one. The packaged
+  route, which removes it, is `M29`'s.
+
 | Item | Requirement | How to check |
 |---|---|---|
 | Windows edition | Windows 11 x64 (the target host). Windows 10 21H2+ may build it; it is not the stated target | `winver` |
-| .NET SDK | 8.0.100 or newer, `rollForward: latestMajor` per [`../../app/global.json`](../../app/global.json) | `dotnet --version` |
-| Visual C++ runtime | needed by the Windows App SDK runtime at run time | the MSIX declares it; `winget install Microsoft.VCRedist.2015+.x64` if launching fails to find a runtime |
-| Developer mode / signing | required to install a locally built (unsigned) MSIX | Settings → System → For developers |
+| .NET SDK | 8.0.100 or newer, `rollForward: latestFeature` per [`../../app/global.json`](../../app/global.json) | `dotnet --version` |
+| Visual C++ runtime | needed by the Windows App SDK runtime at run time | the unpackaged build declares nothing; `winget install Microsoft.VCRedist.2015+.x64` if launching fails to find a runtime |
+| Developer mode / signing | **not needed by `M23`**: the workflow builds unpackaged, so there is no package to install. It returns with `M29`, whose manifest and certificate are deliberately absent from this repository | Settings → System → For developers |
 | Virtualisation (only for later milestones) | not needed for E1 | `Get-ComputerInfo -Property HyperV*` in an elevated PowerShell |
 
 Nothing here needs administrator rights for build and test. Installing an unsigned package
@@ -115,7 +121,12 @@ Four things, each of them learned from a run rather than assumed:
    step. The workflow does `$status = $LASTEXITCODE` immediately, and `tests/test_ci_annotations.py`
    enforces that ordering per `run:` block, because §6's instructions are only as good as the
    evidence the pipeline files.
-5. **The jobs are deliberately independent, so a red `structure gates` run is not a Windows
+5. A Windows-only test failure in the **file log** is a sharing-mask question, not a flake. `PC5.Core`'s
+   suite ran 49 green and 1 red on the runner while passing 50 of 50 on Linux, and the difference was
+   `FileShare.Read` versus `FileShare.ReadWrite` in `FileLog` — Windows honours the mask, POSIX does not.
+   If a case fails only on Windows, read its file-handle and encoding assumptions before suspecting the
+   test. (Run `46153950435`; EXP-O.)
+6. **The jobs are deliberately independent, so a red `structure gates` run is not a Windows
    result.** `structure-gates` carries no `needs` and nothing depends on it; the Windows job depends
    only on `core-portable`. If you are reading a run where `PC5.exe builds and packages on Windows`
    says `skipped` and the core job says `success`, the `paths-filter` output is the explanation, not

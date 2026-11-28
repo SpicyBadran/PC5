@@ -5,8 +5,15 @@
        the Windows-only capability probes. No execution decision and no lifecycle rule lives
        here, so none of them can depend on WinUI being available.
 
-       WindowsPackageType=MSIX produces the packaged application install; the output name is
-       PC5.exe because the product is named for that executable.
+       Packaging is deliberately NOT attempted by this project, and the reason is a sentence from
+       a runner rather than a preference: the first Windows build of this file (run 46153950435,
+       job 141006472423) failed inside the Windows App SDK's own targets with
+       `Microsoft.Build.Msix.Packaging.targets(157,5): error : Improper project configuration: no
+       AppxManifest is specified`. An AppxManifest needs package identity and logo assets; assets
+       are binary, and the app tree is source only. So M23 ships the executable it names (PC5.exe)
+       and M29 owns the package, the manifest and the signature, in that order, with the signing
+       identity held outside this repository. `tests/test_pc5_app_structure.py` enforces the
+       separation so a future edit cannot silently re-merge the two milestones.
 
        Microsoft.WindowsAppSDK 1.6.2 is a verified pin, not a guess: run 46110354254 restored
        it on a windows-latest runner ("Restore the application": success). The build of this
@@ -22,8 +29,11 @@
     <UseWinUI>true</UseWinUI>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <WindowsPackageType>MSIX</WindowsPackageType>
-    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- `None` is the unpackaged mode the Windows App SDK documents for exactly this case.
+         A launch on a clean machine therefore needs the runtime installed, which is written into
+         docs/engineering/WINDOWS_VALIDATION.md section 1 as a prerequisite rather than left as a
+         footnote here. -->
+    <WindowsPackageType>None</WindowsPackageType>
     <ApplicationIcon />
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <AssemblyVersion>0.3.0.0</AssemblyVersion>

@@ -150,6 +150,25 @@ jobs:
           python3 tools/ci_annotations.py --in build/logs/dotnet-core-test.log --limit 25 --status $status
           exit $status
 
+      # Reported, never gating, and that distinction is the whole point of this step. The gates
+      # have their own job now, on a clean checkout, which is where their verdict belongs -- but a
+      # clean checkout has no `bin/` or `obj/` in it, and run `46111098559` failed these very gates
+      # on a runner that had just built the tree. So the question stays open, and an open question
+      # is asked again with the answer *filed* rather than enforced: same command, same reporter,
+      # `continue-on-error: true`, so a red result here is an annotation and nothing more. It must
+      # not be able to skip `app-windows` a second time.
+      - name: Structure gates against the built tree (reported, not gating)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p build/logs
+          status=0
+          python3 -m unittest tests.test_pc5_app_structure > build/logs/structure-gates-after-build.log 2>&1 || status=$?
+          tail -n 40 build/logs/structure-gates-after-build.log
+          python3 tools/ci_annotations.py --in build/logs/structure-gates-after-build.log --limit 25 --status $status
+          exit $status
+
       - name: File the evidence record from the result file
         if: always()
         shell: bash

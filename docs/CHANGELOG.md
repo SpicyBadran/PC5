@@ -157,6 +157,35 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   `needs` on the gates job, `mkdir -p build/logs` inside it, and no leftover copy of the gates in the
   .NET job.
 
+- `app/src/PC5.App/PC5.App.csproj` — `<WindowsPackageType>` is `None`, and `EnableMsixTooling` is gone.
+  Not a preference: the first Windows build that could be *read* (run `46153950435`) died inside the
+  Windows App SDK's own targets with `Microsoft.Build.Msix.Packaging.targets(157,5): error : Improper
+  project configuration: no AppxManifest is specified`. An AppxManifest needs package identity and logo
+  assets; assets are binary; the app tree is source only; and the manifest, the package and the signature
+  are `M29`'s, with the signing identity deliberately outside this repository. So `M23` builds and names
+  `PC5.exe`, and two gates keep the milestones apart: `test_the_shell_is_the_deliverable_and_declares_its_platform`
+  refuses an MSIX declaration (it used to *require* one — the requirement was the bug), and
+  `test_the_app_tree_carries_no_package_inputs` refuses a manifest or an image under `app/`.
+- `app/src/PC5.Core/Logging/Log.cs` — `FileLog` opens its writer and its read-back with
+  `FileShare.ReadWrite`. On Windows an open handle denies whatever the sharing mask does not grant; POSIX
+  locks are advisory, so the same code is well-behaved on Linux and broken on the platform the product is
+  for. The evidence is a single xunit case: `SettingsAndLogTests.TheLevelFilterCountsWhatItRefused` failed
+  on the Windows runner (`49 passed, 1 failed`) while all 50 passed on Linux. The product was changed and
+  the test was left exactly as written, because the test was right and the sharing mask was not;
+  `test_the_file_log_shares_its_file_the_way_windows_requires` now pins both handles, and refuses
+  `File.ReadLines` (which asks for `FileShare.Read` and so conflicts with a live writer).
+- `.github/workflows/windows-app.yml` — `core-portable` re-runs the structure gates after the build in a
+  `continue-on-error: true` step. A clean checkout cannot answer whether source gates survive a real build,
+  and the one runner that did have a built tree is where they failed (EXP-M); the question is now asked
+  with the answer filed rather than enforced, and a gate that cannot skip `app-windows` a second time.
+- `tools/ci_annotations.py` — two shapes it could not read, both from the same run: an MSBuild target error
+  has **no diagnostic id** (`…targets(157,5): error : Improper project configuration: …`), which the pattern
+  required, so the most important line of the Windows job arrived as a fallback quote instead of a
+  finding; and xunit writes the failure's name and its `Error Message:` heading on separate lines, so the
+  heading is now skipped by name (`RUNNER_LABELS`) and the assertion text two lines down is folded into the
+  case's annotation, with the runner's `[42 ms]` kept as a timing rather than mistaken for a message and
+  echoed twice.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory

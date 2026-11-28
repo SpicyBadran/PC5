@@ -33,10 +33,23 @@ import sys
 #: exclude them, the first hosted Windows run failed on a `…csproj : error NU1102:` line, and
 #: the reporter printed nothing -- a silent exit 1 with no reason attached. Position is used when
 #: the log supplies it and never invented when it does not.
+#: The id is optional because MSBuild's own target failures have none: the sentence that ended up
+#: naming the Windows blocker was `…Msix.Packaging.targets(157,5): error : Improper project
+#: configuration: no AppxManifest is specified`, with a bare `error :` and no code at all. A
+#: required code meant the reporter fell back to quoting the tail for the most important line in
+#: the run, and a fallback is not the same as a reading.
 DIAGNOSTIC = re.compile(
     r"^(?P<file>.*?)\s*(?:\((?P<line>\d+)(?:,\d+)?\))?\s*:\s*"
-    r"(?P<severity>error|warning)\s+(?P<id>[A-Za-z]+\d+)\s*:\s*"
+    r"(?P<severity>error|warning)\s*(?P<id>[A-Za-z]+\d+)?\s*:\s*"
     r"(?P<message>.*?)(?:\s*\[[^\]]*\])?\s*$")
+
+#: Section headings a test reporter writes, which are never themselves the finding.
+RUNNER_LABELS = frozenset({"error message", "stack trace", "standard output", "standard error",
+                           "total time", "output", "failure message", "diagnostics"})
+
+#: How long a bracketed suffix has to be to be a message rather than a duration: xunit puts the
+#: elapsed time in the same place the pytest-ish shapes put the assertion text.
+DURATION = re.compile(r"^\d+(?:[.,]\d+)?\s*(?:µs|ms|s|m)$", re.UNICODE)
 
 #: A test runner's own failure lines, in the shapes `dotnet test` prints: the per-test line and
 #: the summary tally. A red *test* has to be as legible as a red *build*, and the two are
@@ -83,34 +96,34 @@ def annotate(text: str, limit: int = 20, with_warnings: bool = False) -> list:
     Errors before warnings, and within a class, file order -- which is the order a compiler
     printed them, so the first line stays the first thing a reader should fix.
     """
+    entries = text.splitlines()
     errors, warnings = [], []
     # The failing case's name is worth more than its traceback, so `FAIL: test_x` and the
     # `AssertionError` two lines below it are reported as one finding: the reader wants to know
     # which gate said no and what it said, in that order.
     pending_case = None
-    for raw in text.splitlines():
+    for index, raw in enumerate(entries):
         line = raw.rstrip("\r")
+        stripped = line.strip()
         case = UNITTEST_CASE.match(line)
         if case:
             pending_case = case.group("name")
             continue
-        message = UNITTEST_MESSAGE.match(line.strip())
+        message = UNITTEST_MESSAGE.match(stripped)
         if message and pending_case:
             detail = message.group("message") or ""
             errors.append(("", "", f"failing gate {pending_case}"
                            + (f": {detail}" if detail else f" ({message.group('kind')})"), "error"))
             pending_case = None
             continue
-        tally = TEST_TALLY.match(line.strip())
+        tally = TEST_TALLY.match(stripped)
         if tally:
-            if tally.group("verdict") == "Passed!":
-                # not an error, and not worth an annotation either: this tool reports
-                # failures, and a green tally line it "helpfully" echoed would read as
-                # something the step asserted beyond what the record says
-                continue
-            errors.insert(0, ("", "", f"{tally.group('verdict')} {tally.group('tally')}", "error"))
+            # A green tally is not an annotation: this tool reports failures, and echoing
+            # `Passed!` would read as something the step asserted beyond what the record says.
+            if tally.group("verdict") != "Passed!":
+                errors.insert(0, ("", "", f"{tally.group('verdict')} {tally.group('tally')}", "error"))
             continue
-        unittest_tally = UNITTEST_TALLY.match(line.strip())
+        unittest_tally = UNITTEST_TALLY.match(stripped)
         if unittest_tally and not line.startswith(" "):
             # `FAILED (failures=1)` is the size of the finding, so it leads, exactly as the xunit
             # tally does. `OK` produces nothing: a green run needs no annotation.
@@ -119,21 +132,33 @@ def annotate(text: str, limit: int = 20, with_warnings: bool = False) -> list:
                 errors.insert(0, ("", "", "unittest "
                                   + (f"({counts})" if counts else "reported a failure"), "error"))
             continue
+        if stripped.rstrip(":").lower() in RUNNER_LABELS:
+            # `Error Message:` and `Stack Trace:` are section headings in a test reporter's
+            # output, not findings; one of them was reported as an error verbatim before this
+            # line existed, which is what a fallback looks like when it is cleverer than needed.
+            continue
         test = TEST_FAILED.match(line)
         if test:
-            detail = test.group("detail")
-            errors.append(("", "", f"failing test {test.group('name')}"
-                            + (f" [{detail}]" if detail else ""), "error"))
+            detail = (test.group("detail") or "").strip()
+            is_timing = bool(detail) and bool(DURATION.match(detail))
+            timing = f" ({detail})" if is_timing else ""
+            assertion = xunit_assertion(entries, index)
+            errors.append(("", "", f"failing test {test.group('name')}{timing}"
+                           + (f": {assertion}" if assertion else "")
+                           + (f" [{detail}]" if detail and not is_timing else ""),
+                           "error"))
             continue
-        match = DIAGNOSTIC.match(line.strip())
+        match = DIAGNOSTIC.match(stripped)
         if match:
+            # The id is optional in the pattern, so it is optional in the sentence too: a bare
+            # MSBuild `error :` must not arrive as `None: Improper project configuration`.
+            label = match.group("id")
             entry = (match.group("file").strip(), match.group("line"),
-                     f"{match.group('id')}: {match.group('message')}", match.group("severity"))
+                     (f"{label}: " if label else "") + match.group("message"),
+                     match.group("severity"))
             (errors if entry[3] == "error" else warnings).append(entry)
             continue
         if "error" not in line.lower():
-            continue
-        if DIAGNOSTIC.match(line.strip()):
             continue
         tool = TOOL_FAILURE.search(line)
         if tool:
@@ -151,6 +176,28 @@ def annotate(text: str, limit: int = 20, with_warnings: bool = False) -> list:
         else:
             out.append(f"::{level}::{quote(message)}")
     return out
+
+
+def xunit_assertion(entries: list[str], after: int, reach: int = 8) -> str:
+    """The first line of the assertion text under a `Failed <test>` header, if it is there.
+
+    xunit's console reporter writes the name, then `Error Message:`, then the failure's own
+    sentence -- and it is that sentence that a reader needs, since `Failed X [42 ms]` says only
+    that something was red. The pair is reported as one annotation for the same reason the
+    unittest shapes are: a name without its message invites a re-run, and a message without its
+    name invites a wrong fix.
+    """
+    if after < 0:
+        return ""
+    window = entries[after + 1:after + 1 + reach]
+    for index, raw in enumerate(window):
+        if raw.strip().rstrip(":").lower() != "error message":
+            continue
+        for candidate in window[index + 1:]:
+            stripped = candidate.strip()
+            if stripped and not stripped.startswith("Stack Trace"):
+                return stripped if len(stripped) <= TAIL_WIDTH else stripped[:TAIL_WIDTH - 1] + "\u2026"
+    return ""
 
 
 def read_log(path: str) -> str:

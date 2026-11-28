@@ -99,7 +99,14 @@ public sealed class FileLog : ILog, IDisposable
             }
 
             var lines = new Queue<string>();
-            foreach (var line in System.IO.File.ReadLines(Path))
+            // ReadLines would open the file with FileShare.Read, which conflicts with a writer
+            // handle that is still open; the diagnostics view reads the log while the app writes
+            // it, and on Windows that is a sharing violation rather than an impossibility.
+            using var reader = new StreamReader(
+                new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite),
+                Encoding.UTF8);
+            string? line;
+            while ((line = reader.ReadLine()) is not null)
             {
                 lines.Enqueue(line);
                 while (lines.Count > maximumLines)
@@ -123,8 +130,14 @@ public sealed class FileLog : ILog, IDisposable
         // `Encoding` is a constructor argument here, not an initialiser: `StreamWriter.Encoding`
         // is read-only (CS0200, reported by the first hosted compile), and the explicit
         // UTF8Encoding is what keeps a BOM out of a file that is appended to for its life.
+        // `FileShare.ReadWrite`, not `Read`: on Windows an open handle denies other access the
+        // sharing mask does not grant, so a log written with `FileShare.Read` cannot be opened by
+        // a second writer or by the diagnostics view that reads it live, and the failure is an
+        // IOException in whatever component lost the race. That asymmetry is not hypothetical --
+        // it is what made run `46153950435` the only platform on which the file log's own test
+        // failed, while the identical assertions passed on Linux, where locks are advisory.
         return new StreamWriter(
-            new FileStream(Path, FileMode.Append, FileAccess.Write, FileShare.Read),
+            new FileStream(Path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
         {
             AutoFlush = false,
