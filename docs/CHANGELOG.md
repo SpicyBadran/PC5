@@ -146,6 +146,17 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   the annotation channel is not a convenience: it is the only channel, which is what these two entries are
   for.
 
+- `.github/workflows/windows-app.yml` — the structure gates moved out of `core-portable` into a
+  `structure-gates` job of their own, because as a step they could redden the core job and skip
+  `app-windows` on `needs`. Run `46111098559` is the demonstration: step 8 failed, so the one job
+  that can measure `PC5.exe` never ran, and a repository-only python check decided whether the
+  Windows half of `M23`/`M24` got any evidence (EXP-N). `if: always()` was removed with the move —
+  keeping a step alive inside an already-red job is not the same as keeping verdicts separate — and
+  the new job creates its own `build/logs`, since the first thing that breaks when a step moves to a
+  fresh job is a directory it assumed existed. `WiringTests` now asserts both halves of that: no
+  `needs` on the gates job, `mkdir -p build/logs` inside it, and no leftover copy of the gates in the
+  .NET job.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory

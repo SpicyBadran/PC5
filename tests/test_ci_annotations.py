@@ -278,18 +278,35 @@ class WiringTests(unittest.TestCase):
     def test_the_paths_filter_includes_the_new_tool(self):
         self.assertIn("tools/ci_annotations.py", self.text)
 
-    def test_the_structure_gates_run_even_when_the_build_failed(self):
-        """The boundary and claim gates need no .NET, so a compile failure must not hide them."""
-        start = self.text.index("Application structure gates")
-        rest = self.text[start:]
-        cut = rest.index("\n      - name:", 10) if "\n      - name:" in rest[10:] else len(rest)
-        block = rest[:cut]
-        self.assertIn("if: always()", block[:120],
-                      "a step whose condition is the default is a step a red build skips")
-        self.assertIn("tests.test_ci_annotations", block,
+    def test_the_structure_gates_are_a_job_that_nothing_can_gate(self):
+        """A red python gate must not be able to erase the Windows half's evidence.
+
+        These gates were a step inside `core-portable`, where run `46111098559` showed what that
+        means: the step failed, the job failed, and `app-windows` skipped on `needs` -- so a check
+        about this repository's own files, needing no .NET and observing no Windows, decided
+        whether M23 and M24 got any Windows evidence at all. The file's own header forbids exactly
+        that ("a failure in the first must not be reported as a failure of the second"), so the
+        gates are a job now, with no `needs` and nothing depending on them. `if: always()` was the
+        wrong instrument: it keeps a *step* running inside a job that is already red, which is not
+        the same as letting the verdicts stay separate.
+        """
+        start = self.text.index("  structure-gates:")
+        job = self.text[start:]
+        cut = job.index("\n  # ---", 10) if "\n  # ---" in job[10:] else len(job)
+        job = job[:cut]
+        head = job[:job.index("steps:")]
+        self.assertNotIn("needs:", head, "the gates job must run on every push, not on another's verdict")
+        self.assertIn("runs-on: ubuntu-latest", head)
+        self.assertIn("timeout-minutes:", head)
+        self.assertIn("mkdir -p build/logs", job,
+                      "a step that writes a log into a directory another step owns is this "
+                      "workflow's oldest defect, and it returned the day the gates moved")
+        self.assertIn("tests.test_ci_annotations", job,
                       "the reporter that makes failures legible is itself part of the dimension")
-        self.assertIn("--status $status", block,
+        self.assertIn("--status $status", job,
                       "and it has to know the gates failed, or its silence reads as a pass")
+        self.assertNotIn("structure gates", self.text[self.text.index("  core-portable:"):start],
+                         "the .NET job must not still carry a copy of the gates")
 
     def test_the_record_steps_create_their_output_directory(self):
         """The first hosted run failed here: `tee build/…` with no `build/`, because the step

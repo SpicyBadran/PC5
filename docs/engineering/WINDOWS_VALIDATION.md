@@ -115,6 +115,11 @@ Four things, each of them learned from a run rather than assumed:
    step. The workflow does `$status = $LASTEXITCODE` immediately, and `tests/test_ci_annotations.py`
    enforces that ordering per `run:` block, because §6's instructions are only as good as the
    evidence the pipeline files.
+5. **The jobs are deliberately independent, so a red `structure gates` run is not a Windows
+   result.** `structure-gates` carries no `needs` and nothing depends on it; the Windows job depends
+   only on `core-portable`. If you are reading a run where `PC5.exe builds and packages on Windows`
+   says `skipped` and the core job says `success`, the `paths-filter` output is the explanation, not
+   a build failure.
 
 ## 7. What CI does instead
 

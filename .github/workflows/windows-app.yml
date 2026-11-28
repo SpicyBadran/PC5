@@ -6,6 +6,10 @@ name: windows app
 # point of the split is that the portable core can be proven anywhere while PC5.exe can only be
 # proven on Windows -- and a failure in the first must not be reported as a failure of the second.
 #
+# Four jobs, not two, since `46111098559`: the path classifier, the portable core, the repository
+# gates, and Windows. The gates became their own job because as a step they could redden the core
+# job and skip the Windows one, which is the exact confusion the split exists to prevent.
+#
 # What this workflow can certify: the milestones M22-M29 that the owner's directive defines
 # (ADR-036 numbers them in the existing graph). `app/` holds the source;
 # docs/engineering/WINDOWS_VALIDATION.md holds the procedure for the claims a runner cannot
@@ -124,7 +128,7 @@ jobs:
           dotnet build app/src/PC5.Core/PC5.Core.csproj -c Release --no-restore \
             > build/logs/dotnet-core-build.log 2>&1 || status=$?
           cat build/logs/dotnet-core-build.log
-          python3 tools/ci_annotations.py --in build/logs/dotnet-core-build.log --limit 25
+          python3 tools/ci_annotations.py --in build/logs/dotnet-core-build.log --limit 25 --status $status
           exit $status
 
       - name: Unit tests
@@ -140,13 +144,11 @@ jobs:
             --logger "trx;LogFileName=core.trx" --results-directory build/app-trx \
             > build/logs/dotnet-core-test.log 2>&1 || status=$?
           cat build/logs/dotnet-core-test.log
-          python3 tools/ci_annotations.py --in build/logs/dotnet-core-test.log --limit 25
+          # --status is what turns the reporter's silence into a statement: with no status it
+          # cannot tell "this log was clean" from "this log made no sense", and the difference is
+          # the difference between a green step and a mystery (EXP-L).
+          python3 tools/ci_annotations.py --in build/logs/dotnet-core-test.log --limit 25 --status $status
           exit $status
-
-      - name: Application structure gates (the checks that need no .NET at all)
-        if: always()
-        shell: bash
-        run: python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence tests.test_ci_annotations
 
       - name: File the evidence record from the result file
         if: always()
@@ -168,6 +170,46 @@ jobs:
             build/logs
           if-no-files-found: warn
           retention-days: 30
+
+  # --------------------------------------------------------------------------
+  # The repository gates, as their own job. They were a step inside `core-portable`
+  # until run `46111098559`, where a red *gate* -- a python check about this
+  # repository's own files, needing no .NET at all -- made `app-windows` skip on
+  # `needs`, and the Windows evidence for M23/M24 was erased by a tooling mismatch.
+  # The whole point of the split in this file is that a failure in one dimension is
+  # not reported as a failure of another; a job that cannot gate the half it cannot
+  # observe is the honest shape of that rule. It runs on every push to `app/**`, and
+  # nothing depends on it.
+  # --------------------------------------------------------------------------
+  structure-gates:
+    name: Application structure gates (no .NET required)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@v4
+
+      - name: Application structure gates (the checks that need no .NET at all)
+        shell: bash
+        run: |
+          # The directory is made here and nowhere else. A step that writes into a path another
+          # step was supposed to create is this workflow's oldest failure, and it came back the
+          # moment these gates moved into their own job -- which is why the fix is written as a
+          # comment rather than remembered as a habit.
+          mkdir -p build/logs
+          status=0
+          # These gates are python, so they run on any host, and they are the one place in this
+          # dimension that can be red for a reason having nothing to do with .NET. Run
+          # `46111098559` proved the point by failing here with an annotation-free `exit code 1`
+          # -- so the gate log goes through the same reporter as the dotnet logs, which now reads
+          # unittest's `FAIL:` and `AssertionError:` lines as one finding (EXP-M). The `cat`
+          # keeps the full text in the step for a reader who can reach the log; the annotation is
+          # for the one who cannot.
+          python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence tests.test_ci_annotations \
+            > build/logs/structure-gates.log 2>&1 || status=$?
+          cat build/logs/structure-gates.log
+          python3 tools/ci_annotations.py --in build/logs/structure-gates.log --limit 25 --status $status
+          exit $status
 
   # --------------------------------------------------------------------------
   # The Windows half: PC5.exe itself. Nothing here is claimed to work until
@@ -211,7 +253,7 @@ jobs:
           dotnet build app/src/PC5.App/PC5.App.csproj -c Release --no-restore -p:Platform=x64 *>&1 |
             Tee-Object -FilePath build/logs/dotnet-app-build.log
           $status = $LASTEXITCODE
-          python tools/ci_annotations.py --in build/logs/dotnet-app-build.log --limit 25
+          python tools/ci_annotations.py --in build/logs/dotnet-app-build.log --limit 25 --status $status
           exit $status
 
       - name: Test the core on Windows, where it is also expected to pass
@@ -221,7 +263,12 @@ jobs:
           dotnet test app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore `
             --logger "trx;LogFileName=core-windows.trx" --results-directory build/app-trx *>&1 |
             Tee-Object -FilePath build/logs/dotnet-app-test.log
-          exit $LASTEXITCODE
+          $status = $LASTEXITCODE
+          # This step used to have no annotation pass at all, which is why its only recorded
+          # evidence was `Process completed with exit code 1.` -- a verdict with no reason.
+          # Reading the failing test's name out of the log costs one line.
+          python tools/ci_annotations.py --in build/logs/dotnet-app-test.log --limit 25 --status $status
+          exit $status
 
       # Packaging, honestly scoped. `-p:PublishProfile=Default` and
       # `-p:RuntimeIdentifierOverride=` were both written here as plausible-looking guesses, and
@@ -235,8 +282,12 @@ jobs:
           dotnet publish app/src/PC5.App/PC5.App.csproj -c Release --no-restore -p:Platform=x64 `
             -p:RuntimeIdentifier=win-x64 --self-contained false -o build/app-publish *>&1 |
             Tee-Object -FilePath build/logs/dotnet-app-publish.log
-          python tools/ci_annotations.py --in build/logs/dotnet-app-publish.log --limit 25
-          exit $LASTEXITCODE
+          # Captured before the reporter runs: `$LASTEXITCODE` is the exit code of the *last*
+          # native command, so a `python` call in between would have made it 0 and turned a
+          # failed publish into a green step. The two preceding steps already captured first.
+          $status = $LASTEXITCODE
+          python tools/ci_annotations.py --in build/logs/dotnet-app-publish.log --limit 25 --status $status
+          exit $status
 
       - name: Confirm the deliverable is named PC5.exe and hash what was produced
         if: always()
