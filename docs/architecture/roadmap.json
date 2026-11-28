@@ -1416,6 +1416,8 @@
         "no string in the application tree asserts that PlayStation software ran, boots, or is supported"
       ],
       "evidence": [
+        "docs/evidence/2026-11-28-app-windows-build/record.json",
+        "docs/evidence/2026-11-28-app-windows-build/README.md",
         "docs/EXPERIMENTS.md",
         "docs/engineering/WINDOWS_VALIDATION.md",
         "tests/test_pc5_app_structure.py"

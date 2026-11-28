@@ -507,15 +507,60 @@ class BoundaryTests(unittest.TestCase):
             self.assertIn(contract, composition, f"{contract} is never registered, so Resolve would refuse at runtime")
 
 
+def APP_WINDOWS_EVIDENCE():
+    """The hosted Windows record, if this tree has one.
+
+    A claim ban that stops at `app/` has a hole exactly where the temptation is: the one document
+    that could say "it works on Windows" because a runner said "it *built* on Windows". The CI job's
+    own title is `PC5.exe builds and packages on Windows`, and no part of that job packages anything.
+    """
+    d = REPO / "docs/evidence/2026-11-28-app-windows-build"
+    return [f for f in sorted(d.iterdir()) if f.is_file()] if d.is_dir() else []
+
+
 class ClaimTests(unittest.TestCase):
     def test_nothing_in_the_app_tree_claims_a_playstation_capability(self):
-        for path in sources(APP):
+        for path in list(sources(APP)) + APP_WINDOWS_EVIDENCE():
             lines = list(code_lines(path.read_text(encoding="utf-8")))
             for claim in FORBIDDEN_CLAIMS:
                 offenders = [line for line in lines if claim.lower() in line.lower()]
                 self.assertFalse(offenders,
                                  f"{path.relative_to(REPO)} asserts {claim!r} outside the evidence ladder: "
                                  + " | ".join(offenders[:2]))
+
+    def test_the_windows_record_agrees_with_itself_and_does_not_overclaim(self):
+        # The record is derived from annotations, so its discipline has to be checkable: a JSON twin
+        # that contradicts the prose, or a `verified` row whose source is "no run", is how a hosted
+        # green tick quietly turns into a capability claim.
+        files = APP_WINDOWS_EVIDENCE()
+        if not files:
+            self.skipTest("no hosted Windows record in this tree")
+        readme = next((f for f in files if f.name == "README.md"), None)
+        record = next((f for f in files if f.name == "record.json"), None)
+        self.assertIsNotNone(readme, "the record needs its prose half: what it does not prove")
+        self.assertIsNotNone(record, "the record needs its machine half")
+        data = json.loads(record.read_text(encoding="utf-8"))
+        self.assertEqual(data["level"], "application-builds (E1)",
+                         "the ceiling in the record must be the ceiling the tool printed, not a higher one")
+        self.assertEqual(data["outcome"], "partial",
+                         "a milestone that has never launched its window cannot record `passed`")
+        self.assertTrue(data["blockers"], "an unmet milestone names what is missing; that is ADR-033")
+        self.assertTrue(data["not_proven"], "and says what the run cannot speak to")
+        for row in data["requirements"]:
+            if row["state"] == "verified":
+                self.assertNotIn("no run", row["source"],
+                                 f"{row['requirement']!r} is recorded as verified by nothing")
+                self.assertTrue(row["check"].strip(), f"{row['requirement']!r} has no check text")
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            for claim in FORBIDDEN_CLAIMS:
+                self.assertNotIn(claim, text, f"{path.name} asserts {claim!r}")
+        # the two halves must not disagree about the numbers a reader will quote
+        readme_text = readme.read_text(encoding="utf-8")
+        for fact in (str(data["deliverable"]["bytes"]), data["deliverable"]["sha256_prefix"],
+                     str(data["commit"]), str(data["runs"][1]["id"])):
+            self.assertIn(fact, readme_text,
+                          f"README.md does not carry {fact}, which record.json asserts")
 
     def test_the_shipped_backend_is_named_for_what_it_is(self):
         backend = (CORE / "Execution" / "Pc5TestBackend.cs").read_text(encoding="utf-8")

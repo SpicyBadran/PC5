@@ -11,6 +11,22 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- `docs/evidence/2026-11-28-app-windows-build/` — the hosted record behind this branch's first green
+  Windows job, filed as a prose README plus `record.json`: the executable's name, byte length and hash
+  prefix (`PC5.exe: 152064 bytes, sha256 93702DE9C9606B79`), 50/50 tests on `windows-latest`, the
+  toolchain the run actually used (`MSBuild.exe` from Visual Studio 18, `MSBuildExtensionsPath` inside
+  SDK `8.0.428`, both PRI properties empty), each requirement marked `verified` / `partial` /
+  `unverified` with the command that returns it, and an explicit `not_proven` list. `M23`'s
+  `evidence[]` now points at it.
+- `docs/EXPERIMENTS.md` `EXP-X` — the row that separates "the build step is green" from "the file
+  exists", with the annotation that settles the second and the reason the first could not: existence was
+  unprovable one commit earlier because the checking step could not fail.
+- Two gates over that record (`tests/test_pc5_app_structure.py`): `APP_WINDOWS_EVIDENCE()` extends the
+  PlayStation-claim ban to the evidence directory, and
+  `test_the_windows_record_agrees_with_itself_and_does_not_overclaim` requires the JSON and the prose to
+  carry the same numbers, forbids a `verified` row sourced from "no run", and pins the ceiling at E1 and
+  the outcome at `partial`. Both proved by injection: a planted claim sentence and a byte count of 999
+  each reddened a test, and the module reads `Ran 33 tests … OK` after restoring both files.
 - `Build PC5.exe` has succeeded on a Windows runner for the first time in this branch's history
   (run `46160858859` at `e1ef973`: all thirteen steps of `app-windows` green, `core-portable` and
   `structure-gates` green on the same commit, `Test the core on Windows` green in its sixth run).
