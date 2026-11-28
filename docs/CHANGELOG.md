@@ -186,6 +186,33 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   case's annotation, with the runner's `[42 ms]` kept as a timing rather than mistaken for a message and
   echoed twice.
 
+- `app/global.json` — `rollForward` is `latestMinor` (pinned version unchanged at `8.0.100`), and both
+  `setup-dotnet` steps in `windows-app.yml` now install the `8.0.4xx` channel. The reason is a sentence from
+  the dependency rather than a preference: run `46154901478`'s `Build PC5.exe` failed inside
+  `Microsoft.WindowsAppSDK.targets(76)` with *"This version of the Windows App SDK requires
+  Microsoft.Windows.SDK.NET.Ref  or later. Please update to .NET SDK 6.0.134, 6.0.426, 8.0.109, 8.0.305 or
+  8.0.402 (or later)."* — and `latestFeature` on a `8.0.100` floor **cannot select past feature band 1**, so
+  the runner installed a current SDK and MSBuild correctly refused to use it. This is the mirror image of the
+  defect that policy was chosen to fix (`latestMajor` let SDK 11.0.100 build a documented .NET 8 tree), and
+  both were invisible to every host that was not this project's target platform. Two gates keep the pair
+  honest: `test_the_sdk_floor_says_what_it_meant` requires the policy to be able to *reach* a floor the
+  Windows App SDK names, and `test_the_ci_channel_and_the_tree_floor_cannot_drift_apart` reads the workflow's
+  install channel as well as the tree's floor, because one is what gets installed and the other is what gets
+  selected, and either can hold a build below a floor on its own.
+- **The file log's Windows-only failure is fixed and verified on Windows**: `Test the core on Windows` is
+  `success` at run `46154901478`, i.e. 50 of 50 xunit cases pass on `windows-latest` after `FileLog` began
+  opening its writer and its read-back with `FileShare.ReadWrite`. The test that caught it
+  (`SettingsAndLogTests.TheLevelFilterCountsWhatItRefused`) was not modified at any point in the exchange.
+- `.github/workflows/windows-app.yml` — the post-build structure-gate step now runs all three app modules
+  (`test_pc5_app_structure`, `test_app_evidence`, `test_ci_annotations`) rather than one. Run `46111098559`
+  failed a step that ran all three on a built tree and the follow-up that ran one on the same tree passed,
+  so the difference was never attributed; re-asking half a question would have kept it unattributed. The step
+  remains `continue-on-error: true`, and the `structure-gates` job stayed green, so the answer cannot skip
+  `app-windows` whichever way it lands.
+- `docs/engineering/WINDOWS_VALIDATION.md` §1's .NET row said `rollForward: latestFeature`, which had drifted
+  from `app/global.json` three commits earlier — a hand-corrected row corrected into a second drift, caught by
+  reading the file rather than the prose.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory

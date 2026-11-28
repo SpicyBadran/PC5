@@ -90,15 +90,23 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install the .NET SDK this tree targets
-        # `dotnet-version` is stated rather than left to `global-json-file`, because the
-        # first run of this workflow resolved the runner's SDK 11.0.100 while `app/` is
-        # written and documented against .NET 8 (ADR-033: a version is pinned from a run
-        # that succeeded, and a preview SDK is not that). If the floor moves, it moves
-        # here and in app/global.json together, with a run behind it.
+        # The channel and the floor are two knobs and must move together.
+        #   * `8.0.x` let the runner pick SDK 11.0.100 the first time this workflow ran, while
+        #     `app/` is written and documented against .NET 8 (ADR-033: a version is pinned from
+        #     a run that succeeded, and a preview SDK is not that).
+        #   * `8.0.x` with `app/global.json` at `rollForward: latestFeature` then did the mirror
+        #     image of the same error: it installed a current SDK and *selected* an 8.0.1xx one,
+        #     because a feature-band floor cannot roll past its own band, and
+        #     `Microsoft.WindowsAppSDK 1.6.2`'s targets said so on the Windows runner -- "This
+        #     version of the Windows App SDK requires Microsoft.Windows.SDK.NET.Ref  or later.
+        #     Please update to .NET SDK 6.0.134, 6.0.426, 8.0.109, 8.0.305 or 8.0.402 (or later)."
+        # So: the channel names the band the dependency accepts, and `latestMinor` in
+        # app/global.json lets the selection reach it without crossing the major. One of these
+        # pins being looser than the other is how both failures happened.
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
+            8.0.4xx
           global-json-file: app/global.json
 
       - name: Report the toolchain actually installed
@@ -150,6 +158,11 @@ jobs:
           python3 tools/ci_annotations.py --in build/logs/dotnet-core-test.log --limit 25 --status $status
           exit $status
 
+      # All three modules, not just the structure ones: run `46111098559` failed the step that
+      # ran all three on a built tree, and the follow-up that ran one module on the same tree
+      # passed, so the difference is still unattributed. Asking only half the question would be
+      # how that stayed true.
+      #
       # Reported, never gating, and that distinction is the whole point of this step. The gates
       # have their own job now, on a clean checkout, which is where their verdict belongs -- but a
       # clean checkout has no `bin/` or `obj/` in it, and run `46111098559` failed these very gates
@@ -164,7 +177,8 @@ jobs:
         run: |
           mkdir -p build/logs
           status=0
-          python3 -m unittest tests.test_pc5_app_structure > build/logs/structure-gates-after-build.log 2>&1 || status=$?
+          python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence tests.test_ci_annotations \
+            > build/logs/structure-gates-after-build.log 2>&1 || status=$?
           tail -n 40 build/logs/structure-gates-after-build.log
           python3 tools/ci_annotations.py --in build/logs/structure-gates-after-build.log --limit 25 --status $status
           exit $status
@@ -245,10 +259,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install the .NET SDK this tree targets
+        # The same two pins as the portable job, for the same reason, and this is the job where
+        # the requirement came from: see `Microsoft.WindowsAppSDK.targets` quoted above.
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
+            8.0.4xx
           global-json-file: app/global.json
 
       - name: Report the Windows host this ran on

@@ -18,7 +18,7 @@
 | Item | Requirement | How to check |
 |---|---|---|
 | Windows edition | Windows 11 x64 (the target host). Windows 10 21H2+ may build it; it is not the stated target | `winver` |
-| .NET SDK | 8.0.100 or newer, `rollForward: latestFeature` per [`../../app/global.json`](../../app/global.json) | `dotnet --version` |
+| .NET SDK | a **feature band the Windows App SDK accepts**: 8.0.109, 8.0.305 or 8.0.402 or later, per its own `Microsoft.WindowsAppSDK.targets` message. `app/global.json` floors at `8.0.100` with `rollForward: latestMinor` so the selection can reach that band | `dotnet --version` |
 | Visual C++ runtime | needed by the Windows App SDK runtime at run time | the unpackaged build declares nothing; `winget install Microsoft.VCRedist.2015+.x64` if launching fails to find a runtime |
 | Developer mode / signing | **not needed by `M23`**: the workflow builds unpackaged, so there is no package to install. It returns with `M29`, whose manifest and certificate are deliberately absent from this repository | Settings → System → For developers |
 | Virtualisation (only for later milestones) | not needed for E1 | `Get-ComputerInfo -Property HyperV*` in an elevated PowerShell |
@@ -125,7 +125,13 @@ Four things, each of them learned from a run rather than assumed:
    suite ran 49 green and 1 red on the runner while passing 50 of 50 on Linux, and the difference was
    `FileShare.Read` versus `FileShare.ReadWrite` in `FileLog` — Windows honours the mask, POSIX does not.
    If a case fails only on Windows, read its file-handle and encoding assumptions before suspecting the
-   test. (Run `46153950435`; EXP-O.)
+   test. (Run `46153950435` found it; run `46154901478` showed 50 of 50 green after the fix; EXP-O, EXP-P.)
+7. **`global.json` and the CI channel are two different knobs.** `setup-dotnet` decides what is installed and
+   `rollForward` decides what MSBuild selects from what is installed. A feature-band floor (`latestFeature`
+   on `8.0.100`) will sit in band 1 politely while a newer SDK is already on the machine, and a dependency
+   that requires band 3 or 4 will say so in its targets file rather than in your release notes. If a Windows
+   build fails with `requires Microsoft.Windows.SDK.NET.Ref`, check `dotnet --version` from step 4 of the job
+   and `app/global.json` together — `tests/test_pc5_app_structure.py` reads both for exactly this reason.
 6. **The jobs are deliberately independent, so a red `structure gates` run is not a Windows
    result.** `structure-gates` carries no `needs` and nothing depends on it; the Windows job depends
    only on `core-portable`. If you are reading a run where `PC5.exe builds and packages on Windows`

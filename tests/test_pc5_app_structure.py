@@ -199,15 +199,77 @@ class MarkupTests(unittest.TestCase):
                     if node.tag.endswith("TargetFramework") or node.tag.endswith("TargetFrameworks")]
             self.assertIn(expected, tfms, f"{name} targets {tfms}, expected {expected}")
 
+    #: The .NET SDK floors `Microsoft.WindowsAppSDK 1.6.2` names in its own targets, copied from
+    #: the Windows runner of run `46154901478`: "This version of the Windows App SDK requires
+    #: Microsoft.Windows.SDK.NET.Ref  or later. Please update to .NET SDK 6.0.134, 6.0.426,
+    #: 8.0.109, 8.0.305 or 8.0.402 (or later)." A version a dependency states is better evidence
+    #: than a version a reviewer finds convenient, so it is quoted rather than rounded.
+    SDK_FLOORS = ((8, 0, 1, 9), (8, 0, 3, 5), (8, 0, 4, 2), (6, 0, 1, 34), (6, 0, 4, 26))
+
+    @staticmethod
+    def sdk_parts(version: str) -> tuple:
+        """`8.0.402` -> (8, 0, 4, 2): major, minor, feature band, patch within the band."""
+        bits = re.split(r"[.\-]", version)
+        major, minor = int(bits[0]), int(bits[1])
+        band = int(bits[2][0])
+        patch = int(bits[2][1:] or 0)
+        return (major, minor, band, patch)
+
     def test_the_sdk_floor_says_what_it_meant(self):
-        """`latestMajor` let a runner pick a preview SDK; a floor needs a ceiling too."""
+        """A floor is only a floor if the roll-forward policy can reach one of the requirements.
+
+        This file has now been wrong in both directions, twice, and a hosted run caught each:
+        `latestMajor` let SDK 11.0.100 build a documented .NET 8 tree; tightening it to
+        `latestFeature` pinned the selection inside band 1, which is *below* every SDK the
+        Windows App SDK accepts, and the Windows build died in `Microsoft.WindowsAppSDK.targets`
+        saying so. `latestMinor` is the policy that satisfies both constraints: it may reach a
+        newer feature band, and it may not cross the major.
+        """
         global_json = json.loads((APP / "global.json").read_text(encoding="utf-8"))
         sdk = global_json["sdk"]
-        self.assertTrue(sdk["version"].startswith("8."), sdk["version"])
-        self.assertIn(sdk["rollForward"], ("latestFeature", "latestPatch", "disable"),
-                      "rollForward latestMajor silently accepts a preview SDK of a later "
-                      "major, which is how a documented .NET 8 tree ends up built by 11.0.100")
+        roll = sdk["rollForward"]
+        self.assertNotIn(roll, ("latestMajor", "latestRuntime", "latestQuality"),
+                         "a floor needs a ceiling: this is how a preview SDK of a later major "
+                         "silently built a documented .NET 8 tree")
+        self.assertIn(roll, ("latestMinor", "latestFeature", "latestPatch", "disable"), roll)
 
+        pinned = self.sdk_parts(sdk["version"])
+        if roll == "disable":
+            reachable = pinned
+        elif roll == "latestPatch":
+            reachable = pinned[:3] + (999,)
+        elif roll == "latestFeature":
+            reachable = pinned[:3] + (999,)
+        else:  # latestMinor: any feature band and patch inside the pinned major.minor
+            reachable = (pinned[0], 999, 999, 999)
+        self.assertTrue(any(reachable >= floor for floor in self.SDK_FLOORS if floor[0] == pinned[0]),
+                        f"`{sdk['version']}` with `rollForward: {roll}` can never reach an SDK the "
+                        f"Windows App SDK accepts; the floors it names are {[ '.'.join(map(str, f)) for f in self.SDK_FLOORS if f[0] == pinned[0] ]}")
+
+    def test_the_ci_channel_and_the_tree_floor_cannot_drift_apart(self):
+        """Two pins that agree in prose and disagree in practice are what cost the last run.
+
+        `setup-dotnet`'s channel decides what is *installed*; `global.json` decides what is
+        *selected*. Either can hold the build below a dependency's floor alone, so the gate reads
+        both and requires the installed channel to sit in a band the dependency accepts.
+        """
+        text = WORKFLOW.read_text(encoding="utf-8")
+        channels = re.findall(r"dotnet-version: \|\n\s+(\S+)", text)
+        self.assertEqual(2, len(channels), f"both jobs must state a channel, found {channels}")
+        floors_by_major = {}
+        for major, minor, band, _ in self.SDK_FLOORS:
+            floors_by_major.setdefault(major, set()).add(band)
+        global_json = json.loads((APP / "global.json").read_text(encoding="utf-8"))
+        pinned_major = self.sdk_parts(global_json["sdk"]["version"])[0]
+        for channel in channels:
+            match = re.match(r"(\d+)\.(\d+)\.(\d+)", channel)
+            self.assertIsNotNone(match, f"{channel} is not a resolvable channel")
+            major, _, band = match.groups()
+            self.assertEqual(pinned_major, int(major),
+                             f"{channel} installs a different major than app/global.json floors")
+            self.assertIn(int(band), floors_by_major.get(int(major), set()),
+                          f"{channel} installs feature band {band}, which no floor the Windows App "
+                          "SDK names accepts (it names the bands in SDK_FLOORS)")
 
 class BoundaryTests(unittest.TestCase):
     def test_the_core_targets_a_portable_framework_and_nothing_else(self):
