@@ -313,6 +313,71 @@ jobs:
             "::error::the app tree resolved $resolved, not the 8.0.4xx channel this workflow installs. A global.json binds to the invocation's working directory, not the project's directory, which is how run 46156820577 built app/ with the runner's default preview SDK 11.0.100 and paid for it in MrtCore.PriGen.targets. Run every dotnet step from inside app/."
           }
 
+      # A diagnostic step, not a fix. Run `ed012ec`'s Windows job cleared the SDK selection (the
+      # failing path now reads `sdk\8.0.428`, which is the band this workflow installs) and still
+      # cannot load `Microsoft.Build.Packaging.Pri.Tasks.ExpandPriContent` from
+      # `<sdk>\Microsoft\VisualStudio\v17.0\AppxPackage\`. Whether that toolset exists anywhere on
+      # this image, and what `PriToolsPath` resolves to, are facts about the runner that no log I
+      # can reach contains -- so the job is asked, and the answer is filed as annotations because
+      # annotations are the only channel out of here (EXP-T's lesson, applied in the other
+      # direction). It reads properties and the filesystem; it builds nothing, changes nothing,
+      # and cannot fail the job.
+      - name: Report the PRI toolset the failing target asks for
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Show($label, $text) {
+            # The only characters a workflow command reserves: % and a newline. Paths carry
+            # colons and backslashes freely, and a parser that splits on the first :: is
+            # indifferent to them, so escaping anything else would corrupt the finding.
+            $escaped = "$text" -replace '%', '%25'
+            $escaped = $escaped -replace '\r?\n', ' | '
+            "::notice title=$label::$escaped"
+          }
+          Set-Location app
+          $props = ''
+          $propStatus = 0
+          try {
+            $props = (dotnet msbuild src/PC5.App/PC5.App.csproj -getProperty:MSBuildExtensionsPath,VisualStudioVersion,PriToolsPath,AppxPackageDir | Out-String).Trim()
+          } catch {
+            $propStatus = 1
+          }
+          Set-Location ..
+          if ($propStatus -ne 0 -or [string]::IsNullOrWhiteSpace($props)) {
+            Show 'pri toolset' 'the property read failed, so -getProperty is unsupported by this SDK; treat PriToolsPath as unknown and read the assembly search below instead'
+          } else {
+            Show 'pri properties' $props
+          }
+          # Every root a Visual Studio or Windows SDK layout could use, because a false "not
+          # found" here would be read as "the image lacks the workload" and send the next
+          # diagnosis somewhere else entirely: VS2022 prefers Program Files, the older and
+          # shared trees live under Program Files (x86).
+          $roots = @('C:\Program Files\dotnet\sdk',
+                    'C:\Program Files\Microsoft Visual Studio',
+                    'C:\Program Files (x86)\Microsoft Visual Studio',
+                    'C:\Program Files (x86)\Windows Kits')
+          $hits = @()
+          foreach ($root in $roots) {
+            if (Test-Path $root) {
+              $found = @(Get-ChildItem -Path $root -Recurse -Filter 'Microsoft.Build.Packaging.Pri.Tasks.dll' `
+                -ErrorAction SilentlyContinue | Select-Object -First 3)
+              $hits += $found
+            }
+          }
+          if ($hits.Count -eq 0) {
+            Show 'pri toolset' 'no Microsoft.Build.Packaging.Pri.Tasks.dll under the SDK, Visual Studio or Windows Kits roots this image exposes, so MrtCore.PriGen.targets cannot be satisfied by any assembly path and the runner workload set is the blocker, not this project'
+          } else {
+            foreach ($hit in $hits) { Show 'pri toolset found' $hit.FullName }
+          }
+          $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
+          if (Test-Path $vswhere) {
+            $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+            if ($msbuild) { Show 'msbuild on this image' $msbuild } else { Show 'msbuild on this image' 'vswhere found no MSBuild carrying Microsoft.Component.MSBuild' }
+          } else {
+            Show 'msbuild on this image' 'no vswhere, so the Visual Studio toolset is not enumerable from this job'
+          }
+
       - name: Restore the application
         shell: pwsh
         run: |

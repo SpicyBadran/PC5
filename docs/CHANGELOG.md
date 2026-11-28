@@ -286,6 +286,19 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 - The five C# errors EXP-S lists are gone from the Windows job: `PC5.App` now compiles, and the failure that
   replaced them is the toolchain selection above — which is what makes this entry worth writing at all.
 
+- `.github/workflows/windows-app.yml` — the Windows job gained a read-only diagnostic step, `Report the PRI
+  toolset the failing target asks for`. After the working-directory fix the build fails loading
+  `Microsoft.Build.Packaging.Pri.Tasks.ExpandPriContent` from `C:\Program Files\dotnet\sdk\8.0.428\Microsoft\
+  VisualStudio\v17.0\AppxPackage\` — an `AppxPackage` toolset that ships with Visual Studio rather than with the
+  .NET SDK, and the `dotnet build` this job uses resolves `MSBuildExtensionsPath` to the SDK's own folder. Three
+  remedies are plausible and none is evidenced, so the job is now asked instead of the docs: it reads
+  `MSBuildExtensionsPath,VisualStudioVersion,PriToolsPath,AppxPackageDir` with `dotnet msbuild -getProperty` (from
+  inside `app/`, so the same binding rule applies), searches the SDK, both Program Files Visual Studio trees and the
+  Windows Kits for `Microsoft.Build.Packaging.Pri.Tasks.dll` by name, and runs `vswhere` for an MSBuild carrying
+  `Microsoft.Component.MSBuild`. Every finding is emitted as a workflow command, `if: always()` keeps it running
+  after a red build, and nothing it does can fail the job. `docs/engineering/WINDOWS_VALIDATION.md` gains the
+  reading rule; `EXP-U` records why a guess was not attempted.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory
