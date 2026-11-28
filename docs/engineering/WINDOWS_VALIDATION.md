@@ -46,6 +46,12 @@ speed, add `dotnet build tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release` 
 Record the SDK version printed by `dotnet --version` — the version is pinned *from a
 successful run*, not from assumption, so this line is where the pin comes from.
 
+**Run these commands from inside `app/`, and print `dotnet --version` before believing any pin.**
+`global.json` binds to the invocation's working directory, not to the project file's folder: `dotnet build
+app/src/PC5.App/…` from the repository root silently uses whatever SDK the machine defaults to. CI did exactly
+that for five runs and met `MSB4062` in `MrtCore.PriGen.targets`, naming a `sdk\11.0.100` toolset path no pin
+wrote (EXP-T). This procedure was always run from `app/`; the workflow was the one that drifted.
+
 **A vocabulary note for whoever edits these projects:** expect WPF words in a WinUI 3 codebase, and
 look for them before the compiler has to. The first compile of `PC5.App` produced two errors that were
    first compile of `PC5.App` produced two errors that were one sentence: `MainWindow = new MainWindow(...)`

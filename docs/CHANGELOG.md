@@ -275,6 +275,17 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   caught by a runner three commits later. Verified by writing the WPF assignment back into `App.xaml.cs`
   and watching the gate fail.
 
+- `.github/workflows/windows-app.yml` — every `dotnet` invocation in both jobs runs from **inside `app/`**, and
+  each job prints and judges the SDK it actually resolved. The cause is a property of `global.json` rather than of
+  this repository's versions: the file binds to the invocation's *working directory*, not to the project file's
+  folder, so `dotnet build app/src/PC5.App/PC5.App.csproj` from the repository root used the runner's default
+  preview SDK — and run `46156820577` said so by naming an assembly under `sdk\11.0.100` (a `v18.0`
+  `AppxPackage` toolset path) inside `MSB4062`, raised from `MrtCore.PriGen.targets(914)`. `setup-dotnet` had installed `8.0.4xx` every time; nothing consumed it. Note the
+  direction of the error: `docs/engineering/WINDOWS_VALIDATION.md` §2 has always told a human to run these commands
+  from `app/`, so CI had drifted from the procedure it documents, and the procedure was right.
+- The five C# errors EXP-S lists are gone from the Windows job: `PC5.App` now compiles, and the failure that
+  replaced them is the toolchain selection above — which is what makes this entry worth writing at all.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory

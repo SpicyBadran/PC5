@@ -110,20 +110,40 @@ jobs:
           global-json-file: app/global.json
 
       - name: Report the toolchain actually installed
+        # `dotnet --version` is printed from inside `app/`, because that is where the other
+        # steps run and that is what a global.json binds to (see the check below). Printing it
+        # from the repository root would report a number no step uses.
         shell: bash
         run: |
           mkdir -p build/logs build/app-trx
+          cd app
           dotnet --version
+          cd ..
           dotnet --list-sdks
 
-      - name: Restore
-        # Both projects: `dotnet test` needs the test project's own packages (xunit, the test
-        # SDK), and restoring only the library is how a run gets as far as "build succeeded"
-        # and then dies on a project nobody restored.
+      - name: Confirm the app tree resolves an SDK the Windows App SDK accepts
         shell: bash
         run: |
-          dotnet restore app/src/PC5.Core/PC5.Core.csproj
-          dotnet restore app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj
+          cd app
+          resolved=$(dotnet --version)
+          cd ..
+          echo "app/global.json resolves SDK $resolved"
+          case "$resolved" in
+            8.0.4*) : ;;
+            *) echo "::error::the app tree resolved $resolved, not the 8.0.4xx channel this workflow installs. A global.json binds to the invocation's working directory, not the project's directory, which is how run 46156820577 built app/ with the runner's default preview SDK 11.0.100 and paid for it in MrtCore.PriGen.targets. Run every dotnet step from inside app/." ;;
+          esac
+
+      - name: Restore
+        # Both projects, from inside `app/`: `dotnet test` needs the test project's own packages
+        # (xunit, the test SDK), and restoring only the library is how a run gets as far as "build
+        # succeeded" and then dies on a project nobody restored.
+        shell: bash
+        run: |
+          cd app
+          dotnet restore src/PC5.Core/PC5.Core.csproj
+          dotnet restore tests/PC5.Core.Tests/PC5.Core.Tests.csproj
+
+
 
       # Every dotnet step is quoted into a log and then annotated, because a hosted
       # runner's log body is served from a blob host many reviewers cannot reach
@@ -132,9 +152,11 @@ jobs:
       - name: Build
         shell: bash
         run: |
+          cd app
           status=0
-          dotnet build app/src/PC5.Core/PC5.Core.csproj -c Release --no-restore \
-            > build/logs/dotnet-core-build.log 2>&1 || status=$?
+          dotnet build src/PC5.Core/PC5.Core.csproj -c Release --no-restore \
+            > ../build/logs/dotnet-core-build.log 2>&1 || status=$?
+          cd ..
           cat build/logs/dotnet-core-build.log
           python3 tools/ci_annotations.py --in build/logs/dotnet-core-build.log --limit 25 --status $status
           exit $status
@@ -143,14 +165,16 @@ jobs:
         if: always()
         shell: bash
         run: |
+          cd app
           status=0
           # No `--no-build` here, deliberately: only `PC5.Core` was built above, and a test run
           # that skips the build of the *test* project fails for a reason that has nothing to do
           # with any assertion (run 46109851242, step 7). `dotnet test` builds what it needs and
           # restores nothing new, because the step above already restored it.
-          dotnet test app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore \
-            --logger "trx;LogFileName=core.trx" --results-directory build/app-trx \
-            > build/logs/dotnet-core-test.log 2>&1 || status=$?
+          dotnet test tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore \
+            --logger "trx;LogFileName=core.trx" --results-directory ../build/app-trx \
+            > ../build/logs/dotnet-core-test.log 2>&1 || status=$?
+          cd ..
           cat build/logs/dotnet-core-test.log
           # --status is what turns the reporter's silence into a statement: with no status it
           # cannot tell "this log was clean" from "this log made no sense", and the difference is
@@ -274,19 +298,36 @@ jobs:
           "OS      : $([System.Environment]::OSVersion.VersionString)"
           "Host    : $env:COMPUTERNAME"
           "Note    : virtualisation state is NOT queried here; that is a hardware claim"
+          Set-Location app
           dotnet --version
+          Set-Location ..
+
+      - name: Confirm the app tree resolves an SDK the Windows App SDK accepts
+        shell: pwsh
+        run: |
+          Set-Location app
+          $resolved = (dotnet --version) | Select-Object -Last 1
+          Set-Location ..
+          "app/global.json resolves SDK $resolved"
+          if ($resolved -notlike '8.0.4*') {
+            "::error::the app tree resolved $resolved, not the 8.0.4xx channel this workflow installs. A global.json binds to the invocation's working directory, not the project's directory, which is how run 46156820577 built app/ with the runner's default preview SDK 11.0.100 and paid for it in MrtCore.PriGen.targets. Run every dotnet step from inside app/."
+          }
 
       - name: Restore the application
         shell: pwsh
         run: |
-          dotnet restore app/src/PC5.App/PC5.App.csproj
-          dotnet restore app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj
+          Set-Location app
+          dotnet restore src/PC5.App/PC5.App.csproj
+          dotnet restore tests/PC5.Core.Tests/PC5.Core.Tests.csproj
+          Set-Location ..
 
       - name: Build PC5.exe
         shell: pwsh
         run: |
-          dotnet build app/src/PC5.App/PC5.App.csproj -c Release --no-restore -p:Platform=x64 *>&1 |
-            Tee-Object -FilePath build/logs/dotnet-app-build.log
+          Set-Location app
+          dotnet build src/PC5.App/PC5.App.csproj -c Release --no-restore -p:Platform=x64 *>&1 |
+            Tee-Object -FilePath ..\build\logs\dotnet-app-build.log
+          Set-Location ..
           $status = $LASTEXITCODE
           python tools/ci_annotations.py --in build/logs/dotnet-app-build.log --limit 25 --status $status
           exit $status
@@ -295,9 +336,11 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          dotnet test app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore `
-            --logger "trx;LogFileName=core-windows.trx" --results-directory build/app-trx *>&1 |
-            Tee-Object -FilePath build/logs/dotnet-app-test.log
+          Set-Location app
+          dotnet test tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore `
+            --logger "trx;LogFileName=core-windows.trx" --results-directory ..\build\app-trx *>&1 |
+            Tee-Object -FilePath ..\build\logs\dotnet-app-test.log
+          Set-Location ..
           $status = $LASTEXITCODE
           # This step used to have no annotation pass at all, which is why its only recorded
           # evidence was `Process completed with exit code 1.` -- a verdict with no reason.
@@ -314,9 +357,11 @@ jobs:
       - name: Publish the application folder
         shell: pwsh
         run: |
-          dotnet publish app/src/PC5.App/PC5.App.csproj -c Release --no-restore -p:Platform=x64 `
-            -p:RuntimeIdentifier=win-x64 --self-contained false -o build/app-publish *>&1 |
-            Tee-Object -FilePath build/logs/dotnet-app-publish.log
+          Set-Location app
+          dotnet publish src/PC5.App/PC5.App.csproj -c Release --no-restore -p:Platform=x64 `
+            -p:RuntimeIdentifier=win-x64 --self-contained false -o ..\build\app-publish *>&1 |
+            Tee-Object -FilePath ..\build\logs\dotnet-app-publish.log
+          Set-Location ..
           # Captured before the reporter runs: `$LASTEXITCODE` is the exit code of the *last*
           # native command, so a `python` call in between would have made it 0 and turned a
           # failed publish into a green step. The two preceding steps already captured first.

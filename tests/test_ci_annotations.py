@@ -313,6 +313,58 @@ class WiringTests(unittest.TestCase):
                                  "cannot parse is indistinguishable from a clean one")
         self.assertEqual([], offenders, "; ".join(offenders))
 
+    def test_every_dotnet_step_runs_where_the_global_json_binds(self):
+        """`global.json` binds to the invocation's working directory, not the project's folder.
+
+        That single sentence is the reason run `46156820577` failed in `MrtCore.PriGen.targets`
+        while this workflow *did* pin the SDK: `setup-dotnet` installed 8.0.4xx, and every step still
+        ran `dotnet build app/src/...` from the repository root, where no global.json applies, so MSBuild
+        came from the runner's default preview SDK 11.0.100 -- a path the annotation named outright.
+        So the rule is structural and it is checkable without a runner: inside a `run:` block, a
+        `dotnet` line must be preceded by `cd app` (or `Set-Location app`) and not have left it again.
+        `dotnet --list-sdks` is exempt because it deliberately reports the machine rather than the
+        build's selection, and so is quoted prose: the error message this workflow prints contains
+        the word `dotnet`, and a gate that flags a sentence about the rule is a gate that will be
+        edited rather than obeyed.
+        """
+        offenders, seen = [], 0
+        for shell, body in re.findall(r"shell: (bash|pwsh)\n[ ]{8}run: \|\n((?:[ ]{10}.*\n?)+)", self.text):
+            inside = False
+            for raw in body.splitlines():
+                line = raw.strip()
+                if line.startswith("#"):
+                    continue
+                if re.match(r"^(cd|Set-Location)\.?\s+\.?\.?/?app/?$", line):
+                    inside = True
+                elif re.match(r"^(cd|Set-Location) (\.\.)?\.?\.?/?$", line) and inside:
+                    inside = False
+                quoted_prose = line.lstrip().startswith(("#", '"', "'", "echo", "*)"))
+                if re.search(r"dotnet (build|test|restore|publish|--version)\b", line) \
+                        and "--list-sdks" not in line and not quoted_prose:
+                    seen += 1
+                    if not inside:
+                        offenders.append(f"{shell}: `{line[:72]}` runs outside app/")
+                    elif re.search(r"dotnet \w+ app/", line):
+                        offenders.append(f"{shell}: `{line[:72]}` still addresses app/ from the root")
+        self.assertGreaterEqual(seen, 8, f"only {seen} dotnet invocations found; the gate is vacuous")
+        self.assertEqual([], offenders, "; ".join(offenders))
+
+    def test_the_job_says_out_loud_which_sdk_it_resolved(self):
+        """A pin nobody prints is a pin nobody can audit after the fact.
+
+        The step exists because the mismatch was invisible for five runs: the workflow asked for
+        8.0.4xx, the tree floored at 8.0.100, and what actually compiled with was 11.0.100 -- all
+        three statements true at once, and none of them printed.
+        """
+        self.assertEqual(2, self.text.count("Confirm the app tree resolves an SDK the Windows App SDK accepts"),
+                         "both jobs must print and judge their resolved SDK")
+        self.assertIn("8.0.4*", self.text, "the guard's expected band is the one the Windows App SDK names")
+        self.assertIn("::error::the app tree resolved", self.text,
+                      "and it announces a mismatch as an annotation, because that is the only channel out")
+        self.assertNotIn("exit 1", self.text[self.text.index("Confirm the app tree resolves"):
+                                            self.text.index("Confirm the app tree resolves") + 2000],
+                         "the check reports: the build's own failure is the verdict, not this step's")
+
     def test_the_paths_filter_includes_the_new_tool(self):
         self.assertIn("tools/ci_annotations.py", self.text)
 
