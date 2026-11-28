@@ -38,6 +38,18 @@ FORBIDDEN_IN_CORE = (
     "DllImport",
 )
 
+#: WPF vocabulary that has no WinUI 3 meaning. Each entry is something PC5.App could write and
+#: the C# compiler alone would catch, which is precisely why it is listed here: this host has no
+#: compiler, and run 46156820577 proved that "the shell has never been compiled" is a state in
+#: which WPF habits survive. Application.MainWindow was the first of them.
+FORBIDDEN_IN_SHELL = (
+    "System.Windows.",                 # the WPF namespace, not Microsoft.UI.Xaml
+    "Application.Current.MainWindow",  # WPF's; WinUI 3's Application has no MainWindow
+    "MessageBox.Show",                 # WPF/WinForms; WinUI 3 shows a ContentDialog
+    "StartupUri",                      # WPF's App.xaml, which opens the window for you
+    "WindowStartupLocation",           # WPF's Window property
+)
+
 #: Claims the application tree must not make, at rest or in a test name.
 FORBIDDEN_CLAIMS = (
     "genuine PS5 operating system booted",
@@ -415,6 +427,24 @@ class BoundaryTests(unittest.TestCase):
                 if used:
                     offenders.append(f"{path.relative_to(REPO)} calls {used} without `using {namespace};`")
         self.assertEqual([], offenders, "; ".join(offenders))
+
+    def test_the_shell_writes_winui_and_not_wpf(self):
+        """A WPF word in a WinUI 3 project is a compile error, and a cheap one to refuse first.
+
+        The pair `MainWindow = new MainWindow(Host); MainWindow.Activate();` looked like ordinary
+        application code and was two errors (run `46156820577`), because `MainWindow` is a property
+        of WPF's `Application` and a *type name* in this project. No compiler on this host can
+        catch the next one of those, so a word list does, over code lines only: a comment that
+        explains why `Application.MainWindow` is wrong must not be refused for saying so.
+        """
+        for path in walk(SHELL, "*.cs"):
+            for line in code_lines(path.read_text(encoding="utf-8")):
+                for forbidden in FORBIDDEN_IN_SHELL:
+                    self.assertNotIn(forbidden, line,
+                                     f"{path.relative_to(REPO)}: {forbidden!r} is WPF; PC5.App is WinUI 3")
+        for path in walk(SHELL, "*.xaml"):
+            self.assertNotIn("StartupUri", path.read_text(encoding="utf-8"),
+                             f"{path.relative_to(REPO)}: WinUI 3 opens its window from OnLaunched, not App.xaml")
 
     def test_the_app_tree_carries_no_package_inputs(self):
         """A manifest or an asset in `app/` would move M29's work into M23 by the back door."""

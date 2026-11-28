@@ -266,6 +266,15 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 - `docs/EXPERIMENTS.md`: EXP-R's outcome recorded as measured rather than left pending, and EXP-Q's superseded
   inference still visible inside its own row.
 
+- `tests/test_pc5_app_structure.py::test_the_shell_writes_winui_and_not_wpf` — WPF vocabulary is refused in
+  `PC5.App`: `System.Windows.`, `Application.Current.MainWindow`, `MessageBox.Show`, `StartupUri`,
+  `WindowStartupLocation`, checked over `code_lines()` so a comment explaining why `Application.MainWindow`
+  is wrong is not itself flagged, plus a XAML rule that `App.xaml` carries no `StartupUri` (WinUI 3 opens
+  its window from `OnLaunched`). This is the general form of the run `46156820577` lesson: the host has no
+  C# compiler, so the classes of mistake a compiler would catch have to be caught lexically or they will be
+  caught by a runner three commits later. Verified by writing the WPF assignment back into `App.xaml.cs`
+  and watching the gate fail.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory
