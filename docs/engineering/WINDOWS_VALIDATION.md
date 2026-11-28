@@ -126,7 +126,11 @@ Four things, each of them learned from a run rather than assumed:
    `FileShare.Read` versus `FileShare.ReadWrite` in `FileLog` — Windows honours the mask, POSIX does not.
    If a case fails only on Windows, read its file-handle and encoding assumptions before suspecting the
    test. (Run `46153950435` found it; run `46154901478` showed 50 of 50 green after the fix; EXP-O, EXP-P.)
-7. **`global.json` and the CI channel are two different knobs.** `setup-dotnet` decides what is installed and
+7. **A blank in an error is a missing property, not a missing patch level.** If a Windows build fails with
+   `requires Microsoft.Windows.SDK.NET.Ref  or later` and no version, look at what the sentence could not
+   interpolate: the targets want `TargetPlatformMinVersion`. `PC5.App` declares it as of EXP-Q; a project that
+   copies this tree's TFM shape must too, or the error arrives with its number missing.
+8. **`global.json` and the CI channel are two different knobs.** `setup-dotnet` decides what is installed and
    `rollForward` decides what MSBuild selects from what is installed. A feature-band floor (`latestFeature`
    on `8.0.100`) will sit in band 1 politely while a newer SDK is already on the machine, and a dependency
    that requires band 3 or 4 will say so in its targets file rather than in your release notes. If a Windows

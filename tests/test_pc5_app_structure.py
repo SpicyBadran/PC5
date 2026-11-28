@@ -311,6 +311,36 @@ class BoundaryTests(unittest.TestCase):
         self.assertNotIn("<EnableMsixTooling>", project,
                          "the tooling switch only pulls in the targets that failed, with nothing to sign")
 
+    def test_a_platform_framework_states_its_minimum(self):
+        """A TFM ending in a platform version is a promise the targets have to price.
+
+        Both Windows build failures of run `46154901478`/`46155580834` printed
+        `This version of the Windows App SDK requires Microsoft.Windows.SDK.NET.Ref  or later`
+        with the required version *blank*: the targets derive it from `TargetPlatformMinVersion`
+        and this project declared none, so it had nothing to compare against and failed on the
+        arithmetic rather than on the SDK. A gate that reads the two together is the difference
+        between that being a compile-time fact and a hosted mystery.
+        """
+        offenders = []
+        for path in walk(SHELL, "PC5.App.csproj"):
+            root = ET.fromstring(path.read_text(encoding="utf-8"))
+            tfm = next((node.text.strip() for node in root.iter()
+                        if node.tag.endswith("TargetFramework")), "")
+            platform = re.search(r"-windows(\d+)\.(\d+)\.(\d+)", tfm)
+            if not platform:
+                continue
+            minimum = next((node.text.strip() for node in root.iter()
+                            if node.tag.endswith("TargetPlatformMinVersion")), "")
+            if not minimum:
+                offenders.append(f"{path.relative_to(REPO)} targets {tfm} and declares no TargetPlatformMinVersion")
+                continue
+            parts = tuple(int(bit) for bit in minimum.split(".")[:3])
+            wanted = tuple(int(bit) for bit in platform.groups())
+            self.assertLessEqual(parts, wanted,
+                                 f"{path.name}: TargetPlatformMinVersion {minimum} is above the "
+                                 f"target framework's platform {wanted}, which cannot both be true")
+        self.assertEqual([], offenders)
+
     def test_the_app_tree_carries_no_package_inputs(self):
         """A manifest or an asset in `app/` would move M29's work into M23 by the back door."""
         for name in ("Package.appxmanifest", "AppIcon.png", "StoreLogo.png"):

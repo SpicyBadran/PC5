@@ -213,6 +213,22 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   from `app/global.json` three commits earlier — a hand-corrected row corrected into a second drift, caught by
   reading the file rather than the prose.
 
+- `app/src/PC5.App/PC5.App.csproj` declares `<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>`.
+  The evidence is a blank inside a sentence: runs `46154901478` and `46155580834` both failed inside
+  `Microsoft.WindowsAppSDK.targets(76)` with *"This version of the Windows App SDK requires
+  Microsoft.Windows.SDK.NET.Ref  or later"* — no version, because the targets derive the required reference pack
+  from the platform minimum and this project declared none. The previous commit had applied that message's *other*
+  remedy (the SDK floor) and the run came back identical, which is recorded rather than hidden: reading advice has
+  a grammar, and picking one of two offered fixes is a hypothesis either way. One property per run, deliberately —
+  applying both and getting green would teach nothing about which one worked.
+- `tests/test_pc5_app_structure.py::test_a_platform_framework_states_its_minimum` — a `TargetFramework` carrying
+  a platform version must state a `TargetPlatformMinVersion`, and the minimum may not sit *above* the framework's
+  own platform. This is the arithmetic the SDK performs, now performed locally too, so the class of failure where
+  a dependency prints a sentence with a hole in it is caught before a Windows runner is asked to read it aloud.
+  It also caught its author three commits in a row: the comment written to explain this fix contained a `--`,
+  which is the MSB4024 defect `MarkupTests` exists for — the gate has now failed its own author twice on the same
+  page it was written to police.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory

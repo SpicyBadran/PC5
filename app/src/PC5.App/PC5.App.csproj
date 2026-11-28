@@ -24,6 +24,15 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <!-- The minimum the Windows App SDK itself documents, and the property whose absence this
+         line exists to cure. Runs 46154901478 and 46155580834 both failed this project inside
+         `Microsoft.WindowsAppSDK.targets(76)` with a sentence whose tell was a blank: it says "requires
+         Microsoft.Windows.SDK.NET.Ref  or later", and the version it wanted to print is empty,
+         because the targets compute the required reference-pack version from the platform
+         minimum and this project declared none. Setting it is also the honest thing to do for a
+         product: PC5's own docs name Windows 11 as the target host, so the floor below which the
+         application will not claim to run is now stated in the project that builds it. -->
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Pc5.App</RootNamespace>
     <AssemblyName>PC5</AssemblyName>
     <UseWinUI>true</UseWinUI>
