@@ -66,8 +66,20 @@ public class ServiceRegistryTests
         const string phrase = "already registered by ";
         var at = thrown.Message.IndexOf(phrase, StringComparison.Ordinal);
         Assert.True(at >= 0, $"the message does not use the phrase at all: {thrown.Message}");
-        Assert.StartsWith("FirstOwner", thrown.Message.Substring(at + phrase.Length),
-                         "the refusal named the registration being refused as the existing owner");
+        // Guarded rather than assumed, because `at` is -1 until the line above throws, and a
+        // `Substring` that runs off the end would report an ArgumentOutOfRange instead of this
+        // assertion's sentence — which is the whole point of writing the assertion down.
+        if (at >= 0)
+        {
+            // `Assert.StartsWith` is not used: xunit's overloads are (string, string) and
+            // (char, string), so the three-argument call below resolved to a Memory<char> overload and
+            // failed to compile on the runner (CS1503, EXP-AA). A failing test has to fail with its own
+            // message, so the check is spelled out.
+            var governed = thrown.Message.Substring(at + phrase.Length);
+            Assert.True(governed.StartsWith("FirstOwner", StringComparison.Ordinal),
+                        "the refusal named the registration being refused as the existing owner: "
+                        + thrown.Message);
+        }
         Assert.Contains("SecondOwner", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("remove the duplicate", thrown.NextStep, StringComparison.Ordinal);
         // …and the next step has to say which of the two registrations to delete, because "one

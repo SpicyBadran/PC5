@@ -380,6 +380,13 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- `app/tests/PC5.Core.Tests/ServiceRegistryTests.cs` — the file's own compile error, reported by the
+  runner: `Assert.StartsWith("FirstOwner", …, "…")` tried to bind to an overload xunit does not have
+  (`CS1503: Argument 1: cannot convert from 'string' to 'System.Memory<char>'`), which turned the
+  Windows job red for the wrong reason. `Assert.Contains(string, string, StringComparison)` exists and
+  `Assert.StartsWith(string, string, string)` does not; the assertion is spelled out instead, so it
+  fails with its own sentence. `EXP-AA` records it, and records that the same run proved the topology
+  fix — `app-windows` reported its own verdict where it had reported `skipped`.
 - `app/src/PC5.Core/Services/ServiceRegistry.cs` — the message thrown on a duplicate registration named
   the wrong party: `$"service {typeof(T).Name} is already registered by {service.GetType().Name}"`
   interpolates the *incoming* instance, so refusing `SecondOwner` for `IEngine` reported that the
