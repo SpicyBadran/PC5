@@ -45,6 +45,15 @@ DIAGNOSTIC = re.compile(
 TEST_FAILED = re.compile(r"^\s*(?:Failed|X)\s+(?P<name>[\w.]+)(?:\s+\[(?P<detail>[^\]]*)\])?\s*$")
 TEST_TALLY = re.compile(r"^(?P<verdict>Failed!|Passed!)\s+-\s+(?P<tally>.*)$")
 
+#: Python's own unittest runner, the shape `python3 -m unittest ...` leaves behind. This matters
+#: more than it looks: the structure gates of the `windows app` job are unittest runs, so a gate
+#: that fails on a real runner has to be as legible as a compile error. Run `46111098559` is the
+#: proof -- step 8 went red and the Checks tab said `Process completed with exit code 1` and
+#: nothing else, because the reporter only understood MSBuild and xunit.
+UNITTEST_CASE = re.compile(r"^(?P<kind>FAIL|ERROR): (?P<name>[\w.]+) \((?P<case>[^)]+)\)")
+UNITTEST_MESSAGE = re.compile(r"^(?P<kind>AssertionError|\w*Error|\w*Exception)(?:: ?(?P<message>.*))?$")
+UNITTEST_TALLY = re.compile(r"^(?P<verdict>FAILED|OK)(?: \((?P<counts>[^)]*)\))?$")
+
 #: The few non-compiler failures a build step can end with, which are otherwise invisible.
 TOOL_FAILURE = re.compile(
     r"^\s*(?:(?:MSB|NU|MSB\d+)\d+\s*:\s*)?"
@@ -75,8 +84,23 @@ def annotate(text: str, limit: int = 20, with_warnings: bool = False) -> list:
     printed them, so the first line stays the first thing a reader should fix.
     """
     errors, warnings = [], []
+    # The failing case's name is worth more than its traceback, so `FAIL: test_x` and the
+    # `AssertionError` two lines below it are reported as one finding: the reader wants to know
+    # which gate said no and what it said, in that order.
+    pending_case = None
     for raw in text.splitlines():
         line = raw.rstrip("\r")
+        case = UNITTEST_CASE.match(line)
+        if case:
+            pending_case = case.group("name")
+            continue
+        message = UNITTEST_MESSAGE.match(line.strip())
+        if message and pending_case:
+            detail = message.group("message") or ""
+            errors.append(("", "", f"failing gate {pending_case}"
+                           + (f": {detail}" if detail else f" ({message.group('kind')})"), "error"))
+            pending_case = None
+            continue
         tally = TEST_TALLY.match(line.strip())
         if tally:
             if tally.group("verdict") == "Passed!":
@@ -85,6 +109,15 @@ def annotate(text: str, limit: int = 20, with_warnings: bool = False) -> list:
                 # something the step asserted beyond what the record says
                 continue
             errors.insert(0, ("", "", f"{tally.group('verdict')} {tally.group('tally')}", "error"))
+            continue
+        unittest_tally = UNITTEST_TALLY.match(line.strip())
+        if unittest_tally and not line.startswith(" "):
+            # `FAILED (failures=1)` is the size of the finding, so it leads, exactly as the xunit
+            # tally does. `OK` produces nothing: a green run needs no annotation.
+            if unittest_tally.group("verdict") == "FAILED":
+                counts = unittest_tally.group("counts")
+                errors.insert(0, ("", "", "unittest "
+                                  + (f"({counts})" if counts else "reported a failure"), "error"))
             continue
         test = TEST_FAILED.match(line)
         if test:
@@ -146,7 +179,7 @@ def read_log(path: str) -> str:
 
 #: How many lines to quote when nothing was recognised. Small on purpose: an annotation is a
 #: pointer, and a wall of quoted log in the Checks tab buries the pointer.
-TAIL_LINES = 5
+TAIL_LINES = 8
 TAIL_WIDTH = 200
 
 

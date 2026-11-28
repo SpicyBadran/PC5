@@ -126,6 +126,26 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   `windows-latest` successfully, so the comment now records that, and records that the *build* of the
   same project failed for a reason this repository does not yet have in writing.
 
+- `tools/ci_annotations.py` also reads `unittest`'s own output now — `FAIL: test_x (module.Class.test_x)`
+  and the `AssertionError` beneath it are reported as one finding, `FAILED (failures=N)` leads it as the
+  size of the failure, and a green `OK` run still produces nothing. `TAIL_LINES` went 5 → 8, because a
+  `python -m unittest` failure block is exactly as long as the quote has to be for the assertion to land
+  inside it. This exists because the one step of the app job that is pure Python — the structure gates —
+  went red on the runner (`46111098559`, step 8) with `Process completed with exit code 1.` as its entire
+  record, and every local simulation of a built tree gives 54 OK. Not reproducible is not the same as
+  explained; the next run will say which gate and why, in words.
+- `.github/workflows/windows-app.yml` — the structure-gates step now quotes its output to
+  `build/logs/structure-gates.log`, cats it for a reader who can reach the run log, and passes it through
+  the reporter with `--status`, exactly like the four `dotnet` steps. `WiringTests.annotated_blocks` stopped
+  filtering to blocks containing `dotnet` for the same reason: the discipline belongs to annotated steps,
+  not to .NET ones.
+- **The hosted C# suite is green**: `46111098559` at `4496226` reports Restore, Build *and* Unit tests all
+  `success` — 50 cases executed on a real runner — and step 9 filed `app-evidence.json` derived from the
+  TRX, the `app` dimension's first passing evidence record. Artifact downloads were then tried and failed
+  (`gh api .../actions/artifacts/15249048548/zip` redirects to a blob host this sandbox cannot reach), so
+  the annotation channel is not a convenience: it is the only channel, which is what these two entries are
+  for.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory

@@ -103,6 +103,39 @@ class AnnotateTests(unittest.TestCase):
             self.assertIn("error NU1101", text, data[:4])
             self.assertEqual(1, len(ci_annotations.annotate(text)), data[:4])
 
+    def test_a_failing_python_gate_is_annotated_with_its_own_assertion(self):
+        """The structure gates are `unittest` runs, and they also fail on real runners.
+
+        Run `46111098559` went red at step 8 with no annotation but an exit code, which is the
+        same silence as the two build failures one step earlier: a gate that cannot be read is a
+        gate that cannot be fixed. `FAIL: name (case)` and the `AssertionError` under it are the
+        two lines that carry the finding, so they are reported as one.
+        """
+        log = ("F.\n"
+               "======================================================================\n"
+               "FAIL: test_every_file_in_the_tree_is_text_and_small "
+               "(tests.test_pc5_app_structure.TreeTests.test_every_file_in_the_tree_is_text_and_small)\n"
+               "The app tree holds source only.\n"
+               "----------------------------------------------------------------------\n"
+               "Traceback (most recent call last):\n"
+               '  File "/home/runner/work/PC5/PC5/tests/test_pc5_app_structure.py", line 141, in '
+               "test_every_file\n"
+               '    self.assertNotIn(b"\\x00", body, msg)\n'
+               "AssertionError: 0 found in b'MZ\\x90' : app/src/PC5.Core/bin/PC5.Core.dll looks binary\n"
+               "\n"
+               "----------------------------------------------------------------------\n"
+               "Ran 24 tests in 0.480s\n"
+               "\n"
+               "FAILED (failures=1)\n")
+        lines = ci_annotations.annotate(log)
+        self.assertEqual(2, len(lines), lines)
+        self.assertIn("unittest (failures=1)", lines[0], "the size of the finding leads")
+        self.assertIn("failing gate test_every_file_in_the_tree_is_text_and_small", lines[1])
+        self.assertIn("looks binary", lines[1], "and the assertion's own words are quoted")
+        self.assertNotIn("Traceback", " ".join(lines))
+        self.assertEqual([], ci_annotations.annotate("Ran 24 tests in 0.444s\n\nOK\n"),
+                         "a green gate run produces nothing")
+
     def test_a_failing_test_is_annotated_by_name(self):
         """A red assertion says something about behaviour; `exit code 1` says nothing.
 
@@ -139,20 +172,17 @@ class CLITests(unittest.TestCase):
 
     def test_a_step_that_failed_with_nothing_recognised_says_so(self):
         """Silence from a red step is the exact ambiguity that hid two real failures."""
-        log = ("  Determining projects to restore...\n"
-               "  Restored /home/runner/app/src/PC5.App/PC5.App.csproj (in 4.2 sec).\n"
-               "  1 of 2 projects are up-to-date for restore.\n"
-               "  PC5.Core -> bin/Release/net8.0/PC5.Core.dll\n"
-               "  LaunchSettingsProfile: warning : no profile\n"
-               "  XamlCompiler : task failed\n"
-               "Build FAILED.\n")
+        filler = [f"  noise line {index}\n"
+                  for index in range(ci_annotations.TAIL_LINES + 3 - 2)]
+        log = "  Determining projects to restore...\n" + "".join(filler) + "Build FAILED.\n"
         self.assertEqual([], ci_annotations.annotate(log), "no diagnostic shape is matched")
         reported = self.run_tool("--in", "-", "--status", "1", stdin=log).stdout
         self.assertIn("no compiler or test diagnostic recognised", reported)
         self.assertIn("Build FAILED.", reported, "the tail is quoted, because the tail is the reason")
-        self.assertIn("XamlCompiler", reported)
         self.assertNotIn("Determining projects", reported,
                          "and only the last lines of it, not the whole log")
+        self.assertIn(f"last {ci_annotations.TAIL_LINES} line(s)", reported,
+                      "the cap is stated in the finding, so a reader knows it is a quote")
         silent = self.run_tool("--in", "-", "--status", "0", stdin=log).stdout
         self.assertEqual("", silent.strip(), "a passing step produces nothing at all")
 
@@ -211,7 +241,10 @@ class WiringTests(unittest.TestCase):
         found = []
         for match in self.BLOCKS.finditer(self.text):
             shell, body = match.group(1), match.group(2)
-            if "dotnet" in body and "ci_annotations.py" in body:
+            if "ci_annotations.py" in body:
+                # not filtered to `dotnet` steps: the structure gates are python, and the run
+                # that taught this file how to read a log failed in one of *those*, where the
+                # same verdict-capture discipline applies.
                 found.append((shell, body))
         return found
 
@@ -226,8 +259,8 @@ class WiringTests(unittest.TestCase):
         per block is the property; a substring anywhere in the file was decoration.
         """
         blocks = self.annotated_blocks()
-        self.assertGreaterEqual(len(blocks), 5,
-                                f"expected the five annotated dotnet steps, found {len(blocks)}")
+        self.assertGreaterEqual(len(blocks), 6,
+                                f"expected every annotated step, found {len(blocks)}")
         offenders = []
         for shell, body in blocks:
             call = body.index("ci_annotations.py")
@@ -247,10 +280,16 @@ class WiringTests(unittest.TestCase):
 
     def test_the_structure_gates_run_even_when_the_build_failed(self):
         """The boundary and claim gates need no .NET, so a compile failure must not hide them."""
-        block = self.text[self.text.index("Application structure gates"):]
-        self.assertIn("if: always()", block[:200])
-        self.assertIn("tests.test_ci_annotations", block[:400],
+        start = self.text.index("Application structure gates")
+        rest = self.text[start:]
+        cut = rest.index("\n      - name:", 10) if "\n      - name:" in rest[10:] else len(rest)
+        block = rest[:cut]
+        self.assertIn("if: always()", block[:120],
+                      "a step whose condition is the default is a step a red build skips")
+        self.assertIn("tests.test_ci_annotations", block,
                       "the reporter that makes failures legible is itself part of the dimension")
+        self.assertIn("--status $status", block,
+                      "and it has to know the gates failed, or its silence reads as a pass")
 
     def test_the_record_steps_create_their_output_directory(self):
         """The first hosted run failed here: `tee build/…` with no `build/`, because the step
