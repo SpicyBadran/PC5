@@ -224,14 +224,57 @@ class BoundaryTests(unittest.TestCase):
                                  f"{path.relative_to(REPO)} touches {forbidden}: that belongs in PC5.App/Platform")
 
     def test_the_shell_is_the_deliverable_and_declares_its_platform(self):
+        """The packaging assertions here are the runner's words, not a preference.
+
+        This test used to *require* `<WindowsPackageType>MSIX</WindowsPackageType>`, and that
+        requirement is what made the first real Windows build fail: run `46153950435` died inside
+        the Windows App SDK's own targets with `Microsoft.Build.Msix.Packaging.targets(157,5):
+        error : Improper project configuration: no AppxManifest is specified`. A manifest needs
+        package identity and logo assets; assets are binary; the app tree is source only. `M29`
+        owns the package, the manifest and the signature, in that order, with the signing identity
+        held outside this repository. So M23 ships the executable it is named for, and the gate
+        now refuses the conflation rather than demanding it.
+        """
         project = (SHELL / "PC5.App.csproj").read_text(encoding="utf-8")
         self.assertIn("<AssemblyName>PC5</AssemblyName>", project, "the product is PC5.exe")
         self.assertIn("<OutputType>WinExe</OutputType>", project)
         self.assertIn("<UseWinUI>true</UseWinUI>", project)
-        self.assertIn("<WindowsPackageType>MSIX</WindowsPackageType>", project)
         self.assertIn("<Platforms>x64</Platforms>", project)
         self.assertIn("-windows10.0.19041.0", project)
         self.assertIn('<ProjectReference Include="..\\PC5.Core\\PC5.Core.csproj" />', project)
+        self.assertIn("<WindowsPackageType>None</WindowsPackageType>", project,
+                      "unpackaged is what this project builds as, per the error quoted above")
+        self.assertNotIn("<WindowsPackageType>MSIX</WindowsPackageType>", project,
+                         "an unsigned build must not invoke the MSIX packaging targets: that is M29")
+        self.assertNotIn("<EnableMsixTooling>", project,
+                         "the tooling switch only pulls in the targets that failed, with nothing to sign")
+
+    def test_the_app_tree_carries_no_package_inputs(self):
+        """A manifest or an asset in `app/` would move M29's work into M23 by the back door."""
+        for name in ("Package.appxmanifest", "AppIcon.png", "StoreLogo.png"):
+            self.assertEqual([], walk(SHELL, name),
+                             f"{name} belongs with the signing identity, which lives outside this repository")
+        binaries = [path.name for path in walk(SHELL)
+                    if path.suffix.lower() in (".png", ".jpg", ".ico", ".appx", ".msix", ".pri")]
+        self.assertEqual([], binaries, "packaging payloads found in the source tree: " + ", ".join(binaries))
+
+    def test_the_file_log_shares_its_file_the_way_windows_requires(self):
+        """The one product change this branch made because Linux could not see the bug.
+
+        Windows locks files against the sharing mask on each handle; POSIX does not. A writer
+        opened with `FileShare.Read` is therefore fine on the runner that built this code for
+        four runs and broken on the platform the product is *for*: the diagnostics view of a live
+        PC5.exe, or a second component appending to the same log, would throw IOException.
+        `SettingsAndLogTests.TheLevelFilterCountsWhatItRefused` is where that surfaced, failing on
+        the Windows job of run `46153950435` while the same 50 assertions passed on Linux.
+        """
+        text = (CORE / "Logging" / "Log.cs").read_text(encoding="utf-8")
+        self.assertIn("FileAccess.Write, FileShare.ReadWrite", text,
+                      "a log that locks out its own readers is not a diagnostics surface")
+        self.assertIn("FileAccess.Read, FileShare.ReadWrite", text,
+                      "and reading it back must survive a writer that has not been disposed")
+        self.assertNotIn("File.ReadLines(", text,
+                         "which opens with FileShare.Read and so conflicts with a live writer handle")
 
     def test_the_window_holds_no_policy_of_its_own(self):
         code = (SHELL / "MainWindow.xaml.cs").read_text(encoding="utf-8")

@@ -103,6 +103,43 @@ class AnnotateTests(unittest.TestCase):
             self.assertIn("error NU1101", text, data[:4])
             self.assertEqual(1, len(ci_annotations.annotate(text)), data[:4])
 
+    def test_the_xunit_assertion_under_a_failure_is_part_of_the_finding(self):
+        """`Failed X [42 ms]` says something was red; the two lines below say what.
+
+        The Windows job of run `46153950435` produced exactly this shape and the reporter turned
+        it into a name plus `Error Message:`, which is the heading and not the content. A name
+        without its message invites a re-run; a message without its name invites a wrong fix.
+        """
+        log = ("  Failed Pc5.Core.Tests.A.B [42 ms]\n"
+               "  Error Message:\n"
+               "   Assert.Equal() Failure: Values differ\n"
+               "Expected: 2\n"
+               "Actual:   0\n"
+               "  Stack Trace:\n"
+               "     at Pc5.Core.Tests.A.B() in /app/tests/A.cs:line 88\n\n"
+               "Failed!  - Failed:     1, Passed:    49, Skipped:     0, Total:    50\n")
+        lines = ci_annotations.annotate(log)
+        self.assertEqual(2, len(lines), lines)
+        self.assertIn("Assert.Equal() Failure: Values differ", lines[1])
+        self.assertNotIn("Error Message", " ".join(lines), "a heading is not a finding")
+        self.assertNotIn("Stack Trace", " ".join(lines))
+        self.assertNotIn("line 88", " ".join(lines), "the trace is for the log, not the annotation")
+
+    def test_a_build_error_with_no_code_is_still_a_build_error(self):
+        """`…Msix.Packaging.targets(157,5): error : Improper project configuration` — MSBuild writes
+        that with no diagnostic id at all, and the first version of the pattern required one, so
+        the sentence that named the Windows blocker arrived as a fallback quote of the log's tail.
+        """
+        log = ("C:\\Users\\runner\\.nuget\\packages\\microsoft.windowsappsdk\\1.6.240829007\\buildTransitive"
+               "\\Microsoft.Build.Msix.Packaging.targets(157,5): error : Improper project configuration: "
+               "no AppxManifest is specified [C:\\a\\PC5\\PC5\\app\\src\\PC5.App\\PC5.App.csproj]\n")
+        lines = ci_annotations.annotate(log)
+        self.assertEqual(1, len(lines), lines)
+        self.assertTrue(lines[0].startswith("::error file="), lines[0])
+        self.assertIn(",line=157::", lines[0])
+        self.assertIn("Improper project configuration", lines[0])
+        self.assertNotIn("None:", lines[0], "an absent id must not be printed as one")
+
     def test_a_failing_python_gate_is_annotated_with_its_own_assertion(self):
         """The structure gates are `unittest` runs, and they also fail on real runners.
 
@@ -149,7 +186,8 @@ class AnnotateTests(unittest.TestCase):
         self.assertEqual(2, len(lines), lines)
         self.assertTrue(all(line.startswith("::error::") for line in lines), lines)
         self.assertIn("a_corrupt_file_is_quarantined", lines[0])
-        self.assertIn("[12 ms]", lines[0], "the runner's own detail is quoted, not summarised")
+        self.assertIn("(12 ms)", lines[0], "the runner's timing is kept, in its own parentheses")
+        self.assertNotIn("[12 ms]", lines[0], "and not echoed twice")
 
     def test_the_tally_leads_and_a_green_tally_is_not_an_annotation(self):
         failed = ci_annotations.annotate(
