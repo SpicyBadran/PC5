@@ -11,6 +11,16 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- `Build PC5.exe` has succeeded on a Windows runner for the first time in this branch's history
+  (run `46160858859` at `e1ef973`: all thirteen steps of `app-windows` green, `core-portable` and
+  `structure-gates` green on the same commit, `Test the core on Windows` green in its sixth run).
+  `docs/EXPERIMENTS.md` `EXP-W` carries the verdict and, more usefully, what a green build step does
+  *not* certify.
+- The Windows deliverable step files `PC5.exe`'s byte length and hash as an annotation, and the
+  evidence-record step files its own headline numbers, because both facts otherwise live only in a
+  log body and an artifact this sandbox cannot fetch: the run's `pc5-app-windows` artifact exists at
+  10,234,414 bytes and `…/actions/artifacts/15270295453/zip` answers 302 to
+  `productionresultssa18.blob.core.windows.net`, where the TLS handshake fails.
 - Two gates that read the workflow instead of trusting it (`tests/test_ci_annotations.py`):
   `test_the_app_builds_with_a_discovered_msbuild_not_a_hardcoded_one` requires the `Build PC5.exe`
   step to take its MSBuild from the discovery step's output, not to call `dotnet build` on
@@ -72,6 +82,15 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   (closes debt D-6).
 
 ### Changed
+- `Confirm the deliverable is named PC5.exe and hash what was produced` went from `if: always()` with
+  an unconditional exit 0 to `if: success()` with `exit 1` when neither `build/app-publish` nor
+  `app/src/PC5.App/bin` contains the executable. It had printed `NOT PRODUCED` and passed, which is a
+  verdict no reader can see and no check can enforce: M23's title is that file, so the step that
+  speaks for it must be able to redden the job. The evidence-record step gained the same property
+  (a missing `app-windows-evidence.json` is now an error rather than an absent file).
+- `M23`'s `evidence[]` in `docs/architecture/roadmap.json` is no longer empty: the experiment
+  register, the owner's validation procedure and the boundary gates are filed against it, and its
+  note records which acceptance line the hosted run meets and why the state stays `in_progress`.
 - `Build PC5.exe` builds with the Visual Studio `MSBuild.exe` the probe discovers, handed over as a
   job-level `PC5_MSBUILD` env at run time rather than written into `app/`. The reason is a resolution
   rule and not a preference: `MrtCore.PriGen.targets` loads `ExpandPriContent` from
@@ -328,6 +347,14 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- A gate written to keep the new annotation honest nearly shipped the bug it was meant to catch: the
+  first draft interpolated `$rec.maximum_evidence_level`, `$rec.milestone`, `$rec.tests_passed` and
+  `$rec.tests_total`, and `tools/app_evidence.py` emits none of those — `ConvertFrom-Json` returns
+  `$null` for a missing property, so the step would have filed `evidence record: subsystem app-windows,
+  status , tests /, claim ceiling` and looked like a record. `test_the_annotation_reads_only_keys_the_record_has`
+  now reads the record's schema out of the tool and rejects any key the step uses that the tool does
+  not write, and the step reads `status_reason`, `milestones`, `tests.passed`/`tests.executed` and
+  `limitations[0]`, escaped against the workflow-command syntax that would otherwise swallow `%`.
 - The structure gate added in the same window as the ADR-035 follow-up was written against a `read()`
   helper `tests/test_pc5_app_structure.py` does not define, and raised `NameError` on its first run.
   It is listed here because the failure mode is the one this project keeps meeting: a gate that errors

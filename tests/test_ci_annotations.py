@@ -305,6 +305,38 @@ class WiringTests(unittest.TestCase):
                              f"{path.relative_to(REPO)} names a host directory; PC5.App must build "
                              "wherever its toolset happens to live, so the discovery belongs in CI")
 
+    def test_the_deliverable_assertion_can_fail_and_is_readable(self):
+        # M23's title is the deliverable, so the step that checks it must be able to fail the job and
+        # must file the fact in the one channel a reviewer can always read. A 10 MB artifact is not
+        # evidence to a sandbox whose `…/artifacts/<id>/zip` redirects to a blob host that fails TLS.
+        run = (REPO / ".github/workflows/windows-app.yml").read_text()
+        m = re.search(r"  - name: Confirm the deliverable[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(m, "no deliverable-hash step in the Windows job")
+        body = m.group(1)
+        self.assertNotIn("if: always()", body,
+                         "an existence claim that runs on a cancelled build can only print, so it "
+                         "certifies nothing; `success()` is the condition under which it means something")
+        self.assertIn("exit 1", body, "a build that produced no PC5.exe must redden the job")
+        self.assertIn("::error::", body, "and say which of the two roots it searched")
+        self.assertIn("::notice::PC5.exe", body,
+                      "size and hash must reach an annotation; the log body is not reachable from here")
+
+    def test_the_annotation_reads_only_keys_the_record_has(self):
+        # A `ConvertFrom-Json` property that does not exist interpolates to nothing, so a step can
+        # file a confident-looking record with four blank fields. The keys come from the tool.
+        tool = (REPO / "tools/app_evidence.py").read_text()
+        block = tool[tool.index("def build(args"):]
+        keys = set(re.findall(r'^\s+"([a-z_]+)":', block, re.M))
+        self.assertGreater(len(keys), 8, "could not read the record schema out of app_evidence.py")
+        run = (REPO / ".github/workflows/windows-app.yml").read_text()
+        m = re.search(r"  - name: File the Windows evidence record[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(m, "no Windows evidence-record step")
+        used = set(re.findall(r"\$rec\.([A-Za-z_]+)", m.group(1)))
+        self.assertTrue(used, "the step should read the record it just filed")
+        self.assertEqual(sorted(used - keys), [],
+                         f"the record has no {sorted(used - keys)}; keys are {sorted(keys)} — "
+                         "add the field to tools/app_evidence.py first, or read an existing one")
+
     def test_every_dotnet_build_step_is_annotated(self):
         self.assertGreaterEqual(self.text.count("ci_annotations.py"), 3,
                                 "core build, app build and the publish step all need the "

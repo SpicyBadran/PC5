@@ -448,22 +448,41 @@ jobs:
       # M29 owns a signing identity that deliberately does not live in this repository. The hash
       # step therefore reads the build output, and says which directory it read.
 
+      # The deliverable assertion, and it is allowed to fail. A step that prints "NOT PRODUCED"
+      # and exits 0 turns M23's own title into a log line nobody can read: the artifact zip is served
+      # from a blob host this sandbox and many reviewers cannot reach (verified again at run
+      # `46160858859`, where a 10 MB `pc5-app-windows` artifact exists but `…/artifacts/<id>/zip`
+      # 302s to `productionresultssa18.blob.core.windows.net`, which fails TLS). So the fact is
+      # filed as an annotation, which the API does return, and the absence is an error.
       - name: Confirm the deliverable is named PC5.exe and hash what was produced
-        if: always()
+        # `success()`, not `always()`: the claim this step makes is "a green build produced the
+        # executable M23 is named for", which is only a claim after a green build. On a red build the
+        # job is already red at that step, and the evidence and upload steps below keep `always()` so
+        # the logs still arrive.
+        if: success()
         shell: pwsh
         run: |
-          $built = @(Get-ChildItem -Path app/src/PC5.App/bin -Recurse -Filter PC5.exe -ErrorAction SilentlyContinue)
-          $exe = if (Test-Path build/app-publish/PC5.exe) { 'build/app-publish/PC5.exe' }
-                 elseif ($built.Count -gt 0) { $built[0].FullName } else { $null }
-          "deliverable looked for in: build/app-publish, then app/src/PC5.App/bin"
-          if ($exe) {
-            "PC5.exe  : $((Get-Item $exe).Length) bytes"
-            Get-ChildItem -Recurse (Split-Path $exe) -Include *.exe,*.msix,*.appx,*.pri |
-              ForEach-Object { "{0,-12} {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0,12), $_.Name } |
-              Tee-Object -FilePath build/app-hashes.txt
-          } else {
-            "NOT PRODUCED: this run did not build PC5.exe; nothing is claimed about packaging"
+          $roots = @('build/app-publish', 'app/src/PC5.App/bin')
+          $found = @()
+          foreach ($r in $roots) {
+            if (Test-Path $r) { $found += @(Get-ChildItem -Path $r -Recurse -Filter PC5.exe -ErrorAction SilentlyContinue) }
           }
+          if ($found.Count -eq 0) {
+            "::error::PC5.exe was not found under $($roots -join ' or '), so this run does not satisfy M23 whatever step 8 said: a successful MSBuild invocation that produced no executable is a packaging question, not a build verdict"
+            exit 1
+          }
+          $exe = $found[0]
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          $dir = $exe.DirectoryName
+          $lines = Get-ChildItem -Recurse $dir -Include *.exe,*.msix,*.appx,*.pri |
+            ForEach-Object { "{0,-12} {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0,12), $_.Name }
+          $lines | Tee-Object -FilePath build/app-hashes.txt
+          # One annotation per fact a reader cannot get from the artifact: where the file is, how
+          # big it is, and its hash. `::error::`/`::notice::` are workflow commands, so the message
+          # body must not contain `%` or a newline; hashes and paths cannot contain either, and
+          # `Substring(0,12)` keeps the hex fixed-width.
+          "::notice::PC5.exe: $($exe.Length) bytes, sha256 $($hash.Substring(0,16)) under $dir"
+          "::notice::hashed siblings: $($lines.Count) file(s), directory listing archived in build/app-hashes.txt"
 
       - name: File the Windows evidence record from the result file
         if: always()
@@ -471,7 +490,23 @@ jobs:
         run: |
           python tools/app_evidence.py --trx build/app-trx/core-windows.trx `
             --out build/app-windows-evidence.json --subsystem app-windows --milestone M23
-          if (Test-Path build/app-windows-evidence.json) { Get-Content build/app-windows-evidence.json }
+          if (Test-Path build/app-windows-evidence.json) {
+            Get-Content build/app-windows-evidence.json
+            # Same reason as the deliverable step: the JSON itself is only in the artifact, and the
+            # artifact is unreachable. The record's headline numbers are filed where they can be read.
+            # Keys are read from `build()` in tools/app_evidence.py and from nowhere else, and
+            # `tests_passed` / `maximum_evidence_level` do not exist there -- an annotation that
+            # interpolates a missing key prints four blanks and reads like a record, which is the
+            # failure mode `test_the_annotation_reads_only_keys_the_record_has` exists to prevent.
+            $rec = Get-Content build/app-windows-evidence.json -Raw | ConvertFrom-Json
+            $Esc = { param($s) ("$s" -replace '[\r\n]+', ' ' -replace '%', '%25') }
+            $why = & $Esc $rec.status_reason
+            $ceiling = & $Esc $rec.limitations[0]
+            "::notice::evidence record: subsystem $($rec.subsystem), status $($rec.status) ($why), milestones $($rec.milestones -join ','), tests $($rec.tests.passed)/$($rec.tests.executed) passed, $($rec.tests.failed) failed, ceiling: $ceiling"
+          } else {
+            "::error::app_evidence.py produced no record, so the Windows half of M24 has nothing to file"
+            exit 1
+          }
 
       - name: Upload the application artifacts
         if: always()
