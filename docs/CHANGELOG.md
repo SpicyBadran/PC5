@@ -380,6 +380,21 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- `app/src/PC5.Core/Services/ServiceRegistry.cs` — the message thrown on a duplicate registration named
+  the wrong party: `$"service {typeof(T).Name} is already registered by {service.GetType().Name}"`
+  interpolates the *incoming* instance, so refusing `SecondOwner` for `IEngine` reported that the
+  contract was already held by `SecondOwner`. The behaviour was always right and the explanation was
+  not, which is what the new `ServiceRegistryTests` case caught: it asserts the noun the phrase
+  `"already registered by"` governs, not merely that something threw. The sentence now names the
+  holder and mentions the newcomer after a semicolon, and the next step still says which of the two
+  lines to delete — `rather than the first`, asserted as well.
+- `.github/workflows/windows-app.yml` — `app-windows` no longer carries `needs: core-portable`. The run
+  at `a2a20c8` is the demonstration: one failing xunit case in the portable job made the Windows job
+  report `skipped`, so `Build PC5.exe` went unmeasured for a defect in another job's *test step* — the
+  topology defect `EXP-N` records as fixed, which it was for the repository gates and not for this edge.
+  `needs: []` is explicit, `test_the_windows_job_cannot_be_erased_by_the_portable_one` reads the graph
+  from the file's own text (no `yaml` import: pyyaml is not guaranteed on every host, and a gate that
+  cannot import is a gate that quietly stops), and nothing may sit downstream of `app-windows` either.
 - `docs/EXPERIMENTS.md` — `EXP-Q`'s row had been rendering as a truncated row plus a stray paragraph
   since `fe57972` annotated it *in place*: the script's matched text ran 1,298 characters past the
   intended end, so the row lost four cells (Status, Evidence, Next) and the annotation landed between

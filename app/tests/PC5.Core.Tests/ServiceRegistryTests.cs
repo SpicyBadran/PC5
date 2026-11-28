@@ -59,8 +59,20 @@ public class ServiceRegistryTests
         // which registration to remove.
         Assert.Contains("IEngine", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("already registered", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("FirstOwner", thrown.Message, StringComparison.Ordinal);
+        // Not `Assert.Contains("FirstOwner", …)`: that passes if the sentence merely mentions the
+        // existing owner somewhere, including in a clause that blames it for the newcomer. The owner
+        // has to be the noun the phrase "already registered by" actually governs — which is the
+        // assertion that failed, on the message this file was written against.
+        const string phrase = "already registered by ";
+        var at = thrown.Message.IndexOf(phrase, StringComparison.Ordinal);
+        Assert.True(at >= 0, $"the message does not use the phrase at all: {thrown.Message}");
+        Assert.StartsWith("FirstOwner", thrown.Message.Substring(at + phrase.Length),
+                         "the refusal named the registration being refused as the existing owner");
+        Assert.Contains("SecondOwner", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("remove the duplicate", thrown.NextStep, StringComparison.Ordinal);
+        // …and the next step has to say which of the two registrations to delete, because "one
+        // contract, one owner" alone does not distinguish removing this line from removing the first.
+        Assert.Contains("rather than the first", thrown.NextStep, StringComparison.Ordinal);
         Assert.Equal(Pc5ErrorCategory.Internal, thrown.Category);
 
         // And the refusal must be a refusal, not a replacement: whoever registered first still owns

@@ -26,9 +26,19 @@ public sealed class ServiceRegistry
 
         if (!services.TryAdd(typeof(T), service))
         {
+            // Name the owner that holds the contract, not the registration being refused. The sentence
+            // used to interpolate `service.GetType().Name`, which on this branch is the *newcomer*, so
+            // the error told a developer that `IEngine` was already registered by the very object they
+            // had just tried to add — while correctly refusing it. `ServiceRegistryTests` caught that by
+            // asserting the message rather than only that something threw: a refusal with a lying
+            // explanation passes the weak assertion and fails this one.
+            var holder = services.TryGetValue(typeof(T), out var existing)
+                ? existing.GetType().Name
+                : "an owner this snapshot could not read";
             throw new Pc5Exception(
                 Pc5ErrorCategory.Internal,
-                $"service {typeof(T).Name} is already registered by {service.GetType().Name}",
+                $"service {typeof(T).Name} is already registered by {holder}; "
+                + $"this registration came from {service.GetType().Name}",
                 "one contract, one owner: remove the duplicate registration rather than the first one");
         }
     }

@@ -439,6 +439,48 @@ class WiringTests(unittest.TestCase):
     def test_the_paths_filter_includes_the_new_tool(self):
         self.assertIn("tools/ci_annotations.py", self.text)
 
+    def test_the_windows_job_cannot_be_erased_by_the_portable_one(self):
+        # EXP-N's rule, applied to the exception it left behind. A repository that has *written down*
+        # "a failure in the first must not be reported as a failure of the second" still has to be
+        # checked for the case where the second job is skipped instead: `a2a20c8` had one failing
+        # xunit case in `core-portable`, and the Windows half of the evidence reported `skipped`, so
+        # `Build PC5.exe` went unmeasured for a defect in somebody else's step.
+        # Parsed from the text rather than a YAML library: `tests/` may not import `yaml`, because
+        # pyyaml is not installed on every host that runs these gates and a check that cannot import is
+        # a check that quietly stops running. The job graph is three lines per job; this reads them.
+        body = (REPO / ".github/workflows/windows-app.yml").read_text()
+        needs = {}
+        current = None
+        for line in body.splitlines():
+            job = re.match(r"^  ([a-z][a-z0-9-]*):$", line)
+            if job:
+                current = job.group(1)
+                needs.setdefault(current, [])
+                continue
+            edge = re.match(r"^\s+needs:\s*(.*)$", line)
+            if edge and current is not None:
+                value = edge.group(1).strip()
+                needs[current] = [] if value in ("[]", "") else [
+                    v.strip().strip("'").strip('"') for v in value.strip("[]").split(",") if v.strip()]
+            if re.match(r"^  [a-z][a-z0-9-]*:$", line) or re.match(r"^[a-z]", line):
+                if re.match(r"^[a-z]", line):
+                    current = None
+        self.assertIn("app-windows", needs, "the job graph could not be read; the gate is vacuous")
+        for name, parents in needs.items():
+            if name in ("app-windows", "structure-gates"):
+                self.assertEqual(parents, [],
+                                 f"{name} must not depend on a job whose verdict it is not allowed to "
+                                 "inherit; if the ordering seems useful, say what it protects instead")
+        downstream = [n for n, parents in needs.items() if "app-windows" in parents]
+        self.assertEqual(downstream, [],
+                         "nothing may sit downstream of the only job that can measure PC5.exe "
+                         f"(found: {downstream})")
+        # The comment is the record of why, so a future editor cannot re-add the edge as cleanup.
+        body = (REPO / ".github/workflows/windows-app.yml").read_text()
+        i = body.index("  app-windows:")
+        self.assertIn("No `needs`", body[i:i + 1200],
+                      "the reason has to be in the file, not only in a test message")
+
     def test_the_structure_gates_are_a_job_that_nothing_can_gate(self):
         """A red python gate must not be able to erase the Windows half's evidence.
 

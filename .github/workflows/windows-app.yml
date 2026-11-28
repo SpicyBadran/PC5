@@ -277,7 +277,13 @@ jobs:
     name: PC5.exe builds and packages on Windows
     runs-on: windows-latest
     timeout-minutes: 35
-    needs: core-portable
+    # No `needs`. Run `a2a20c8` is why: one failing xunit case in `core-portable` reddened that job
+    # and this one reported `skipped`, so the Windows half — the only place `PC5.exe` can be measured
+    # at all — had no verdict for a defect in the portable half's *test step*, which is precisely the
+    # confusion `EXP-N` was written to end. The ordering was never load-bearing either: this job
+    # restores, builds and tests `PC5.Core` itself, from the same commit, and the pins it depends on
+    # are `app/global.json` and the csproj, not a green tick on another runner.
+    needs: []
     steps:
       - name: Check out the commit under test
         uses: actions/checkout@v4
