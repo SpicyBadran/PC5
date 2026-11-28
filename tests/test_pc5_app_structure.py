@@ -341,6 +341,43 @@ class BoundaryTests(unittest.TestCase):
                                  f"target framework's platform {wanted}, which cannot both be true")
         self.assertEqual([], offenders)
 
+    def test_the_windows_sdk_reference_pack_is_paired_to_the_target_platform(self):
+        """`WindowsSdkPackageVersion` must be `10.0.<the TFM's build>.38` or later, per the SDK.
+
+        The rule is not house style: `Microsoft.WindowsAppSDK.targets` computes
+        `Required = 10.0.$([System.Version]::Parse($(WindowsSdkPackageVersion)).Build).38` and
+        errors when the resolved reference is below it. The Windows App SDK 1.6 release notes say
+        the same thing in prose ("managed apps require `Microsoft.Windows.SDK.NET.Ref` `*.*.*.38`
+        or later, which can be specified via `WindowsSdkPackageVersion`"), and their worked
+        example for a 10.0.19041 target is `10.0.19041.38` - the value this project carries after
+        run `46154901478` printed a requirement with a blank in it.
+
+        So the two numbers are one fact, and a bump to the target platform that leaves the
+        package version behind reproduces that failure exactly. This gate is the difference
+        between that being caught here and being caught by a Windows runner three commits later.
+        """
+        path = next(iter(walk(SHELL, "PC5.App.csproj")))
+        root = ET.fromstring(path.read_text(encoding="utf-8"))
+        values = {node.tag.rpartition("}")[2]: (node.text or "").strip() for node in root.iter()
+                  if node.tag.rpartition("}")[2] in ("TargetFramework", "WindowsSdkPackageVersion",
+                                                      "TargetPlatformMinVersion")}
+        platform = re.search(r"windows(\d+)\.(\d+)\.(\d+)", values["TargetFramework"])
+        self.assertIsNotNone(platform, "the shell must target a concrete Windows platform version")
+        wanted = tuple(int(bit) for bit in platform.groups())
+        reference = re.match(r"(\d+)\.(\d+)\.(\d+)\.(\d+)$", values.get("WindowsSdkPackageVersion", ""))
+        self.assertIsNotNone(reference, "WindowsSdkPackageVersion is missing or not a four-part version; "
+                                        "the Windows App SDK's target cannot name a requirement without it")
+        got = tuple(int(bit) for bit in reference.groups())
+        self.assertEqual((10, 0, wanted[2]), got[:3],
+                         f"WindowsSdkPackageVersion {got[0]}.{got[1]}.{got[2]} is paired to platform "
+                         f"{wanted[2]}, but the TFM declares {wanted[2]}")
+        self.assertGreaterEqual(got[3], 38,
+                                "the release notes require `*.*.*.38` or later; a lower revision is the "
+                                "exact error this project already paid for")
+        minimum = tuple(int(bit) for bit in values["TargetPlatformMinVersion"].split(".")[:3])
+        self.assertLessEqual(minimum, (10, 0, wanted[2]),
+                             "the minimum may not exceed the platform the framework targets")
+
     def test_the_app_tree_carries_no_package_inputs(self):
         """A manifest or an asset in `app/` would move M29's work into M23 by the back door."""
         for name in ("Package.appxmanifest", "AppIcon.png", "StoreLogo.png"):

@@ -24,15 +24,32 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <!-- The minimum the Windows App SDK itself documents, and the property whose absence this
-         line exists to cure. Runs 46154901478 and 46155580834 both failed this project inside
-         `Microsoft.WindowsAppSDK.targets(76)` with a sentence whose tell was a blank: it says "requires
-         Microsoft.Windows.SDK.NET.Ref  or later", and the version it wanted to print is empty,
-         because the targets compute the required reference-pack version from the platform
-         minimum and this project declared none. Setting it is also the honest thing to do for a
-         product: PC5's own docs name Windows 11 as the target host, so the floor below which the
-         application will not claim to run is now stated in the project that builds it. -->
+    <!-- Two properties, one story, and the second one is the fix.
+
+         Runs 46154901478 and 46155580834 both failed this project inside
+         `Microsoft.WindowsAppSDK.targets(76)` with a sentence whose version was blank:
+         "This version of the Windows App SDK requires Microsoft.Windows.SDK.NET.Ref  or later."
+         The blank is the mechanism: the targets build their requirement from a resolved
+         `Microsoft.Windows.SDK.NET.Ref` framework reference, and when the project resolves none
+         there is nothing to name, so the error prints an empty number and the build stops. The
+         release notes for 1.6 say it plainly: managed apps require `Microsoft.Windows.SDK.NET.Ref`
+         `*.*.*.38` or later, "specified via WindowsSdkPackageVersion in your csproj file", and
+         their known-issue note resolves to exactly this project's platform - "if the error says
+         you need version 10.0.19041.38, add <WindowsSdkPackageVersion>10.0.19041.38
+         </WindowsSdkPackageVersion>". This file's target platform is 10.0.19041, so that is the
+         value. A commit before this one read the same error's other remedy (the .NET SDK floor)
+         and applied it; that change stands on its own merits, and the run proved it was not what
+         the failure was about. The platform minimum below it is part of the documented project
+         shape and states how far below Windows 11 PC5 will not claim to run.
+
+         Sources, both readable without a Windows host:
+         https://github.com/MicrosoftDocs/windows-dev-docs/blob/main/hub/apps/windows-app-sdk/release-notes/windows-app-sdk-1-6.md
+         and the target `WindowsAppSDKVerifyCsWinRtVersions` in Microsoft.WindowsAppSDK's buildTransitive targets.
+         `tests/test_pc5_app_structure.py` re-derives the pairing rule locally so a future target-platform
+         bump cannot silently un-pair these two numbers again.
+    -->
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <WindowsSdkPackageVersion>10.0.19041.38</WindowsSdkPackageVersion>
     <RootNamespace>Pc5.App</RootNamespace>
     <AssemblyName>PC5</AssemblyName>
     <UseWinUI>true</UseWinUI>

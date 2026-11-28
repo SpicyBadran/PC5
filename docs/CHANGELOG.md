@@ -229,6 +229,22 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   which is the MSB4024 defect `MarkupTests` exists for — the gate has now failed its own author twice on the same
   page it was written to police.
 
+- `app/src/PC5.App/PC5.App.csproj` declares `<WindowsSdkPackageVersion>10.0.19041.38</WindowsSdkPackageVersion>`,
+  which is what the failure was actually asking for. After two runs the same sentence came back verbatim, this
+  branch stopped adjusting versions and read the dependency's build logic instead: its
+  `WindowsAppSDKVerifyCsWinRtVersions` target sets `Required = 10.0.$([System.Version]::Parse(<reference>).Build).38`
+  over an item list populated from `WindowsSdkPackageVersion` **or** a resolved
+  `Microsoft.Windows.SDK.NET.Ref` framework reference. With neither, the list is empty and the error text prints
+  its own requirement as a blank — which is why raising the SDK floor changed nothing, and why the blank was the
+  clue rather than the number. The 1.6 release notes give the consumer rule in prose (`*.*.*.38` or later, via
+  `WindowsSdkPackageVersion`) and the worked value for a 10.0.19041 target, `10.0.19041.38`. `EXP-Q`'s inference
+  (that the blank came from a missing `TargetPlatformMinVersion`) is marked superseded in place rather than
+  rewritten: the property is part of the documented project shape and stays, but it is not the operative one.
+- `tests/test_pc5_app_structure.py::test_the_windows_sdk_reference_pack_is_paired_to_the_target_platform` — the
+  reference pack's build number must equal the target framework's platform build, and its revision must be ≥ 38.
+  The arithmetic the SDK performs is performed locally too, so a future target-platform bump cannot leave the
+  pairing broken — the exact state that cost three hosted runs.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory

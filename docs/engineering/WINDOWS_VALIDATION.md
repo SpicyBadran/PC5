@@ -126,10 +126,15 @@ Four things, each of them learned from a run rather than assumed:
    `FileShare.Read` versus `FileShare.ReadWrite` in `FileLog` — Windows honours the mask, POSIX does not.
    If a case fails only on Windows, read its file-handle and encoding assumptions before suspecting the
    test. (Run `46153950435` found it; run `46154901478` showed 50 of 50 green after the fix; EXP-O, EXP-P.)
-7. **A blank in an error is a missing property, not a missing patch level.** If a Windows build fails with
-   `requires Microsoft.Windows.SDK.NET.Ref  or later` and no version, look at what the sentence could not
-   interpolate: the targets want `TargetPlatformMinVersion`. `PC5.App` declares it as of EXP-Q; a project that
-   copies this tree's TFM shape must too, or the error arrives with its number missing.
+7. **A blank in an error is a missing *item*, not a missing patch level.** A Windows build that fails with
+   `requires Microsoft.Windows.SDK.NET.Ref  or later` and no version has not been given a too-small number:
+   the Windows App SDK's `WindowsAppSDKVerifyCsWinRtVersions` target composes that number from a resolved
+   `Microsoft.Windows.SDK.NET.Ref` reference, and when there is nothing to read it prints its own requirement as
+   empty. The consumer rule, from the 1.6 release notes, is `Microsoft.Windows.SDK.NET.Ref` `*.*.*.38` or later,
+   set as `WindowsSdkPackageVersion`; for a `net8.0-windows10.0.19041.0` project that is
+   `10.0.19041.38`, which `PC5.App` declares (EXP-R). A project copying this tree's TFM shape needs the same
+   pairing, and `test_the_windows_sdk_reference_pack_is_paired_to_the_target_platform` is what keeps them
+   together — read it before touching either number.
 8. **`global.json` and the CI channel are two different knobs.** `setup-dotnet` decides what is installed and
    `rollForward` decides what MSBuild selects from what is installed. A feature-band floor (`latestFeature`
    on `8.0.100`) will sit in band 1 politely while a newer SDK is already on the machine, and a dependency
