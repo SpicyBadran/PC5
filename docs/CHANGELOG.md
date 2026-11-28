@@ -11,6 +11,12 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- The Windows record in `docs/evidence/2026-11-28-app-windows-build/` is now keyed to `f24f471`: `54 of 54`
+  on both hosts, `Build PC5.exe` green, and `PC5.exe: 152064 bytes, sha256 0D5088735EFED696`. The previous
+  build at `9876f72` is kept beside it — same size, different hash, because the linked `ServiceRegistry.cs`
+  changed — with an explicit note that no reproducibility claim is made: byte-identical output has not been
+  measured, and equal file size would not have proved it if it had. `EXP-AB` records the run; the record's
+  own `not_proven` list gained the reproducibility line so the gap is in the machine-readable half too.
 - `tools/docs_check.py` — a table-shape rule, added because the file's other rules are all indifferent
   to a pipe. It reports a row whose cell count disagrees with its own delimiter row (in *both* readings:
   raw, and with code spans removed) and a row that lost its closing `|`, and it stays quiet inside

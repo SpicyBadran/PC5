@@ -6,12 +6,19 @@
   "outcome": "partial",
   "operator": "github-actions/windows-latest",
   "repository": "SpicyBadran/PC5",
-  "commit": "9876f72",
+  "commit": "f24f471",
   "branch": "arena/5e36f38b-pc5",
   "pull_request": 55,
   "runs": [
-    { "id": 46161846423, "kind": "push" },
-    { "id": 46161850904, "kind": "pull_request", "job": 141030873401 }
+    {
+      "id": 46179606230,
+      "kind": "push"
+    },
+    {
+      "id": 46179611205,
+      "kind": "pull_request",
+      "job": 141085965852
+    }
   ],
   "toolchain": {
     "dotnet_sdk_used_by_the_build": "8.0.428",
@@ -32,19 +39,27 @@
   "deliverable": {
     "name": "PC5.exe",
     "bytes": 152064,
-    "sha256_prefix": "93702DE9C9606B79",
+    "sha256_prefix": "0D5088735EFED696",
     "directory": "app/src/PC5.App/bin/x64/Release/net8.0-windows10.0.19041.0/win-x64",
     "hashed_siblings": 2,
-    "source": "annotation 1 of `Confirm the deliverable is named PC5.exe and hash what was produced`, run 46161850904"
+    "source": "annotation 1 of `Confirm the deliverable is named PC5.exe and hash what was produced`, run 46161850904",
+    "previous_builds": [
+      {
+        "commit": "9876f72",
+        "bytes": 152064,
+        "sha256_prefix": "93702DE9C9606B79"
+      }
+    ],
+    "size_hash_note": "Same byte count, different hash: `PC5.Core` is linked into the executable and `ServiceRegistry.cs` changed between these two commits. Recorded as two facts rather than one, because this project makes no reproducibility claim - a reproducible build would be byte-identical, and nobody has measured whether this one is."
   },
   "tests": {
-    "executed": 50,
-    "passed": 50,
+    "executed": 54,
+    "passed": 54,
     "failed": 0,
     "skipped": 0,
     "runner": "windows-latest",
-    "source": "annotation 3 of `File the Windows evidence record from the result file`, run 46161850904",
-    "consecutive_green_windows_runs_of_this_suite": 6
+    "source": "annotation of `File the Windows evidence record from the result file`, run 46179611205",
+    "windows_history": "`Test the core on Windows` has been green in every run since 46154901478; the two runs at f24f471 are the first with 54 cases, after `ServiceRegistryTests.cs` was added and compiled by a host"
   },
   "requirements": [
     {
@@ -56,19 +71,19 @@
     {
       "requirement": "the deliverable is the file M23 is named for",
       "source": "step 10 of both runs",
-      "check": "`PC5.exe: 152064 bytes, sha256 93702DE9C9606B79 …`; the step exits 1 if neither search root has the file, so its green is an assertion",
+      "check": "`PC5.exe: 152064 bytes, sha256 0D5088735EFED696 \u2026`; the step exits 1 if neither search root has the file, so its green is an assertion",
       "state": "verified"
     },
     {
       "requirement": "the portable core passes where it is also expected to pass",
       "source": "step 9 of both runs",
-      "check": "50 of 50 tests, 0 skipped, on `windows-latest`; the same 50 pass on `ubuntu-latest` in `core-portable`",
+      "check": "54 of 54 tests, 0 skipped, on `windows-latest`; the same 54 pass on `ubuntu-latest` in `core-portable` at the same commit",
       "state": "verified"
     },
     {
       "requirement": "the Windows evidence record is derived, not asserted",
-      "source": "step 11 of run 46161850904",
-      "check": "`tools/app_evidence.py` emitted status `passed` with the reason `50 of 50 tests passed (0 skipped)` and the ceiling sentence in the same record",
+      "source": "step 11 of run 46179611205",
+      "check": "`tools/app_evidence.py` emitted status `passed` with the reason `54 of 54 tests passed (0 skipped)` and the ceiling sentence in the same record",
       "state": "verified"
     },
     {
@@ -86,7 +101,7 @@
     {
       "requirement": "every screen's interactions and state transitions work",
       "source": "no run",
-      "check": "requires a human or a UI-automation host; see docs/engineering/WINDOWS_VALIDATION.md §3",
+      "check": "requires a human or a UI-automation host; see docs/engineering/WINDOWS_VALIDATION.md \u00a73",
       "state": "unverified"
     },
     {
@@ -112,6 +127,26 @@
     "no host in this project has launched PC5.exe, so M23 cannot leave in_progress on CI evidence alone"
   ],
   "not_proven": [
-    "a window, a click, a keystroke, a rendered frame, a guest, a PS5 package, a signature"
+    "a window, a click, a keystroke, a rendered frame, a guest, a PS5 package, a signature",
+    "that the build is reproducible byte for byte; only that it is repeatable green"
+  ],
+  "runs_superseded": [
+    {
+      "id": 46161846423,
+      "kind": "push",
+      "at": "9876f72",
+      "note": "the first green Windows build"
+    },
+    {
+      "id": 46161850904,
+      "kind": "pull_request",
+      "at": "9876f72"
+    },
+    {
+      "id": 46160858859,
+      "kind": "push",
+      "at": "e1ef973",
+      "note": "green build, no deliverable assertion yet"
+    }
   ]
 }
