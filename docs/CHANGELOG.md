@@ -245,6 +245,27 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   The arithmetic the SDK performs is performed locally too, so a future target-platform bump cannot leave the
   pairing broken — the exact state that cost three hosted runs.
 
+- `WindowsSdkPackageVersion` **worked**: run `46156820577` contains no `Microsoft.WindowsAppSDK.targets` error at
+  all, and `Build PC5.exe` failed instead on C# in this repository's own code — five compiler sentences, the first
+  ever emitted for `PC5.App`, and every one of them now fixed:
+  * `App.xaml.cs` assigned to and called through the name `MainWindow`. `Application.MainWindow` is a **WPF**
+    property; `Microsoft.UI.Xaml.Application` has no such thing, so the identifier resolved to the type generated
+    from `MainWindow.xaml` and produced `'MainWindow' is a type but is used like a variable` followed by
+    `An object reference is required for the non-static field, method, or property 'Window.Activate()'`. The shell
+    now keeps `private MainWindow? window`, assigned and activated — which is also the answer to the lifetime
+    question a reviewer would have asked next, since a WinUI 3 window with no reference is a window the garbage
+    collector may end.
+  * `LifecycleViewModel.cs` called `host.Log.Info(...)` three times without `using Pc5.Core.Logging;`. The type
+    `FileLog` resolved because it was reachable; `LogExtensions` is not, because extension-method lookup follows
+    the *imported namespaces*, not the type's lineage — hence `'FileLog' does not contain a definition for 'Info'`.
+    The `using` is added.
+- `tests/test_pc5_app_structure.py::test_extension_methods_are_only_called_where_the_namespace_is_imported` — the
+  CS1061 class of defect, caught where it can be: the rule is lexical, so the gate enumerates `PC5.Core`'s
+  extension classes and requires any `PC5.App` file calling one of their names to import the declaring namespace.
+  Proven by deletion — remove the `using` and the gate fails with the call sites named.
+- `docs/EXPERIMENTS.md`: EXP-R's outcome recorded as measured rather than left pending, and EXP-Q's superseded
+  inference still visible inside its own row.
+
 ### Fixed
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory

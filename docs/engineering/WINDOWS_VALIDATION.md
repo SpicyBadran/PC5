@@ -33,14 +33,26 @@ avoids even that.
 cd app
 dotnet restore src/PC5.Core/PC5.Core.csproj
 dotnet build   src/PC5.Core/PC5.Core.csproj -c Release
-dotnet test    tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-build `
+dotnet test    tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release `
                --logger "trx;LogFileName=core.trx" --results-directory build/trx
 dotnet build   src/PC5.App/PC5.App.csproj -c Release -p:Platform=x64
 ```
 
-Expected: four exit codes of 0, and a TRX whose `Passed` count equals its test count.
+Expected: four exit codes of 0, and a TRX whose `Passed` count equals its test count. The `dotnet
+test` line deliberately has **no `--no-build`**: the commands above build `PC5.Core` but not the test
+project, and `--no-build` on an unbuilt test project fails with a harness error that looks like a
+test failure — which is precisely how CI's run `46109851242` lost its unit-test step. If you want the
+speed, add `dotnet build tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release` above it and keep the flag.
 Record the SDK version printed by `dotnet --version` — the version is pinned *from a
 successful run*, not from assumption, so this line is where the pin comes from.
+
+**A vocabulary note for whoever edits these projects:** expect WPF words in a WinUI 3 codebase, and
+look for them before the compiler has to. The first compile of `PC5.App` produced two errors that were
+   first compile of `PC5.App` produced two errors that were one sentence: `MainWindow = new MainWindow(...)`
+   reads as idiomatic WPF and is meaningless in `Microsoft.UI.Xaml`, where `Application` has no `MainWindow`
+   property and the window must be held by the app. The third class of error the same run found is a missing
+   `using` for an extension-method namespace — which `tests/test_pc5_app_structure.py` now checks lexically,
+   so neither needs a Windows runner again.
 
 ## 3. Package
 

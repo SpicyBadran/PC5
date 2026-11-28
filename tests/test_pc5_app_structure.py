@@ -378,6 +378,44 @@ class BoundaryTests(unittest.TestCase):
         self.assertLessEqual(minimum, (10, 0, wanted[2]),
                              "the minimum may not exceed the platform the framework targets")
 
+    def test_extension_methods_are_only_called_where_the_namespace_is_imported(self):
+        """An extension method needs its *declaring* namespace in scope; the type does not.
+
+        `LifecycleViewModel` referenced `FileLog` through a fully qualified type and called
+        `host.Log.Info(...)`, and the compiler was unimpressed three times over (run
+        `46156820577`: `'FileLog' does not contain a definition for 'Info'`). That class lives in
+        `Pc5.Core.Logging`, whose `using` the file never had - so the type resolved and the
+        extension did not. Nothing about this is checkable by eye at a review, and C# cannot be
+        compiled on this host, but the lookup rule is lexical, so it is checkable here: find the
+        extension classes in `PC5.Core`, and require any file in the shell that calls one of their
+        names to import the namespace that declares it. Scoped to `PC5.App`, where the core's
+        contracts are consumed; a false positive in that directory is a file that should carry the
+        `using` anyway.
+        """
+        extensions = {}
+        for path in walk(CORE, "*.cs"):
+            text = path.read_text(encoding="utf-8")
+            declaring = re.search(r"^namespace\s+([\w.]+)", text, re.M)
+            if not declaring:
+                continue
+            names = re.findall(r"public static [\w<>\[\]?.]+ (\w+)\(this [\w.<>]+ \w+", text)
+            if names:
+                extensions.setdefault(declaring.group(1), set()).update(names)
+        self.assertTrue(extensions, "PC5.Core is expected to declare at least one extension class")
+
+        offenders = []
+        for path in walk(SHELL, "*.cs"):
+            text = path.read_text(encoding="utf-8")
+            for namespace, names in extensions.items():
+                if f"using {namespace};" in text:
+                    continue
+                used = sorted(name for name in names
+                              if re.search(r"\.(?:%s)\s*\(" % "|".join(names), text)
+                              and re.search(rf"\.{name}\s*\(", text))
+                if used:
+                    offenders.append(f"{path.relative_to(REPO)} calls {used} without `using {namespace};`")
+        self.assertEqual([], offenders, "; ".join(offenders))
+
     def test_the_app_tree_carries_no_package_inputs(self):
         """A manifest or an asset in `app/` would move M29's work into M23 by the back door."""
         for name in ("Package.appxmanifest", "AppIcon.png", "StoreLogo.png"):

@@ -17,6 +17,19 @@ namespace Pc5.App;
 /// </summary>
 public sealed partial class App : Application
 {
+    /// <summary>
+    /// The one window PC5 opens, held for the life of the process.
+    ///
+    /// A field rather than a local, and named rather than reached through the base class:
+    /// `Microsoft.UI.Xaml.Application` has no `MainWindow` property, because that is WPF's.
+    /// Run `46156820577` is what found it - the first run in which `PC5.App` was compiled at
+    /// all, which reported `'MainWindow' is a type but is used like a variable` and, on the next
+    /// line, `An object reference is required for ... 'Window.Activate()'`. Both sentences are
+    /// the same mistake seen twice: `MainWindow` resolved to the *type* generated from
+    /// `MainWindow.xaml`, and `MainWindow.Activate()` then read as a static call on it.
+    /// </summary>
+    private MainWindow? window;
+
     public App()
     {
         InitializeComponent();
@@ -42,8 +55,8 @@ public sealed partial class App : Application
             Host = new HostComposition(log, settings);
             Host.Log.Info("app.001", $"PC5 launched; settings read from {settingsPath}");
 
-            MainWindow = new MainWindow(Host);
-            MainWindow.Activate();
+            window = new MainWindow(Host);
+            window.Activate();
         }
         catch (Exception exception)
         {

@@ -4,6 +4,7 @@ using Pc5.Core.Errors;
 using Pc5.Core.Execution;
 using Pc5.Core.Firmware;
 using Pc5.Core.Lifecycle;
+using Pc5.Core.Logging;
 using Pc5.Core.Versioning;
 
 namespace Pc5.App.ViewModels;
