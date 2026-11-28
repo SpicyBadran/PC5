@@ -353,6 +353,24 @@ class BoundaryTests(unittest.TestCase):
                                  f"target framework's platform {wanted}, which cannot both be true")
         self.assertEqual([], offenders)
 
+    def test_the_adr_amendment_matches_what_the_project_actually_declares(self):
+        # ADR-035 chose "MSIX packaging" before any runner had compiled this project, and the first
+        # Windows build refused it (`no AppxManifest is specified`). The ADR was amended in a
+        # follow-up section rather than rewritten, because an id that evidence is filed against is
+        # never re-pointed at different work. That amendment is only worth anything if it stays true
+        # of the file it describes: `WindowsPackageType` is `None` here and the section exists there.
+        csproj = (APP / "src/PC5.App/PC5.App.csproj").read_text(encoding="utf-8")
+        adr = (REPO / "docs/architecture/ARCHITECTURE_DECISION_RECORD.md").read_text(encoding="utf-8")
+        self.assertIn("<WindowsPackageType>None</WindowsPackageType>", csproj,
+                      "the ADR's follow-up states the project is unpackaged; if that changes, the "
+                      "amendment and M29's scope have to move together, in one commit")
+        self.assertIn("### Follow-up, recorded with the runs that settled it", adr,
+                      "no AppxManifest or logo asset is asserted here, so packaging stays M29's")
+        for claim in ("MrtCore.PriGen.targets", "vswhere", "WindowsSdkPackageVersion"):
+            self.assertIn(claim, adr,
+                          f"the follow-up section has to keep stating {claim}, which is what the "
+                          "runs established and a reader cannot re-derive from the project files")
+
     def test_the_windows_sdk_reference_pack_is_paired_to_the_target_platform(self):
         """`WindowsSdkPackageVersion` must be `10.0.<the TFM's build>.38` or later, per the SDK.
 

@@ -224,6 +224,30 @@ Every decision below was taken at baseline `9b20228` and cites either
   Win32 + Direct3D behind the same `PC5.Core` — the core's testability is the reason that
   swap is cheap, which is also the reason it is not done pre-emptively.
 
+### Follow-up, recorded with the runs that settled it
+
+Three sentences of this ADR were written before a Windows runner had compiled anything, and the
+runs have now priced each of them (EXP-O … EXP-V).
+
+* **"MSIX packaging" is not part of `PC5.App`.** The first Windows build failed inside
+  `Microsoft.Build.Msix.Packaging.targets` with `error : Improper project configuration: no
+  AppxManifest is specified`, and the manifest needs package identity plus logo assets, which are
+  binary and out of this tree's scope. The project therefore declares
+  `<WindowsPackageType>None</WindowsPackageType>`, M23 ships the executable its title names, and the
+  package, manifest and signature are `M29`'s — with a signing identity that deliberately does not
+  live in this repository. Nothing in this ADR is changed retroactively; this is the amendment.
+* **"record them here once CI restores them" is now redeemable**: `Microsoft.WindowsAppSDK 1.6.2`
+  and `Microsoft.Windows.SDK.BuildTools 10.0.22621.3233` have been restored green on
+  `windows-latest` in every run since `46110354254`, and `net8.0-windows10.0.19041.0` has been the
+  TFM since. `WindowsSdkPackageVersion 10.0.19041.38` is required by the SDK's own targets (EXP-R).
+* **The toolchain this stack needs is larger than the .NET SDK, and CI says so in a sentence.**
+  `MrtCore.PriGen.targets` loads `ExpandPriContent` from `<MSBuildExtensionsPath>\Microsoft\
+  VisualStudio\<VisualStudioVersion>\AppxPackage`, which `dotnet build` resolves to the .NET SDK's
+  own folder — a folder with no `AppxPackage` toolset in it. So `Build PC5.exe` runs the Visual Studio
+  `MSBuild.exe` that `vswhere` discovers on the host, and `app/` contains no machine path: the
+  discovery is CI's job, and `tests/test_ci_annotations.py` keeps it there. The alternative — declaring
+  the toolset in the project file — would have made a repository portable by hardcoding one runner.
+
 ## ADR-036 — The transformation's milestones are numbered into the existing graph as `M22`–`M29`
 
 * **Problem**: ADR-032 decided that the directive's `M0`–`M7` enter `roadmap.json` rather than

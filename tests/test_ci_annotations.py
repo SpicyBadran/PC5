@@ -266,6 +266,45 @@ class WiringTests(unittest.TestCase):
     def setUp(self):
         self.text = (REPO / ".github" / "workflows" / "windows-app.yml").read_text(encoding="utf-8")
 
+    def test_the_app_builds_with_a_discovered_msbuild_not_a_hardcoded_one(self):
+        # Where `PC5.exe` comes from, and the guard against the obvious wrong fix.
+        raw = (REPO / ".github/workflows/windows-app.yml").read_text()
+        # Comments are stripped first: the history of the invented flags is written down on purpose,
+        # and a gate over raw text would forbid the sentence that records the mistake.
+        run = "\n".join(l for l in raw.splitlines() if not l.strip().startswith("#"))
+        m = re.search(r"  - name: Build PC5\.exe\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(m, "no `Build PC5.exe` step in the Windows job")
+        body = m.group(1)
+        self.assertNotIn("PublishProfile", run,
+                        "there is no `Default` publish profile in the .NET band this workflow pins")
+        self.assertNotIn("dotnet build src/PC5.App", body,
+                         "`dotnet build` points MSBuildExtensionsPath at the .NET SDK, whose "
+                         "Microsoft\\VisualStudio\\v17.0\\AppxPackage has no "
+                         "Microsoft.Build.Packaging.Pri.Tasks.dll; MSB4062 is that fact")
+        self.assertIn("vswhere", run,
+                      "the MSBuild that carries the AppxPackage toolset must be discovered on the host")
+        self.assertIn("steps.pri-toolset.outputs.msbuild", body,
+                      "the build step must consume that discovery, not a path someone typed here")
+        self.assertNotIn("Program Files", body,
+                         "no machine-specific path belongs in the workflow body; the discovery step "
+                         "may search for one, and `app/` must stay free of them entirely")
+        # A missing toolset must be a loud, named prerequisite rather than a silent fallback, and
+        # the build's own verdict must survive the step -- both directions, so this cannot be
+        # satisfied by a step that always passes nor by one that always fails.
+        self.assertIn("exit 1", body, "an undiscovered MSBuild must stop the job, not be ignored")
+        self.assertIn("::error::", body, "and the reason must be filed as an annotation, not a log line")
+        self.assertIn("exit $status", body,
+                      "the step's verdict must be MSBuild's, not the reporter's")
+
+    def test_no_host_path_is_baked_into_the_project(self):
+        for path in sorted((REPO / "app").rglob("*")):
+            if not path.is_file() or path.suffix not in (".cs", ".csproj", ".xaml", ".props", ".targets"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("Program Files", text,
+                             f"{path.relative_to(REPO)} names a host directory; PC5.App must build "
+                             "wherever its toolset happens to live, so the discovery belongs in CI")
+
     def test_every_dotnet_build_step_is_annotated(self):
         self.assertGreaterEqual(self.text.count("ci_annotations.py"), 3,
                                 "core build, app build and the publish step all need the "

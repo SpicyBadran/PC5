@@ -323,6 +323,7 @@ jobs:
       # direction). It reads properties and the filesystem; it builds nothing, changes nothing,
       # and cannot fail the job.
       - name: Report the PRI toolset the failing target asks for
+        id: pri-toolset
         if: always()
         shell: pwsh
         run: |
@@ -371,12 +372,21 @@ jobs:
             foreach ($hit in $hits) { Show 'pri toolset found' $hit.FullName }
           }
           $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
+          $msbuild = ''
           if (Test-Path $vswhere) {
-            $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+            $msbuild = (& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1)
             if ($msbuild) { Show 'msbuild on this image' $msbuild } else { Show 'msbuild on this image' 'vswhere found no MSBuild carrying Microsoft.Component.MSBuild' }
           } else {
             Show 'msbuild on this image' 'no vswhere, so the Visual Studio toolset is not enumerable from this job'
           }
+          # The reason this step *exports* rather than only reporting: `dotnet build` resolves
+          # `MSBuildExtensionsPath` to the .NET SDK's own folder, so MrtCore.PriGen.targets looks in
+          # `<sdk>\Microsoft\VisualStudio\v17.0\AppxPackage\` (MSBuild's own VisualStudioVersion is
+          # 17.0 here) while the assembly on this image sits under the VS 18 tree at `...\MSBuild\
+          # Microsoft\VisualStudio\v18.0\AppxPackage\`. A Visual Studio MSBuild computes exactly the
+          # path that exists, so the build step below is handed the discovered executable instead of
+          # this repository hardcoding a machine-specific path into a project file.
+          if ($msbuild) { "msbuild=$msbuild" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append }
 
       - name: Restore the application
         shell: pwsh
@@ -387,14 +397,31 @@ jobs:
           Set-Location ..
 
       - name: Build PC5.exe
+        # Built with the Visual Studio MSBuild the step above discovered, not with `dotnet build`.
+        # Not a preference and not a workaround for its own sake: `ExpandPriContent` lives in the
+        # `AppxPackage` toolset, which ships inside Visual Studio's MSBuild tree and not inside the
+        # .NET SDK, and `dotnet build` points `MSBuildExtensionsPath` at the SDK. The path the
+        # discovered MSBuild computes for that toolset is the path the probe found the assembly at
+        # (run annotations at `5936405`: `MSBuildExtensionsPath = C:\Program Files\dotnet\sdk\8.0.428\`,
+        # `VisualStudioVersion = 17.0`, and the only `Microsoft.Build.Packaging.Pri.Tasks.dll` on the
+        # image under `C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\...\v18.0\
+        # AppxPackage\`). Restoring with `dotnet` stays: `obj/project.assets.json` is host-agnostic.
+        # No machine-specific path is written into `app/`, which is the other half of the decision --
+        # `test_no_host_path_is_baked_into_the_project` keeps it that way.
+        env:
+          PC5_MSBUILD: ${{ steps.pri-toolset.outputs.msbuild }}
         shell: pwsh
         run: |
+          if (-not $env:PC5_MSBUILD) {
+            "::error::no Visual Studio MSBuild was discovered on this runner, so PC5.App cannot build its PRI resources here: dotnet build's MSBuildExtensionsPath has no AppxPackage toolset, and the alternative would be to hardcode a machine path into app/. See the pri toolset annotations of this job."
+            exit 1
+          }
           Set-Location app
-          dotnet build src/PC5.App/PC5.App.csproj -c Release --no-restore -p:Platform=x64 *>&1 |
-            Tee-Object -FilePath ..\build\logs\dotnet-app-build.log
-          Set-Location ..
+          & $env:PC5_MSBUILD src\PC5.App\PC5.App.csproj /p:Configuration=Release /p:Platform=x64 /v:minimal *>&1 |
+            Tee-Object -FilePath ..\build\logs\pc5-app-build.log
           $status = $LASTEXITCODE
-          python tools/ci_annotations.py --in build/logs/dotnet-app-build.log --limit 25 --status $status
+          Set-Location ..
+          python tools/ci_annotations.py --in build/logs/pc5-app-build.log --limit 25 --status $status
           exit $status
 
       - name: Test the core on Windows, where it is also expected to pass
@@ -413,37 +440,27 @@ jobs:
           python tools/ci_annotations.py --in build/logs/dotnet-app-test.log --limit 25 --status $status
           exit $status
 
-      # Packaging, honestly scoped. `-p:PublishProfile=Default` and
-      # `-p:RuntimeIdentifierOverride=` were both written here as plausible-looking guesses, and
-      # no run had ever shown either to exist; ADR-033 forbids shipping a flag nobody verified,
-      # so this publishes the app folder with a documented RID and says plainly that an signed
-      # .msix is not produced by this workflow. That is M29's work, with a certificate owner that
-      # lives outside this repository.
-      - name: Publish the application folder
-        shell: pwsh
-        run: |
-          Set-Location app
-          dotnet publish src/PC5.App/PC5.App.csproj -c Release --no-restore -p:Platform=x64 `
-            -p:RuntimeIdentifier=win-x64 --self-contained false -o ..\build\app-publish *>&1 |
-            Tee-Object -FilePath ..\build\logs\dotnet-app-publish.log
-          Set-Location ..
-          # Captured before the reporter runs: `$LASTEXITCODE` is the exit code of the *last*
-          # native command, so a `python` call in between would have made it 0 and turned a
-          # failed publish into a green step. The two preceding steps already captured first.
-          $status = $LASTEXITCODE
-          python tools/ci_annotations.py --in build/logs/dotnet-app-publish.log --limit 25 --status $status
-          exit $status
+      # The publish step was removed rather than translated. `dotnet publish -p:PublishProfile=Default`
+      # had already been deleted from this file as an invented flag, and its replacement was only
+      # ever a second attempt at the same targets -- so it would have needed the same
+      # discovered-MSBuild treatment to reach the same place. What M23 asks for is PC5.exe, and a
+      # build produces it; a *published folder* is an installation question, which is M29's, and
+      # M29 owns a signing identity that deliberately does not live in this repository. The hash
+      # step therefore reads the build output, and says which directory it read.
 
       - name: Confirm the deliverable is named PC5.exe and hash what was produced
         if: always()
         shell: pwsh
         run: |
-          $exe = Join-Path build/app-publish PC5.exe
-          if (Test-Path $exe) {
+          $built = @(Get-ChildItem -Path app/src/PC5.App/bin -Recurse -Filter PC5.exe -ErrorAction SilentlyContinue)
+          $exe = if (Test-Path build/app-publish/PC5.exe) { 'build/app-publish/PC5.exe' }
+                 elseif ($built.Count -gt 0) { $built[0].FullName } else { $null }
+          "deliverable looked for in: build/app-publish, then app/src/PC5.App/bin"
+          if ($exe) {
             "PC5.exe  : $((Get-Item $exe).Length) bytes"
-            Get-ChildItem -Recurse build/app-publish -Include *.exe,*.msix,*.appx,*.pri |
+            Get-ChildItem -Recurse (Split-Path $exe) -Include *.exe,*.msix,*.appx,*.pri |
               ForEach-Object { "{0,-12} {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0,12), $_.Name } |
-              Tee-Object -FilePath build/app-publish/artifact-hashes.txt
+              Tee-Object -FilePath build/app-hashes.txt
           } else {
             "NOT PRODUCED: this run did not build PC5.exe; nothing is claimed about packaging"
           }
@@ -462,7 +479,8 @@ jobs:
         with:
           name: pc5-app-windows
           path: |
-            build/app-publish
+            build/app-hashes.txt
+            app/src/PC5.App/bin
             build/app-trx/core-windows.trx
             build/app-windows-evidence.json
             build/logs

@@ -11,6 +11,19 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- Two gates that read the workflow instead of trusting it (`tests/test_ci_annotations.py`):
+  `test_the_app_builds_with_a_discovered_msbuild_not_a_hardcoded_one` requires the `Build PC5.exe`
+  step to take its MSBuild from the discovery step's output, not to call `dotnet build` on
+  `PC5.App`, to fail with a `::error::` naming the missing toolset when nothing is discovered, and
+  to end on the tool's own `$status`; `test_no_host_path_is_baked_into_the_project` forbids a
+  `Program Files` literal anywhere under `app/`. Both were proved by re-introducing the violation.
+  The first also caught a regression in this branch's own tooling: a later insertion had silently
+  *replaced* the earlier `PublishProfile` gate, so the workflow had been checked by one fewer test
+  than its history claimed.
+- `docs/EXPERIMENTS.md` `EXP-V` — the runner interrogation that answered its own question:
+  `MSBuildExtensionsPath = C:\Program Files\dotnet\sdk\8.0.428\`, `VisualStudioVersion = 17.0`,
+  `PriToolsPath` and `AppxPackageDir` both empty, and exactly one
+  `Microsoft.Build.Packaging.Pri.Tasks.dll` on the image, under the Visual Studio 18 tree.
 - `docs/SECURITY.md` §5b — the Windows application's host surface, stated as written rather
   than observed: settings file, log file, the single read-only registry key, `WinHvPlatform.dll`
   loadability, packaging, and the two rules that bind anything added under `app/`.
@@ -59,6 +72,21 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   (closes debt D-6).
 
 ### Changed
+- `Build PC5.exe` builds with the Visual Studio `MSBuild.exe` the probe discovers, handed over as a
+  job-level `PC5_MSBUILD` env at run time rather than written into `app/`. The reason is a resolution
+  rule and not a preference: `MrtCore.PriGen.targets` loads `ExpandPriContent` from
+  `<MSBuildExtensionsPath>\Microsoft\VisualStudio\<VisualStudioVersion>\AppxPackage`, `dotnet build`
+  resolves that to the .NET SDK folder, and the SDK folder carries no such toolset. The version folder
+  belongs to the MSBuild **host**, which is why the identical sentence named `v18.0` under SDK 11.0.100
+  and `v17.0` under 8.0.428 while neither could ever be satisfied.
+- The `Publish the application folder` step is removed rather than translated: `M23` asks for
+  `PC5.exe` and a build produces it, while a published folder is an installation question that belongs
+  to `M29` with a signing identity held outside this repository. The hash step now reports where it
+  looked and reads `app/src/PC5.App/bin`, and the artifact list uploads the build output instead of a
+  directory this workflow no longer creates.
+- `docs/engineering/WINDOWS_VALIDATION.md` §2 — the rule for the next reader: an assembly path inside
+  an MSBuild error names the host, not the SDK, and `MSB4062` on a WinUI 3 project is a missing Visual
+  Studio toolset rather than a project property to adjust.
 - `tools/docs_check.py` — the licence gate now reads a licence stated **in words**
   ("GNU General Public License version 2 only"), not only an SPDX identifier, across
   `README.md`, `docs/ABOUT.md`, `CONTRIBUTING.md`, `docs/BRAND.md`, `AGENTS.md` and
@@ -300,6 +328,18 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- The structure gate added in the same window as the ADR-035 follow-up was written against a `read()`
+  helper `tests/test_pc5_app_structure.py` does not define, and raised `NameError` on its first run.
+  It is listed here because the failure mode is the one this project keeps meeting: a gate that errors
+  is as blind as a gate that passes, and both look like a green line in a summary. `Ran 32 tests … OK`
+  is now the only claim made about it, and the gate is exercised against a real violation.
+- `docs/architecture/ARCHITECTURE_DECISION_RECORD.md` — ADR-035's decision text still read
+  "MSIX packaging" while `PC5.App.csproj` declares `<WindowsPackageType>None</WindowsPackageType>`.
+  The decision is not rewritten — ids and decisions that evidence is filed against are amended
+  beside, never under — so a *Follow-up, recorded with the runs that settled it* section now carries
+  the three things the runs established: packaging is `M29`'s, the pinned toolchain version is
+  recorded because CI restored it, and the `AppxPackage` toolset is a Visual Studio component.
+  `test_the_adr_amendment_matches_what_the_project_actually_declares` keeps the two files coupled.
 - `.github/workflows/windows-app.yml` — its first hosted run (`46109038081`) failed twice over:
   the *File the evidence record* step piped into `tee build/app-evidence.json` in a directory
   only the (skipped) test step created, and two multi-line `run:` blocks passed a folded newline
