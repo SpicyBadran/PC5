@@ -1235,8 +1235,9 @@ class LaunchEvidenceTests(unittest.TestCase):
         for variable in ("DOTNET_LogFile'] = $ctrlClrLog", "DOTNET_LogLevel'] = '3'"):
             self.assertIn(variable, body, "the control must be started under the variables being tested")
         self.assertIn("--control-id ", body, "the control is invoked with an identity the step chose")
-        self.assertIn("--hold 4000", body,
-                      "the control has to still be running when the parent looks at its modules")
+        self.assertIn("--hold 15000", body,
+                      "the control has to still be running when the parent looks at its modules *and* when it "
+                      "attaches a stack reader, whose handshake is not instantaneous")
         self.assertIn("control_log_instrument", body)
         self.assertIn("$logInstrument = 'void'", body,
                       "entry without a log must be classified as an instrument that cannot fire")
@@ -1415,6 +1416,59 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("a box, not the application's window", tool,
                       "so a titled window can never be read as the window M23 asks for")
 
+
+    def test_the_step_reads_stacks_and_calibrates_the_reader_in_the_same_run(self):
+        """A reader that cannot report its own blindness is how instrument B lost nine runs.
+
+        So the launch step is checked for three things at once: the tool is installed before any target
+        exists, into a directory the step chose and by a path it then tests; the same call is made on the
+        control, whose managed frames are known to exist; and every reading happens before the kill that
+        would end it. The hold on the control is part of the instrument, not of the control, and is
+        asserted here because an attach that outlives the hold would otherwise read as a blind tool.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        body = self.step_body(run, "Launch PC5.exe")
+        for needle in ("& $dotnetPath tool install --tool-path $stackToolDir dotnet-stack 2>&1",
+                       "Test-Path -LiteralPath $stackToolExe",
+                       "$stackToolStatus = 'no dotnet on PATH'",
+                       "$stackToolStatus = 'install produced no executable'",
+                       "$stackToolStatus = 'install threw: '",
+                       "function Get-ManagedStack($targetPid)",
+                       "& $stackToolExe report -p $targetPid"):
+            self.assertIn(needle, body, f"the stack instrument is missing {needle!r}")
+        # installed before the first target is started, and read while each target is still alive
+        self.assertLess(body.index("tool install --tool-path"), body.index("$cp = [System.Diagnostics.Process]::Start"))
+        self.assertLess(body.index("$ctrlStack = Get-ManagedStack $ctrlPid"),
+                        body.index("Start-Sleep -Milliseconds 1500"),
+                        "the calibration has to run while the control still holds")
+        self.assertLess(body.index("$childStack = Get-ManagedStack $procPid"), body.index("$proc.Kill($true)"),
+                        "a stack read after the kill is a stack read of nothing")
+        self.assertLess(body.index("$routeStack = Get-ManagedStack $rp.Id"), body.index("$rp.Kill($true)"),
+                        "the route is parked, which is the only moment its stack is evidence")
+        self.assertIn(" --hold 15000'", body,
+                      "the control must outlive an attach, or a blind reader and a finished process look identical")
+        for key in ("stack_tool_status", "stack_tool_note", "control_stack_status", "control_stack_frames",
+                    "control_stack_top", "child_stack_status", "child_stack_frames", "child_stack_top",
+                    "route_stack_status", "route_stack_frames", "route_stack_top"):
+            self.assertIn(key + " =", body, f"{key} is not filed in the record")
+        for line in ('Say "stack reader: ', 'Say "calibration, same call on the control: ',
+                     'Say "stack of the parked child: ', 'Say "stack of the parked route: '):
+            self.assertIn(line, body, f"the notice is missing {line!r}")
+
+    def test_a_stack_reading_that_never_happened_cannot_be_filed_as_a_zero(self):
+        # Every field of this instrument is read through one function that returns a state for a null slot, so
+        # `frames = 0` can only arrive from a reading that actually ran. The initialisers are asserted as a
+        # set because a slot that is only assigned inside a try-block silently means "not taken" nowhere.
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        body = self.step_body(run, "Launch PC5.exe")
+        self.assertIn("function StackText($slot, $key)", body)
+        self.assertIn("return 'not taken'", body)
+        for slot in ("$ctrlStack", "$childStack", "$routeStack"):
+            self.assertIn(slot + " = $null", body, f"{slot} has no explicit not-taken state")
+            self.assertIn(f"StackText {slot} 'status'", body, f"{slot} status is not read through StackText")
+            self.assertIn(f"StackText {slot} 'frames'", body, f"{slot} frames are not read through StackText")
+            self.assertNotIn(slot + "['frames']", body,
+                             f"{slot} is read directly, so a null slot would throw instead of filing a state")
 
     def test_the_record_understates_no_gate_of_its_own(self):
         """Every `gates_added` entry in the launch record claims a number of cases, and until now nothing

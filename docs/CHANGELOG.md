@@ -11,6 +11,16 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **A witness that can name a frame, shipped with its own calibration** (`M23`, `M24`). The launch step now installs
+  `dotnet-stack` into a step-chosen directory *before any target exists* and reads one pid into a status, a count of
+  frame-like lines and six of their texts — for the control while it holds, for the apphost child at the deadline
+  before it is killed, and for the parked route before its kill. The control reading is what makes the other two
+  mean anything: instrument B reported nine runs of `absent` because nothing proved the tool could have seen a log,
+  and a stack reader fails the same way, so `tools/app_evidence.py` prints an unavailable tool, a blind tool and a
+  real reading as three different sentences. The control's `--hold` moved from 4000 ms to 15000 ms because an attach
+  is not instantaneous, and the gate pins the figure with its reason. Filed as `mechanism.stack_instrument`,
+  `installed, statically gated, unexecuted`; `dotnet-dump` is recorded as *not implemented* rather than implied.
+  Local only: 99 tests in the two launch modules, `Ran 1514` in the suite, `make check` green.
 - **Run 46260500831, and the apphost is out of the story.** The route instrument's answer came back as
   `status=no answer in 120 s exit=not run self-check marker=not looked`, identically on twin `46260496864`, while
   the apphost child still held its box — now printed as `child-window='PC5.exe - This application could not be

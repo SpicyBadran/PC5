@@ -5208,3 +5208,40 @@ in the tool's tests and 3 in the structure tests; `DOCS OK: 102 Markdown files, 
 `CITATIONS OK: 263 commit references`, `PRESENTATION OK`, `BRAND OK`. `make check: suite and all gates passed`. No
 launch observed, no marker from PC5, no application window, no guest; ceiling `application-builds (E1)`.
 
+## 57. a reader that can name a frame, shipped with the calibration its predecessor never had
+
+**What this commit is.** No hosted run had executed instrument E's successor when this was written, so §57 is a
+local record: what was added, what was gated, and what the next notice has to say. Nothing in it is a measurement
+of `PC5.exe`.
+
+**Added to the launch step.** `dotnet-stack` installed with `--tool-path` into a directory the step chose, before
+any target process exists, and the executable tested by path rather than assumed; one `Get-ManagedStack` helper
+reading a pid into a status, a count of frame-like lines and six of their texts; three calls to it — the control
+while it holds, the apphost child at the deadline before its kill, the route in the expired-wait branch before its
+kill; eleven record keys (`stack_tool_*`, `control_stack_*`, `child_stack_*`, `route_stack_*`); and four notice
+lines, one per reading plus the tool's own status. The control's hold moved from 4000 ms to 15000 ms because an
+attach is not instantaneous, and the gate that pins the number now states why the number is part of the instrument.
+
+**Why the control is not optional.** Instrument B read `state=absent bytes=0` nine times and was read as "the
+runtime wrote nothing", until a control proved the runtime ignores the variable that writes the log. A stack reader
+has the same failure shape — a tool that cannot attach and a process with nothing to report return identical zeros —
+so the calibration is shipped *with* the instrument, in the same step, and `tools/app_evidence.py` prints the
+difference: an unavailable tool, a blind tool, and a tool that saw something are three sentences, not one.
+
+**Gates, and the metagate earning its keep.** Two cases in `LaunchEvidenceTests` (install-before-target, read-before-kill,
+the hold figure, the eleven keys, the four notices; and `not taken` reachable for every slot with no direct
+`$slot['frames']` read) and one in the tool's `LaunchRecordTests` (blind tool, blind reading, real reading, and no
+sentence at all for a record predating the instrument). `Ran 99 tests OK` across the two launch modules — and the
+self-counting gate fired first, reporting `21 recorded vs 23 in the file`, which is the third time it has caught
+this branch's own bookkeeping and the reason `gates_added` now carries `case_names` as well as counts. The record
+files `mechanism.stack_instrument` as `installed, statically gated, unexecuted` with five pre-registered readings,
+an eighth row in `claims_kept_apart` about what a zero frame count cannot mean alone, the frame stage in
+`startup_sequence` kept at `unknown`, and `dotnet-dump` explicitly recorded as not implemented rather than implied.
+
+**Counts and ceilings.** Local: **`Ran 1514 tests OK (skipped=148)`** after the three new cases — the launch gates
+stand at `LaunchEvidenceTests` 23 and `LaunchRecordTests` 26 in the tool's tests, both figures read out of the tree
+by the self-counting gate rather than remembered — with `DOCS OK: 102 Markdown files, 48 make targets`,
+`CITATIONS OK: 263 commit references`, `PRESENTATION OK`, `BRAND OK`, `make check: suite and all gates passed`. No
+launch observed, no marker from PC5, no application window, no guest; ceiling `application-builds (E1)`, and this
+section files an instrument, not a result.
+

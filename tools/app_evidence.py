@@ -399,6 +399,31 @@ def read_launch(spec: str) -> dict | None:
     else:
         state = "failed"
         detail = f"exit {exit_code}: {marker or 'no marker line in the log'}"
+    # Instrument F, and its calibration, in the tool's words rather than a reader's inference. A stack reader
+    # that cannot see the control's known frames cannot see anything, so its zeros describe the tool; the shape
+    # of this block is the one instrument B never had, and it is why an absent reading is still filed as a state.
+    stack_tool = str(raw.get("stack_tool_status", ""))
+    if stack_tool:
+        ctrl_frames = str(raw.get("control_stack_frames", ""))
+        ctrl_status = str(raw.get("control_stack_status", ""))
+        child_status = str(raw.get("child_stack_status", ""))
+        child_frames = str(raw.get("child_stack_frames", ""))
+        child_top = str(raw.get("child_stack_top", ""))
+        route_frames = str(raw.get("route_stack_frames", ""))
+        route_status = str(raw.get("route_stack_status", ""))
+        if stack_tool != "installed":
+            detail += (f"; managed stacks: the reader was not available ({stack_tool}), so every frame count "
+                       "below is a property of the instrument and not of the processes")
+        elif ctrl_frames in ("", "0"):
+            detail += (f"; managed stacks: the reader ran but saw {ctrl_frames or 'nothing'} in the control, "
+                       "a process known to hold managed frames, so the child and route counts here measure the "
+                       "reader and not the run "
+                       f"(control status={ctrl_status or 'not taken'})")
+        else:
+            detail += (f"; managed stacks: control frame-lines={ctrl_frames}, parked child "
+                       f"status={child_status or 'not taken'} frame-lines={child_frames}, parked route "
+                       f"status={route_status or 'not taken'} frame-lines={route_frames}"
+                       + (f"; child top: {child_top[:900]!r}" if child_top.strip() else ""))
     if "incomplete" in audit:
         # Appended to the sentence the recorder prints, because a field nobody reads is a field nobody
         # acts on, and run `46240557562` showed the step's own notices can be lost: this one arrives.

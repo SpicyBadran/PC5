@@ -867,6 +867,33 @@
       "status": "executed twice, reproduced; the pipes stayed unread by design, so nothing deadlocked; the next instrument it implies is a view *inside* the parked route process, not another status field",
       "executed": "first execution at run 46260500831 and its twin 46260496864",
       "answered": "`status=no answer in 120 s exit=not run self-check marker=not looked` on both runners, with no stdout and no stderr to quote — which is the third of its three readings, the one that clears the apphost"
+    },
+    "stack_instrument": {
+      "question": "which frame is the parked process waiting in — the only question the route left, and the one no field on this step could answer before now",
+      "instrument": "`dotnet tool install --tool-path <step-chosen dir> dotnet-stack` before any target is started, then the same call — `dotnet-stack.exe report -p <pid>` — three times: on the control while it holds, on the apphost child at the deadline before it is killed, and on the route in the branch where its bounded wait expired. Each reading returns a status, a count of lines that look like frames, and up to six of those lines, and every one of them is read through one function that files `not taken` when the reading never ran",
+      "filed_as": [
+        "stack_tool_status",
+        "stack_tool_note",
+        "control_stack_status",
+        "control_stack_frames",
+        "control_stack_top",
+        "child_stack_status",
+        "child_stack_frames",
+        "child_stack_top",
+        "route_stack_status",
+        "route_stack_frames",
+        "route_stack_top"
+      ],
+      "status": "installed, statically gated, unexecuted",
+      "calibration": "the control reading is the point of the design: PC5's numbers mean nothing unless `control_stack_frames` is non-zero, because a stack reader that cannot attach to a .NET process reports exactly the same zero as a process with nothing to report. The control's hold was raised from 4000 ms to 15000 ms in the same edit so an attach cannot outlive the target, and a gate names that number",
+      "reading": {
+        "child top frame in Microsoft.WindowsAppRuntime or Microsoft.UI.Xaml": "the first cause this branch is allowed to point at; the fix belongs to the SDK and bootstrapper wiring in `app/`",
+        "child top frame in PC5's own composition startup": "a defect in this repository's code, fix in `app/src/PC5.App`",
+        "status=reported with frame-lines=0 while the control reports frames": "the sampled threads hold no managed frames, which says the wait is native and moves the search to the loader and the runtime's own threads, not to PC5's C#",
+        "control_stack_frames=0": "an instrument defect, filed as one: every frame count in the run describes the reader, and nothing may be concluded about PC5",
+        "stack_tool_status=no dotnet on PATH or install produced no executable": "the tool could not be obtained on the runner; filed as an instrument defect, and this commit does not quietly substitute another channel — a dump fallback is a separate change with its own gates"
+      },
+      "what_it_cannot_do": "it samples threads at one instant, so a process that is slow rather than blocked can look parked, and a stack in a runtime helper names a *where* and not a *why*; the record keeps the difference, and a frame is not a cause until something reproduces it"
     }
   },
   "claims_kept_apart": [
@@ -912,6 +939,12 @@
       "how": "`child_main_window_title` read from the parent, with `host_window_status=ok`",
       "state": "measured: `PC5.exe - This application could not be started`, on both runners of run 46258872821",
       "insufficient_for": "M23's window line, and for anything about composition. A titled error box is the opposite of a window the application asked for: `window_shown` stays false and the dashboard's ten stages keep the two apart, because the field that proved this box exists is the same field a careless reader would call a launch"
+    },
+    {
+      "claim": "the parked process reported no managed frames",
+      "how": "`dotnet-stack report -p <pid>` on the child at the deadline, with the identical call on the control as the calibration that decides whether the number means anything",
+      "insufficient_for": "M23's runtime line and every line after it: a frame count is a property of a reader before it is a property of a process, and a stack names a place, not a cause",
+      "state": "insufficient on its own and only meaningful beside the calibration: a reader that cannot attach and a process with nothing to show produce the same zero, so `control_stack_frames` decides which of the two this run measured"
     }
   ],
   "deliverable_identification": {
@@ -1093,10 +1126,11 @@
   "gates_added": [
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 21,
+      "cases": 23,
       "host": "python3, no .NET",
-      "verdict": "passed locally. — plus the clauses run 46253068873 and 46256975019 made necessary: a control notice without its build status, a fallback sentence that read an absent CoreCLR log as 'the runtime was never launched', and the opened-assembly and titled-window collection belonging to the same deadline before the kill. The class also reads the control's C#: run 46253068873's control never ran because it could not compile (CS8803, CS0103), and this host has no compiler to ask, so the fixture's namespace shape, entry point, every BCL type against its `using`, and its brace balance are checked here, with two cases added the same turn: one refuses a `proven` startup stage that cites a field no run in this record filed, and one counts the cases every `gates_added` entry claims, because an edit on this branch deleted a shipped gate by consuming it as its own anchor and the suite stayed green. The self-counting case earned its keep on the turn it was added: instrument E's two new cases arrived without the record's numbers moving, and the gate went red before any of it was reviewed. It earned its keep twice in one turn, and the second time taught the harder lesson: a later edit consumed this very case as its own anchor and deleted it while a new case took its place, so the *count* stayed correct and only the names expose that trade. `case_names` is the invariant a compensating error cannot cancel",
+      "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory",
       "case_names": [
+        "test_a_stack_reading_that_never_happened_cannot_be_filed_as_a_zero",
         "test_an_absent_log_is_a_consequence_and_not_a_mystery",
         "test_no_pwsh_message_interpolates_a_bare_variable_before_a_colon",
         "test_no_startup_stage_is_proven_on_a_field_no_run_filed",
@@ -1116,6 +1150,7 @@
         "test_the_step_asks_the_same_assembly_without_an_apphost",
         "test_the_step_asks_the_trace_whether_managed_code_ever_began",
         "test_the_step_audits_its_own_measurements_before_filing_them",
+        "test_the_step_reads_stacks_and_calibrates_the_reader_in_the_same_run",
         "test_the_step_reads_the_decisive_lines_out_of_the_trace_instead_of_quoting_its_tail",
         "test_the_three_instruments_are_all_filed_and_gated"
       ]
@@ -1133,11 +1168,12 @@
     },
     {
       "gate": "tests/test_app_evidence.py::LaunchRecordTests",
-      "cases": 25,
+      "cases": 26,
       "host": "python3, no .NET",
       "verdict": "passed locally. Four clauses the last two runs made necessary: a control that failed with no `control_build_tail` on file is an incomplete record; a record written before `child_modules_entry_assembly` renders without it rather than as a `no`; a titled-window list prints its own collection status so `count=0` and `not attempted` stay different findings; and once the control reports `void` the startup log's retired reading may not keep printing, while an uncalibrated control must still print it",
       "case_names": [
         "test_a_blank_measurement_is_called_out_and_a_blank_marker_is_not",
+        "test_a_blind_stack_reader_is_reported_as_blind_not_as_an_idle_process",
         "test_a_check_the_application_refused_reports_the_marker",
         "test_a_collector_that_did_not_look_is_a_defect_and_not_an_empty_answer",
         "test_a_crash_in_the_bootstrap_is_recorded_as_starting_without_initializing",
@@ -1181,18 +1217,19 @@
   ],
   "not_proven": [
     "that PC5.exe has been started and its initialization observed: sixteen attempts, thirteen creations, and the child was last seen holding an error box while the apphostless route parked with no output at all",
-    "which frame the startup waits in: the route cleared the apphost and could not say where the park is, because no instrument on this step can read a managed stack from a live process",
+    "which frame the startup waits in: the apphost is cleared and the stack reader that could name the frame is installed and gated but has not run, so the search has an instrument and still no measurement",
     "that the caption `This application could not be started` is a verdict about PC5 rather than a symptom: the same assembly parks without an apphost and without a box, so the sentence describes the refusal to finish, not a cause",
     "that the body of the box says more than its title: only the caption is readable, and the route process's own window state was never read — a gap, not a negative",
     "that the application's window appears, takes focus, accepts input, or closes: a titled box owned by the process is not that window, and physical Windows 11 validation stays a separate procedure"
   ],
   "blockers": [
-    "the apphost is cleared and the search returns to the managed startup path; the only witness that can name a frame in a live parked process is a managed-stack reader (`dotnet-stack report -p <pid>`, or `dotnet-dump collect`) run against the route on the runner, with the stack printed into the notice rather than filed as an artifact the annotation channel cannot carry",
-    "that instrument has to be calibrated the way the log was not: run it against the *control* first, where a managed stack is known to exist, or the next nine runs will read a silent stack tool as a silent process",
-    "M23's window line still needs a person with a screen; it is documented as a procedure (docs/engineering/WINDOWS_VALIDATION.md) and no CI run may mark it done",
+    "run the instrument that ships now: read `stack reader:`, then `calibration, same call on the control:`, and only then the two process lines — a control that reports no frames voids all of them",
+    "if the install fails on the runner, the fallback is a change of its own (`dotnet-dump collect --type stack` plus an on-runner summary), not a reason to re-read the same zeros as a finding",
+    "that the box's body says more than its title: still unread, and the route's own window state was never read — a gap, not a negative",
+    "that the application's window appears, takes focus, accepts input, or closes: a titled box owned by the process is not that window, and physical Windows 11 validation stays a separate procedure",
     "no gate on this host can compile C#, so the fixture is checked by reading its source, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this session ate their own anchors"
   ],
-  "next": "add one instrument and calibrate it in the same run: while the route is parked, ask the runner for its managed stacks (`dotnet tool install dotnet-stack` then `dotnet-stack report -p <pid>`, with `dotnet-dump collect` as the fallback if the tool cannot be installed), file the status, the frame count and the top frames as text, and print the same three fields for the control's own held process so a silent stack tool is distinguishable from a stack that is genuinely parked. The sentence to read is the one that names a module and a method inside PC5's startup; anything that names `Microsoft.WindowsAppRuntime` or `Microsoft.UI.Xaml` would be the first cause this branch is allowed to point at, and until then the fix list stays empty by rule",
+  "next": "read three sentences of the next notice in this order: `stack reader: status=…`, `calibration, same call on the control: … frame-lines=…`, then `stack of the parked child: … frame-lines=… top=…`. If the control line reports frames and the child line names one, that module and method is the first cause this branch may point at, and the fix is the smallest change that makes it stop waiting there, with a regression test on the sentence. If the control reports no frames, `stack_instrument` is retired the way the startup log was — printed as a property of the reader, with its fields still filed — and the search moves to a dump summary. Acceptance for M23 is unchanged and is not this: `pc5.selfcheck.result ok` in a log under `PC5_HOME`, `child_main_window_title` empty, and a person with a screen for the window line",
   "hosted_attempt": {
     "at": "2026-11-29",
     "commit": "691bdf8",
@@ -1303,7 +1340,7 @@
       {
         "stage": "where the parked process waits (the frame it is in)",
         "verdict": "unknown",
-        "evidence": "no instrument on this step can read a managed stack: the route was added to find out whether the apphost refused, and it answered that without answering this"
+        "evidence": "no reading yet. The row exists so the instrument that fills it has somewhere to be filed: `stack_instrument` is installed and gated at this commit, and this row stays `unknown` until a run reports frames for the control and frames or a verified zero for PC5. `dotnet-dump collect` is not implemented here and is not being waited on"
       },
       {
         "stage": "a titled window owned by PC5.exe open at the deadline",

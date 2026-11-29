@@ -610,6 +610,49 @@ class LaunchRecordTests(unittest.TestCase):
             self.assertIn("that any window appeared", json.loads(joined)["launch"]["not_proven"][0])
 
 
+    def test_a_blind_stack_reader_is_reported_as_blind_not_as_an_idle_process(self):
+        """Instrument F is only worth its runtime because it arrives with its own calibration.
+
+        The startup log was read as evidence nine times before a control showed the runtime ignores the
+        variable that writes it. So the tool's job here is not to report frames, it is to refuse to let a
+        zero mean "no frames" when it means "no reader": three states, three sentences, and an older
+        record with no stack keys at all gets no sentence rather than an invented one.
+        """
+        base = {"exit_code": None, "timed_out": True, "marker": "",
+                "process_created": True, "log": "build/logs/pc5-launch.log",
+                "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                "child_modules_status": "ok", "child_modules_coreclr": "yes"}
+        absent = self.record_for(dict(base))
+        self.assertNotIn("managed stacks", absent["detail"],
+                         "a record written before this instrument existed is not a record where it failed")
+        uninstalled = self.record_for(dict(base, stack_tool_status="install produced no executable",
+                                            control_stack_frames="0", child_stack_frames="0",
+                                            route_stack_frames="0"))
+        self.assertIn("the reader was not available (install produced no executable)", uninstalled["detail"])
+        self.assertNotIn("frame-lines=0", uninstalled["detail"],
+                         "zeros from a tool that never installed must not be offered as measurements")
+        blind = self.record_for(dict(base, stack_tool_status="installed", control_stack_status="reported",
+                                     control_stack_frames="0", child_stack_status="reported",
+                                     child_stack_frames="0", route_stack_frames="0"))
+        self.assertIn("measure the reader and not the run", blind["detail"])
+        seen = self.record_for(dict(base, stack_tool_status="installed",
+                                    control_stack_status="reported", control_stack_frames="14",
+                                    child_stack_status="reported", child_stack_frames="0",
+                                    child_stack_top="", route_stack_status="not taken",
+                                    route_stack_frames="not taken"))
+        self.assertIn("control frame-lines=14", seen["detail"])
+        self.assertIn("parked child status=reported frame-lines=0", seen["detail"])
+        self.assertIn("parked route status=not taken", seen["detail"],
+                      "a reading that never happened is filed as a state, never as a zero")
+        self.assertNotIn("child top", seen["detail"], "an empty top line is not quoted as a blank finding")
+        with_top = self.record_for(dict(base, stack_tool_status="installed", control_stack_frames="14",
+                                        child_stack_status="reported", child_stack_frames="3",
+                                        child_stack_top="System.Private.CoreLib!System.Threading.Monitor.Wait",
+                                        route_stack_frames="2"))
+        self.assertIn("Monitor.Wait", with_top["detail"])
+        self.assertIn("child top:", with_top["detail"])
+
 class BuildLogTests(unittest.TestCase):
     """The record quotes the compiler, because an annotation's address can be lost and a log line's cannot.
 

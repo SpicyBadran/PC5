@@ -631,6 +631,48 @@ jobs:
           $controlId = 'pc5-control-' + (Get-Date).ToString('yyyyMMddHHmmss')
           $dotnetPath = 'unknown'
           try { $dotnetPath = (Get-Command dotnet).Source } catch { }
+          # Instrument F: one reader that can name a frame inside a live parked process, installed before any
+          # target exists and into a directory this step chose, so "the tool is not there" is a filed status and
+          # never an inference from a zero. Three readings use it: the control (a process whose managed stack is
+          # known to exist, which is the calibration instrument B never had), the parked apphost child at the
+          # deadline, and the parked route before its kill.
+          $stackToolDir = Join-Path $PWD '.pc5-stack-tools'
+          $stackToolExe = Join-Path $stackToolDir 'dotnet-stack.exe'
+          $stackToolStatus = 'not attempted'
+          $stackToolNote = ''
+          $ctrlStack = $null
+          $childStack = $null
+          $routeStack = $null
+          if ($dotnetPath -eq 'unknown') {
+            $stackToolStatus = 'no dotnet on PATH'
+          } else {
+            try {
+              $stackInstallLog = '' + (@(& $dotnetPath tool install --tool-path $stackToolDir dotnet-stack 2>&1) -join ' ')
+              if (Test-Path -LiteralPath $stackToolExe) {
+                $stackToolStatus = 'installed'
+              } else {
+                $stackToolStatus = 'install produced no executable'
+                $stackToolNote = '' + ($stackInstallLog -split '\r?\n' | Select-Object -Last 1)
+              }
+            } catch { $stackToolStatus = 'install threw: ' + $_.Exception.Message }
+          }
+          function Get-ManagedStack($targetPid) {
+            $r = [ordered]@{ status = 'not attempted'; frames = 0; top = '' }
+            if ($stackToolStatus -ne 'installed') { $r['status'] = 'tool unavailable: ' + $stackToolStatus; return $r }
+            if (-not $targetPid) { $r['status'] = 'no pid'; return $r }
+            try {
+              $txt = @((& $stackToolExe report -p $targetPid 2>&1) | ForEach-Object { '' + $_ })
+              $fr = @($txt | Where-Object { $_ -match '!' })
+              $r['frames'] = @($fr).Count
+              $r['top'] = '' + ((@($fr) | Select-Object -First 6) -join ' ;; ')
+              $r['status'] = 'reported'
+            } catch { $r['status'] = 'threw: ' + $_.Exception.Message }
+            return $r
+          }
+          function StackText($slot, $key) {
+            if ($null -eq $slot) { return 'not taken' }
+            return ('' + $slot[$key])
+          }
           $dotnetVersion = 'unknown'
           try { $dotnetVersion = ((& dotnet --version) -join ' ').Trim() } catch { }
           $ctrlBuild = 'not attempted'
@@ -653,7 +695,7 @@ jobs:
           if ($ctrlBuild -eq 'ok') {
             $ctrlPsi = [System.Diagnostics.ProcessStartInfo]::new()
             $ctrlPsi.FileName = $dotnetPath
-            $ctrlPsi.Arguments = '"' + $ctrlDll + '" --control-id ' + $controlId + ' --record "' + $ctrlRecord + '" --hold 4000'
+            $ctrlPsi.Arguments = '"' + $ctrlDll + '" --control-id ' + $controlId + ' --record "' + $ctrlRecord + '" --hold 15000'
             $ctrlPsi.WorkingDirectory = $ctrlDir
             $ctrlPsi.UseShellExecute = $false
             $ctrlPsi.RedirectStandardOutput = $true
@@ -667,6 +709,9 @@ jobs:
               $ctrlPid = $cp.Id
               $ctrlOutTask = $cp.StandardOutput.ReadToEndAsync()
               $ctrlErrTask = $cp.StandardError.ReadToEndAsync()
+              # The calibration run of the same call, on a process known to have managed frames: if this reads
+              # nothing and PC5 reads nothing, the reader is blind and the run says so about the reader.
+              $ctrlStack = Get-ManagedStack $ctrlPid
               # While the control holds, take its module list from outside: the same call the deadline
               # makes on PC5. If coreclr.dll shows up here, the collector can see a loaded runtime.
               Start-Sleep -Milliseconds 1500
@@ -869,6 +914,9 @@ jobs:
                 }
                 $hostWindowStatus = 'ok'
               } catch { $hostWindowStatus = 'access failure: ' + $_.Exception.Message }
+              # Same deadline, same process, still alive: the frames the apphost child is sitting in, if a
+              # tool can see them at all. Taken before the kill, because after it there is nothing to read.
+              $childStack = Get-ManagedStack $procPid
               $modFile = Join-Path $home5 'modules-at-deadline.json'
               $modWrite = 'not attempted'
               try {
@@ -1082,12 +1130,24 @@ jobs:
                 $routeErrRaw = '' + $routeErrTask.GetAwaiter().GetResult()
               } else {
                 $routeStatus = 'no answer in 120 s'
+                $routeStack = Get-ManagedStack $rp.Id
                 try { $rp.Kill($true) } catch { }
               }
               if ($routeOutRaw -like '*pc5.selfcheck.result*') { $routeMarker = 'yes' }
             } catch { $routeStatus = 'threw: ' + $_.Exception.Message }
           }
           $clrLastEsc = Esc $clrLast
+          $stackToolEsc = Esc $stackToolStatus
+          $stackNoteEsc = Esc $stackToolNote
+          $ctrlStackStatusEsc = Esc (StackText $ctrlStack 'status')
+          $ctrlStackFrames = StackText $ctrlStack 'frames'
+          $ctrlStackTopEsc = Esc (StackText $ctrlStack 'top')
+          $childStackStatusEsc = Esc (StackText $childStack 'status')
+          $childStackFrames = StackText $childStack 'frames'
+          $childStackTopEsc = Esc (StackText $childStack 'top')
+          $routeStackStatusEsc = Esc (StackText $routeStack 'status')
+          $routeStackFrames = StackText $routeStack 'frames'
+          $routeStackTopEsc = Esc (StackText $routeStack 'top')
           $modEntryEsc = Esc (@($modEntryNames) -join ',')
           $hostWindowsJoined = (@($hostWindows) -join ' ;; ')
           $hostWindowCount = @($hostWindows).Count
@@ -1099,6 +1159,10 @@ jobs:
           Say "coreclr log: exists=${clrSeen} state=${clrState} bytes=${clrBytes} readable=${clrReadable} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
           Say "modules opened: entry-assembly=${modEntry} winui=${modWinui} names=${modEntryEsc}"
           Say "dotnet route: status=${routeStatus} exit=${routeExit} marker=${routeMarker} stdout-chars=$($routeOutRaw.Length) stderr-chars=$($routeErrRaw.Length)"
+          Say "stack reader: status=${stackToolEsc} note=${stackNoteEsc}"
+          Say "calibration, same call on the control: status=${ctrlStackStatusEsc} frame-lines=${ctrlStackFrames} top=${ctrlStackTopEsc}"
+          Say "stack of the parked child: status=${childStackStatusEsc} frame-lines=${childStackFrames} top=${childStackTopEsc}"
+          Say "stack of the parked route: status=${routeStackStatusEsc} frame-lines=${routeStackFrames} top=${routeStackTopEsc}"
           Say "dialog witness: status=${hostWindowStatus} count=${hostWindowCount} child-window=${childWindowEsc} windows=${hostWindowsEsc}"
           Say "instrument control: build=${ctrlBuild} marker=${ctrlMarker} exit=${ctrlExit} log-instrument=${logInstrument} child-log=${ctrlChildClrState} parent-log=${ctrlClrState} modules-coreclr child=${ctrlChildCoreclr} parent=${ctrlParentCoreclr} modules-at-deadline=${modCoreclr}/${modStatus}; negatives native=${nativeExit} missing=${missingExit}"
           Say "corehost managed: lines=${managedCount} winui-in-tpa=${tpaWinui} last=${managedLastEsc}"
@@ -1172,6 +1236,17 @@ jobs:
             dotnet_route_stderr_chars = ('' + $routeErrRaw.Length)
             dotnet_route_stdout = ('' + $routeOutRaw)
             dotnet_route_stderr = ('' + $routeErrRaw)
+            stack_tool_status = $stackToolStatus
+            stack_tool_note = $stackToolNote
+            control_stack_status = (StackText $ctrlStack 'status')
+            control_stack_frames = $ctrlStackFrames
+            control_stack_top = (StackText $ctrlStack 'top')
+            child_stack_status = (StackText $childStack 'status')
+            child_stack_frames = $childStackFrames
+            child_stack_top = (StackText $childStack 'top')
+            route_stack_status = (StackText $routeStack 'status')
+            route_stack_frames = $routeStackFrames
+            route_stack_top = (StackText $routeStack 'top')
             child_modules_snapshot = @($modRows)
             child_modules_file = 'build/pc5-home/modules-at-deadline.json'
             child_modules_write = $modWrite

@@ -825,29 +825,40 @@ one instrument and calibrates it in the same run it ships in, and the ceiling do
 
 ## Next — name the frame the parked process is waiting in, and nothing else
 
-Run `46260500831` closed the question this section asked last turn: the apphost is cleared, so the refusal is in the
-startup itself. One run answers the question that replaces it.
+The route closed the question the section before it asked — the apphost is cleared, so the refusal is inside the
+startup — and left exactly one: *where is that process waiting?* This commit ships the instrument that can answer
+it, and nothing else, so the difference between a parked process and a blind tool is settled before any reading is
+trusted.
 
-1. **Install the stack reader and calibrate it in the same step.** `dotnet tool install --global dotnet-stack`, then
-   `dotnet-stack report -p <pid>` against the parked route while it is still parked, and `dotnet-dump collect
-   -p <pid>` as the fallback if the tool cannot be installed; file the status, the frame count and the top frames as
-   text keys, print them, and summarize any dump on the runner into the notice, because the annotation channel is
-   the only one that reaches this branch. The same three fields are printed for the control's held process in the
-   same step — the calibration that instrument B never had, and the only thing that makes "no frames reported" mean
-   "no frames reported" rather than "the tool cannot see".
-2. **Read the frames, and let them decide where the work goes.** A frame in `Microsoft.WindowsAppRuntime` or
-   `Microsoft.UI.Xaml` is the first cause this branch is allowed to point at, and the fix is the SDK or bootstrapper
-   wiring in `app/`. A frame in PC5's own `HostComposition` startup is a defect in this repository's code and the
-   fix is in `app/src/PC5.App`. A stack tool that reports nothing for the control and nothing for the route is an
-   instrument defect, filed as one, and the ceiling stays where it is.
-3. **Only then touch PC5, and only with the sentence the frames give you.** Nothing in `app/` has yet been
-implicated by evidence — the entry assembly was opened, no WinUI type was resolved, the process
-   spent thirteen measured waits parked, and the one text it produced turned out to be a symptom. The
-   smallest justified correction is whatever the
-   top frame names, with a regression test on that sentence, and acceptance stays `pc5.selfcheck.result ok` in a log
-   under `PC5_HOME` while `child_main_window_title` goes empty — plus a person with a screen for the window line,
-   never a passing job.
+What is installed, in one paragraph: `dotnet-stack` is fetched with
+`dotnet tool install --tool-path <a directory this step chose> dotnet-stack` **before any target exists**, the
+executable's path is then tested rather than assumed, and one function reads a pid into `status`, a count of
+frame-like lines and up to six of them. That function is called three times: on the control while it still holds
+(whose hold was raised from 4000 ms to 15000 ms so an attach cannot outlive its target — a gate names that number),
+on the apphost child at the same deadline as the module list and the window sweep, *before* it is killed, and on the
+route in the branch where its bounded wait expired, before its kill. Every reading is filed through a helper that
+writes `not taken` when the call never ran, so a slot can never decay into a zero.
 
+Steps, in the order the notice must be read:
+
+1. **`stack reader: status=…`.** Anything other than `installed` makes the rest of this instrument a description of
+   the runner, and it is filed as such: no reading about PC5 may be taken from a tool that never attached.
+2. **`calibration, same call on the control: … frame-lines=…`.** A control that reports frames is what buys the
+   other two lines their meaning. A control that reports none retires the instrument the way the startup log was
+   retired — printed as a property of the reader, its keys still filed with their values — and the search moves to a
+   dump summary, which is a separate change with its own gates and is deliberately *not* implemented here.
+3. **`stack of the parked child: … top=…`, then the route line beside it.** A top frame in
+   `Microsoft.WindowsAppRuntime` or `Microsoft.UI.Xaml` is the first cause this branch is allowed to point at, and
+   the fix is the SDK or bootstrapper wiring in `app/`. A frame inside PC5's own composition startup puts the defect
+   in `app/src/PC5.App`. `status=reported frame-lines=0` *with* a calibrated control means the sampled threads hold
+   no managed frames, which moves the wait into native code and does not exonerate anything.
+4. **Acceptance stays what it always was, and no frame line satisfies it.** `pc5.selfcheck.result ok` in a log under
+   `PC5_HOME` with `child_main_window_title` empty, plus a person with a screen for the window line. A stack naming
+   a frame is a diagnosis, not a launch.
+
+This section is a design record until a run executes it: the instrument is statically gated and tested here, where
+no PowerShell parser exists, so what the commit can claim is that the step still parses, that the numbers in the
+record match the tree, and that 99 tests across the two launch modules pass. Nothing about PC5 changed.
 Sixteen PR runs, thirteen reported process creations, thirteen parked CPU samples, thirteen identical trace sizes,
 ten reproduced module snapshots, four observations of the same box across two commits, two answers from a route that
 said nothing, and one suspect removed: the apphost. The blocker still has a name and no owner, and the next witness
