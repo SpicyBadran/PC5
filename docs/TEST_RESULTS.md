@@ -5175,3 +5175,36 @@ against the twin's `9649355241923889` — twenty-one outputs, twenty-one digests
 **Counts.** `Ran 1511 tests OK (skipped=148)`; `LaunchEvidenceTests` 21 cases (two new, one restored),
 `LaunchRecordTests` 25 in the tool's tests (three new) and 3 in the structure tests; `make check` green end to
 end. No launch observed, no marker from PC5, no application window, no guest; ceiling `application-builds (E1)`.
+
+## 56. The apphost is cleared: the same assembly parks with no apphost and no output at all
+
+**The runs.** `46260500831` at `f15adfe`, twin `46260496864` (jobs `141338826832` and `141338813580`). Added before
+them: instrument E — the same directory's `PC5.dll` started through the `dotnet` muxer with `--diagnostics`, no
+apphost in front of it, stdout and stderr as async tasks, the bounded `WaitForExit(120000)` resolved before the
+pipes are read — and the recorder's `dotnet route:` clause, plus the wording change that labels a caption a box.
+
+**The finding.** `the same assembly through `dotnet` instead of the apphost: status=no answer in 120 s exit=not run
+self-check marker=not looked`, identically on both runners, with no `stderr:` clause because nothing was read, while
+the apphost child reproduced its box (`child-window='PC5.exe - This application could not be started' (a box, not
+the application's window)`) and the control kept clearing the host (`built=ok run-exit=0, managed-entry marker
+yes`). Of the three readings pre-registered in `mechanism.route_instrument.reading`, the third came true: the
+apphost is cleared, and the search returns to the startup itself.
+
+**What that costs.** The story available before this run was comfortable — a bundle the apphost refused, fixable in
+`app/`'s framework and SDK wiring. It is gone: a process with no native header parks in exactly the same place and
+says even less, so the caption is a symptom of the refusal to finish rather than a verdict about packaging, and the
+record files the fix list as empty by rule. `startup_sequence` gains a sixteenth row, `where the parked process
+waits (the frame it is in)`, verdict `unknown`, and `blockers[0]` becomes the instrument that could fill it.
+
+**Why the next instrument ships with its own calibration.** The route cannot say where it parks by construction,
+and the obvious successor — read a managed stack from the live process with `dotnet-stack report -p <pid>`, or
+collect a dump if the tool cannot be installed — is exactly the kind of witness that failed before: instrument B
+reported `absent` six times because the runtime ignores `DOTNET_LogFile`, not because the startup wrote nothing. So
+the stack reader runs against the control's held process in the same launch step, printing the same three fields,
+and the notice distinguishes a tool that cannot see from a process that is idle.
+
+**Counts and ceilings.** `Ran 1511 tests OK (skipped=148)`; `LaunchEvidenceTests` 21 cases, `LaunchRecordTests` 25
+in the tool's tests and 3 in the structure tests; `DOCS OK: 102 Markdown files, 48 make targets`,
+`CITATIONS OK: 263 commit references`, `PRESENTATION OK`, `BRAND OK`. `make check: suite and all gates passed`. No
+launch observed, no marker from PC5, no application window, no guest; ceiling `application-builds (E1)`.
+

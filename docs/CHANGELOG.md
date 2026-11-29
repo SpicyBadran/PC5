@@ -11,6 +11,13 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **Run 46260500831, and the apphost is out of the story.** The route instrument's answer came back as
+  `status=no answer in 120 s exit=not run self-check marker=not looked`, identically on twin `46260496864`, while
+  the apphost child still held its box — now printed as `child-window='PC5.exe - This application could not be
+  started' (a box, not the application's window)`. So the native header is cleared, the refusal sentence is a
+  symptom of the same park rather than a verdict about packaging, and the open question is which frame the process
+  is waiting in. The record files runs 27/28, a sixteenth `startup_sequence` stage at `unknown` for that frame, and
+  `next` = one stack instrument with its own control calibration.
 - **The child was found sitting in a box that says it could not be started**: fifteenth run (`M23`, `M24`). Run
   `46258872821` at `3b73570`, twin `46258868620`: `what was on screen at that instant: status=ok count=1
   child-window='PC5.exe - This application could not be started'` on both runners — the first named failure text

@@ -770,26 +770,85 @@ checked in `LaunchEvidenceTests` — an invariant a compensating error cannot ca
 `Ran 1511 tests OK (skipped=148)`, `make check` green. No launch observed, no marker from PC5, no application
 window, no guest; ceiling `application-builds (E1)`.
 
-## Next
 
-One run answers all three, in this order.
+---
 
-1. **Read the route clause.** The notice will say `the same assembly through ... instead of the apphost:
-   status=… exit=… self-check marker=…`, with `stderr:` quoted when there is any. That is the first text about this
-   failure that is not the host describing its own bookkeeping, and each of its three readings already has a
-   different fix attached: a named missing framework, a working PC5 with a broken apphost, or an apphost cleared and
-   the runtime still refusing.
-2. **Then look at the box field again.** `child_main_window_title` empty on a run where the route *also* answered
-   is the sign that whatever composes that caption has been changed by the fix, and it is worth watching for
-   precisely because it is not an acceptance criterion: a green run with no box and no marker is a different
-   failure, not progress.
-3. **Only then touch PC5.** Nothing in `app/` has yet been implicated by evidence — the entry assembly was opened,
-   no WinUI type was resolved, and the process spent fifteen runs in a dialog. The smallest justified correction is
-   whatever the host's own sentence names, with a regression test on that sentence, and the acceptance test is
-   `pc5.selfcheck.result ok` in a log under `PC5_HOME` plus a person with a screen for the window line, not a
-   passing job.
+## Run `46260500831` at `f15adfe` — the route answered, and it cleared the suspect instead of naming one
 
-Fifteen attempts, twelve reported process creations, twelve parked CPU samples, eleven identical trace sizes, five
-reproduced 42-module snapshots, an instrument retired by the control built to test it, and now a *caption*:
-`PC5.exe - This application could not be started`. The blocker has a name for the first time and no owner yet.
+The sentence this branch asked for arrived, and it arrived as a refusal to say anything:
 
+> the same assembly through `dotnet` instead of the apphost: status=no answer in 120 s exit=not run self-check
+> marker=not looked
+
+and beneath it, unchanged from the run before, with the new label the tool now adds on its own:
+
+> what was on screen at that instant: status=ok count=1 child-window='PC5.exe - This application could not be
+> started' (a box, not the application's window)
+
+Instrument E did what it was built to do. `dotnet <dir>/PC5.dll --diagnostics` means *the same managed entry
+assembly, the same directory, the same hostfxr and hostpolicy and `Microsoft.WindowsAppSDK`, and no native header
+in front of it*; the bounded `WaitForExit(120000)` was resolved before the pipes were read, so `no answer in 120 s`
+is a parked process and not a deadlock of my own making; the answer is identical on twin `46260496864`, down to the
+`578.125 ms` of CPU each runner reports for the apphost child. Of the three readings filed in
+`mechanism.route_instrument.reading` before this ran, the third is the one that came true.
+
+**What that costs, stated plainly because it is the useful part.** Last week's comfortable story was that
+`This application could not be started` is the apphost's verdict about a bundle it cannot launch, and that the fix
+therefore lives in `app/`'s framework and deployment wiring. A process with no apphost parks in exactly the same
+place and produces even less, so that story is dead: the caption and the silent route are one event seen from two
+sides, the sentence describes a refusal to finish rather than a verdict about packaging, and the fix list is empty
+by rule until something names a frame. Nothing here says the apphost is *innocent* in the engineering sense — an
+apphost that cannot find a framework is still a bug — only that this evidence cannot see the difference, because
+the difference stopped mattering at the second an apphostless process did the same thing.
+
+Two honesty notes about this run's own reporting, because both are places a reader could go wrong:
+
+* `(a box, not the application's window)` is the *tool* speaking. The record said last turn that labelling the
+  caption was the next commit's job; it shipped in `f15adfe`, so the annotation no longer leaves the word `window`
+  in front of anyone who has not opened `record.json`.
+* `dotnet_route_stdout_chars` and `_stderr_chars` are `not read`, and the notice carries no `stderr:` clause. The
+  route's pipes are abandoned by design once the wait expires, so nothing in this record claims the route printed
+  nothing — only that nothing was read from it. An instrument's silence is that instrument's silence, which is the
+  lesson instrument B paid six runs for.
+
+Measurements as reported: `process created=True pid=1988 exit= timedOut=True` (twin `pid=3272`), `child cpu at the
+deadline: 578.125 ms` on both, `launch step parses: 679 lines, 4319 tokens` for the step as committed at `f15adfe`,
+the control `built=ok run-exit=0, managed-entry marker yes, so DOTNET_LogFile on this runtime is void`, the child's
+snapshot `entry-assembly=yes winui=no names=PC5.dll` over 42 modules, 223,313 trace bytes for a thirteenth run, and
+run `46260500831` measuring `152064` bytes of `PC5.exe` at `sha256 BB7370EB50CD5116` against `1DA42B92C8825A80` on
+its twin — twenty-three measured outputs of one input, twenty-three digests, and the paragraph that sentence keeps
+is that every run since has produced a fresh digest while producing byte-identical *behaviour*.
+
+**What is left is one question, and it is the one this step cannot answer by construction:** *where* is that process
+parked? No field on this launch step can read a managed stack out of a live process. The next commit therefore ships
+one instrument and calibrates it in the same run it ships in, and the ceiling does not move before it reports.
+
+## Next — name the frame the parked process is waiting in, and nothing else
+
+Run `46260500831` closed the question this section asked last turn: the apphost is cleared, so the refusal is in the
+startup itself. One run answers the question that replaces it.
+
+1. **Install the stack reader and calibrate it in the same step.** `dotnet tool install --global dotnet-stack`, then
+   `dotnet-stack report -p <pid>` against the parked route while it is still parked, and `dotnet-dump collect
+   -p <pid>` as the fallback if the tool cannot be installed; file the status, the frame count and the top frames as
+   text keys, print them, and summarize any dump on the runner into the notice, because the annotation channel is
+   the only one that reaches this branch. The same three fields are printed for the control's held process in the
+   same step — the calibration that instrument B never had, and the only thing that makes "no frames reported" mean
+   "no frames reported" rather than "the tool cannot see".
+2. **Read the frames, and let them decide where the work goes.** A frame in `Microsoft.WindowsAppRuntime` or
+   `Microsoft.UI.Xaml` is the first cause this branch is allowed to point at, and the fix is the SDK or bootstrapper
+   wiring in `app/`. A frame in PC5's own `HostComposition` startup is a defect in this repository's code and the
+   fix is in `app/src/PC5.App`. A stack tool that reports nothing for the control and nothing for the route is an
+   instrument defect, filed as one, and the ceiling stays where it is.
+3. **Only then touch PC5, and only with the sentence the frames give you.** Nothing in `app/` has yet been
+implicated by evidence — the entry assembly was opened, no WinUI type was resolved, the process
+   spent thirteen measured waits parked, and the one text it produced turned out to be a symptom. The
+   smallest justified correction is whatever the
+   top frame names, with a regression test on that sentence, and acceptance stays `pc5.selfcheck.result ok` in a log
+   under `PC5_HOME` while `child_main_window_title` goes empty — plus a person with a screen for the window line,
+   never a passing job.
+
+Sixteen PR runs, thirteen reported process creations, thirteen parked CPU samples, thirteen identical trace sizes,
+ten reproduced module snapshots, four observations of the same box across two commits, two answers from a route that
+said nothing, and one suspect removed: the apphost. The blocker still has a name and no owner, and the next witness
+has to be able to name a line of code.

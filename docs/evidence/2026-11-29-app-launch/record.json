@@ -628,6 +628,62 @@
         "observed_at_run": 46258868620
       },
       "why_it_is_here": "the box reproduced on a second runner and a second process with the same title — the first reproduced failure *message* this record has ever carried, even though nobody can see it"
+    },
+    {
+      "id": 46260500831,
+      "kind": "pull_request",
+      "job": 141338826832,
+      "at": "f15adfe",
+      "outcome": "`Launch PC5.exe headlessly and read its own verdict` **failure**, the box reproduced, and the route answered: `the same assembly through `dotnet` instead of the apphost: status=no answer in 120 s exit=not run self-check marker=not looked` — with `what was on screen at that instant: status=ok count=1 child-window='PC5.exe - This application could not be started' (a box, not the application's window)` for the apphost child. The apphost is therefore not the blocker: the same assembly, started with no apphost in front, parks exactly as PC5.exe does, with no output at all",
+      "measurements": {
+        "cpu_at_deadline_ms": 578.125,
+        "corehost_trace_bytes": 223313,
+        "coreclr_log_bytes": 0,
+        "coreclr_log_state": "absent",
+        "child_modules_status": "ok",
+        "child_modules_total": 42,
+        "child_modules_coreclr": "yes",
+        "child_modules_entry_assembly": "yes",
+        "child_modules_winui_mapped": "no",
+        "child_modules_entry_names": "PC5.dll",
+        "control_project_build": "ok",
+        "control_exit": "0",
+        "control_marker": "yes",
+        "control_log_instrument": "void",
+        "child_main_window_title": "PC5.exe - This application could not be started",
+        "host_window_status": "ok",
+        "host_window_count": 1,
+        "dotnet_route_status": "no answer in 120 s",
+        "dotnet_route_exit": "not run",
+        "dotnet_route_marker": "not looked",
+        "process_created_pid": 1988,
+        "exe_bytes": 152064,
+        "exe_sha256": "BB7370EB50CD5116BE2F516F8AC75FD7DBF40F2183B5BF84F8378339FE77275D",
+        "recorder_notice_chars": 3702,
+        "parse_gate": "launch step parses: 679 lines, 4319 tokens",
+        "observed_at_run": 46260500831
+      },
+      "why_it_is_decisive": "the pre-registered reading of `no answer in 120 s` is that the apphost is cleared and the search returns to the startup itself: `dotnet <dir>/PC5.dll --diagnostics` — same hostfxr, same hostpolicy, same runtime, no apphost, no window of any kind — neither printed the self-check marker nor exited inside two minutes. So the caption `PC5.exe - This application could not be started` is a *symptom of the same park* rather than an independent verdict by the apphost, and no fix belongs to packaging until the parked thread is identified. What this instrument still cannot do is name where it parks: it has no view inside the route process, and the dump/stack tools were deliberately not added in the same commit that was testing whether they were needed"
+    },
+    {
+      "id": 46260496864,
+      "kind": "push",
+      "job": 141338813580,
+      "at": "f15adfe",
+      "outcome": "**failure** again on the twin, with the same answer: `the same assembly through `dotnet` instead of the apphost: status=no answer in 120 s exit=not run self-check marker=not looked`, `what was on screen at that instant: status=ok count=1 child-window='PC5.exe - This application could not be started' (a box, not the application's window)`, `process created=True pid=3272`, `launch step parses: 679 lines, 4319 tokens`, and `PC5.exe` at 152064 bytes with `sha256 1DA42B92C8825A80` — so the step is red for the same reason on both runners and not because a route step misbehaved on one of them",
+      "measurements": {
+        "cpu_at_deadline_ms": 578.125,
+        "corehost_trace_bytes": 223313,
+        "child_modules_total": 42,
+        "child_main_window_title": "PC5.exe - This application could not be started",
+        "dotnet_route_status": "no answer in 120 s",
+        "process_created_pid": 3272,
+        "exe_bytes": 152064,
+        "exe_sha256": "1DA42B92C8825A8084FC732C5E01C60794AEA8BE729D99F6BDF5048BD12F18C1",
+        "exe_sha256_prefix": "1DA42B92C8825A80",
+        "observed_at_run": 46260496864
+      },
+      "why_it_is_here": "a route that parks is a route whose absence of output could be one runner's accident; identical `no answer in 120 s` and identical 578.125 ms on a second runner makes it a property of the assembly"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -791,7 +847,8 @@
       "executed": "first execution at run 46258872821 and its twin 46258868620",
       "answered": "`status=ok count=1` with `child-window='PC5.exe - This application could not be started'` on both runners, and the session's only other titled window named as the agent's own terminal",
       "what_it_ruled_out": "Windows Error Reporting as the holder: the window belongs to PC5.exe itself, so the box is printed by whatever started the process, not by a crash watchdog. It also rules out 'the process was silently parked in managed code' as the only reading of a still living, non-exiting child",
-      "what_it_cannot_do": "read the box's body, only its title, and the title is the process name plus one sentence. Who composes that sentence — apphost, hostpolicy or the runtime — is not in it, and no fix may be claimed from a caption"
+      "what_it_cannot_do": "read the box's body, only its title, and the title is the process name plus one sentence. Who composes that sentence — apphost, hostpolicy or the runtime — is not in it, and no fix may be claimed from a caption",
+      "reproduced": "the same caption at runs 46258872821, 46260500831 and its twin — three processes, two commits, one sentence, and the recorder now prints it as a box rather than a window"
     },
     "route_instrument": {
       "instrument": "after the apphost attempt is closed, the same directory's `PC5.dll` is started through `dotnet` with the same `--diagnostics` argument, its stdout and stderr read as async tasks, `WaitForExit(120000)` bounded, killed with `no answer in 120 s` if it parks, and the pipes left unread in that case so a stuck route cannot deadlock the step",
@@ -807,7 +864,9 @@
       ],
       "why": "the box says the application could not be started and does not say who gave up. `dotnet PC5.dll` removes the apphost from the path and keeps hostfxr and hostpolicy, so a framework or config refusal arrives as text on stderr where this step already listens, and the self-check marker arriving on stdout instead would mean PC5 runs when it is not asked to wear an apphost",
       "reading": "`exited` + non-empty stderr names the blocker in the host's own words; `exited` with the marker and exit 0 means the apphost is the defect and the application is not; `no answer in 120 s` means the refusal is not the apphost's and the parking is downstream of it; `no dotnet on PATH` or `no managed entry assembly beside the apphost` is a defect of the instrument, filed as such",
-      "status": "installed, statically gated, unexecuted"
+      "status": "executed twice, reproduced; the pipes stayed unread by design, so nothing deadlocked; the next instrument it implies is a view *inside* the parked route process, not another status field",
+      "executed": "first execution at run 46260500831 and its twin 46260496864",
+      "answered": "`status=no answer in 120 s exit=not run self-check marker=not looked` on both runners, with no stdout and no stderr to quote — which is the third of its three readings, the one that clears the apphost"
     }
   },
   "claims_kept_apart": [
@@ -858,13 +917,13 @@
   "deliverable_identification": {
     "name": "PC5.exe",
     "bytes": 152064,
-    "sha256": "46AE82320657726300A657A49E3A2A5CCB6D0B66A9B47CEF351DD62312C490AE",
-    "sha256_prefix_from_previous_record": "24B55575799991D4",
-    "why_full_digest": "the 16-hex prefix separates builds but cannot prove that a copy elsewhere is this build; twenty-one measured outputs of PC5.exe have come in at 152,064 bytes with twenty-one different digests, the last six PR/push pairs each built the same commit into two different files, and twelve of the fifteen PR runs changed no file under app/src at all — so size is not identity, a digest is not commit-identity, and neither is ever a claim about behaviour",
+    "sha256": "BB7370EB50CD5116BE2F516F8AC75FD7DBF40F2183B5BF84F8378339FE77275D",
+    "sha256_prefix_from_previous_record": "46AE823206577263",
+    "why_full_digest": "the 16-hex prefix separates builds but cannot prove that a copy elsewhere is this build; twenty-three measured outputs of PC5.exe have come in at 152,064 bytes with twenty-three different digests, all 6 same-commit PR/push pairs whose digests are filed here (d96144e to f15adfe) produced two different files, and 13 of the 16 PR runs in this record changed no file under app/src at all — so size is not identity, a digest is not commit-identity, and neither is ever a claim about behaviour",
     "local_reproduction": "not possible from this sandbox: it has no dotnet, no MSBuild and no Windows, so the hosted runner is the only compiler and the only host here",
-    "sha256_prefix": "46AE823206577263",
-    "observed_at_run": 46258872821,
-    "observed_at_commit": "3b73570",
+    "sha256_prefix": "BB7370EB50CD5116",
+    "observed_at_run": 46260500831,
+    "observed_at_commit": "f15adfe",
     "previous_full_digests": [
       {
         "commit": "f24f471",
@@ -934,7 +993,8 @@
       },
       "10BFFFF61E21AE3D9A95AB7FE9F5A6B76C036ECB1D4A6F4A124222AFF7F39D9F",
       "2AACDB3AA43A6CCFA6BC47FD152C0473FAAFFBDBEE00DDC734E5BFD74F7A4646",
-      "24B55575799991D4A79F176EFE6F88879D5A2BE4EA5D94C6FFF2D7434DD62CD6"
+      "24B55575799991D4A79F176EFE6F88879D5A2BE4EA5D94C6FFF2D7434DD62CD6",
+      "46AE82320657726300A657A49E3A2A5CCB6D0B66A9B47CEF351DD62312C490AE"
     ],
     "same_commit_twice": {
       "commit": "1449566",
@@ -958,8 +1018,76 @@
         "8008AB01B298250670004150BED02B5486C05C953E3A027D50F6845DBF14477F",
         "5C616DD6165BFBB7C7E187585575191E10C8FFD20E4A918D436F26021EE258E8"
       ],
-      "reads_as": "builds are not reproducible on this runner and this record does not claim they are; the pair is kept because it is the cheapest available proof that a digest identifies an output and not a commit, which is the distinction the whole `why_full_digest` field exists to protect",
-      "note": "three commits, six builds, six digests, one size: 1449566 produced 8008AB01B2982506 and 5C616DD6165BFBB7, d96144e produced 8689DB46EDDDD07D and B678463ECE8294D5, and 91e4d36 produced 10BFFFF61E21AE3D and B7A77DC6458A0B68"
+      "reads_as": "builds are not reproducible on this runner and this record does not claim they are; the pairs are kept because they are the cheapest available proof that a digest identifies an output and not a commit, which is the distinction the whole `why_full_digest` field exists to protect — and, since run 46260500831, because two different files at two different digests produced byte-identical behaviour (42 modules, the same box, the same silent 120 s route), which is the other half of the point: identity of output is not identity of outcome",
+      "note": "6 same-commit pairs are filed in this record, 12 builds and 12 digests at one size. The first three were written down when the field was created — `1449566` produced `8008AB01B2982506` and `5C616DD6165BFBB7`, `d96144e` produced `8689DB46EDDDD07D` and `B678463ECE8294D5`, `91e4d36` produced `10BFFFF61E21AE3D` and `B7A77DC6458A0B68` — and the record now carries the pairs at `0a97dc0` (runs 46253068873/46253062810), `a9c8a7c` (46256975019/46256970107), `3b73570` (46258872821/46258868620) and `f15adfe` (46260500831/46260496864), which makes 6 pairs of one commit each and two files each",
+      "pairs_filed_here": [
+        {
+          "commit": "d96144e",
+          "runs": [
+            46248998558,
+            46249003046
+          ],
+          "digests": [
+            "B678463ECE8294D5",
+            "8689DB46EDDDD07D"
+          ]
+        },
+        {
+          "commit": "91e4d36",
+          "runs": [
+            46251317924,
+            46251321443
+          ],
+          "digests": [
+            "B7A77DC6458A0B68",
+            "10BFFFF61E21AE3D"
+          ]
+        },
+        {
+          "commit": "0a97dc0",
+          "runs": [
+            46253062810,
+            46253068873
+          ],
+          "digests": [
+            "DCD12F2EA62AB46F",
+            "2AACDB3AA43A6CCF"
+          ]
+        },
+        {
+          "commit": "a9c8a7c",
+          "runs": [
+            46256970107,
+            46256975019
+          ],
+          "digests": [
+            "D4BE6C1FFF102694",
+            "24B55575799991D4"
+          ]
+        },
+        {
+          "commit": "3b73570",
+          "runs": [
+            46258868620,
+            46258872821
+          ],
+          "digests": [
+            "9649355241923889",
+            "46AE823206577263"
+          ]
+        },
+        {
+          "commit": "f15adfe",
+          "runs": [
+            46260496864,
+            46260500831
+          ],
+          "digests": [
+            "1DA42B92C8825A80",
+            "BB7370EB50CD5116"
+          ]
+        }
+      ]
     }
   },
   "gates_added": [
@@ -1052,19 +1180,19 @@
     }
   ],
   "not_proven": [
-    "that PC5.exe has been started and its initialization observed: fifteen attempts, twelve creations, and the child was last seen holding an error box rather than running anything",
-    "who prints `This application could not be started`: the apphost's startup error path and the runtime's are both consistent with a box titled by the process, and a caption is not a stack — the `dotnet` route was added to separate them and has not run",
-    "that the body of the box says anything more than its title does: only the caption was readable, and the client-area text was never attempted",
-    "that the runtime opened PC5's own assemblies *and executed them*: `entry-assembly=yes` is a load, and `managed entry point reached` stays unknown beside it",
-    "that the application's window appears, takes focus, accepts input, or closes: a titled window belonging to the process is a dialog, and physical Windows 11 validation stays a separate procedure"
+    "that PC5.exe has been started and its initialization observed: sixteen attempts, thirteen creations, and the child was last seen holding an error box while the apphostless route parked with no output at all",
+    "which frame the startup waits in: the route cleared the apphost and could not say where the park is, because no instrument on this step can read a managed stack from a live process",
+    "that the caption `This application could not be started` is a verdict about PC5 rather than a symptom: the same assembly parks without an apphost and without a box, so the sentence describes the refusal to finish, not a cause",
+    "that the body of the box says more than its title: only the caption is readable, and the route process's own window state was never read — a gap, not a negative",
+    "that the application's window appears, takes focus, accepts input, or closes: a titled box owned by the process is not that window, and physical Windows 11 validation stays a separate procedure"
   ],
   "blockers": [
-    "the named candidate cause is a modal startup refusal nobody can read: the next run's `dotnet route` clause either puts the host's own sentence in the annotation or clears the apphost, and the fix cannot be chosen before one of those happens",
-    "the box itself is a runner property as much as a PC5 property — a GUI-subsystem executable with no desktop session cannot dismiss it — so any correction has to make the failure printable rather than make the dialog disappear, or the record loses the only message the host has been trying to deliver",
+    "the apphost is cleared and the search returns to the managed startup path; the only witness that can name a frame in a live parked process is a managed-stack reader (`dotnet-stack report -p <pid>`, or `dotnet-dump collect`) run against the route on the runner, with the stack printed into the notice rather than filed as an artifact the annotation channel cannot carry",
+    "that instrument has to be calibrated the way the log was not: run it against the *control* first, where a managed stack is known to exist, or the next nine runs will read a silent stack tool as a silent process",
     "M23's window line still needs a person with a screen; it is documented as a procedure (docs/engineering/WINDOWS_VALIDATION.md) and no CI run may mark it done",
-    "no gate on this host can compile C#, so the fixture is checked by reading its source, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this turn ate their own anchors"
+    "no gate on this host can compile C#, so the fixture is checked by reading its source, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this session ate their own anchors"
   ],
-  "next": "read the route clause in the next notice — `the same assembly through `dotnet` instead of the apphost`. Its stderr is the blocker's sentence, and it is the first text the host has produced about this failure that is not a trace of its own bookkeeping. Then the marker: `self-check marker=yes` with exit 0 would move the work from PC5's composition to its packaging, and that is a different correction, not a better one. Only after both, decide the fix; and if a fix is made, the acceptance test is the box disappearing from `child_main_window_title` while `pc5.selfcheck.result ok` appears in a log under `PC5_HOME` — never a green run by itself",
+  "next": "add one instrument and calibrate it in the same run: while the route is parked, ask the runner for its managed stacks (`dotnet tool install dotnet-stack` then `dotnet-stack report -p <pid>`, with `dotnet-dump collect` as the fallback if the tool cannot be installed), file the status, the frame count and the top frames as text, and print the same three fields for the control's own held process so a silent stack tool is distinguishable from a stack that is genuinely parked. The sentence to read is the one that names a module and a method inside PC5's startup; anything that names `Microsoft.WindowsAppRuntime` or `Microsoft.UI.Xaml` would be the first cause this branch is allowed to point at, and until then the fix list stays empty by rule",
   "hosted_attempt": {
     "at": "2026-11-29",
     "commit": "691bdf8",
@@ -1097,13 +1225,14 @@
   },
   "startup_sequence": {
     "why": "the question this branch has been circling is not 'did PC5 fail' but 'how far did it get'; the stages are recorded with the key that decides each one, so a later run can only move a stage by filing the evidence, and 'proven' is never granted because a later-looking string appeared — and a stage may only be moved by a key that was actually read: run 46253068873 had 42 modules and still cannot say whether PC5.dll was opened, because nothing on that commit asked; and a retirement is recorded as a retirement — `coreclr initialisation` moved to proven on the strength of an opened assembly, not on the strength of the startup log that was supposed to show it",
-    "commit": "3b73570",
+    "commit": "f15adfe",
     "runs": [
       46251321443,
       46251317924,
       46253068873,
       46256975019,
-      46258872821
+      46258872821,
+      46260500831
     ],
     "stages": [
       {
@@ -1154,7 +1283,7 @@
       {
         "stage": "managed entry point reached",
         "verdict": "unknown",
-        "evidence": "unchanged as a verdict and now explained: the process was found in a titled box reading `This application could not be started`, so whatever stopped it stopped it before PC5 had anything to report, and which component wrote that caption is what the `dotnet` route was added to settle"
+        "evidence": "unchanged as a verdict and now narrowed by the route: `dotnet <dir>/PC5.dll --diagnostics`, with no apphost and no window, also neither printed the marker nor exited in 120 s — so whatever stops startup stops it inside the managed path the runtime enters, and nothing on this step can see which frame"
       },
       {
         "stage": "a WinUI type resolved (Microsoft.WinUI.dll or Microsoft.UI.Xaml.dll mapped)",
@@ -1172,9 +1301,14 @@
         "evidence": "still not measurable on a runner with no interactive desktop, and the titled window found at run 46258872821 is an error box belonging to the process rather than a window the application composed — `window_shown` stays false in the record"
       },
       {
+        "stage": "where the parked process waits (the frame it is in)",
+        "verdict": "unknown",
+        "evidence": "no instrument on this step can read a managed stack: the route was added to find out whether the apphost refused, and it answered that without answering this"
+      },
+      {
         "stage": "a titled window owned by PC5.exe open at the deadline",
         "verdict": "proven",
-        "evidence": "child_main_window_title='PC5.exe - This application could not be started' with host_window_status=ok on run 46258872821 and its twin; `window_shown` remains false, because this row is a box and not a composed window"
+        "evidence": "child_main_window_title='PC5.exe - This application could not be started' with host_window_status=ok on runs 46258872821 and 46260500831 and their twins; `window_shown` remains false, because this row is a box and not a composed window; the `dotnet` route has no window to show, and it parks anyway"
       },
       {
         "stage": "clean shutdown",
