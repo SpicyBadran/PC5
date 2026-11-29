@@ -244,6 +244,38 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertTrue(launch["process_created"] if "process_created" in launch else False,
                         "the process existing is still a fact worth keeping separate from the verdict")
 
+    def test_a_record_missing_a_key_the_verdict_needs_is_reported_as_incomplete(self):
+        # The step writes a fixed set of keys, and the recorder reads a fixed set. When they disagree the
+        # verdict is being built out of absent fields, which reads exactly like fields that measured nothing.
+        payload = {"exit_code": 0, "timed_out": False, "marker": "pc5.selfcheck.result ok"}
+        launch = self.record_for(payload)
+        self.assertIn("record audit incomplete", launch["detail"])
+        for key in ("process_created", "log", "cpu_at_deadline"):
+            self.assertIn(f"no {key} key", launch["detail"], f"{key} is absent from that payload")
+        self.assertEqual("verified", launch["state"],
+                         "the audit reports the hole; it does not launder a passing verdict into a failing one")
+
+    def test_a_blank_measurement_is_called_out_and_a_blank_marker_is_not(self):
+        # An empty `marker` is PC5 saying nothing, which is the finding. An empty `cpu_at_deadline` is the
+        # step not having looked, which is a defect of the step. Only the second belongs in the audit.
+        launch = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                  "process_created": True, "log": "build/logs/pc5-launch.log",
+                                  "cpu_at_deadline": "", "bytes": 152064, "sha256": "A" * 64,
+                                  "exe": "D:\\x\\PC5.exe"})
+        self.assertIn("the step measured no cpu_at_deadline", launch["detail"])
+        self.assertNotIn("no marker key", launch["detail"])
+        self.assertFalse(launch["initialized"])
+
+    def test_the_host_trace_arrives_in_the_timeout_sentence(self):
+        # The trace is the witness that does not need PC5 to cooperate, so it has to be readable in the
+        # annotation and not only in a file the workflow cannot ship.
+        launch = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                  "cpu_at_deadline": "62.5 ms", "corehost_trace_bytes": 8123,
+                                  "corehost_trace_tail": "hostfxr_runtime_config_resolve === Finished ==="})
+        self.assertIn("COREHOST_TRACE", launch["detail"])
+        self.assertIn("8123 bytes", launch["detail"])
+        self.assertIn("hostfxr_runtime_config_resolve", launch["detail"])
+
     def test_the_window_claim_is_refused_at_the_tool_boundary(self):
         with tempfile.TemporaryDirectory() as root:
             launch_file = self.write_launch(root, {"exit_code": 0, "timed_out": False,

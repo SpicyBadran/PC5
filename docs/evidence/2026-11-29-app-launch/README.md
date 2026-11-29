@@ -311,17 +311,77 @@ initialized; the missing fact is an exit. Folding those together would have file
 in which PC5 started and answered, which is the opposite finding. A log with no marker in it recovers nothing,
 and a named path that is not a file is neither a marker nor a crash — both are tested.
 
+## Run `46240557562`: the child waited, the log is nowhere, and two notices went missing
+
+Seventh attempt, at `48afc6f`, twin push run `46240550902`, job `141276171580`. The gate went green again on a
+bigger script (`launch step parses: 201 lines, 1185 tokens`) and the step ran its two new probes. Both answered,
+and the answers are the first thing this workflow has ever said about *PC5* rather than about the step:
+
+```
+process created=True pid=2336 exit= timedOut=True
+child cpu at the deadline: 62.5 ms
+child stdout chars: 0
+application log at D:\a\PC5\PC5\build\pc5-home\logs\pc5.log: exists=False
+no log at PC5_HOME and none at the fallback roots: PC5 never reached its own first line, which places
+the failure above PC5 — the Windows App SDK bootstrap on a session with no desktop — and not in the composition
+launch record: failed: the launch step hit its timeout, …; child cpu at the deadline: 62.5 ms
+```
+
+**62.5 ms, twice three hundred seconds.** The CPU sample was added to separate a process that is waiting from one
+that is working, and it separated them decisively: 62.5 ms across a 300 s bound is 0.02 % of the wall clock. No
+startup loop, no retry storm, no runtime spinning to find a missing SDK — the child was parked. And the
+fallback search closed the other candidate: `Pc5Paths.Root()` would have used `%LOCALAPPDATA%\PC5\logs` or
+`%APPDATA%\PC5\logs` had the child not seen `PC5_HOME`, and there is no `pc5.log` in either, nor next to the
+executable. So reading 2 of the previous section — *the step was listening in the wrong place* — is closed, and
+what remains is that PC5 never reached the statement that opens its log.
+
+That is a statement about where the stop is, arrived at by elimination, and it is worth being exact about how
+little it explains. The process existed and parked; the composition it was supposed to exercise was never under
+test; `PC5.exe` produced its seventh distinct digest at the same size,
+152064 bytes and `9D25B583216A3B75`, as run `46240557562` filed it; and the core half still passed 54 of 54 on that same runner, which is the control that
+keeps this from being read as "Windows cannot run PC5" — PC5.Core runs there, the shell never reached its first
+line.
+
+**The witness that does not need PC5.** A process that has not executed a statement cannot testify, so the step
+now asks the .NET host to keep its own record: `COREHOST_TRACE=1` and `COREHOST_TRACEFILE` on the
+child's `ProcessStartInfo` — answered by hostfxr before any managed code runs, written as it goes. Its size and
+last eight lines are filed into the step's JSON (`corehost_trace_bytes`, `corehost_trace_tail`) and quoted by
+the recorder into the `launch record:` notice, so the reading is: a trace that does not exist means the process
+died before hostfxr could write, and a trace of tens of kilobytes ending inside startup means the host handed
+over and something above PC5's code took the process aside. That probe was installed after this run and has
+never executed; it is PowerShell and C#-adjacent plumbing, and its first opinion belongs to the runner.
+
+**Two notices went missing, and the inference is the interesting part.** `launch record written to …` and
+`record self-check:` are absent from the annotation list. Both are certainly executed: the file they report on
+exists, the recorder read it, and the `::error::` printed by the guard on the line *after* them arrived — so
+execution passed both `Say` calls. Cause not established, and deliberately not guessed; what is established is
+that an annotation is not a storage medium, so the record audit moved into `tools/app_evidence.py` (Python,
+testable on this host, printed in a notice that has survived every run) and the host trace goes into the record
+file rather than only to the log.
+
+**The audit caught its own author.** The first version of the audited key list — written from memory — named
+`mode` and `started`, keys the step never wrote and the recorder never reads, and would have filed every future
+run defective. `LaunchEvidenceTests` now reads both files and requires every audited key to appear in the
+step's `$record` *and* in a `raw.get("…")` in the tool, so the list cannot be remembered again into existence.
+`tools/app_evidence.py` also distinguishes two kinds of emptiness: a blank `marker` is PC5 saying nothing, which
+is the finding, and a blank `cpu_at_deadline` is the step not having looked, which is a defect of the step.
+
 ## Next
 
-Read three lines out of the next run's annotations, in this order:
+The two questions the step could already answer are answered: the child waited rather than spun, and it left no
+log anywhere PC5 would put one. One question is left, and it is the one PC5 cannot answer for itself — how far
+the .NET host got. Read it out of the recorder's notice, not out of the step's:
 
-1. `record self-check:` — if it says `defective`, everything below is unreadable and the step is the bug;
-2. `PC5 wrote its log somewhere else` or `no log at PC5_HOME and none at the fallback roots` — which of those
-   printed decides whether PC5 is being accused correctly;
-3. `child cpu at the deadline:` — a few milliseconds is a process waiting on something, minutes is a process
-   working, and only one of those is worth a retry.
+1. `launch record: failed: …; the .NET host wrote N bytes of COREHOST_TRACE and its tail is …` — `N` near zero
+   or a missing file means the process died before hostfxr wrote, which is an apphost or OS-level refusal, and
+   PC5 is still not accused of anything; tens of kilobytes ending inside startup means the host handed over and
+   the block is above PC5's own statements;
+2. `record audit incomplete` in the same sentence means the step's file is not what the verdict assumes, and
+   the run should be re-read rather than re-run;
+3. if the tail says the managed application exited, then the step's own `PC5_HOME` handling is the suspect
+   again, and `launch_outcome` gets reopened rather than restated.
 
-If a marker appears in any log the step names, `tools/app_evidence.py` files it as `initialized: true` with
-`state: failed`, and the open question becomes the exit rather than the startup — which would be the first
-launch evidence this repository has had, and the record's `launch_outcome` should be rewritten around it. A red
-launch step that explains itself is the mechanism working: run `46238536254` is the first of six that did.
+A marker line found in any log the step names is still the only thing that moves this record's headline: it
+would be filed as `initialized: true` beside `state: failed`, and the open question would become the exit rather
+than the startup. Nine runs have failed this step; run `46240557562` is the second whose failure was a
+measurement, and the first to say something about PC5.

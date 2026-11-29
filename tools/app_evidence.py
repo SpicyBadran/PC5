@@ -99,6 +99,17 @@ DIAG_FILE = re.compile(r"(?P<file>[A-Za-z]:\\[^:\r\n]*?\.(?:cs|csproj|xaml|props
                        r"\s*\(?(?P<line>\d+)?[,:]?", re.I)
 ERROR_MARK = "\x00error\x00"
 TAIL_MARK = "\x00tail\x00"
+#: The keys `read_launch` builds its verdict from, and therefore the keys a complete record must carry.
+#: Kept as one list so the audit cannot drift away from the reader — `LaunchEvidenceTests` asserts every
+#: name here is read by this function and written by the workflow step.
+AUDITED_KEYS = ("exit_code", "timed_out", "marker", "process_created", "log",
+                "log_elsewhere", "cpu_at_deadline")
+
+#: Fields the step measures about the binary and about itself, which must never arrive blank: a blank
+#: here is a broken measurement rather than an unfavourable one (run `46238536254` printed `bytes=` and
+#: nothing else, and the notice read as a fact about the build).
+MEASUREMENT_KEYS = ("cpu_at_deadline", "bytes", "sha256", "exe", "log")
+
 MARKER_LINE = "pc5.selfcheck.result"       # the line PC5 prints when it has composed itself
 
 
@@ -215,7 +226,8 @@ def read_launch(spec: str) -> dict | None:
         return {"state": state, "detail": detail, "exit_code": None, "timed_out": False,
                 "process_created": False, "initialized": False, "window_shown": False,
                 "arguments": [], "exe": "", "bytes": None, "sha256": "", "log": "", "marker": "",
-                "marker_log": "", "log_elsewhere": [], "cpu_at_deadline": ""}
+                "marker_log": "", "log_elsewhere": [], "cpu_at_deadline": "",
+                "record_audit": "no record, so nothing to audit"}
 
     if not spec:
         # No file named, so nothing was measured — which is a state, not an absence.
@@ -226,6 +238,19 @@ def read_launch(spec: str) -> dict | None:
         return skeleton("not_run", f"the launch step named {spec} and no such file exists, so the "
                                   "step that should have started PC5.exe never wrote a result")
     raw = json.loads(path.read_text(encoding="utf-8"))
+    # The step can annotate as much as it likes and the annotation channel can still lose it: run
+    # `46240557562` executed a `Say` between two that arrived, and the two in the middle never showed up
+    # in the annotation list at all. So the audit of *this file's* completeness lives here, in Python,
+    # where it can be tested on this host and where the notice carrying it is the one that has survived
+    # every run so far.
+    missing = [key for key in AUDITED_KEYS if key not in raw]
+    # Emptiness is a defect only for the fields the *step* measures. An empty `marker` is PC5's
+    # silence, which is a finding; an empty `cpu_at_deadline` is the step failing to look, which is not.
+    blank = [key for key in MEASUREMENT_KEYS if raw.get(key) in ("", None, [])]
+    audit = "the record carries every key the verdict is built from"
+    if missing or blank:
+        audit = ("incomplete: " + "; ".join(
+            ([f"no {key} key" for key in missing] + [f"the step measured no {key}" for key in blank])))
     exit_code = raw.get("exit_code")
     marker = str(raw.get("marker", ""))
     timed_out = bool(raw.get("timed_out"))
@@ -251,11 +276,15 @@ def read_launch(spec: str) -> dict | None:
                       + "; process creation and initialization are measured here, and the fact this "
                         "run did not produce is a clean exit")
         else:
+            trace_bytes = raw.get("corehost_trace_bytes")
+            trace_tail = str(raw.get("corehost_trace_tail", ""))
             detail = ("the launch step hit its timeout, which is a runner giving up rather than an "
                       "application answering"
                       + ("; child cpu at the deadline: " + cpu if cpu else "")
                       + ("; no marker in the log at PC5_HOME or in the roots PC5 falls back to"
-                         if elsewhere else ""))
+                         if elsewhere else "")
+                      + (f"; the .NET host wrote {trace_bytes} bytes of COREHOST_TRACE"
+                         f" and its tail is {trace_tail[:300]!r}" if trace_bytes else ""))
     elif exit_code == 0 and initialized:
         state = "verified"
         detail = f"exit 0 with the application's own marker: {marker}"
@@ -265,6 +294,10 @@ def read_launch(spec: str) -> dict | None:
     else:
         state = "failed"
         detail = f"exit {exit_code}: {marker or 'no marker line in the log'}"
+    if "incomplete" in audit:
+        # Appended to the sentence the recorder prints, because a field nobody reads is a field nobody
+        # acts on, and run `46240557562` showed the step's own notices can be lost: this one arrives.
+        detail = detail + "; record audit " + audit
     if bool(raw.get("window_shown")):
         raise SystemExit(
             "refusing a launch record that claims a window was shown: a CI runner has no "
@@ -291,6 +324,7 @@ def read_launch(spec: str) -> dict | None:
         "marker_log": marker_log,
         "log_elsewhere": elsewhere,
         "cpu_at_deadline": cpu,
+        "record_audit": audit,
         "initialized": initialized,
         "window_shown": False,
         "not_proven": [

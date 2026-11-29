@@ -619,6 +619,16 @@ jobs:
           $psi.UseShellExecute = $false
           $psi.RedirectStandardOutput = $true
           $psi.RedirectStandardError = $true
+          # Run `46240557562` proved two things at once: `process created=True pid=2336` and `child cpu at
+          # the deadline: 62.5 ms` — 62 ms of work in 300 s is a process waiting, not one spinning — and no
+          # `pc5.log` at `PC5_HOME` or at any root `Pc5Paths.Root()` falls back to. That places the stop
+          # before PC5's own first line, but it cannot say how far the .NET host got. `COREHOST_TRACE` is
+          # answered by hostfxr *before* managed code runs and writes as it goes, so the tail of that file
+          # is the boundary between "the host never loaded the runtime" and "the host handed over and WinUI
+          # took the process aside". No source change, no guess, one run.
+          $trace = Join-Path $home5 'corehost-trace.log'
+          $psi.EnvironmentVariables['COREHOST_TRACE'] = '1'
+          $psi.EnvironmentVariables['COREHOST_TRACEFILE'] = $trace
           $stdout = ''
           $stderr = ''
           $readThrew = ''
@@ -702,6 +712,29 @@ jobs:
           } else {
             Say "no log at PC5_HOME and none at the fallback roots: PC5 never reached its own first line, which places the failure above PC5 — the Windows App SDK bootstrap on a session with no desktop — and not in the composition"
           }
+          # Read after the wait, whatever its outcome: the trace is the only witness that does not need
+          # PC5 to cooperate, and it is filed into the record rather than only annotated, because the last
+          # two notices of this step were lost on the previous run to the exit that followed them.
+          $traceSeen = Test-Path $trace
+          $traceBytes = 0
+          $traceTail = 'none'
+          if ($traceSeen) {
+            try { $traceBytes = (Get-Item $trace).Length } catch { }
+            try {
+              $traceTail = ((Get-Content $trace -Tail 8) -join ' ;; ')
+            } catch {
+              $traceTail = 'unreadable'
+            }
+          }
+          $traceSays = 'the host wrote no trace file at all, which puts the stop before hostfxr'
+          if ($traceSeen -and $traceBytes -gt 0) {
+            $traceSays = "the host wrote ${traceBytes} bytes and stopped inside startup; read the tail"
+          }
+          if ($traceTail -match 'managed app has exited') {
+            $traceSays = 'the host reported the managed application exited, so the silence is not in the loader'
+          }
+          Say "corehost trace: exists=${traceSeen} bytes=${traceBytes}; ${traceSays}"
+          Say "corehost trace tail: $(Esc $traceTail)"
           $bytes = (Get-Item $exe).Length
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
           $started = ($procPid -ne 0) -or ($null -ne $exit)
@@ -724,6 +757,9 @@ jobs:
             log_seen        = [bool]$logSeen
             log_elsewhere = @($elsewhere)
             cpu_at_deadline = $cpu
+            corehost_trace = $trace
+            corehost_trace_bytes = $traceBytes
+            corehost_trace_tail = ('' + $traceTail).Substring(0, [Math]::Min(900, ('' + $traceTail).Length))
             marker            = $marker
             start_threw     = $startThrew
             read_threw      = $readThrew
@@ -761,13 +797,20 @@ jobs:
             $rt = $null
             try { $rt = $raw0 | ConvertFrom-Json } catch { $broken += "record does not parse as JSON: $($_.Exception.Message)" }
             if ($rt) {
-              foreach ($key in @('mode', 'exit_code', 'timed_out', 'marker', 'log_seen', 'started')) {
+              # These are the keys `tools/app_evidence.py` reads with `raw.get`, and no others: an audit
+              # written from memory invents names, and an invented name reports a defect that is not there.
+              foreach ($key in @('exit_code', 'timed_out', 'marker', 'process_created', 'log',
+                                 'log_elsewhere', 'cpu_at_deadline')) {
                 if ($null -eq $rt.PSObject.Properties[$key]) { $broken += "the record has no $key key" }
               }
             }
           }
           if ($started -and -not $bytes) { $broken += 'the exe size did not print' }
           if ($broken.Count) { $selfCheck = 'defective: ' + ($broken -join '; ') }
+          # Best effort by design: the two notices that sat directly before this step's `exit 1` did not
+          # reach the annotation list on run `46240557562`, so the same audit is performed again by the
+          # recorder, in Python, where its answer arrives in the `launch record:` notice. What is printed
+          # here is a courtesy for whoever reads the step's log.
           Say "record self-check: $selfCheck"
 
           if (-not $started) {

@@ -1088,8 +1088,32 @@ class LaunchEvidenceTests(unittest.TestCase):
                               "Launch PC5.exe headlessly and read its own verdict")
         self.assertIn("$rt = $raw0 | ConvertFrom-Json", body,
                       "the step must parse the record it wrote, not just write it")
-        self.assertIn("foreach ($key in @('mode', 'exit_code', 'timed_out', 'marker', 'log_seen', 'started'))",
-                      body, "the keys the recorder reads must be the keys the step checks")
+        # The key list is checked against both files it claims to describe, because the first version
+        # of it was written from memory and named `mode` and `started`, which the step never wrote and
+        # the recorder never read. An audit of invented keys reports a defect that does not exist, so
+        # the list is only allowed to contain names that appear on both sides of the boundary.
+        listed = re.search(r"foreach \(\$key in (@\([^)]*\))", body, re.S)
+        assert listed, "the step must audit its record against a named key list"
+        keys = re.findall(r"'([a-z_]+)'", listed.group(1))
+        self.assertTrue(keys, "the audited key list must not be empty")
+        tool = (REPO / "tools" / "app_evidence.py").read_text(encoding="utf-8")
+        read_by_tool = set(re.findall(r'raw\.get\("([a-z_]+)"', tool))
+        written_by_step = set(re.findall(r"^ {12}([a-z_]+)\s*=\s", body, re.M))
+        for key in keys:
+            self.assertIn(key, read_by_tool,
+                          f"{key!r} is audited but tools/app_evidence.py never reads it: the audit and "
+                          "the consumer would disagree about what a complete record is")
+            self.assertIn(key, written_by_step,
+                          f"{key!r} is audited but the step never writes it, so every run would be "
+                          "filed defective")
+        measurement = re.search(r"MEASUREMENT_KEYS = \(([^)]*)\)", tool, re.S)
+        assert measurement, "the tool must name the fields that may never arrive blank"
+        for key in re.findall(r'"([a-z_]+)"', measurement.group(1)):
+            self.assertIn(key, read_by_tool, f"{key!r} is audited for blankness but never read")
+        for invented in ("mode", "started"):
+            self.assertNotIn(invented, keys, f"{invented!r} was the invented name this gate exists to stop")
+        self.assertTrue({"exit_code", "timed_out", "marker", "cpu_at_deadline"} <= set(keys),
+                        "the four facts the verdict is built from must all be audited")
         self.assertRegex(body, r'Say "record self-check: \$selfCheck"',
                          "and the result must be said out loud, not only exit-coded")
         self.assertRegex(body, r"defective: ",
@@ -1097,6 +1121,32 @@ class LaunchEvidenceTests(unittest.TestCase):
         # The interpolation that printed nothing is not allowed back.
         self.assertNotIn("bytes=$((", body,
                          "`$((...))` is not a PowerShell interpolation form; it yields an empty notice")
+
+    def test_the_step_asks_the_host_to_witness_what_pc5_cannot(self):
+        """`COREHOST_TRACE` is set on the child, and what it wrote is filed, not only printed.
+
+        Run `46240557562` established `process created=True`, `child cpu at the deadline: 62.5 ms`, and no
+        log at `PC5_HOME` or at any fallback root. That leaves the question "how far did the .NET host get",
+        which no amount of reading PC5's own output can answer — the application never spoke. hostfxr
+        answers this variable before any managed code runs and writes as it goes, so the trace's size and
+        tail are the boundary between a host that never loaded the runtime and a process the shell took
+        aside. It goes into the record because this step's notices demonstrably get lost at its tail.
+        """
+        body = self.step_body(WORKFLOW.read_text(encoding='utf-8'),
+                              'Launch PC5.exe headlessly and read its own verdict')
+        self.assertIn("$psi.EnvironmentVariables['COREHOST_TRACE'] = '1'", body,
+                      "the variable must be set on the child, not on the step")
+        self.assertIn("$psi.EnvironmentVariables['COREHOST_TRACEFILE'] = $trace", body,
+                      "and it must name a file inside the workspace, which is the only place this step reads")
+        self.assertIn("corehost_trace_bytes = $traceBytes", body,
+                      "the size is filed, because a trace that stopped at 300 bytes and one that reached "
+                      "30 KB describe different failures")
+        self.assertIn("corehost_trace_tail =", body, "and so is the tail, truncated rather than dropped")
+        self.assertRegex(body, r'Say "corehost trace: exists=\$\{traceSeen\} bytes=\$\{traceBytes\}; ',
+                         "the notice uses braced interpolation and precomputed values, the lesson of "
+                         "the empty `bytes=` and of the two notices this step lost")
+        self.assertNotIn('Say "corehost trace: exists=$traceSeen', body,
+                         "an unbraced `$traceSeen:` is the scope-colon defect that discarded this step twice")
 
     def test_the_launch_step_cannot_claim_a_window(self):
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")

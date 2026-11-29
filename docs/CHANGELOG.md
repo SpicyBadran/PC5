@@ -11,6 +11,20 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **62.5 milliseconds, and the first sentence about PC5 rather than about CI**: the seventh run, a decided
+  question, and a channel that lost two lines (`M23`, `M24`). Run `46240557562` at `48afc6f`: parse gate green
+  (`launch step parses: 201 lines, 1185 tokens`), then `process created=True pid=2336 timedOut=True`,
+  `child cpu at the deadline: 62.5 ms`, `child stdout chars: 0`, and no `pc5.log` at `PC5_HOME`, at
+  `%LOCALAPPDATA%\PC5\logs`, at `%APPDATA%\PC5\logs` or beside the executable. That decides both readings the
+  previous run had left open: a child that used 62 ms across 300 s was parked rather than working, and a child
+  that left no log anywhere PC5 would write one never reached the statement that opens its log — so the stop is
+  above PC5's own code, while *what it waits on* remains unmeasured and unguessed. The next witness is the .NET
+  host itself: `COREHOST_TRACE`/`COREHOST_TRACEFILE` on the child, its size and tail filed into the record and
+  quoted into the recorder's notice (installed after that run, never executed). Two of the step's notices did
+  not arrive at all, though the code that printed them demonstrably ran — cause not established — so the record
+  audit moved into `tools/app_evidence.py`, where it is testable and its notice survives, and its key list is now
+  checked against both files it describes after a from-memory version invented two keys. Suite: `Ran 1492 tests
+  OK (skipped=148)`. Still no launch observed, no marker line, no guest; ceiling `application-builds (E1)`.
 - **The launch step ran, the process existed, and PC5 said nothing**: the first hosted execution, plus a lesson
   about notices that print nothing (`M23`, `M24`). Run `46238536254` at `3fabb5e` came back with the parse gate
   **green** (`launch step parses: 149 lines, 867 tokens`) and the launch step **red as a measurement**:

@@ -4752,3 +4752,52 @@ and `tests/test_app_evidence.py` 25. `make check` green: `DOCS OK` (102 files, 4
 line, no window evidence and no guest; the ceiling stays `application-builds (E1)`. What changed is that the
 next red is obliged to be legible: the step says where it looked, what the child used in CPU, and whether its
 own record was sound.
+
+## 48. 62.5 milliseconds: the first sentence this workflow ever said about PC5
+
+**The run.** `46240557562`, at `48afc6f`, twin push run `46240550902`, job `141276171580`. `Parse the launch
+step before letting it run` green at `launch step parses: 201 lines, 1185 tokens`; the launch step red, having
+measured: `process created=True pid=2336 exit= timedOut=True`, `start threw:` empty, `pipe read threw:` empty,
+`child stdout chars: 0`, `application log … exists=False`, and the two probes added one commit earlier printing
+`child cpu at the deadline: 62.5 ms` and `no log at PC5_HOME and none at the fallback roots`. Same 54 of 54 on
+the core; seventh `PC5.exe` at 152064 bytes with the seventh distinct digest `9D25B583216A3B75…`, filed by this
+run.
+
+**What the numbers settle.** Two hypotheses had been carried into this run because the previous one could not
+choose between them, and both are now decided by the runner's own instruments. A child that uses 62.5 ms of CPU
+across a 300-second bound is parked, not working — no retry loop, no loader thrash, no runtime search burning a
+core. A child that leaves no `pc5.log` at `PC5_HOME`, at `%LOCALAPPDATA%\PC5\logs`, at `%APPDATA%\PC5\logs`
+or beside the executable did not run `Pc5Paths.Root()`'s fallback and then write where nobody was looking: it
+never reached the line that opens the log. Together they move the stop above PC5's own code, which is the first
+attribution this repository has ever been able to make about the application rather than about its CI.
+
+**What they do not settle.** Not what the process was waiting *on*; the elimination says only that it was not
+executing. The tempting next sentence — "the Windows App SDK bootstrap on a session with no desktop" — is what
+the step's notice says, and it is a claim about a loader that was never observed, which is the exact shape of
+`EXP-P` and `EXP-Q`. So the run added a witness instead of a conclusion.
+
+**The host as witness.** `COREHOST_TRACE=1` and `COREHOST_TRACEFILE` are set on the child's
+`ProcessStartInfo.EnvironmentVariables`, answered by hostfxr before managed code exists, written as it goes.
+The step files the file's path, size and last eight lines in its JSON — `corehost_trace`,
+`corehost_trace_bytes`, `corehost_trace_tail` — and `tools/app_evidence.py` quotes them in its own notice,
+which is the channel that has survived every run. A trace that is absent is a different failure from a trace
+that stops mid-startup, and unlike every prior reading, this one does not require PC5 to cooperate. It has
+never executed.
+
+**The channel that lied.** `launch record written to …` and `record self-check:` are missing from the
+annotation list although the code that printed them demonstrably ran — the record they describe exists and was
+read, and the `::error::` from the line *after* them arrived. Cause not established; the response is: a fact
+that must survive goes in the file. The record audit therefore moved into the recorder (structural: every key in
+`AUDITED_KEYS` must exist; measurement: every key in `MEASUREMENT_KEYS` must be non-blank, because a blank
+`marker` is PC5's silence and a blank `cpu_at_deadline` is the step's), and it is appended to the notice the
+recorder prints.
+
+**The audit caught its author.** The first audited key list was written from memory and named `mode` and
+`started` — keys that exist in neither the step nor the tool. The gate that holds it now parses both files and
+requires every audited name to appear in the step's `$record` *and* in a `raw.get("…")`; the invented names are
+named in the assertion as the failure mode being prevented. Three tests cover the audit's behaviour, including
+that an incomplete record does not launder a `verified` verdict into `failed`: the audit reports the hole, and
+the verdict stays where the evidence put it.
+
+**Counts.** `Ran 1492 tests OK (skipped=148)`; `LaunchEvidenceTests` 13 cases, `tests/test_app_evidence.py` 28;
+`make check` green end to end. `EXP-AJ` closed as a channel finding, `EXP-AK` opened for the annotation loss.
