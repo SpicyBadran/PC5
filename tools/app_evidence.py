@@ -446,7 +446,13 @@ def read_launch(spec: str) -> dict | None:
         body_status = ""
     body_texts = str(raw.get("dialog_body_texts", ""))
     body_clause = ""
-    if not body_status and exit_code is not None and not timed_out:
+    if body_status == "not attempted" and exit_code == 0 and not timed_out:
+        # The sweep that reads a box belongs to the deadline, and a child that answers leaves no deadline: the
+        # reader was never asked. Run 46271956955 filed exactly that, and the notice called it `the reader could
+        # not look (not attempted)` — a verdict on the instrument for the run's own success.
+        body_clause = ("; the box's own words: no dialog was opened before the answer, because the child "
+                       "exited instead of parking")
+    elif not body_status and exit_code == 0 and not timed_out:
         # Nothing was read because there was nothing to read, and the exit is what proves it: a process that
         # answers in milliseconds never raises a refusal box. Run `46267691162` printed this case as a broken
         # reader (`the reader could not look (None)`), blaming the instrument for the run's success; an absence
@@ -476,6 +482,22 @@ def read_launch(spec: str) -> dict | None:
         detail = (detail[:NOTICE_LIMIT - 130].rsplit("; ", 1)[0]
                   + f"; notice cut at {NOTICE_LIMIT} characters for the annotation channel, so the clauses after "
                     "this one are in the payload and not here")
+    # Named apart from the verdict variable below: shadowing `state` here would replace the launch verdict with a
+    # step-state string, and the notice would then read as a run that produced no verdict at all. This is the
+    # second time this file has been bitten by a reused name, and the comment is the cheap insurance.
+    step_state_text = str(raw.get("step_state", "") or "").strip()
+    if step_state_text:
+        # The step's own account of how far its tail got, read out of the record rather than out of a notice the
+        # job's 30-annotation channel may drop.
+        detail = detail + f"; the step's own state: {step_state_text[:400]}"
+    step_check_text = str(raw.get("step_self_check", "") or "").strip()
+    if step_check_text and not step_check_text.startswith("the record parses"):
+        # Only the defect half is echoed: the passing sentence is what `verified` already says, and the channel is
+        # not a place to repeat oneself.
+        detail = detail + f"; the step audited itself as: {step_check_text[:400]}"
+    step_tail_text = str(raw.get("step_tail_error", "") or "").strip()
+    if step_tail_text:
+        detail = detail + f"; the step's tail threw {step_tail_text[:400]}"
     if "incomplete" in audit:
         # Appended to the sentence the recorder prints, because a field nobody reads is a field nobody
         # acts on, and run `46240557562` showed the step's own notices can be lost: this one arrives.

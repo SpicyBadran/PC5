@@ -821,6 +821,32 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertTrue(any("window" in line for line in record["launch"]["not_proven"]),
                         "a verified launch that stops disclaiming the window it never saw lies by omission")
 
+    def test_the_filed_step_state_reaches_the_notice_that_survives(self):
+        # One claim per field: the state is echoed, a defect in the step's own audit is echoed, and an answered
+        # run's unattempted sweep is reported as the absence it is rather than as a broken reader.
+        base = {"exit_code": 0, "timed_out": False,
+                "marker": "2026-11-29 INFO [selfcheck] pc5.selfcheck.result ok",
+                "process_created": True, "log": "build/logs/pc5-launch.log", "log_elsewhere": [],
+                "bytes": 280576, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                "child_modules_status": "ok", "control_log_instrument": "void"}
+        filed = self.record_for(dict(base, dialog_body_status="not attempted",
+                                      step_state="started=True exit=0 timedOut=False initialized=True",
+                                      step_self_check="the record parses and carries the keys the recorder reads",
+                                      step_tail_error=""))
+        self.assertIn("the step's own state: started=True exit=0", filed["detail"])
+        self.assertIn("no dialog was opened before the answer", filed["detail"],
+                      "a sweep that was never asked to run is not a broken reader")
+        self.assertNotIn("the step audited itself as", filed["detail"],
+                         "a passing self-check is what `verified` already says; repeating it spends the channel")
+        defective = self.record_for(dict(base, step_state="started=True exit=0",
+                                          step_self_check="defective: the step's audit threw: null path"))
+        self.assertIn("the step audited itself as: defective", defective["detail"])
+        self.assertIn("null path", defective["detail"],
+                      "a caught error has to be visible in the verdict notice, which is why it is filed at all")
+        bare = self.record_for(base)
+        self.assertNotIn("the step's own state", bare["detail"],
+                         "a run that filed no state must not print an empty clause about one")
+
 class BuildLogTests(unittest.TestCase):
     """The record quotes the compiler, because an annotation's address can be lost and a log line's cannot.
 

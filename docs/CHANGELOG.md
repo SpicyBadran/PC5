@@ -584,6 +584,15 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **A step's own state is filed, not announced** (`M23`, `M24`). Runs `46271956955` and `46271947545` showed the
+  narrowed audit holding — `launch record: verified`, no `record audit incomplete`, `exit=0`, PC5's marker line on a
+  second commit — with the launch step still red on `Process completed with exit code 1.` and every sentence that
+  explained it past the job's 30-annotation ceiling. The launch step now builds `started=… exit=… timedOut=…
+  initialized=… marker-chars=… record=…` once, writes it back into the launch record as `step_state` beside
+  `step_self_check` and `step_tail_error`, and the recorder prints them inside `launch record:`, the notice that
+  has arrived from every run. The step's audit loop and its write-back are guarded, so a terminating error is
+  named in the record instead of becoming an exit code, and `not attempted` now reads as the absence it is —
+  `no dialog was opened before the answer` — only on a run that answered. No cause is claimed for the red step.
 - **The launch is verified, and the ceiling says so anyway** (`M23`, `M24`). Runs `46267691162` and `46267684511`
   executed `WindowsAppSDKSelfContained=true`: `process created=True pid=5324 exit=0 timedOut=False`, PC5's own
   `pc5.selfcheck.result ok` written into a log under the `PC5_HOME` the step set; the deadline sweep that

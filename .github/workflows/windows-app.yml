@@ -1339,6 +1339,7 @@ jobs:
           # `tools/app_evidence.py` reads. It says plainly which of those it could not confirm.
           $selfCheck = 'the record parses and carries the keys the recorder reads'
           $broken = @()
+          $tailErr = ''
           $raw0 = ''
           if (Test-Path $out) {
             try { $raw0 = Get-Content $out -Raw } catch { $broken += "record unreadable: $($_.Exception.Message)" }
@@ -1352,10 +1353,15 @@ jobs:
             if ($rt) {
               # These are the keys `tools/app_evidence.py` reads with `raw.get`, and no others: an audit
               # written from memory invents names, and an invented name reports a defect that is not there.
-              foreach ($key in @('exit_code', 'timed_out', 'marker', 'process_created', 'log',
-                                 'log_elsewhere', 'cpu_at_deadline')) {
-                if ($null -eq $rt.PSObject.Properties[$key]) { $broken += "the record has no $key key" }
-              }
+              # The loop is guarded because run `46271956955` ended `exit 1` with nothing to read but
+              # `Process completed with exit code 1.` — an unguarded terminating error in this tail is a
+              # mystery, and a caught one is a sentence in the record.
+              try {
+                foreach ($key in @('exit_code', 'timed_out', 'marker', 'process_created', 'log',
+                                   'log_elsewhere', 'cpu_at_deadline')) {
+                  if ($null -eq $rt.PSObject.Properties[$key]) { $broken += "the record has no $key key" }
+                }
+              } catch { $tailErr = "step audit threw: $($_.Exception.Message)" }
             }
           }
           if ($started -and -not $bytes) { $broken += 'the exe size did not print' }
@@ -1369,7 +1375,21 @@ jobs:
           # the notice this step already writes rather than on one of its own, because the job's channel is 30
           # annotations deep and run `46240557562` showed what happens past that: the readings in the middle of
           # the step never arrived at all.
-          Say "record self-check: $selfCheck ;; launch step state: started=$started exit=$exit timedOut=$timedOut initialized=$initialized marker-chars=$($marker.Length) record=$(Test-Path $out)"
+          $stepState = "started=$started exit=$exit timedOut=$timedOut initialized=$initialized marker-chars=$($marker.Length) record=$(Test-Path $out)"
+          if ($tailErr) { $selfCheck = $selfCheck + " ;; " + $tailErr }
+          # Filed, not announced. The job's channel is 30 annotations deep and at run `46271956955` the three
+          # sentences that explained this step were exactly the ones it dropped, so the step's own account is
+          # written back into the launch record: the recorder echoes it into `launch record:`, the one notice
+          # that has arrived from every run since the channel was mapped.
+          try {
+            # Indexer assignment, not property assignment: `$record` is an `[ordered]` dictionary, whose
+            # PowerShell adapter adds a key through `['name']` and does not promise to through `.name`.
+            $record['step_state'] = ('' + $stepState)
+            $record['step_self_check'] = ('' + $selfCheck)
+            $record['step_tail_error'] = ('' + $tailErr)
+            ($record | ConvertTo-Json -Depth 4 -Compress) | Out-File -FilePath $out -Encoding utf8
+          } catch { Say "record state write threw: $(Esc $_.Exception.Message)" -Bad }
+          Say "record self-check: $selfCheck ;; launch step state: $stepState"
 
           if (-not $started) {
             Say "PC5.exe could not be started at all: this run has no launch evidence, which is a statement about the runner or the binary and never a pass" -Bad

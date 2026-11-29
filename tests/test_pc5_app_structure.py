@@ -1140,8 +1140,11 @@ class LaunchEvidenceTests(unittest.TestCase):
         # the very thing that keeps this step audible.
         self.assertRegex(body, r'Say "record self-check: \$selfCheck',
                          "and the result must be said out loud, not only exit-coded")
-        self.assertRegex(body, r'Say "record self-check: \$selfCheck[^"]*launch step state:',
-                         "the state clause has to ride this notice, where it survives, and not a new one")
+        self.assertRegex(body, r'Say "record self-check: \$selfCheck ;; launch step state: \$stepState"',
+                         "the state clause rides this notice, where it survives, and is built once so the record "
+                         "and the sentence cannot drift apart")
+        self.assertIn('$stepState = "started=', body,
+                      "the state has to exist as a value, not only as text inside a notice")
         self.assertRegex(body, r"defective: ",
                          "a self-check has to name the defect class it found, or it reads as a pass")
         # The interpolation that printed nothing is not allowed back.
@@ -1581,16 +1584,48 @@ class LaunchEvidenceTests(unittest.TestCase):
         for key in ("dialog_body_status", "dialog_child_count", "dialog_body_texts"):
             self.assertRegex(body, key + r" = \('' \+ \$\w+\)",
                              f"{key} is filed raw, so a skipped branch reaches the record as JSON null")
-        self.assertIn("launch step state: started=", body,
-                      "the step has to announce how far its own tail got, or `exit 1` is the whole report")
-        self.assertIn("launch step state: started=", body,
+        self.assertIn("launch step state: $stepState", body,
                       "the step has to announce how far its own tail got, or `exit 1` is the whole report")
         state = [l for l in body.splitlines() if "launch step state:" in l and l.strip().startswith("Say")]
-        self.assertEqual(1, len(state), "the state line must be a single notice-shaped statement")
+        self.assertEqual(1, len(state),
+                         "the step states how far its own tail got, exactly once: `exit 1` alone is not a report")
         self.assertTrue(state[0].count("record self-check:") == 1,
                         "and it must ride the notice the step already writes: the job's channel is 30 annotations "
                         "deep, run `46240557562` lost the two in the middle, and a reading that displaces another "
                         "reading has not added evidence but traded it")
+
+    def test_the_step_files_its_state_where_the_channel_cannot_lose_it(self):
+        """Run `46271956955`: the step went red while the recorder called the launch verified, and the sentences
+        that explained the difference were among the annotations the job's 30-deep channel kept.
+
+        So the state is filed, not announced: `step_state`, `step_self_check` and `step_tail_error` are written
+        back into the launch record and the recorder prints them into `launch record:` — the notice that has
+        arrived from every run since the channel was mapped. A tail that can throw has to catch and name itself,
+        because `Process completed with exit code 1` reports a failure and never a cause.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        body = self.step_body(run, "Launch PC5.exe")
+        self.assertIn('$stepState = "started=$started exit=$exit', body,
+                      "the state string is built once, from the step's own variables")
+        for field in ("step_state", "step_self_check", "step_tail_error"):
+            self.assertRegex(body, r"\$record\['" + field + r"'\] = \('' \+",
+                             f"the record has to carry {field} as a string, added through the indexer an ordered"
+                             " dictionary really does support")
+        self.assertIn("$tailErr = ''", body, "the error slot exists before the block that may fill it")
+        self.assertIn("step audit threw", body,
+                      "and a caught error in the audit is named, not swallowed by the terminating-error path; the "
+                      "message carries no apostrophe because a quote the parser cannot balance loses the step")
+        self.assertIn("record state write threw", body,
+                      "and the write-back that carries the state has to fail loudly: an error annotation is the"
+                      " one thing this channel has never lost")
+        self.assertEqual(1, body.count("$stepState = \"started="),
+                         "one builder for the sentence, so the notice and the filed field cannot drift")
+        tool = (REPO / "tools/app_evidence.py").read_text(encoding="utf-8")
+        for key in ("step_state", "step_self_check", "step_tail_error"):
+            self.assertIn(f'raw.get("{key}"', tool, f"the recorder never reads {key} the step filed")
+        self.assertIn("the step's own state:", tool, "and the notice has to print it")
+        self.assertIn("no dialog was opened before the answer", tool,
+                      "`not attempted` is an absence the run produced, not a reader that failed")
 
     def test_the_record_understates_no_gate_of_its_own(self):
         """Every `gates_added` entry in the launch record claims a number of cases, and until now nothing

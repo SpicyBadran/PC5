@@ -1026,10 +1026,51 @@ runs — it is added by the same correction and first appears on the re-run.
 `LaunchEvidenceTests` is 26 cases, the tool's `LaunchRecordTests` 31, both recomputed from the tree by the
 self-counting gate.
 
-Nineteen PR runs, nineteen reported creations, one verified headless launch, one cause named by the host and then
+Twenty PR runs, twenty-one reported creations, a verified headless launch repeated at a second commit, one cause named by the host and then
 removed by one property, one dialog absence, one audit that failed a run for a measurement only a park can give and
 was corrected without lowering its floor, and one ceiling that did not move because the ladder says it may not. No
 window observed, no guest of any kind, no shipped package; the ceiling stays `application-builds (E1)`.
+
+## Runs `46271956955` and `46271947545` at `1b964ee` — the audit floor held, and the channel lost the answer
+
+The commit that filed the verified launch also narrowed the audit, and the second pair of runs is where both
+consequences show up. `launch record: verified` on both hosts, `process created=True pid=8068 exit=0
+timedOut=False` (twin `pid=1776`), the marker line again —
+`2026-11-29T14:19:56.8616866+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` (twin `14:20:28.8589410`) — and no
+`record audit incomplete` clause anywhere in the notice. That absence is the fix working: `cpu_at_deadline` is no
+longer demanded of a run that never reached a deadline, while a parked run's blank stays the defect it was, which
+is the half `LaunchRecordTests` holds.
+
+**And the step is still red, with no sentence to say why.** The whole job annotation set for the launch step is:
+`candidate:`, `start threw:`, `pipe read threw:`, `process created=…`, `child stderr:`, `child stdout chars:`,
+`application log … exists=True`, `log tail:`, `marker:` — and then `Process completed with exit code 1.` Nothing
+after the marker arrived: not `corehost trace`, not the stacks, not `record self-check:`, not `launch verdict:`.
+Thirty is the channel's depth and this step asks it for more, so the decisive sentences are the ones lost, exactly
+as at run `46240557562`. The record can therefore say what the step is *not* failing on — the audit clause is
+gone, `exit=0`, `initialized=True` in the tool's own verdict, the control calibration at its strongest
+(`control frame-lines=15`, twin `4`, against `1` and `2` and `5` before) — and cannot say what it *is* failing on.
+That is filed as a gap rather than guessed around: no cause is named for this red step anywhere in this record.
+
+**The fix is to stop asking the channel to be an archive.** The step now builds one value,
+`$stepState = "started=… exit=… timedOut=… initialized=… marker-chars=… record=…"`, and files it in the launch
+record as `step_state`, beside `step_self_check` and `step_tail_error`, through the indexer an `[ordered]`
+dictionary actually adds with; the recorder echoes the state into
+`launch record:`, which has arrived from every run since the channel was mapped, and prints only the *defect* half
+of the self-check because the passing half is what `verified` already says. The audit's key loop is wrapped, so a
+terminating error becomes the filed sentence `step audit threw: …` instead of an exit code, and the write-back of the three fields is
+wrapped for the same reason, saying its failure as an error annotation because that is the one level this channel has
+never lost. Two clauses in `LaunchEvidenceTests` and three in the tool's `LaunchRecordTests` pin
+it, including that a run which filed no state prints no empty clause about one.
+
+**The dialog reader, one lesson later.** The hoisted initialiser did its job: the field read `not attempted`
+instead of `None`. The notice still called that `the reader could not look (not attempted)` — wrong in the same
+direction as the null it replaced — so the recorder now says `no dialog was opened before the answer, because the
+child exited instead of parking`, and says it only when the run actually answered (`exit_code == 0`), so a run that
+exited 4 is not described as having parked happily.
+
+**Deliverable.** `280576` bytes on both hosts, `sha256 B6A6DA96C80754D9` on the pull request and
+`AE0030F060820B83` on the twin: the self-contained build reproduces the size and not the digest, which is this
+record's oldest fact restated on a new build model. `launch step parses: 800 lines, 5108 tokens`.
 
 ## Next — one re-run, then a person, then firmware
 
@@ -1050,5 +1091,5 @@ window observed, no guest of any kind, no shipped package; the ceiling stays `ap
    instrument or channel can move that line, and the ceiling vocabulary exists to make the attempt visible when
    someone tries.
 
-Nineteen PR runs, nineteen reported creations, one verified headless launch, one ceiling that did not move on the
+Twenty PR runs, twenty-one reported creations, two commits with a verified headless launch, one ceiling that did not move on the
 application's own instruction. No window, no guest, no package; `application-builds (E1)`.

@@ -895,6 +895,65 @@
         "dialog_fields_as_filed": "all three dialog fields arrived unset — `$null` in the step, JSON `null` in the record — because the branch that initialises them is one only a parked child enters. They are filed as `None` and not as `0` or `''`, because a zero would be this file inventing a measurement the run did not make; the initialisers are hoisted into the step's prologue in the commit that files this run"
       },
       "why_it_is_here": "one green launch after a one-property change could be that runner's accident, its NuGet cache, or its image; two runners agreeing on the marker, the exit code, the skipped deadline pass and the 280,576-byte size is the pair this record has asked for since its first section. The digests still differ, which this file keeps as its standing fact about reproducibility rather than reconciling"
+    },
+    {
+      "id": 46271956955,
+      "kind": "pull_request",
+      "job": 141374637151,
+      "at": "1b964ee",
+      "outcome": "the launch verified again, the audit complaint gone, and the step still red with no reason the channel carried: `launch record: verified: … exit 0 with the application's own marker: 2026-11-29T14:19:56.8616866+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `process created=True pid=8068 exit=0 timedOut=False`, `control frame-lines=15`, and the only failure notice the job delivered was `Process completed with exit code 1.`",
+      "measurements": {
+        "coreclr_log_state": "absent",
+        "child_modules_status": "ok",
+        "control_project_build": "ok",
+        "control_marker": "yes",
+        "control_log_instrument": "void",
+        "stack_tool_status": "installed",
+        "control_stack_frames": 15,
+        "child_stack_status": "not taken",
+        "route_stack_status": "not taken",
+        "dialog_body_status": "not attempted",
+        "install_prompt": false,
+        "process_created_pid": 8068,
+        "exit_code": 0,
+        "timed_out": false,
+        "cpu_at_deadline": "",
+        "exe_bytes": 280576,
+        "exe_sha256": "B6A6DA96C80754D960456F55A1F2429C23A186EB6ED112D7BF8F0626F04764CA",
+        "exe_sha256_prefix": "B6A6DA96C80754D9",
+        "launch_record_notice_chars": 400,
+        "log_tail_notice_chars": 2235,
+        "notice_cut_clause_present": false,
+        "parse_gate": "launch step parses: 800 lines, 5108 tokens",
+        "step_state_filed": false,
+        "observed_at_run": 46271956955
+      },
+      "why_it_is_decisive": "two findings, the second more useful than the first. The audit fix held: run 46267691162's `record audit incomplete: the step measured no cpu_at_deadline` is gone from the notice on a run whose child answered, while the parked-run case remains a defect — the floor was narrowed, not removed. And the step is still red with no stated cause, because the sentences that would carry one — `record self-check:`, `launch verdict:`, the instrument dumps after the marker — were dropped by the 30-annotation channel, which is the channel pathology this record has documented since run 46240557562 and which now has a fix rather than a complaint: the step's state is filed into the record (`step_state`, `step_self_check`, `step_tail_error`) and echoed by the recorder into the one notice that has never been lost. Nothing about PC5 is in question here: `exit=0`, the marker line, and no dialog, for the second commit running"
+    },
+    {
+      "id": 46271947545,
+      "kind": "push",
+      "job": 141374607374,
+      "at": "1b964ee",
+      "outcome": "the twin repeats the pair with the same gap: `launch record: verified`, 2026-11-29T14:20:28.8589410+00:00 INFO  [selfcheck] pc5.selfcheck.result ok, `process created=True pid=1776 exit=0 timedOut=False`, `control frame-lines=4`, `280576` bytes at `sha256 AE0030F060820B83` — and the step red on an `exit 1` whose explanation never arrived",
+      "measurements": {
+        "control_stack_frames": 4,
+        "child_stack_status": "not taken",
+        "route_stack_status": "not taken",
+        "dialog_body_status": "not attempted",
+        "install_prompt": false,
+        "process_created_pid": 1776,
+        "exit_code": 0,
+        "timed_out": false,
+        "exe_bytes": 280576,
+        "exe_sha256": "AE0030F060820B83DAE1B34FF4F4C9E7D2687429BB02E4E8259FC1BB7C717943",
+        "exe_sha256_prefix": "AE0030F060820B83",
+        "launch_record_notice_chars": 400,
+        "parse_gate": "launch step parses: 800 lines, 5108 tokens",
+        "step_state_filed": false,
+        "observed_at_run": 46271947545
+      },
+      "why_it_is_here": "two runners, one commit, identical size, different digests — `B6A6DA96C80754D9` and `AE0030F060820B83` — which reproduces this record's standing reproducibility fact on the self-contained build for the first time; and the second instance of a verified launch at a second commit, which is what makes it a measurement rather than one runner's mood"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1107,7 +1166,7 @@
       "what_it_cannot_do": "it samples threads at one instant and names a *where*. It cannot say whether `TryInitialize` is blocked, spinning, or waiting on a modal loop, and it cannot name the error the call would have reported — which is what instrument G reads",
       "executed": "first execution at run 46263647769 and its twin 46263642577",
       "answered": "the pre-registered reading `child top frame in Microsoft.WindowsAppRuntime …` came true; the other four did not",
-      "calibration_result": "control `frame-lines=2` at run 46267691162 and `3` at its twin, against `1` and `5` at the two parked runs: thin, non-zero, and therefore still a calibration rather than a proof. A run that reads 0 for the control retires this instrument and says nothing whatever about PC5",
+      "calibration_result": "control `frame-lines=2` at run 46267691162 and `3` at its twin, against `1` and `5` at the two parked runs: thin, non-zero, and therefore still a calibration rather than a proof. A run that reads 0 for the control retires this instrument and says nothing whatever about PC5; run 46271956955 read `15` frame-lines in the control (twin `4`), the strongest calibration this instrument has ever had — worth stating precisely because it arrived on the run where the child and route had nothing to sample, so the reader's capability and the process's silence are now cleanly separated",
       "what_the_verified_runs_show": "`child_stack_status: not taken` is the correct answer to a question that no longer applies: there was no parked child to sample, and the instrument said so instead of reporting an empty stack — an empty stack being exactly how a blind reader would have made the fix look like a mystery"
     },
     "dialog_body": {
@@ -1118,7 +1177,7 @@
         "dialog_child_count",
         "dialog_body_texts"
       ],
-      "status": "executed, reproduced, and answered on both sides: the install prompt read whole at runs 46265659235 and 46265655032, and no deadline pass for it at runs 46267691162 and 46267684511, where the child answered before the sweep that reads a box could run. It is the instrument that produced the cause, and the run pair that closed the fix — by inference from an exit code, which is stated as one",
+      "status": "executed, reproduced, and answered on both sides: the install prompt read whole at runs 46265659235 and 46265655032, and no deadline pass for it at runs 46267691162, 46267684511, 46271956955 and 46271947545, where the child answered before the sweep that reads a box could run. It is the instrument that produced the cause and the reading that closed the fix",
       "reading": {
         "body text naming an HRESULT or a package id": "the host's own diagnosis; the fix is the smallest change in `app/`'s Windows App SDK deployment wiring that answers those words",
         "status=ok with no readable text": "the dialog holds no static text, which is itself a clue about whose dialog it is, and is filed as a finding about the controls rather than as an empty box",
@@ -1129,7 +1188,8 @@
       "answer": "&Yes | &No | This application requires the Windows App Runtime\\n    Version 1.6\\n    (MSIX package version >= 6000.242.101.0)\\n\\nDo you want to install a compatible Windows App Runtime now?",
       "reading_that_came_true": "`body text naming an HRESULT or a package id` — it names a package version floor (`>= 6000.242.101.0`) and a Yes/No question, which is the second, worse half: the bootstrapper is not reporting a failure, it is *requesting consent* in a session that has no user",
       "absence_had_to_be_taught": "the verified run first printed `the box's own words: the reader could not look (None)`, because the instrument's states were initialised inside the branch only a parked child enters and the filed value reached the record as a JSON null. The states are hoisted into the step's unconditional prologue, every filed value is cast to a string, and the recorder now prints `no dialog was open at the deadline, because the child answered instead of parking`. An absence is a finding only when the instrument is known to have been able to see it — which is the same lesson instrument B was retired for teaching",
-      "what_the_verified_runs_show": "the sweep that reads a box belongs to the deadline, so at the verified runs it never looked: the three fields arrived unset and the prompt's absence is an inference from an exit code that had not once arrived before. The inference is strong — nineteen parked runs each produced a box and no exit, these two produced an exit in milliseconds with nothing in the way of it — but it is filed as an inference, because this record has already been wrong once about what an instrument's silence means"
+      "what_the_verified_runs_show": "the sweep that reads a box belongs to the deadline, so at the verified runs it never looked: the three fields arrived unset and the prompt's absence is an inference from an exit code that had not once arrived before. The inference is strong — nineteen parked runs each produced a box and no exit, these two produced an exit in milliseconds with nothing in the way of it — but it is filed as an inference, because this record has already been wrong once about what an instrument's silence means",
+      "not_attempted_is_an_absence": "the hoisted initialiser did its job at run 46271956955: the field read `not attempted` rather than `None`. The recorder still first called that `the reader could not look (not attempted)`, which is wrong in the same direction as the `None` it replaced, and now prints `no dialog was opened before the answer, because the child exited instead of parking` — a statement about the sweep, not a verdict on the instrument"
     },
     "notice_channel": {
       "what_it_is": "the only path from a hosted run to this branch's reader: `Notice` annotations on the job, capped at 30 per job, each truncated by the channel at about 4,092 characters. The log body and artifacts are unreachable from this sandbox, so a clause that misses the cap is a clause nobody sees",
@@ -1141,7 +1201,8 @@
       "arrived_whole_at_run_46267691162": {
         "first_time": "both 453-character `launch record:` notices at the verified runs arrived whole, with no `notice cut at 4000 characters` clause, because a run that answers has no dialog body and no stack to print — the channel's limit was never the binding constraint once the cause was fixed",
         "what_is_still_budgeted": "the budgets stay: the log tail is 2,235 characters of 16 entries, and the same notices at runs 46265659235 and 46265655032 measured 3,929 and 3,930 characters and were cut. A channel that happens to fit is not a channel that was widened"
-      }
+      },
+      "dropped_the_sentences_that_mattered_at_run_46271956955": "the channel's failure mode is selection, not truncation: 30 annotations arrived, they were the early readings of the launch step plus the recorder's digest, and the step's verdict sentences vanished. At run 46271956955 that cost this record the reason for its own red step. So the step's state is now a *field* of the launch record — `step_state`, `step_self_check`, `step_tail_error`, written back after the audit — and the recorder echoes it inside `launch record:`, the notice that has arrived from every run since the channel was mapped; and the audit's key loop is guarded, so a terminating error becomes a sentence instead of an exit code"
     },
     "audit_reputation": {
       "instrument": "the self-audit both the launch step and the recorder run over the launch record: every key present, every step-measured field non-blank, and a verdict the shape of the data supports",
@@ -1209,19 +1270,19 @@
     },
     {
       "claim": "the launch is verified, therefore the ceiling moved",
-      "state": "false, and this record is the one place it could plausibly have been written. `E2` on the ladder in docs/PRODUCT_VISION.md section 5 is *a generic guest boots*; no guest booted, and PC5 said so on the run in which it first ran (`build ceiling ApplicationBuilds`). A verified headless launch buys the `launch_outcome` sentence, the proven stages, and nothing else"
+      "state": "false, and this record is the one place it could plausibly have been written. `E2` on the ladder in docs/PRODUCT_VISION.md section 5 is *a generic guest boots*; no guest booted, and PC5 said so on the run in which it first ran (`build ceiling ApplicationBuilds`). A verified headless launch buys the `launch_outcome` sentence, the proven stages, and nothing else. Run 46271956955 repeats the whole shape — verified launch, red step, no ceiling movement — which is the second time the record has had to hold those apart"
     }
   ],
   "deliverable_identification": {
     "name": "PC5.exe",
     "bytes": 280576,
-    "sha256": "D53A0E9BAA3722C1652A699CA16B9F88B8A1E397A965C741DB03CBF304779C0C",
-    "sha256_prefix_from_previous_record": "8A6A49B25C2F8E21",
+    "sha256": "B6A6DA96C80754D960456F55A1F2429C23A186EB6ED112D7BF8F0626F04764CA",
+    "sha256_prefix_from_previous_record": "D53A0E9BAA3722C1",
     "why_full_digest": "the 16-hex prefix separates builds but cannot prove that a copy elsewhere is this build; twenty-three measured outputs of PC5.exe have come in at 152,064 bytes with twenty-three different digests, all 6 same-commit PR/push pairs whose digests are filed here (d96144e to f15adfe) produced two different files, and 13 of the 16 PR runs in this record changed no file under app/src at all — so size is not identity, a digest is not commit-identity, and neither is ever a claim about behaviour",
     "local_reproduction": "not possible from this sandbox: it has no dotnet, no MSBuild and no Windows, so the hosted runner is the only compiler and the only host here",
-    "sha256_prefix": "D53A0E9BAA3722C1",
-    "observed_at_run": 46267691162,
-    "observed_at_commit": "6717b91",
+    "sha256_prefix": "B6A6DA96C80754D9",
+    "observed_at_run": 46271956955,
+    "observed_at_commit": "1b964ee",
     "previous_full_digests": [
       {
         "commit": "f24f471",
@@ -1295,7 +1356,8 @@
       "46AE82320657726300A657A49E3A2A5CCB6D0B66A9B47CEF351DD62312C490AE",
       "BB7370EB50CD5116BE2F516F8AC75FD7DBF40F2183B5BF84F8378339FE77275D",
       "AAD030BBCDDAD724F8D31A315886B8DB80524DE5B66A1774380CCA354A08C7C3",
-      "8A6A49B25C2F8E21EE7C787743CF328F4AC4FD61B6C09037BD0E8C5B9440B5C2"
+      "8A6A49B25C2F8E21EE7C787743CF328F4AC4FD61B6C09037BD0E8C5B9440B5C2",
+      "D53A0E9BAA3722C1652A699CA16B9F88B8A1E397A965C741DB03CBF304779C0C"
     ],
     "same_commit_twice": {
       "commit": "1449566",
@@ -1390,12 +1452,19 @@
         }
       ]
     },
-    "bytes_note": "280,576 rather than the 152,064 that every earlier build of this project produced, because `WindowsAppSDKSelfContained=true` makes the executable carry the runtime it used to ask the host to install. Both runners of run 46267691162 report `280576 bytes` — `sha256 D53A0E9BAA3722C1` on the pull request and `sha256 326887DFDB578C76` on the push — so the size is the fix and the digests are the runner. This record files both statements and reconciles neither: the growth is evidence about the deliverable, and the pair is the cheapest proof that a digest identifies an output rather than a commit"
+    "bytes_note": "280,576 rather than the 152,064 that every earlier build of this project produced, because `WindowsAppSDKSelfContained=true` makes the executable carry the runtime it used to ask the host to install. Both runners of run 46267691162 report `280576 bytes` — `sha256 D53A0E9BAA3722C1` on the pull request and `sha256 326887DFDB578C76` on the push — so the size is the fix and the digests are the runner. This record files both statements and reconciles neither: the growth is evidence about the deliverable, and the pair is the cheapest proof that a digest identifies an output rather than a commit",
+    "self_contained_pairs": {
+      "commits": [
+        "6717b91",
+        "1b964ee"
+      ],
+      "reads_as": "the self-contained build reproduces the older pattern instead of escaping it: at `6717b91` the pair shared `280576` bytes and differed in digest (`D53A0E9BAA3722C1` / `326887DFDB578C76`), and at `1b964ee` the same (`B6A6DA96C80754D9` / `AE0030F060820B83`). Two sizes are now on file for this milestone — `152064` while the application asked the host for a runtime, `280576` since it carries one — and the size, unlike the digest, has been both stable and meaningful"
+    }
   },
   "gates_added": [
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 26,
+      "cases": 27,
       "host": "python3, no .NET",
       "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome",
       "case_names": [
@@ -1421,6 +1490,7 @@
         "test_the_step_asks_the_same_assembly_without_an_apphost",
         "test_the_step_asks_the_trace_whether_managed_code_ever_began",
         "test_the_step_audits_its_own_measurements_before_filing_them",
+        "test_the_step_files_its_state_where_the_channel_cannot_lose_it",
         "test_the_step_reads_stacks_and_calibrates_the_reader_in_the_same_run",
         "test_the_step_reads_the_body_of_the_box_and_files_its_own_blindness",
         "test_the_step_reads_the_decisive_lines_out_of_the_trace_instead_of_quoting_its_tail",
@@ -1440,7 +1510,7 @@
     },
     {
       "gate": "tests/test_app_evidence.py::LaunchRecordTests",
-      "cases": 31,
+      "cases": 32,
       "host": "python3, no .NET",
       "verdict": "passed locally. Four clauses the last two runs made necessary: a control that failed with no `control_build_tail` on file is an incomplete record; a record written before `child_modules_entry_assembly` renders without it rather than as a `no`; a titled-window list prints its own collection status so `count=0` and `not attempted` stay different findings; and once the control reports `void` the startup log's retired reading may not keep printing, while an uncalibrated control must still print it",
       "case_names": [
@@ -1467,6 +1537,7 @@
         "test_exit_zero_without_the_applications_own_marker_is_a_failure",
         "test_the_boxs_own_words_arrive_with_the_reader_that_read_them",
         "test_the_control_decides_what_an_empty_runtime_log_means",
+        "test_the_filed_step_state_reaches_the_notice_that_survives",
         "test_the_handover_seam_reaches_the_notice_with_the_sdk_words",
         "test_the_host_trace_arrives_in_the_timeout_sentence",
         "test_the_launch_block_never_raises_the_ceiling",
@@ -1494,13 +1565,13 @@
   ],
   "not_proven": [
     "that the application's window appears, takes focus, accepts input, or closes: the marker line proves the headless composition and nothing else, and the window line belongs to a person with a screen",
-    "that the launch step is green: the runs that verified the launch still exited 1 on a field their audit demanded unfairly, corrected in this commit and awaiting its own re-run",
+    "that the launch step is green: it is red at runs 46267691162 and 46271956955 with the launch verified in both, and at the second the reason was written only to a log this repository cannot read — which is the specific blindness the filed step state exists to end",
     "that self-contained deployment is the right delivery model rather than the one that unblocks a headless runner: no installer, no MSIX, no signing and no store packaging is exercised by any run here, and M29's packaging line is untouched",
     "that a guest of any kind runs, or that genuine PS5 firmware could be loaded: PC5's own log says `no-guest-was-started: the lifecycle is still NotInitialized`, and this record repeats it instead of improving on it",
     "that the bootstrapper frame is gone forever: at the verified runs `child_stack_status` is `not taken`, which is consistent with no prompt ever being raised and is not a sampling that came back empty"
   ],
   "blockers": [
-    "one re-run on this commit to read `launch step state: started=True exit=0 timedOut=False initialized=True marker-chars=… record=True` and a green step: the launch is already verified, so what is owed is a step that stops failing a run for a measurement only a park can give",
+    "one more re-run, on the commit that files this one, and read two clauses inside the `launch record:` notice: `the step's own state: started=True exit=0 …` and, if the tail threw, `the step's tail threw …`. That is the sentence that turns this milestone's last red step from a mystery into a named defect; nothing about the application is outstanding on the headless path",
     "M23's window line: a person with a screen, per docs/engineering/WINDOWS_VALIDATION.md section 1, whose 'install the Windows App Runtime' prerequisite is exactly what the self-contained build was meant to remove — the validation should confirm PC5.exe launches on a host that never installed a runtime",
     "M29's packaging and signing line, which is untouched by this change and remains the only path from an executable that runs to a product that ships",
     "any rung above `application-builds (E1)`: `E2` needs a generic guest to boot, and a guest needs the firmware the feasibility record keeps blocked — no CI run can move it, and this record will not print it early",
@@ -1530,18 +1601,18 @@
   "launch_outcome": {
     "state": "verified headlessly at runs 46267691162 and 46267684511: the process started, the runtime entered PC5's assemblies, the application composed itself, wrote `pc5.selfcheck.result ok` into its own log under `PC5_HOME`, and exited 0 — after nineteen runs in which it never got past a dialog. Not observed, and not claimed: a window",
     "process_created": "true on five runs, one per run and never inferred: `process created=True pid=3952`, `pid=2336`, `pid=3892`, `pid=4224` on PR runs and `pid=8232` on twin push run 46246190538, each with `start threw:` empty, so `Start-Process` did not throw. Earlier runs never reached the call",
-    "application_initialized": "true, on the application's own marker line: `2026-11-29T13:32:49.3394266+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` at run 46267691162 and `2026-11-29T13:32:48.8309264+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` at twin 46267684511, each written into D:\\a\\PC5\\PC5\\build\\pc5-home\\logs\\pc5.log by PC5 itself. Eighteen runs of `initialized=` with nothing after it were the park, never a silence about the application",
+    "application_initialized": "true, on the application's own marker line: `2026-11-29T13:32:49.3394266+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` at run 46267691162 and `2026-11-29T13:32:48.8309264+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` at twin 46267684511, each written into D:\\a\\PC5\\PC5\\build\\pc5-home\\logs\\pc5.log by PC5 itself. Eighteen runs of `initialized=` with nothing after it were the park, never a silence about the application; repeated at runs 46271956955 (`2026-11-29T14:19:56.8616866+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`) and 46271947545 (`2026-11-29T14:20:28.8589410+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`) — the marker line has now arrived on two consecutive commits and four runners, which is what makes it a measurement rather than a fluke",
     "window_shown": "false, and not measurable here: the self-check path composes no window, the runner has no interactive desktop, and this record refuses a window claim from a green step — the verdict that belongs to a person with a screen",
     "cause_established": "the bootstrapper's unmet runtime dependency, asked as a modal consent prompt from a module initializer before `Main`, on hosts with no Windows App Runtime — established at run 46265659235 from the box's own four controls, and confirmed negatively at runs 46267691162/46267684511, where carrying the runtime in the executable removed the question and nothing else was waiting behind it",
     "fix": "`WindowsAppSDKSelfContained=true` in app/src/PC5.App/PC5.App.csproj, executed and effective on both runners; the deliverable grew 152,064 -> 280,576 bytes as the direct consequence, which is the fix visible in the artifact and not drift",
     "distinguishing_next_run": "three sentences, in order. `status=exited … stderr: '…'` is the host's own words about why the app could not be started, and it is the first candidate cause this repository can name and check. `status=exited` with `self-check marker=yes` and exit 0 instead means PC5 runs and the apphost is the defect, which would move the fix from PC5's startup path to its packaging. `status=no answer in 120 s` means the box is not the apphost's and the search moves on to the runtime's own error path. `no dotnet on PATH` is a defect of the instrument and is written as that",
     "runtime_loaded": "coreclr.dll is in PC5.exe's module list at the deadline on two runners — the first positive statement this record can make about the runtime, and it says *loaded*, not *initialised*, not *running*",
     "runtime_entered_managed_code": "proven at run 46263647769 by a managed frame in the child",
-    "step_verdict": "still `failure` at run 46267691162, on `record audit incomplete: the step measured no cpu_at_deadline` — the audit demanding a park-only field from a run that did not park. Corrected in the commit that files this run, together with the `launch step state:` line this record now requires, so the next run either goes green or says where it stopped"
+    "step_verdict": "red at runs 46267691162 and 46271956955 with the launch verified in both. At 46271956955 the audit complaint was gone and no other reason reached the annotation channel: `started`, `exit=0` and the marker all arrived, the control calibration was the strongest yet (15 frame-lines), so the remaining suspect is the step's own tail. Filed `step_state`/`step_self_check`/`step_tail_error` is how the next run names it; until then this milestone's last red step is a red step with a missing sentence, and this record says so rather than guessing"
   },
   "startup_sequence": {
     "why": "the question this branch has been circling is not 'did PC5 fail' but 'how far did it get'; the stages are recorded with the key that decides each one, so a later run can only move a stage by filing the evidence, and 'proven' is never granted because a later-looking string appeared — and a stage may only be moved by a key that was actually read: run 46253068873 had 42 modules and still cannot say whether PC5.dll was opened, because nothing on that commit asked; and a retirement is recorded as a retirement — `coreclr initialisation` moved to proven on the strength of an opened assembly, not on the strength of the startup log that was supposed to show it",
-    "commit": "6717b91",
+    "commit": "1b964ee",
     "runs": [
       46251321443,
       46251317924,
@@ -1552,7 +1623,9 @@
       46263647769,
       46265659235,
       46267691162,
-      46267684511
+      46267684511,
+      46271956955,
+      46271947545
     ],
     "stages": [
       {

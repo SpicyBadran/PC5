@@ -5381,3 +5381,37 @@ and the tool's `LaunchRecordTests` 31, both recomputed from the tree by the self
 core tests on both runners, `launch step parses: 795 lines, 5086 tokens`, notices of 2,235 characters. A verified
 headless launch, a ceiling that did not move, no window, no guest.
 
+## 61. the audit floor held on a second pair of runs, the step stayed red, and the channel stopped being the archive
+
+Runs `46271956955` (pull request) and `46271947545` (push) at `1b964ee` executed the correction filed in §60 and
+answered two questions at once. Did the narrowed audit still fail a good run? No: `launch record: verified` on both
+hosts with no `record audit incomplete` clause, `process created=True pid=8068 exit=0 timedOut=False` (twin
+`pid=1776`), PC5's marker line again (`14:19:56.8616866`, twin `14:20:28.8589410`), and the exemption confined to
+`cpu_at_deadline` — the tool's own tests keep a parked run's blank and a missing `child_modules_status` failing.
+Did the launch step go green? No, and this section does not pretend to know why: the step's explanation notices —
+`record self-check:`, `launch verdict:`, everything after the marker — were dropped by the job's 30-annotation
+channel, so the only thing the run says about its own red step is `Process completed with exit code 1.` No cause is
+filed for it, and the control calibration arriving at `frame-lines=15` (twin `4`) rules out the stack reader being
+the suspect while explaining nothing about the rest.
+
+**The instrument change this forces, and its limit.** The step now builds `$stepState` once and writes it back into
+the launch record as `step_state`, beside `step_self_check` (defect half only) and `step_tail_error`; the
+recorder prints them inside `launch record:`, the notice that has arrived from every run since the channel was
+mapped. The audit's key loop and the write-back are each wrapped, so a terminating error becomes a filed sentence
+(`step audit threw: …`) instead of an exit code — the message carries no apostrophe because
+`test_the_launch_step_quotes_the_way_powershell_parses` refuses a line whose quotes do not balance, which is how a
+quoted `catch` would have taken the whole step down. This is a fix to *reporting*, not to the failure: the next run
+either arrives green with the state inside its own notice, or it arrives red and names the clause. Both are answers.
+
+**One wording defect caught on the way.** `not attempted` was still printed as `the reader could not look (not
+attempted)` — the same category error as the `None` the hoisted initialisers replaced, one label later. It now
+reads `no dialog was opened before the answer, because the child exited instead of parking`, and only when
+`exit_code == 0`: a run that exited 4 has not parked happily, it failed, and saying otherwise would be the
+recorder talking about a state it did not measure.
+
+**Counts.** Locally `make check` on this tree: `Ran 1524 tests OK (skipped=148)`, all gates green; the launch
+gates are `LaunchEvidenceTests` 27 cases and the tool's `LaunchRecordTests` 32, recomputed from the tree. Hosted:
+54 of 54 core tests on both runners, `launch step parses: 800 lines, 5108 tokens`, `280576` bytes at
+`sha256 B6A6DA96C80754D9` and `AE0030F060820B83`. A launch verified on a second commit, an audit that no longer
+fails it, a red step still unexplained, no window, no guest, ceiling `application-builds (E1)`.
+
