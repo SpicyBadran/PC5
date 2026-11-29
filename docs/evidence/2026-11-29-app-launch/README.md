@@ -652,26 +652,87 @@ this checkout rather than from either runner.
 **Counts.** `Ran 1504 tests OK (skipped=148)` locally; core 54 of 54 on both hosts, as the recorder's notice says.
 No launch observed, no marker, no window, no guest; ceiling `application-builds (E1)`.
 
+## Run `46256975019`: the control entered managed code and wrote nothing, and the child had opened `PC5.dll`
+
+Fourteenth attempt, at `a9c8a7c`, twin push run `46256970107`, PR job `141327678457`. The fixed fixture and the
+opened-assembly list shipped together and both answered on both runners, which ended two readings at once.
+
+> `the positive control: built=ok run-exit=0, managed-entry marker yes, so DOTNET_LogFile on this runtime is void`
+
+> `what the child had opened: entry-assembly=yes winui=no names=PC5.dll`
+
+**The first sentence retires an instrument.** The control built, started, printed its marker from managed code and
+exited 0 with `DOTNET_LogFile` and `DOTNET_LogLevel=3` set in its own environment — and no CoreCLR startup log
+appeared, from inside the process or from outside it. A retail `coreclr.dll` does not honour that variable at all.
+So the startup log, which §50 built and §51 spent a run calibrating, is not a weak witness that has been saying
+"nothing yet": it is a witness that *cannot* speak, and every `state=absent bytes=0` in this record — six of them —
+is a fact about the instrument and no fact about PC5 or the runtime. That is a stronger statement than §52's
+"superseded", and it is only available because the calibration ran: the module list contradicted the log's
+*reading*, and the control proved the log's *capability*. The recorder now prints the retirement beside the
+observation whenever the control says `void`, and prints the old reading only while the control has not spoken —
+`LaunchRecordTests` pins both halves, because the sentence that survives a refuted instrument is the sentence a
+later reader mistakes for evidence.
+
+**The second sentence moves the boundary into PC5's own path.** `PC5.dll` is mapped in the child. `Microsoft.WinUI.dll`,
+`Microsoft.UI.Xaml.dll` and `PC5.Core.dll` are not, and this time the absence means something, because the pattern
+asked for those whole names: `^(pc5|pc5\.core|microsoft\.winui|microsoft\.ui\.xaml|microsoft\.windowsappruntime)\.dll$`.
+Opening the entry assembly is what `coreclr_execute_assembly` does, and the host reaches that call only after
+`coreclr_initialize` has returned, so `startup_sequence` now carries `coreclr initialisation` as `proven` on the
+strength of a load rather than of the log that was supposed to show it. What is *not* proven is that `Main`
+executed: a mapped file is not a running thread, and `managed entry point reached` stays `unknown` beside a `proven`
+row two lines above it — which is the shape this table exists to keep.
+
+**So the diagnosis this branch has been carrying is wrong in a specific, useful direction.** "The failure is above
+PC5, in the Windows App SDK bootstrap on a session with no desktop" required the stop to come before managed code.
+The runtime initialised, the entry assembly was opened, and no WinUI type was ever resolved: the interval is
+*between* those two, inside the path PC5's own generated startup walks before it needs a WinUI type. That is not
+yet a cause, and it must not be read as one — what it rules out is hostfxr, and what it leaves standing is a
+process that began managed startup and got stuck, silent, parked at 703.125 ms of CPU against a 300 s wait.
+
+**The hypothesis that fits all of it, and the instrument for it.** A managed executable that throws on the way into
+`Main` on a session with no desktop does not always die: Windows Error Reporting can hold it, and the dialog
+belongs to `WerFault`, so PC5's own stdout, stderr and log stay empty forever and the process neither exits nor
+advances. That explains the shape of all fourteen attempts — created, parked, silent, killed by us. Nothing on
+this step could see it, so instrument D was added in the same commit as this reading: at the deadline, before the
+kill, the child's own `MainWindowTitle` and every titled top-level window in the session, filed with
+`host_window_status` so `count=0` (nobody to wait on) and `not attempted` (nobody looked) stay different findings.
+If the list comes back empty, the dialog hypothesis dies too and the next instrument is the runtime's own crash
+dump (`DOTNET_DbgEnableMiniDump`, `DOTNET_DbgMiniDumpType`, `DOTNET_DbgMiniDumpName`), which is honoured on retail
+where `DOTNET_LogFile` is not, and which would show the managed stack `dotnet-dump` can read.
+
+**Reproduction and numbers.** Both answers came back identical on two runners and two processes: 42 modules, the
+same opened-assembly verdict, `void` logging. `child cpu at the deadline: 703.125 ms`, twin `718.75 ms` (samples
+twelve and thirteen, still the parked category); `process created=True pid=1312`, twin `pid=1616`; `launch step
+parses: 589 lines, 3764 tokens`; 223,313 trace bytes for a tenth run; the recorder's notice 3,245 characters; and
+`152064` bytes of `PC5.exe` with `sha256 24B55575799991D4` on run `46256975019` against `D4BE6C1FFF102694` on twin
+`46256970107` — nineteen measured outputs of one input, nineteen digests, the last five PR/push pairs each building
+the same commit into two files.
+
+**Counts.** `Ran 1509 tests OK (skipped=148)` locally; core 54 of 54 on both hosts, per the recorder's notice. No
+launch observed, no marker from PC5, no window, no guest; ceiling `application-builds (E1)`.
+
 ## Next
 
-In the order a reader can act on them, all three answered by the *same* next run.
+One instrument is already in the tree and unexecuted; everything else follows from what it says.
 
-1. **`built=`, again.** The fixture is fixed locally and statically gated but unexecuted. `built=ok run-exit=0`
-   with `marker=yes` and `control_log_instrument=void` retires the startup-log witness and reclassifies five
-   `0 bytes` answers as noise; `built=failed` now arrives with `the build's own words:`, so a second failure is
-   legible instead of mysterious; `honoured` would mean CoreCLR really never reached its own logging, which beside
-   a loaded `coreclr.dll` points at initialisation hanging before the logger's init.
-2. **`what the child had opened:`.** `entry-assembly=yes` is the first evidence in this investigation that the
-   runtime went looking for managed code; `entry-assembly=no winui=no` with 42 modules and a loaded `coreclr.dll`
-   is the first evidence that it did not. Neither has been observed: the fields did not exist at `0a97dc0`'s run,
-   which is why their absence in that record is written as `not looked for` rather than as a finding.
-3. **Only then, the bigger instrument.** A second process attached at the deadline to ask whether
-   `coreclr_initialize` returned. It is worth building when 1 and 2 have answered, because both of them are
-   free: they are the same collector, the same deadline, the same snapshot.
+1. **Read `what was on screen at that instant:`.** `status=ok count=0` with no titled window anywhere kills the
+   dialog hypothesis, which is worth a run by itself: it removes the last explanation in which PC5 is behaving
+   and something else is holding it. Any title at all — `WerFault`, a crash prompt, anything — names the blocker
+   outright and changes what "no output" has meant for fourteen attempts.
+2. **If the window list is empty, take the crash dump.** `DOTNET_DbgEnableMiniDump=1` with
+   `DOTNET_DbgMiniDumpType`/`DOTNET_DbgMiniDumpName` is honoured on a retail runtime — which is exactly what
+   `DOTNET_LogFile` turned out not to be — and a dump of the parked child holds the managed stack that this
+   branch has been circling for nine runs. It is the only witness left that can say whether `Main` was entered.
+   The same calibration discipline applies first: run the control with the dump variables set and confirm a dump
+   *is* produced before reading PC5's silence as "no crash".
+3. **Keep the composition marker as the thing that outranks all of this.** `initialized` stays false until
+   `pc5.selfcheck.result ok` appears in a log under `PC5_HOME` or the fallback roots, because that line is written
+   by `PC5.Core` and nothing host-side can manufacture it. Every promotion in `startup_sequence` in the last two
+   runs came from a field the step files, and `LaunchEvidenceTests` now refuses a `proven` row that cites a key no
+   run it lists ever produced.
 
-Thirteen attempts, ten reported process creations, eleven parked CPU samples, nine identical trace sizes, two
-reproduced 42-module snapshots with their names, and still zero reports from PC5. The boundary is now stated where
-it actually is: the runtime and the SDK's bootstrap shims are mapped into the child by the host, the SDK's
-*activation* has never been witnessed, and the two stages that would name the cause are `coreclr_initialize`
-returning and managed code beginning.
+Fourteen attempts, eleven reported process creations, thirteen parked CPU samples from 62.5 ms to 937.5 ms, ten
+identical trace sizes, five reproduced 42-module snapshots, an instrument retired by the control built to test it,
+and `PC5.dll` opened by a runtime that initialised. The stop is inside PC5's managed startup path, above the first
+WinUI type, and silent.
 

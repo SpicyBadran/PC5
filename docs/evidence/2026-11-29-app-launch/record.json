@@ -489,7 +489,9 @@
         "exe_sha256": "2AACDB3AA43A6CCFA6BC47FD152C0473FAAFFBDBEE00DDC734E5BFD74F7A4646",
         "recorder_notice_chars": 3197,
         "parse_gate": "launch step parses: 570 lines, 3657 tokens",
-        "observed_at_run": 46253068873
+        "observed_at_run": 46253068873,
+        "child_modules_key_names": "hostfxr.dll,hostpolicy.dll,coreclr.dll,clrjit.dll",
+        "child_modules_appsdk_names": "Microsoft.WindowsAppRuntime.Bootstrap.Net.dll,Microsoft.WindowsAppRuntime.Bootstrap.dll"
       },
       "why_it_is_decisive": "the names under the flags turn a load into a stated limit: the only Windows App SDK modules in the child are the two bootstrap shims, and hostpolicy maps the native dependencies named in `deps.json` before any managed code runs, so `WindowsAppRuntime=yes` cannot say the bootstrapper was called. And the one instrument that could answer the next question failed for a reason inside this repository: the control's C# could not compile — top-level statements under a file-scoped namespace (CS8803) and `RuntimeInformation` named with no `System.Runtime.InteropServices` in scope (CS0103) — so the logging witness is still uncalibrated, and no gate on a host without a .NET SDK could have caught it"
     },
@@ -511,6 +513,61 @@
         "observed_at_run": 46253062810
       },
       "why_it_is_here": "the module *names* reproduced, not merely the four flags — and so did the control's failure, which is what makes it a build error in this repository rather than one runner's mood"
+    },
+    {
+      "id": 46256975019,
+      "kind": "pull_request",
+      "job": 141327678457,
+      "at": "a9c8a7c",
+      "outcome": "`Launch PC5.exe headlessly and read its own verdict` **failure**, and both instruments answered at once, in opposite directions: `the positive control: built=ok run-exit=0, managed-entry marker yes, so DOTNET_LogFile on this runtime is void` — and `what the child had opened: entry-assembly=yes winui=no names=PC5.dll`",
+      "measurements": {
+        "cpu_at_deadline_ms": 703.125,
+        "corehost_trace_bytes": 223313,
+        "coreclr_log_bytes": 0,
+        "coreclr_log_state": "absent",
+        "child_modules_status": "ok",
+        "child_modules_total": 42,
+        "child_modules_coreclr": "yes",
+        "child_modules_hostfxr": "yes",
+        "child_modules_hostpolicy": "yes",
+        "child_modules_appsdk": "yes",
+        "child_modules_entry_assembly": "yes",
+        "child_modules_winui_mapped": "no",
+        "child_modules_entry_names": "PC5.dll",
+        "control_project_build": "ok",
+        "control_exit": "0",
+        "control_marker": "yes",
+        "control_log_instrument": "void",
+        "process_created_pid": 1312,
+        "exe_bytes": 152064,
+        "exe_sha256": "24B55575799991D4A79F176EFE6F88879D5A2BE4EA5D94C6FFF2D7434DD62CD6",
+        "recorder_notice_chars": 3245,
+        "parse_gate": "launch step parses: 589 lines, 3764 tokens",
+        "observed_at_run": 46256975019,
+        "child_modules_key_names": "hostfxr.dll,hostpolicy.dll,coreclr.dll,clrjit.dll",
+        "child_modules_appsdk_names": "Microsoft.WindowsAppRuntime.Bootstrap.Net.dll,Microsoft.WindowsAppRuntime.Bootstrap.dll"
+      },
+      "why_it_is_decisive": "two boundary moves in one run. (1) The control built, entered managed code, printed its marker and exited 0 with the same two variables set, and produced no CoreCLR startup log: `DOTNET_LogFile` is ignored by this retail runtime, so the log witness is retired and its six `state=absent bytes=0` answers are reclassified as measurements of an instrument that cannot fire. (2) `PC5.dll` is mapped into the child and no WinUI assembly is — which is the first negative this instrument can carry, because the pattern asked for `microsoft.winui.dll` and `microsoft.ui.xaml.dll` by name. Opening the entry assembly happens inside `coreclr_execute_assembly`, which the host reaches only after `coreclr_initialize` returned, so the runtime initialised; nothing was resolved from `Microsoft.WinUI.dll`, so no WinUI type was ever requested. The stop is therefore inside PC5's own managed startup path, between the entry assembly being opened and the first WinUI type being needed — which is where this branch's working diagnosis said the failure could not be, above PC5"
+    },
+    {
+      "id": 46256970107,
+      "kind": "push",
+      "job": 141327663073,
+      "at": "a9c8a7c",
+      "outcome": "same shape, same failure, same two answers: `child cpu at the deadline: 718.75 ms`, `process created=True pid=1616`, `the positive control: built=ok run-exit=0, managed-entry marker yes, so DOTNET_LogFile on this runtime is void`, `what the child had opened: entry-assembly=yes winui=no names=PC5.dll`, `launch step parses: 589 lines, 3664 tokens` — and `PC5.exe` again at 152064 bytes, this time with `sha256 D4BE6C1FFF102694`",
+      "measurements": {
+        "cpu_at_deadline_ms": 718.75,
+        "corehost_trace_bytes": 223313,
+        "child_modules_total": 42,
+        "child_modules_entry_assembly": "yes",
+        "child_modules_winui_mapped": "no",
+        "control_log_instrument": "void",
+        "process_created_pid": 1616,
+        "exe_bytes": 152064,
+        "exe_sha256_prefix": "D4BE6C1FFF102694",
+        "observed_at_run": 46256970107
+      },
+      "why_it_is_here": "both new findings reproduced on a second runner and a second process: `void` logging and `PC5.dll` opened with WinUI unopened. The digests still differ, so the pair remains two builds of one commit rather than one build twice"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -620,9 +677,11 @@
       "answered": "`coreclr=yes hostfxr=yes hostpolicy=yes WindowsAppRuntime=yes total=42 status=ok` on both runners: hostfxr, hostpolicy, coreclr and a Windows App SDK module were all mapped into PC5.exe's process, 42 modules in total, and the collector reported `ok` rather than an access failure",
       "why_it_beats_the_log": "it asks nothing of the runtime: a process that has loaded `coreclr.dll` shows it whether or not the runtime is willing to talk, and the enumeration happens in the parent, which is not the thing under test",
       "cannot_prove": "that coreclr was *initialised*, that managed code was entered, or that any particular method ran. A mapped image is a load, not an execution. The names are filed so a reader can check which module satisfied the Windows App SDK flag rather than take the flag on trust",
-      "status": "executed three times across two commits, reproduced twice; the opened-assembly flag is unexecuted",
+      "status": "executed five times across three commits, reproduced on every pair; the opened-assembly list is what the next run is read for",
       "names": "`loaded=hostfxr.dll,hostpolicy.dll,coreclr.dll,clrjit.dll` and `sdk=Microsoft.WindowsAppRuntime.Bootstrap.Net.dll,Microsoft.WindowsAppRuntime.Bootstrap.dll`, 42 modules in the child, identical on the PR run and its twin",
-      "limit_of_the_names": "hostpolicy maps the native dependencies listed in `deps.json` before any managed code runs, so a mapped `Microsoft.WindowsAppRuntime.Bootstrap.dll` records what the host resolved and not what PC5 did; `Microsoft.WinUI.dll`, `Microsoft.UI.Xaml.dll` and `Microsoft.WindowsAppRuntime.dll` are absent from the *names* but were never asked for by name, so their absence is not evidence either. The instrument now asks: `child_modules_entry_assembly` for `pc5.dll`, `child_modules_winui_mapped` for the WinUI assemblies, and `child_modules_entry_names` for the whole anchored list"
+      "limit_of_the_names": "hostpolicy maps the native dependencies listed in `deps.json` before any managed code runs, so a mapped `Microsoft.WindowsAppRuntime.Bootstrap.dll` records what the host resolved and not what PC5 did; `Microsoft.WinUI.dll`, `Microsoft.UI.Xaml.dll` and `Microsoft.WindowsAppRuntime.dll` are absent from the *names* but were never asked for by name, so their absence is not evidence either. The instrument now asks: `child_modules_entry_assembly` for `pc5.dll`, `child_modules_winui_mapped` for the WinUI assemblies, and `child_modules_entry_names` for the whole anchored list",
+      "opened": "`what the child had opened: entry-assembly=yes winui=no names=PC5.dll`, both runners of run 46256975019 — `PC5.dll` mapped, `Microsoft.WinUI.dll`, `Microsoft.UI.Xaml.dll` and `PC5.Core.dll` not, with the pattern asked by whole anchored name",
+      "what_a_negative_now_means": "an opened-assembly flag can carry an absence, because it was searched for by name: `winui=no` is an observation and not a gap. The flags whose patterns never asked (`Microsoft.WindowsAppRuntime.dll` at run 46253068873) still cannot"
     },
     "control_witness": {
       "instrument": "`tools/startup-control` — a net8.0 console program with no package reference, started by the same step under the same `DOTNET_LogFile`/`DOTNET_LogLevel`/`COREHOST_TRACE` variables, holding 4 s so the parent can enumerate its modules from outside, with `cmd.exe /c exit 7` and a missing assembly as the two negatives",
@@ -643,11 +702,32 @@
         "negative_missing_exit"
       ],
       "classification": "entry plus log ⇒ `honoured`; entry without a log ⇒ `void`; neither ⇒ `unknown`. `void` would have made PC5's empty log a fact about the instrument; `unknown` makes it a fact about neither",
-      "executed": "attempted at runs 46251321443 (no verdict printed) and 46253068873 (verdict printed: failed)",
-      "answered": "`built=failed exit=1 exit=not run` on both runners of run 46253068873 — the `built=` clause this instrument was rewritten to print is what turned 'the control found nothing' into 'the control never compiled', which is a defect in this repository and not a fact about the runtime",
+      "executed": "built and run at run 46256975019 and its twin, after failing to compile at 46253068873 and its twin",
+      "answered": "`built=ok run-exit=0, managed-entry marker yes, so DOTNET_LogFile on this runtime is void` — the first positive managed-startup measurement this repository has ever produced, and it is a measurement of the instrument rather than of PC5",
       "defect_found_and_fixed": "an instrument that cannot report its own failure is indistinguishable from a subject that did nothing. The notice now carries `built=<status> exit=<code>` before the marker, so `failed exit=1` and `not looked` can never be confused; pinned by `LaunchRecordTests`. Run 46253068873 then exposed the second half: the build's own words were filed as `control_build_tail` and never printed, and the notice said `exit=1 exit=not run`, two exit codes with one label — so the clause now reads `built=… run-exit=…` and appends `the build's own words: …` whenever the build did not say `ok`, and a record whose instrument failed with no tail on file is audited as incomplete",
-      "status": "fixed locally and statically gated (`LaunchEvidenceTests` reads the fixture's source, because this host has no compiler to ask); unexecuted — the next run's `built=` decides whether the logging question is answerable at all",
-      "cause_established": "two compile errors in the fixture: top-level statements under a file-scoped namespace (CS8803) and `RuntimeInformation` named without `System.Runtime.InteropServices` (CS0103). The file is now an explicit `internal static class Program` with an explicit `Main`, every `using` it needs written out, and `<ImplicitUsings>disable</ImplicitUsings>`"
+      "status": "executed, reproduced on the twin, and it retired an instrument; nothing further is asked of it",
+      "cause_established": "two compile errors in the fixture: top-level statements under a file-scoped namespace (CS8803) and `RuntimeInformation` named without `System.Runtime.InteropServices` (CS0103). The file is now an explicit `internal static class Program` with an explicit `Main`, every `using` it needs written out, and `<ImplicitUsings>disable</ImplicitUsings>`",
+      "what_it_settled": "one question, decisively: the startup log is not a witness on a retail coreclr. It raised a second, better one — if a program that reaches `Main` writes nothing, then 'PC5 wrote nothing' has no content, and the module list is the only remaining outside witness, which is why it now collects opened assemblies too"
+    },
+    "coreclr_log_witness": {
+      "instrument": "`DOTNET_LogFile`/`DOTNET_LogLevel=3` set on the child, six keys filed: exists, state, bytes, readable, sha256, observed_at, collection_status",
+      "executed": "at runs 46249003046, 46251321443, 46253068873 and 46256975019",
+      "answered": "`state=absent bytes=0` on six runs — and run 46256975019 established what that means",
+      "calibrated_by": "the positive control at run 46256975019 and its twin: built `ok`, `run-exit=0`, `managed-entry marker yes`, and still no log — `control_log_instrument=void`",
+      "retired": "a runtime that does not write a startup log for a program that has demonstrably entered managed code cannot witness anything about a program that may not have. The keys stay in the schema and the observation stays filed — `absent` is still true — but it is no longer a boundary, and the recorder now prints the retirement instead of the old reading whenever the control says `void`",
+      "status": "retired as a boundary witness, calibrated by a control that ran, kept in the schema"
+    },
+    "dialog_witness": {
+      "instrument": "at the same deadline, before the kill: the child's own `MainWindowTitle`, then every other process in the session with a non-empty `MainWindowTitle`, capped at 12, joined as `host_windows_at_deadline` with `host_window_status` and `host_window_count` beside it",
+      "why": "run 46256975019 left the stop inside PC5's managed startup path, and every run since the first has the same shape: created, a few hundred ms of CPU across 300 s, no stdout, no stderr, no exit code, no log. A managed executable that throws during startup on a session with no desktop can be held by Windows Error Reporting rather than torn down — and the dialog belongs to `WerFault`, so PC5's own output will never mention it. Nothing on this step could see that; a window title can",
+      "filed_as": [
+        "child_main_window_title",
+        "host_window_status",
+        "host_window_count",
+        "host_windows_at_deadline"
+      ],
+      "limits": "it reports top-level windows with titles. A hidden message-only window, a console-less hang with no UI, or a dialog owned by a service session are all outside it, and `count=0` means 'no titled window', which is a finding; `status=not attempted` means nobody looked, which is not",
+      "status": "installed, statically gated, unexecuted"
     }
   },
   "claims_kept_apart": [
@@ -681,18 +761,24 @@
       "how": "`child_modules_appsdk=yes` with its names in `child_modules_appsdk_names`",
       "state": "measured: the two bootstrap shims on both runners of run 46253068873 — mapped by hostpolicy resolving `deps.json`, which happens before managed code runs",
       "insufficient_for": "that PC5 called the Windows App SDK bootstrapper, that the runtime found an activation manager, or that any WinUI type was touched. The flag counts modules the host loaded on the app's behalf; only an opened assembly on the `child_modules_entry_names` list reflects a decision made inside managed code"
+    },
+    {
+      "claim": "the runtime opened the application's entry assembly",
+      "how": "`child_modules_entry_assembly=yes` with `pc5.dll` in `child_modules_entry_names`, from a whole-name anchored pattern",
+      "state": "measured: yes on run 46256975019 and on twin 46256970107",
+      "insufficient_for": "that `Main` executed, that any PC5 method ran, or that the composition failed. It does rule out the interval this branch kept pointing at — a host that stopped before the runtime began — because the entry assembly is opened after initialisation. A mapped file is still not an executing thread, which is why `managed entry point reached` stays unreadable beside this row"
     }
   ],
   "deliverable_identification": {
     "name": "PC5.exe",
     "bytes": 152064,
-    "sha256": "2AACDB3AA43A6CCFA6BC47FD152C0473FAAFFBDBEE00DDC734E5BFD74F7A4646",
-    "sha256_prefix_from_previous_record": "10BFFFF61E21AE3D",
-    "why_full_digest": "the 16-hex prefix separates builds but cannot prove that a copy elsewhere is this build; seventeen measured outputs of PC5.exe have come in at 152,064 bytes with seventeen different digests, four of the last five commits built the same commit into two different files, and twelve of the fourteen PR runs changed no file under app/src at all — so size is not identity, a digest is not commit-identity, and neither is ever a claim about behaviour",
+    "sha256": "24B55575799991D4A79F176EFE6F88879D5A2BE4EA5D94C6FFF2D7434DD62CD6",
+    "sha256_prefix_from_previous_record": "2AACDB3AA43A6CCF",
+    "why_full_digest": "the 16-hex prefix separates builds but cannot prove that a copy elsewhere is this build; nineteen measured outputs of PC5.exe have come in at 152,064 bytes with nineteen different digests, the last five PR/push pairs each built the same commit into two different files, and eleven of the fourteen PR runs changed no file under app/src at all — so size is not identity, a digest is not commit-identity, and neither is ever a claim about behaviour",
     "local_reproduction": "not possible from this sandbox: it has no dotnet, no MSBuild and no Windows, so the hosted runner is the only compiler and the only host here",
-    "sha256_prefix": "2AACDB3AA43A6CCF",
-    "observed_at_run": 46253068873,
-    "observed_at_commit": "0a97dc0",
+    "sha256_prefix": "24B55575799991D4",
+    "observed_at_run": 46256975019,
+    "observed_at_commit": "a9c8a7c",
     "previous_full_digests": [
       {
         "commit": "f24f471",
@@ -760,7 +846,8 @@
         "run": 46251317924,
         "note": "the twin push run of the same commit"
       },
-      "10BFFFF61E21AE3D9A95AB7FE9F5A6B76C036ECB1D4A6F4A124222AFF7F39D9F"
+      "10BFFFF61E21AE3D9A95AB7FE9F5A6B76C036ECB1D4A6F4A124222AFF7F39D9F",
+      "2AACDB3AA43A6CCFA6BC47FD152C0473FAAFFBDBEE00DDC734E5BFD74F7A4646"
     ],
     "same_commit_twice": {
       "commit": "1449566",
@@ -791,9 +878,9 @@
   "gates_added": [
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 18,
+      "cases": 20,
       "host": "python3, no .NET",
-      "verdict": "passed locally. — plus the two clauses run 46253068873 made necessary: a control notice without its build status, and a fallback sentence that read an absent CoreCLR log as 'the runtime was never launched'. The class now also reads the control's C#: run 46253068873's control never ran because it could not compile (CS8803, CS0103), and this host has no compiler to ask, so the fixture's namespace shape, entry point, every BCL type against its `using`, and its brace balance are checked here"
+      "verdict": "passed locally. — plus the clauses run 46253068873 and 46256975019 made necessary: a control notice without its build status, a fallback sentence that read an absent CoreCLR log as 'the runtime was never launched', and the opened-assembly and titled-window collection belonging to the same deadline before the kill. The class also reads the control's C#: run 46253068873's control never ran because it could not compile (CS8803, CS0103), and this host has no compiler to ask, so the fixture's namespace shape, entry point, every BCL type against its `using`, and its brace balance are checked here, with two cases added the same turn: one refuses a `proven` startup stage that cites a field no run in this record filed, and one counts the cases every `gates_added` entry claims, because an edit on this branch deleted a shipped gate by consuming it as its own anchor and the suite stayed green"
     },
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchRecordTests",
@@ -803,9 +890,9 @@
     },
     {
       "gate": "tests/test_app_evidence.py::LaunchRecordTests",
-      "cases": 22,
+      "cases": 24,
       "host": "python3, no .NET",
-      "verdict": "passed locally. Two clauses the run made necessary: a control that failed with no `control_build_tail` on file is audited as an incomplete record, and a record written before `child_modules_entry_assembly` existed must render without it rather than as a `no`"
+      "verdict": "passed locally. Four clauses the last two runs made necessary: a control that failed with no `control_build_tail` on file is an incomplete record; a record written before `child_modules_entry_assembly` renders without it rather than as a `no`; a titled-window list prints its own collection status so `count=0` and `not attempted` stay different findings; and once the control reports `void` the startup log's retired reading may not keep printing, while an uncalibrated control must still print it"
     },
     {
       "gate": "tests/test_app_evidence.py::BuildLogTests",
@@ -815,18 +902,18 @@
     }
   ],
   "not_proven": [
-    "that PC5.exe has been started and its initialization observed: the step has executed thirteen times, the process has been created ten times, and PC5 has reported nothing — a narrowed question, not an answer",
-    "that the Windows App SDK bootstrap was ever *called*: the SDK's two native and managed bootstrap modules are mapped into the child, and hostpolicy maps them from `deps.json` before managed code runs, which is a different fact from the one the flag is read as",
-    "that the runtime opened PC5's own assemblies: the instrument that could say so was added at 0a97dc0 and has not run yet, and the run that had 42 modules never searched for `pc5.dll` by name",
-    "that `Microsoft.WindowsAppRuntime.dll` or `Microsoft.UI.Xaml.dll` were absent from the process, as opposed to absent from a list whose patterns did not look for them",
+    "that PC5.exe has been started and its initialization observed: the runtime opened `PC5.dll`, PC5 reported nothing, and 'the entry assembly was opened' is not 'Main ran' — the narrowed question is not an answer",
+    "that `Main` executed, however far: no managed-side instrument on this step can see inside the child, and the startup log that was supposed to has been shown to be incapable of writing at all on this runtime",
+    "that the Windows App SDK bootstrap was called: the two bootstrap shims are mapped by `hostpolicy` from `deps.json` before managed code runs, and no WinUI assembly mapped afterwards",
+    "that the process is waiting on a modal dialog rather than parked inside a managed call: that is the hypothesis the dialog witness was added to test, and it has not run",
     "that a window appears, takes focus, accepts input, or closes: not measurable on a runner with no interactive desktop, and physical Windows 11 validation stays a separate procedure"
   ],
   "blockers": [
-    "the two stages that would name the cause are `coreclr_initialize` returning and managed entry being reached; the instrument that separates them is now in the tree (the control, fixed, and `child_modules_entry_assembly`) and the next run either reports them or reports its own failure again with its build output attached",
+    "the stop is inside PC5's own managed startup path — after the entry assembly was opened, before any WinUI type was needed. Nothing on this step can read a managed stack from a parked process, so the two candidate witnesses are the titled-window list (added, unexecuted) and a runtime-produced crash dump (`DOTNET_DbgEnableMiniDump`), which would be readable on the runner with `dotnet-dump` and is the next instrument if the window list comes back empty",
     "M23's window line still needs a person with a screen; it is documented as a procedure (docs/engineering/WINDOWS_VALIDATION.md) and no CI run may mark it done",
-    "no gate on this host can compile C#, so the fixture that cost a run is now checked by reading its source (namespace shape, entry point, every BCL type against its `using`, brace balance) — which catches the class of defect that fired and nothing else"
+    "no gate on this host can compile C#, so the fixture that cost a run is checked by reading its source, and the checks that caught CS8803/CS0103 catch that class and nothing else"
   ],
-  "next": "read the next notice in this order: `built=ok run-exit=0` with `marker=yes` means the logging witness is calibrated and `DOTNET_LogFile` on this runtime is `void`, so the startup-log instrument is retired and its five `0 bytes` answers are noise; `built=failed` with a tail means the fixture is still wrong and the tail now says how; then `what the child had opened: entry-assembly=… winui=…`, which is the first sentence in this investigation that can distinguish a runtime that reached managed code from a host that merely mapped the app's dependencies. Only after those two have answered is a second process attached at the deadline worth building",
+  "next": "read `what was on screen at that instant:` in the next notice. `status=ok count=0` with no titled window anywhere in the session retires the dialog hypothesis, and the remaining way to see a managed stack in a live parked process is the runtime's own crash dump: `DOTNET_DbgEnableMiniDump=1` with `DOTNET_DbgMiniDumpType` and `DOTNET_DbgMiniDumpName` set, analysed on the runner if the diagnostics tool can be installed there. Any title at all, from `WerFault` or from anything else, names the blocker outright and changes what 'no output' means. Then, either way, the composition question itself: PC5's own first line is still the marker that outranks every instrument on this step, and `initialized` stays false until it appears",
   "hosted_attempt": {
     "at": "2026-11-29",
     "commit": "691bdf8",
@@ -858,12 +945,13 @@
     "runtime_loaded": "coreclr.dll is in PC5.exe's module list at the deadline on two runners — the first positive statement this record can make about the runtime, and it says *loaded*, not *initialised*, not *running*"
   },
   "startup_sequence": {
-    "why": "the question this branch has been circling is not 'did PC5 fail' but 'how far did it get'; the stages are recorded with the key that decides each one, so a later run can only move a stage by filing the evidence, and 'proven' is never granted because a later-looking string appeared — and a stage may only be moved by a key that was actually read: run 46253068873 had 42 modules and still cannot say whether PC5.dll was opened, because nothing on that commit asked",
-    "commit": "0a97dc0",
+    "why": "the question this branch has been circling is not 'did PC5 fail' but 'how far did it get'; the stages are recorded with the key that decides each one, so a later run can only move a stage by filing the evidence, and 'proven' is never granted because a later-looking string appeared — and a stage may only be moved by a key that was actually read: run 46253068873 had 42 modules and still cannot say whether PC5.dll was opened, because nothing on that commit asked; and a retirement is recorded as a retirement — `coreclr initialisation` moved to proven on the strength of an opened assembly, not on the strength of the startup log that was supposed to show it",
+    "commit": "a9c8a7c",
     "runs": [
       46251321443,
       46251317924,
-      46253068873
+      46253068873,
+      46256975019
     ],
     "stages": [
       {
@@ -903,18 +991,23 @@
       },
       {
         "stage": "coreclr initialisation",
-        "verdict": "unknown",
-        "evidence": "no startup log (state=absent) and the logging instrument is uncalibrated, so this is unreadable either way"
+        "verdict": "proven",
+        "evidence": "the entry assembly `PC5.dll` is mapped in the child at the deadline on both runners of run 46256975019; opening it is `coreclr_execute_assembly`'s work, which the host reaches only after `coreclr_initialize` returned. This row was decided by a load, not by a log — the log that used to be cited here is retired"
+      },
+      {
+        "stage": "the runtime opened PC5's own assemblies",
+        "verdict": "proven",
+        "evidence": "child_modules_entry_assembly=yes with `names=PC5.dll`, both runners of run 46256975019 at 42 modules — the same snapshot that reports `hostpolicy` and `coreclr`"
       },
       {
         "stage": "managed entry point reached",
         "verdict": "unknown",
-        "evidence": "PC5's own marker absent and no managed-side witness the step trusts"
+        "evidence": "`entry-assembly=yes` means the runtime opened `PC5.dll` to find the entry point; whether `Main` was invoked and how far it got is unreadable on this commit, because the one instrument that could see inside managed code without cooperation stops at module names. `PC5.Core.dll` is not mapped, and PC5's own first line never appeared"
       },
       {
-        "stage": "the runtime opened PC5's own assemblies",
-        "verdict": "unknown",
-        "evidence": "no `child_modules_entry_assembly` on run 46253068873 — the flag did not exist yet; the module names this run printed are matched by patterns that never looked for `pc5.dll`, so its absence from the list is not an observation"
+        "stage": "a WinUI type resolved (Microsoft.WinUI.dll or Microsoft.UI.Xaml.dll mapped)",
+        "verdict": "not reached on the evidence available",
+        "evidence": "child_modules_winui_mapped=no on both runners, from a pattern that asked for both assemblies by whole anchored name — so this is the module witness' first usable negative, and it says nothing reached the point of needing a WinUI type"
       },
       {
         "stage": "application initialization",

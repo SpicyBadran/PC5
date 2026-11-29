@@ -1267,6 +1267,16 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertLess(body.index("$modEntryNames += $mm"), body.index("$proc.Kill($true)"),
                         "the opened-assembly names come from the same snapshot, before the child dies")
         self.assertIn("^pc5", body, "anchored, so a longer path cannot raise a false yes")
+        # Instrument D, added because run `46256975019` narrowed the stop to inside PC5's own managed startup
+        # path and the one hypothesis left that fits a parked, silent, non-exiting process is a modal dialog
+        # belonging to somebody else. It is read from outside both processes, at the same deadline, before the
+        # kill, and it files its own collection status.
+        for key in ("host_window_status", "host_window_count", "host_windows_at_deadline",
+                    "child_main_window_title"):
+            self.assertIn(key + " =", body, f"{key} is not filed in the record")
+        self.assertLess(body.index("foreach ($other in Get-Process)"), body.index("$proc.Kill($true)"),
+                        "a window list taken after the child is dead describes a different moment")
+        self.assertIn("'access failure'", body, "a process whose title cannot be read is recorded as such")
         self.assertIn("what the child had opened", (REPO / "tools/app_evidence.py").read_text(encoding="utf-8"),
                       "and the notice has to print them, not merely file them")
         self.assertIn("build/pc5-home", run.split("Upload the application artifacts")[1],
@@ -1336,6 +1346,63 @@ class LaunchEvidenceTests(unittest.TestCase):
         for opener, closer in (("{", "}"), ("(", ")"), ("[", "]")):
             self.assertEqual(code.count(opener), code.count(closer),
                              f"unbalanced {opener} in the control's source")
+
+    def test_no_startup_stage_is_proven_on_a_field_no_run_filed(self):
+        """`startup_sequence` is the table this branch gets read for, so its one exploitable seam is a promotion
+        that cites a field no run ever produced. Run `46256975019` moved `coreclr initialisation` to `proven`, and
+        the move is legitimate only because the run it cites filed `child_modules_entry_assembly` — had the stage
+        cited `coreclr_log_state` instead, or cited a field from a commit the list does not include, the table
+        would be asserting what an instrument could not see. This is that rule made executable: a `proven` row may
+        name record keys, and every key it names has to appear in the measurements of a run the sequence lists.
+        """
+        data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
+        seq = data["startup_sequence"]
+        vocabulary = {"proven", "unknown", "not reached on the evidence available", "no"}
+        filed = set()
+        listed = {int(r) for r in seq["runs"]}
+        for run in data["runs"]:
+            if int(run["id"]) in listed:
+                filed |= set(run.get("measurements", {}))
+        self.assertTrue(filed, "the sequence lists runs this record does not carry")
+        for stage in seq["stages"]:
+            self.assertIn(stage["verdict"], vocabulary, f"{stage['stage']} has an undefined verdict")
+            self.assertTrue(stage["evidence"].strip(), f"{stage['stage']} has no evidence line")
+            cited = set(re.findall(r"(?:child_modules|coreclr_log|control|corehost|host_window)"
+                                   r"_[a-z_]+|process_created_pid", stage["evidence"]))
+            if stage["verdict"] == "proven":
+                self.assertFalse(cited - filed,
+                                 f"{stage['stage']} is proven on {sorted(cited - filed)}, which no listed run filed")
+
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        m = re.search(r"  - name: Launch PC5\.exe[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(m)
+        body = m.group(1)
+        self.assertRegex(body, r"window_shown\s+= \$false",
+                      "the literal false is the runner's honesty written down: no interactive desktop, "
+                      "no window claim")
+        self.assertNotRegex(body, r"window_shown\s+= \$true")
+        tool = (REPO / "tools" / "app_evidence.py").read_text(encoding="utf-8")
+        self.assertIn("def read_launch(", tool, "and the tool has to refuse a claim that arrives anyway")
+        self.assertIn("interactive desktop", tool[tool.index("def read_launch("):],
+                      "the refusal must say why, pointing at the human procedure rather than at itself")
+
+    def test_the_record_understates_no_gate_of_its_own(self):
+        """Every `gates_added` entry in the launch record claims a number of cases, and until now nothing
+        counted them: a patcher that swallowed a method whole — which happened on this branch, when
+        `test_the_launch_step_cannot_claim_a_window` was deleted by an edit whose anchor it was, leaving the
+        suite green because the property still held — moved a claimed count out of step with reality and nothing
+        noticed. The claim is now an invariant in both directions, so a gate added without the record, or a gate
+        lost without anyone meaning to lose it, is red on the next run of `make check`.
+        """
+        data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
+        for gate in data["gates_added"]:
+            source, klass = gate["gate"].split("::")
+            text = (REPO / source).read_text(encoding="utf-8")
+            segment = re.search(r"class " + klass + r"\b.*?(?=\nclass |\Z)", text, re.S)
+            self.assertIsNotNone(segment, f"{gate['gate']} does not exist in this tree")
+            found = len(re.findall(r"    def test_\w+\(", segment.group(0)))
+            self.assertEqual(gate["cases"], found,
+                             f"{gate['gate']} is recorded as {gate['cases']} cases and the file holds {found}")
 
     def test_the_launch_step_cannot_claim_a_window(self):
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")

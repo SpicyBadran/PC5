@@ -843,6 +843,32 @@ jobs:
                 if ($mm -match 'hostpolicy\.dll') { $modHostpolicy = 'yes' }
                 if ($mm -match 'WindowsAppRuntime|WindowsAppSDK|Microsoft\.WinUI|Microsoft\.UI\.Xaml') { $modAppsdk = 'yes' }
               }
+              # ---- instrument D: the windows open in the session at that same instant -----------------------
+              # Run `46256975019` narrowed the stop to between "the runtime opened PC5.dll" and "a WinUI type was
+              # resolved", and every run has the same shape: created, parked at a few hundred ms of CPU, neither
+              # exiting nor progressing, nothing on stdout or stderr. That is what a managed executable waiting on
+              # a modal dialog looks like -- a Windows Error Reporting prompt on a session with no desktop to show
+              # it, which would never appear in PC5's own output because PC5 is not the process being asked. A
+              # module list cannot see it; a window title can. Enumerating the machine's top-level windows is read
+              # from outside both processes, so it needs no cooperation from anything, and it is filed with the
+              # collector's own status: `not attempted` must never be read as `no window was up`.
+              $hostWindows = @()
+              $hostWindowStatus = 'not attempted'
+              $childWindow = 'unreadable'
+              try {
+                try { $childWindow = ('' + $proc.MainWindowTitle) } catch { $childWindow = 'unreadable: ' + $_.Exception.Message }
+                foreach ($other in Get-Process) {
+                  if ($other.Id -eq $procPid) { continue }
+                  $title = ''
+                  try { $title = ('' + $other.MainWindowTitle) } catch { $title = 'access failure' }
+                  if ($title) {
+                    if (@($hostWindows).Count -lt 12) {
+                      $hostWindows += (('' + $other.ProcessName) + ' = ' + $title)
+                    }
+                  }
+                }
+                $hostWindowStatus = 'ok'
+              } catch { $hostWindowStatus = 'access failure: ' + $_.Exception.Message }
               $modFile = Join-Path $home5 'modules-at-deadline.json'
               $modWrite = 'not attempted'
               try {
@@ -1017,10 +1043,16 @@ jobs:
           }
           $clrLastEsc = Esc $clrLast
           $modEntryEsc = Esc (@($modEntryNames) -join ',')
+          $hostWindowsJoined = (@($hostWindows) -join ' ;; ')
+          $hostWindowCount = @($hostWindows).Count
+          $hostWindowsEsc = Esc $hostWindowsJoined
+          $childWindowEsc = Esc $childWindow
+
           $clrSays = 'CoreCLR wrote no startup log, which this probe cannot interpret on its own; the module snapshot is what says whether the runtime was loaded'
           if ($clrSeen -and $clrBytes -gt 0) { $clrSays = 'CoreCLR was launched and logged; the wait is after the handover' }
           Say "coreclr log: exists=${clrSeen} state=${clrState} bytes=${clrBytes} readable=${clrReadable} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
           Say "modules opened: entry-assembly=${modEntry} winui=${modWinui} names=${modEntryEsc}"
+          Say "dialog witness: status=${hostWindowStatus} count=${hostWindowCount} child-window=${childWindowEsc} windows=${hostWindowsEsc}"
           Say "instrument control: build=${ctrlBuild} marker=${ctrlMarker} exit=${ctrlExit} log-instrument=${logInstrument} child-log=${ctrlChildClrState} parent-log=${ctrlClrState} modules-coreclr child=${ctrlChildCoreclr} parent=${ctrlParentCoreclr} modules-at-deadline=${modCoreclr}/${modStatus}; negatives native=${nativeExit} missing=${missingExit}"
           Say "corehost managed: lines=${managedCount} winui-in-tpa=${tpaWinui} last=${managedLastEsc}"
           $corehostHandover = 'no managed line in the trace at all'
@@ -1081,6 +1113,10 @@ jobs:
             child_modules_entry_names = (@($modEntryNames) -join ',')
             child_modules_entry_assembly = $modEntry
             child_modules_winui_mapped = $modWinui
+            child_main_window_title = ('' + $childWindow)
+            host_window_status = $hostWindowStatus
+            host_window_count = @($hostWindows).Count
+            host_windows_at_deadline = $hostWindowsJoined
             child_modules_snapshot = @($modRows)
             child_modules_file = 'build/pc5-home/modules-at-deadline.json'
             child_modules_write = $modWrite

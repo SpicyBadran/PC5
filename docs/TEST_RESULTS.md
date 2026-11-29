@@ -5070,3 +5070,60 @@ parked category against the 300 s bound); `pid=8652`, twin `pid=8988`; 223,313 t
 **Counts.** `Ran 1504 tests OK (skipped=148)`; `LaunchEvidenceTests` 18 cases (one new), `LaunchRecordTests` in
 the tool's tests 22 (two new), structure `LaunchRecordTests` 3; `make check` green end to end. No launch observed,
 no marker, no window, no guest; ceiling `application-builds (E1)`.
+
+## 54. The control spoke, and what it said was that another instrument cannot speak
+
+**The runs.** `46256975019` at `a9c8a7c`, twin `46256970107` (jobs `141327678457` and `141327663073`), with the
+fixed positive control and the opened-assembly list shipped in the same commit as the reading they would change.
+
+**The retirement.** `the positive control: built=ok run-exit=0, managed-entry marker yes, so DOTNET_LogFile on this
+runtime is void`: the fixture compiled, ran, printed its marker from managed code and exited 0 with the two logging
+variables set, and no CoreCLR startup log existed inside the process or outside it. A retail `coreclr.dll` ignores
+`DOTNET_LogFile` — so §50's instrument was never weak-but-honest, it was structurally incapable, and six runs'
+worth of `state=absent bytes=0` reclassifies as noise. §51 established that an absence needs a presence to be
+believed; §52's module list contradicted the log's *reading*; this run, the control, disproved the log's
+*capability*, which is the only one of the three that lets the instrument be retired rather than quarantined. The
+recorder prints the retirement next to the observation when the control says `void` and prints the old reading only
+while the control has not spoken, with `LaunchRecordTests` holding both directions — a superseded sentence that
+keeps printing is how a refuted instrument goes on making claims.
+
+**The move into PC5's own path.** `what the child had opened: entry-assembly=yes winui=no names=PC5.dll`, both
+runners: the entry assembly is mapped, `Microsoft.WinUI.dll`, `Microsoft.UI.Xaml.dll` and `PC5.Core.dll` are not,
+and the absence counts because the pattern named those whole files. `coreclr_execute_assembly` opens the entry
+assembly after `coreclr_initialize` returned, so `coreclr initialisation` is `proven` in `startup_sequence` — on a
+load, and the record says so, rather than on the retired log. `managed entry point reached` stays `unknown` two rows
+later: a mapped file is not a running thread. The consequence for the branch's working diagnosis is specific —
+"the failure is above PC5, in the SDK bootstrap on a desktopless session" needed managed code to never have begun,
+and the interval is now between the entry assembly being opened and the first WinUI type being needed, which is
+inside PC5's own generated startup path.
+
+**The instrument that follows, not the cause.** A managed throw on the way into `Main` on a session with no desktop
+can be *held* by Windows Error Reporting, whose dialog belongs to another process — which would explain fourteen
+runs of created-parked-silent-killed with no output anywhere. Instrument D tests it at the same deadline: the
+child's `MainWindowTitle` plus every titled top-level window in the session, filed with `host_window_status` so an
+empty list (`count=0`) and an unreadable one (`not attempted`) stay different findings, and printed as
+`what was on screen at that instant:`. It is installed, statically gated, unexecuted. If it comes back empty, the
+next witness is the runtime's own crash dump, which is honoured on retail where the startup log is not — and the
+first thing to do with it is what this run did with the log: calibrate it on the control before believing a silence.
+
+**A gate for the table itself.** `LaunchEvidenceTests` now refuses a `proven` startup stage that cites a record key
+no run listed in `startup_sequence.runs` actually filed. It fires: promoting the WinUI stage onto
+`child_modules_winui_absent_flag`, a key that exists nowhere, fails the suite — the rule that "a later-looking
+string is not a promotion" is now executable rather than a promise.
+
+**Reproduction and numbers.** Both findings held on two runners and two processes: 42 modules,
+`entry-assembly=yes winui=no`, `void` logging. `child cpu at the deadline: 703.125 ms` (twin `718.75`),
+`pid=1312` (twin `1616`), `launch step parses: 589 lines, 3764 tokens`, 223,313 trace bytes for a tenth run, a
+3,245-character notice, and `152064` bytes of `PC5.exe` at `sha256 24B55575799991D4` against its twin's
+`D4BE6C1FFF102694` — nineteen outputs, nineteen digests.
+
+**And a defect in this turn's own work, recorded because it was caught late.** An edit whose anchor was
+`test_the_launch_step_cannot_claim_a_window` replaced that method instead of inserting before it, so a shipped gate
+left the tree — and `make check` stayed green, because nothing counted the gates and the property that gate defends
+still happened to hold. The record's `gates_added` claims are now an invariant: `LaunchEvidenceTests` counts the
+cases each entry claims and fails on a mismatch in either direction, so a gate gained without a record and a gate
+lost by accident are both red (`LaunchEvidenceTests` 20 cases, `Ran 1509`).
+
+**Counts.** `Ran 1509 tests OK (skipped=148)`; `LaunchEvidenceTests` 20 cases (two new), `LaunchRecordTests` 24 in
+the tool's tests (two new) and 3 in the structure tests; `make check` green end to end. No launch observed, no
+marker from PC5, no window, no guest; ceiling `application-builds (E1)`.

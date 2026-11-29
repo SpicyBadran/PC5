@@ -284,15 +284,17 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertIn("Calling into managed entry point", launch["detail"])
 
     def test_the_runtime_log_exists_is_the_handover_answer_and_absence_is_not_a_pc5_verdict(self):
-        # `coreclr_log_bytes: 0` means the runtime never started; that sentence must be about hostfxr, and
-        # must not be allowed to read as "PC5 failed to initialize" — the application was never launched.
+        # `coreclr_log_bytes: 0` is filed as the observation that nothing was written, and must never read as
+        # "PC5 failed to initialize". The payload models a record from *before* the positive control calibrated
+        # the probe — `control_log_instrument: unknown` — because once the control reports `void` the reading
+        # itself is replaced, which `test_a_retired_instrument_says_it_was_retired` pins.
         absent = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
                                   "process_created": True, "log": "build/logs/pc5-launch.log",
                                   "cpu_at_deadline": "765.625 ms", "log_elsewhere": [],
                                   "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
                                   "corehost_trace_bytes": 223313, "coreclr_log_bytes": 0,
                                   "coreclr_log_state": "absent", "child_modules_status": "ok",
-                                  "control_log_instrument": "void",
+                                  "control_log_instrument": "unknown",
                                   "coreclr_sdk_lines": "none", "coreclr_last": "no log"})
         self.assertIn("CoreCLR's own startup log: state=absent bytes=0", absent["detail"])
         self.assertIn("the runtime wrote nothing", absent["detail"],
@@ -383,6 +385,62 @@ class LaunchRecordTests(unittest.TestCase):
                                 "child_modules_status": "", "control_log_instrument": "ok"})
         self.assertIn("record audit incomplete", blank["detail"])
         self.assertIn("no child_modules_status", blank["detail"])
+
+    def test_an_open_window_list_reports_whether_it_was_read(self):
+        # `count=0` from a collector that ran means no other process held a window: the absence is a finding.
+        # The same numbers from a collector that could not look must not be flattened into that finding, and a
+        # record written before the instrument existed gets no sentence at all rather than a fabricated one.
+        seen = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                 "process_created": True, "log": "build/logs/pc5-launch.log",
+                                 "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                 "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                 "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                                 "host_window_status": "ok", "host_window_count": 0,
+                                 "host_windows_at_deadline": "", "child_main_window_title": ""})
+        self.assertIn("what was on screen at that instant: status=ok count=0", seen["detail"])
+        self.assertNotIn("windows=", seen["detail"].split("what was on screen")[1],
+                         "an empty list is printed as empty, not as a claim that nothing was open")
+        blind = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                  "process_created": True, "log": "build/logs/pc5-launch.log",
+                                  "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                  "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                  "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                                  "host_window_status": "access failure: denied", "host_window_count": 0,
+                                  "child_main_window_title": "unreadable: InvalidOperationException"})
+        self.assertIn("status=access failure: denied", blind["detail"])
+        self.assertIn("child-window='unreadable: InvalidOperationException'", blind["detail"],
+                      "the collector's own inability is part of the sentence, not a footnote in the file")
+        old = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                               "process_created": True, "log": "build/logs/pc5-launch.log",
+                               "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                               "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                               "child_modules_status": "ok", "child_modules_coreclr": "yes"})
+        self.assertNotIn("what was on screen", old["detail"])
+
+    def test_a_retired_instrument_says_it_was_retired(self):
+        # Run `46256975019` entered managed code with the logging variables set and produced no startup log, so
+        # `DOTNET_LogFile` is a property of nobody on this runtime: an absent log stops being evidence. The
+        # recorder must print the retirement beside the reading it supersedes, and only when the control said so.
+        retired = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                   "process_created": True, "log": "build/logs/pc5-launch.log",
+                                   "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                   "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                   "coreclr_log_bytes": 0, "coreclr_log_state": "absent",
+                                   "control_marker": "yes", "control_log_instrument": "void",
+                                   "child_modules_status": "ok"})
+        self.assertIn("the control has shown this runtime ignores DOTNET_LogFile", retired["detail"])
+        self.assertNotIn("means the runtime wrote nothing", retired["detail"],
+                         "the superseded reading may not keep printing once calibration has refuted it")
+        uncalibrated = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                        "process_created": True, "log": "build/logs/pc5-launch.log",
+                                        "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                        "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                        "coreclr_log_bytes": 0, "coreclr_log_state": "absent",
+                                        "control_marker": "not looked", "control_log_instrument": "unknown",
+                                        "child_modules_status": "ok"})
+        self.assertIn("means the runtime wrote nothing", uncalibrated["detail"],
+                      "until the control speaks, the log's own reading is still the honest one")
+        self.assertNotIn("ignores DOTNET_LogFile", uncalibrated["detail"])
 
     def test_a_mapped_dependency_is_not_an_opened_assembly(self):
         # The distinction the run needed: `WindowsAppRuntime=yes` is hostpolicy loading what deps.json names,

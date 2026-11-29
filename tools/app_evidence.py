@@ -309,6 +309,10 @@ def read_launch(spec: str) -> dict | None:
             mod_entry_names = str(raw.get("child_modules_entry_names", ""))
             mod_entry = str(raw.get("child_modules_entry_assembly", ""))
             mod_winui = str(raw.get("child_modules_winui_mapped", ""))
+            win_status = str(raw.get("host_window_status", ""))
+            win_count = raw.get("host_window_count")
+            win_list = str(raw.get("host_windows_at_deadline", ""))
+            child_win = str(raw.get("child_main_window_title", ""))
             clr_state = str(raw.get("coreclr_log_state", ""))
             clr_bytes = raw.get("coreclr_log_bytes")
             clr_log_lines = str(raw.get("coreclr_sdk_lines", "unknown"))
@@ -329,9 +333,15 @@ def read_launch(spec: str) -> dict | None:
                          if managed_count is not None else "")
                       + (f"; CoreCLR's own startup log: state={clr_state or 'unknown'} bytes={clr_bytes}, "
                          f"SDK/load-error lines: {clr_log_lines}, last: {clr_last[:600]!r}"
-                         + (" — which on the reading of this instrument means the runtime wrote nothing"
-                            if not clr_bytes else
-                            " — the runtime wrote, so the wait is after the handover")
+                         # Run `46256975019` ran the positive control and it entered managed code with no startup
+                         # log, which makes this variable a property of a retail coreclr rather than a witness
+                         # about anything. Printing the old reading now would assert what the calibration refuted,
+                         # so the sentence changes when the control says `void` — and only then.
+                         + (" — and the control has shown this runtime ignores DOTNET_LogFile, so an absent log "
+                            "here is a property of the instrument and no evidence about the runtime"
+                            if log_instrument == "void" and not clr_bytes else
+                            (" — the runtime wrote, so the wait is after the handover" if clr_bytes else
+                             " — which on the reading of this instrument means the runtime wrote nothing"))
                          if clr_bytes is not None else "")
                       + ("; the positive control: built=" + (ctrl_build or "unknown")
                          # `built=failed exit=1` and `exit=not run` in one sentence read as two exit codes for
@@ -356,6 +366,15 @@ def read_launch(spec: str) -> dict | None:
                             f"winui={mod_winui or 'unknown'}"
                             + (f" names={mod_entry_names[:150]}" if mod_entry_names else "")
                             if mod_entry or mod_winui or mod_entry_names else "")
+                         # A parked process with nothing on stdout and no exit code has one explanation left that
+                         # needs no cooperation to test: something else in the session is holding a window it is
+                         # waiting on. `not attempted` and `access failure` are printed as themselves, because an
+                         # empty window list from a collector that could not read is not "no dialog was up".
+                         + (f"; what was on screen at that instant: status={win_status or 'not attempted'} "
+                            f"count={win_count if win_count is not None else 'unknown'}"
+                            + (f" child-window={child_win[:120]!r}" if child_win else "")
+                            + (f" windows={win_list[:300]!r}" if win_list else "")
+                            if win_status or win_count is not None else "")
                          if mod_status or mod_coreclr else ""))
     elif exit_code == 0 and initialized:
         state = "verified"

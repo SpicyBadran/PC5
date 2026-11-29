@@ -11,6 +11,27 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **The control entered managed code, wrote nothing, and retired the log; the child had opened `PC5.dll`**:
+  fourteenth run (`M23`, `M24`). Run `46256975019` at `a9c8a7c`, twin `46256970107`.
+  `the positive control: built=ok run-exit=0, managed-entry marker yes, so DOTNET_LogFile on this runtime is void`
+  — a retail `coreclr.dll` does not honour the variable, so six runs of `state=absent bytes=0` are measurements of
+  an instrument that cannot fire, not evidence about PC5, and the startup-log witness is retired rather than
+  quarantined (§51's calibration, run through). `what the child had opened: entry-assembly=yes winui=no
+  names=PC5.dll` on both runners — the entry assembly is mapped, which is `coreclr_execute_assembly`'s work after
+  `coreclr_initialize` returned, so `coreclr initialisation` is now `proven` on a load; `Microsoft.WinUI.dll`,
+  `Microsoft.UI.Xaml.dll` and `PC5.Core.dll` are not mapped, and that absence counts because the pattern named them.
+  The working diagnosis is thereby wrong in a useful direction: the stop is between the entry assembly being opened
+  and the first WinUI type being needed, i.e. inside PC5's own managed startup path — not above PC5 in the SDK
+  bootstrap. `managed entry point reached` stays `unknown`, because a mapped file is not a running thread.
+  Instrument D was added for the one hypothesis left that fits fourteen created-parked-silent runs: a modal
+  Windows Error Reporting dialog owned by another process — the child's `MainWindowTitle` and every titled
+  top-level window in the session at the deadline, filed with `host_window_status` so `count=0` and `not attempted`
+  stay different findings (`EXP-AS`, §54). A new gate refuses a `proven` `startup_sequence` row that cites a key no
+  listed run filed, and it was checked by mutation. Numbers: `child cpu at the deadline: 703.125 ms` (twin
+  `718.75`), `pid=1312` (twin `1616`), 42 modules, 223,313 trace bytes for a tenth run, `launch step parses: 589
+  lines, 3764 tokens`, and `152064` bytes at `sha256 24B55575799991D4` against the twin's `D4BE6C1FFF102694` —
+  nineteen outputs, nineteen digests. `Ran 1509 tests OK (skipped=148)`; core 54 of 54 on both hosts. No launch
+  observed, no marker from PC5, no window, no guest; ceiling `application-builds (E1)`.
 - **The flags turned out to be the host's, and the control had never compiled**: thirteenth run (`M23`, `M24`).
   Run `46253068873` at `0a97dc0`, twin `46253062810`. The module names came back — `loaded=hostfxr.dll,
   hostpolicy.dll,coreclr.dll,clrjit.dll, sdk=Microsoft.WindowsAppRuntime.Bootstrap.Net.dll,
