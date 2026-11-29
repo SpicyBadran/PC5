@@ -1126,6 +1126,21 @@ that gap now has a procedure with numbers in it, `docs/engineering/WINDOWS_VALID
 question CI is structurally unable to ask: does `PC5.exe` launch on a host that never installed the Windows App
 Runtime?
 
+## Runs 24 and 25 — `46295167126` at `7139b11`, `46295617494` at `bd2533e`: repetition, which is the point
+
+Step 12 `success` at both heads; at `bd2533e` the annotations were read in full (`pid=2812`, `280576 bytes,
+sha256 D402E3E11A3D1405`, `launch step parses: 827 lines, 5246 tokens`, the state clause `started=True exit=0
+timedOut=False initialized=True marker-chars=75 record=True`, 30 annotations of which none is a failure), and at
+`7139b11` only the job's step list was read — which is stated that way because it is how much was read. Three
+heads, three runners, three pids: the mechanism is no longer argued, it is observed. `control frame-lines=3` at
+this head against `4` before is the control instrument's host trace, not a PC5 measurement, and it is filed so that
+nobody mistakes a runner's stack depth for progress.
+
+One CI housekeeping fact worth writing down: this branch's pushes **cancel** the in-flight runs of the head before
+them, which is why the two `build` twins at `6d9ae3f` and `7139b11` ended `cancelled` rather than reporting the
+`tests/test_tss64.py` fix. The fix is therefore verified by the `build` pair at the *final* head, and this file
+says so instead of assuming it.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1149,6 +1164,6 @@ Runtime?
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-Twenty-two PR runs, twenty-three reported creations, four commits with a verified headless launch, a launch step that
-colours itself and is green at two heads, one `build` job that stopped measuring its runner, and one ceiling that did not move on the
+Twenty-four PR runs, twenty-five reported creations, six commits with a verified headless launch, a launch step that
+colours itself and is green at four heads, one `build` job that stopped measuring its runner, and one ceiling that did not move on the
 application's own instruction. No window, no guest, no package; `application-builds (E1)`.

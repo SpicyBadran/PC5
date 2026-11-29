@@ -1039,6 +1039,36 @@
         "observed_at_run": 46294340843
       },
       "why_it_is_decisive": "a second commit, a second runner, a second `pid`, a fourth digest at the same `280576` bytes: the launch step is green because of what the application did, and the build behind it is not reproducible — `D53A0E9B…`, `326887DF…`, `B6A6DA96…`, `AE0030F0…`, `AC11027A…`, `6E320A25…`, now `1B31DF1F…`. Both statements are filed together because they are both true. And the window row moved exactly one step: not closer to a window, but to a *procedure* — `docs/engineering/WINDOWS_VALIDATION.md` §1b now tells the person with a screen how to check the one claim CI cannot, that a host which never installed the Windows App Runtime still launches `PC5.exe`."
+    },
+    {
+      "id": 46295617494,
+      "kind": "pull_request",
+      "job": 141448795632,
+      "at": "bd2533e",
+      "outcome": "green for the third consecutive head, and the head that carries no code change at all — only research and evidence files. Steps 10–15 `success`; 30 annotations at levels `notice` and `warning`, none a failure; `launch record: verified` with `the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`; marker `2026-11-29T18:35:21.7061851+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`; `process created=True pid=2812 exit=0 timedOut=False`; `PC5.exe: 280576 bytes, sha256 D402E3E11A3D1405`; `launch step parses: 827 lines, 5246 tokens`. The previous head, `7139b11`, reported the same step `success` (run `46295167126`), read from its job steps rather than from its annotations — stated that way because that is exactly how much was read. `control frame-lines=3` here against `4` on the two earlier heads, which is the control instrument's host trace and not a PC5 measurement.",
+      "measurements": {
+        "annotations_total": 30,
+        "failure_level_annotations": 0,
+        "step_state_filed": true,
+        "step_verdict": "passed — third head, same verdict, produced the same way",
+        "parse_gate": "launch step parses: 827 lines, 5246 tokens",
+        "process_created_pid": 2812,
+        "exit_code": 0,
+        "timed_out": false,
+        "initialized": true,
+        "marker_chars": 75,
+        "exe_bytes": 280576,
+        "exe_sha256_prefix": "D402E3E11A3D1405",
+        "control_stack_frames": 3,
+        "child_stack_status": "not taken",
+        "route_stack_status": "not taken",
+        "dialog_body_status": "not attempted",
+        "install_prompt": false,
+        "launch_record_notice": "verified",
+        "green_at_commits": 3,
+        "observed_at_run": 46295617494
+      },
+      "why_it_is_decisive": "the last open question about the mechanism is now answered by repetition rather than by argument: three heads, three runners, three pids, and the same filed state each time. What it still does not buy is stated in the same run's notices — `evidence record: … ceiling: application-builds (E1); no guest of any kind ran here` — and the eighth distinct digest at the unchanged `280576` bytes keeps the reproducibility finding alive. The two CI facts this head was waiting on are outside this subsystem: `build and verify` at `bd2533e` is where the `tests/test_tss64.py` host-capability fix is actually seen green on a runner (its own twin pair at `6d9ae3f` and `7139b11` were both cancelled by this branch's push concurrency before they could report, which is recorded here as the reason those two heads have no build verdict on file)."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1658,7 +1688,7 @@
   ],
   "not_proven": [
     "that the application's window appears, takes focus, accepts input, or closes: the marker line proves the headless composition and nothing else, and the window line belongs to a person with a screen",
-    "that the launch step stays green from one host to the next and from one commit to the next: it is green on the twins of `00fecdf` *and* again at `6d9ae3f` (46294340843), and the red branches are exercised only by the local gate that reads the step's terminal statement, so a future `exit 1` has never been seen on a runner with its clause filed",
+    "that the launch step stays green from one host to the next and from one commit to the next: it is green on the twins of `00fecdf`, at `6d9ae3f` (`46294340843`), at `7139b11` (`46295167126`) and at `bd2533e` (`46295617494`), and the red branches are exercised only by the local gate that reads the step's terminal statement, so a future `exit 1` has never been seen on a runner with its clause filed",
     "that self-contained deployment is the right delivery model rather than the one that unblocks a headless runner: no installer, no MSIX, no signing and no store packaging is exercised by any run here, and M29's packaging line is untouched",
     "that a guest of any kind runs, or that genuine PS5 firmware could be loaded: PC5's own log says `no-guest-was-started: the lifecycle is still NotInitialized`, and this record repeats it instead of improving on it",
     "that the bootstrapper frame is gone forever: at the verified runs `child_stack_status` is `not taken`, which is consistent with no prompt ever being raised and is not a sampling that came back empty"
