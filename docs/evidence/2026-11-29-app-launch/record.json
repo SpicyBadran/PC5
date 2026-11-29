@@ -1,0 +1,113 @@
+{
+  "_comment": "Machine-readable twin of README.md beside this file. This record is a *design* record, not a measurement: it states what the launch step will claim, and every field that would need a run says so. Nothing in it was copied from a hosted log, because no run has executed this path yet. Schema follows docs/evidence/2026-11-28-app-windows-build/record.json so the two can be diffed.",
+  "date": "2026-11-29",
+  "milestone": "M23",
+  "milestones": [
+    "M23",
+    "M24"
+  ],
+  "kind": "mechanism",
+  "level": "application-builds (E1)",
+  "outcome": "pending",
+  "operator": "not yet run",
+  "repository": "SpicyBadran/PC5",
+  "commit": "a8ad260",
+  "branch": "arena/5e36f38b-pc5",
+  "pull_request": 55,
+  "runs": [],
+  "runs_expected": "the next `windows app` run, which is where the C# in this change gets compiled for the first time",
+  "question": "Can PC5.exe be launched, and can its initialization be checked, on a host that cannot show a window?",
+  "mechanism": {
+    "argument": "--diagnostics",
+    "entry": "app/src/PC5.App/App.xaml.cs — the argument is read in the constructor before InitializeComponent(), and OnLaunched returns without creating a window when it is present",
+    "self_check": "app/src/PC5.App/Diagnostics/StartupSelfCheck.cs",
+    "marker_line": "pc5.selfcheck.result ok",
+    "marker_constants": "StartupSelfCheck.PassedLine = ResultMarker + PassedSuffix",
+    "log": "%PC5_HOME%\\logs\\pc5.log, honoured by Pc5Paths.Root()",
+    "exit_codes": {
+      "passed": 0,
+      "check_failed": 4,
+      "crashed": 3
+    },
+    "reads_only": [
+      "IExecutionEngine.ProbeAsync",
+      "IExecutionEngine.GetStatusAsync",
+      "IHostCapabilityProbe.DetectAsync",
+      "ServiceRegistry.Resolve",
+      "Pc5Settings.Problems"
+    ],
+    "never_calls": [
+      "IExecutionEngine.InitializeAsync",
+      "IExecutionEngine.StartAsync",
+      "IExecutionEngine.PauseAsync",
+      "IExecutionEngine.StopAsync",
+      "ExecutionStateMachine.MoveTo"
+    ],
+    "ci_step": "Launch PC5.exe headlessly and read its own verdict (.github/workflows/windows-app.yml)",
+    "bounded_wait_seconds": 300,
+    "on_timeout": "the child is killed, `timed_out` is recorded, and tools/app_evidence.py files the launch as failed: a runner giving up is never reported as an application answering",
+    "column_rule": "the step's two columns are `process created` and `application initialized`, and the record refuses a third — see claims_kept_apart[2]"
+  },
+  "claims_kept_apart": [
+    {
+      "claim": "the process was created",
+      "how": "ProcessStartInfo returned a pid, or an exit code was observed",
+      "state": "will be measured by the next hosted run",
+      "insufficient_for": "anything about PC5's own code: a bootstrap failure and a successful start both produce a pid"
+    },
+    {
+      "claim": "the application initialized its services",
+      "how": "the marker line `pc5.selfcheck.result ok` present in PC5's own log file",
+      "state": "will be measured by the next hosted run",
+      "insufficient_for": "the window, input, shutdown, or a crash-free session length"
+    },
+    {
+      "claim": "a window is visible and usable",
+      "how": "not measurable on a CI runner: no interactive desktop",
+      "state": "stays a human procedure",
+      "procedure": "docs/engineering/WINDOWS_VALIDATION.md",
+      "enforcement": "the step writes window_shown=$false, and tools/app_evidence.py raises SystemExit on a launch record that sets it true"
+    }
+  ],
+  "deliverable_identification": {
+    "name": "PC5.exe",
+    "bytes": null,
+    "sha256": null,
+    "sha256_prefix_from_previous_record": "0D5088735EFED696",
+    "why_full_digest": "two builds of this project already shared 152,064 bytes while differing in hash (0D5088735EFED696 at f24f471, 93702DE9C9606B79 at 9876f72), which is the documented reason equal sizes are not identity; a 16-hex prefix separates two builds but cannot prove a copy is this build, so `Confirm the deliverable` now files all 64 hex digits and hands them to the record via --artifact sha256:<digest>",
+    "local_reproduction": "not possible from this sandbox: it has no dotnet, no MSBuild and no Windows, so the hosted runner is the only compiler and the only host here"
+  },
+  "gates_added": [
+    {
+      "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
+      "cases": 6,
+      "host": "python3, no .NET",
+      "verdict": "passed locally; checked against 18 mutations of the launch step, all caught"
+    },
+    {
+      "gate": "tests/test_app_evidence.py::LaunchRecordTests",
+      "cases": 8,
+      "host": "python3, no .NET",
+      "verdict": "passed locally, including the refusal of a window claim at the tool boundary"
+    },
+    {
+      "gate": "tests/test_pc5_app_structure.py::LaunchRecordTests",
+      "cases": 3,
+      "host": "tests/test_pc5_app_structure.py::ClaimTests",
+      "verdict": "passed locally"
+    }
+  ],
+  "not_proven": [
+    "that PC5.exe has ever been launched: no run exists for this path, and this record claims none",
+    "that the C# above compiles — every C# claim in this repository has needed a hosted run first (EXP-Y, EXP-Z, EXP-AA)",
+    "that a window appears, takes focus, accepts input, or closes cleanly",
+    "that a guest of any kind runs: the self-check calls read-only members and takes no lifecycle transition",
+    "that the Windows App SDK runtime is present on a machine without it",
+    "that the build is reproducible byte for byte; the full digest makes the question answerable, it does not answer it"
+  ],
+  "blockers": [
+    "no hosted run has executed the launch step yet, so M23's first acceptance line stays unverified and the milestone stays in_progress",
+    "the window half of M23 needs a person with a screen; it is documented as a procedure rather than fabricated as a result"
+  ],
+  "next": "push, read `launch verdict:` and `launch record:` out of the run's annotations, then re-record this directory with the numbers instead of the plan"
+}

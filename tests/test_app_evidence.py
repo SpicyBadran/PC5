@@ -114,5 +114,111 @@ class AppEvidenceTests(unittest.TestCase):
             self.assertEqual("not_run", echo["research"])
 
 
+class LaunchRecordTests(unittest.TestCase):
+    """`--launch` is the difference between "a compiler accepted PC5" and "PC5 ran".
+
+    The rules below are the reason the block exists at all: a CI step can always produce a green
+    tick, and only the shape of this record can stop it from being read as a launch test. Each
+    refusal is tested against the exact shortcut that would make the step look successful —
+    a timeout, an exit code with no word from the application, and a window no headless runner
+    could have seen.
+    """
+
+    def write(self, root, text):
+        path = Path(root) / "tests.trx"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def write_launch(self, root, payload):
+        path = Path(root) / "launch.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def record_for(self, payload):
+        # Every path used here lives inside the `with`, and the record is parsed inside it too: the
+        # context manager deletes the directory on exit, and a tool run against a file that has
+        # already vanished reports `not_run`, which would quietly pass the tests that mean "failed".
+        with tempfile.TemporaryDirectory() as root:
+            result = run("--trx", str(self.write(root, trx(["Passed"] * 3))), "--out", "-",
+                         "--launch", str(self.write_launch(root, payload)))
+            self.assertEqual(0, result.returncode, result.stderr)
+            return json.loads(result.stdout)["launch"]
+
+    def test_a_started_and_initialized_process_is_the_only_verified_state(self):
+        launch = self.record_for({"exit_code": 0, "marker": "info: pc5.selfcheck.result ok",
+                                  "timed_out": False, "window_shown": False, "bytes": 152064,
+                                  "sha256": "A" * 64})
+        self.assertEqual("verified", launch["state"])
+        self.assertTrue(launch["initialized"])
+        self.assertIn("pc5.selfcheck.result ok", launch["detail"])
+        self.assertEqual(152064, launch["bytes"])
+        self.assertEqual("A" * 64, launch["sha256"], "the full digest, not a prefix, is what a "
+                                                     "reviewer compares against a copy elsewhere")
+
+    def test_a_timeout_is_never_a_pass(self):
+        # A runner that gave up and an application that answered look identical to a step that only
+        # checks "the process came back". They must not produce the same record.
+        launch = self.record_for({"exit_code": None, "timed_out": True, "marker": ""})
+        self.assertEqual("failed", launch["state"])
+        self.assertFalse(launch["initialized"])
+        self.assertIn("timeout", launch["detail"])
+
+    def test_exit_zero_without_the_applications_own_marker_is_a_failure(self):
+        launch = self.record_for({"exit_code": 0, "timed_out": False, "marker": ""})
+        self.assertEqual("failed", launch["state"])
+        self.assertIn("without the marker", launch["detail"])
+
+    def test_a_check_the_application_refused_reports_the_marker(self):
+        launch = self.record_for({"exit_code": 4, "timed_out": False,
+                                  "marker": "error: pc5.selfcheck.result failed: settings-valid"})
+        self.assertEqual("failed", launch["state"])
+        self.assertIn("settings-valid", launch["detail"])
+        self.assertFalse(launch["initialized"])
+
+    def test_a_crash_in_the_bootstrap_is_recorded_as_starting_without_initializing(self):
+        launch = self.record_for({"exit_code": -1073741819, "timed_out": False, "marker": "",
+                                  "process_created": True})
+        self.assertEqual("failed", launch["state"])
+        self.assertFalse(launch["initialized"])
+        self.assertTrue(launch["process_created"] if "process_created" in launch else False,
+                        "the process existing is still a fact worth keeping separate from the verdict")
+
+    def test_the_window_claim_is_refused_at_the_tool_boundary(self):
+        with tempfile.TemporaryDirectory() as root:
+            launch_file = self.write_launch(root, {"exit_code": 0, "timed_out": False,
+                                                   "marker": "pc5.selfcheck.result ok",
+                                                   "window_shown": True})
+            result = run("--trx", str(self.write(root, trx(["Passed"]))), "--out", "-",
+                         "--launch", str(launch_file))
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("interactive desktop", result.stderr + result.stdout)
+
+    def test_a_missing_launch_file_is_not_run_and_a_missing_flag_is_not_measured(self):
+        with tempfile.TemporaryDirectory() as root:
+            absent = run("--trx", str(self.write(root, trx(["Passed"]))), "--out", "-",
+                         "--launch", str(Path(root) / "nothing.json"))
+            self.assertEqual("not_run", json.loads(absent.stdout)["launch"]["state"])
+            noflag = run("--trx", str(self.write(root, trx(["Passed"]))), "--out", "-")
+            self.assertEqual("not_measured", json.loads(noflag.stdout)["launch"]["state"])
+            for record in (absent.stdout, noflag.stdout):
+                launch = json.loads(record)["launch"]
+                self.assertFalse(launch["initialized"],
+                                 "an unmeasured launch must never default to initialized")
+
+    def test_the_launch_block_never_raises_the_ceiling(self):
+        launch = self.record_for({"exit_code": 0, "timed_out": False, "marker": "pc5.selfcheck.result ok"})
+        self.assertEqual("verified", launch["state"])
+        with tempfile.TemporaryDirectory() as root:
+            record = run("--trx", str(self.write(root, trx(["Passed"] * 3))), "--out", "-",
+                         "--milestone", "M23",
+                         "--launch", str(self.write_launch(root, {"exit_code": 0, "timed_out": False,
+                                                                   "marker": "pc5.selfcheck.result ok"})))
+            joined = record.stdout
+            self.assertIn("application-builds (E1)", joined)
+            for forbidden in ("genuine PS5 operating system booted", "PS5 OS is running", "E5 evidence"):
+                self.assertNotIn(forbidden, joined)
+            self.assertIn("that any window appeared", json.loads(joined)["launch"]["not_proven"][0])
+
+
 if __name__ == "__main__":
     unittest.main()

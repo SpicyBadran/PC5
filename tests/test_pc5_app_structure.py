@@ -629,5 +629,252 @@ class RecordingTests(unittest.TestCase):
         self.assertIn("no --trx was given", result.stdout)
 
 
+LAUNCH_RECORD_DIR = REPO / "docs/evidence/2026-11-29-app-launch"
+
+
+class LaunchRecordTests(unittest.TestCase):
+    """A record written *before* the run it describes has exactly one duty: claim nothing.
+
+    This is the inverse of the overclaiming the other claim bans defend against. The temptation with a
+    mechanism record is to write it in the past tense — "the launch step proves PC5 initializes" — and
+    then the next reader inherits a result that never happened, which is how `M23`'s window line survived
+    nine green Windows jobs while nothing ever opened a window. So these tests read both halves and fail
+    if either one states a measurement, disagrees with the other, or leaves the run out of `runs`.
+    """
+
+    def files(self):
+        if not LAUNCH_RECORD_DIR.is_dir():
+            self.skipTest("no launch record in this tree")
+        return sorted(f for f in LAUNCH_RECORD_DIR.iterdir() if f.is_file())
+
+    def test_the_record_claims_no_hosted_measurement(self):
+        files = self.files()
+        names = {f.name for f in files}
+        self.assertEqual({"README.md", "record.json"}, names,
+                         "a mechanism record carries exactly its prose and its JSON twin")
+        data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
+        self.assertEqual([], data["runs"], "a run id in a record filed before the run is a fabricated result")
+        self.assertEqual("pending", data["outcome"])
+        self.assertEqual("application-builds (E1)", data["level"],
+                         "the launch mechanism must not raise its own ceiling in advance")
+        for entry in data["claims_kept_apart"]:
+            if "will be measured" in entry["state"]:
+                self.assertNotIn("verified", json.dumps(entry),
+                                 "a planned claim cannot be recorded as verified")
+        for text in (f.read_text(encoding="utf-8") for f in files):
+            for claim in FORBIDDEN_CLAIMS:
+                self.assertNotIn(claim, text, f"the launch record asserts {claim!r}")
+            for overclaim in ("launched successfully", "initialization verified on",
+                              "the window appeared", "verified by a hosted launch",
+                              "it runs on Windows", "proves PC5 runs"):
+                self.assertNotIn(overclaim, text, f"the launch record states {overclaim!r} with no run")
+        # Every hosted number in a pre-run record must be marked as inherited. `152064` is the size of
+        # the binary a *previous* run hashed; if it appears here without that qualification, this file is
+        # quietly measuring a run it does not have.
+        for path in files:
+            for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+                if "152064" in line or "152,064" in line:
+                    self.assertRegex(line.lower(), r"previous|prior|earlier|f24f471|not this run|no run",
+                                     f"{path.name}:{n} carries an inherited number without saying so")
+
+    def test_the_two_halves_agree_about_the_numbers_they_quote(self):
+        # The rule `EXP-AA` established for the Windows record, applied to this one: prose about a
+        # result is held to the same standard as JSON about a result.
+        files = self.files()
+        if not files:
+            self.skipTest("no launch record in this tree")
+        data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
+        readme = (LAUNCH_RECORD_DIR / "README.md").read_text(encoding="utf-8")
+        self.assertIn(str(data["mechanism"]["bounded_wait_seconds"]) + " s", readme,
+                      "the bound is the mechanism's sharpest edge; the halves must state it identically")
+        self.assertIn(data["mechanism"]["marker_line"], readme)
+        self.assertIn("`" + data["mechanism"]["argument"] + "`", readme)
+        for code in data["mechanism"]["exit_codes"].values():
+            self.assertIn(str(code), readme, "exit codes are a public contract; a reader needs both halves")
+        self.assertEqual(sorted(data["milestones"]), ["M23", "M24"])
+        for gate in data["gates_added"]:
+            self.assertIn(gate["gate"].split("::")[-1], readme,
+                          f"{gate['gate']} is in the JSON and not in the prose")
+        for line in data["not_proven"]:
+            subject = line.split(":")[0].replace("that ", "").split(" ")[0]
+            if len(subject) > 5:
+                self.assertIn(subject, readme,
+                              f"the JSON disclaims {line!r}; the prose must not read as if it did not")
+
+    def test_the_workflow_and_the_self_check_agree_on_the_marker(self):
+        # Three copies of one string: the application writes it, the step reads it, the record names it.
+        # Any of the three drifting apart turns a green step into a step that reads nothing.
+        marker = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))["mechanism"]["marker_line"]
+        self.assertEqual("pc5.selfcheck.result ok", marker)
+        code = (SHELL / "Diagnostics" / "StartupSelfCheck.cs").read_text(encoding="utf-8")
+        # `--diagnostics` is an argument a *person* can also type, and the step must pass exactly the
+        # argument the application recognises; two spellings is a silent `Requested() == false`.
+        self.assertIn(f'Argument = "{json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))["mechanism"]["argument"]}"', code,
+                      "the record names an argument the application does not accept")
+        self.assertIn('ResultMarker = "pc5.selfcheck.result"', code,
+                      "the writer's marker must be the reader's marker")
+        self.assertIn('PassedSuffix = " ok"', code, "and the pass verdict is a constant too")
+        self.assertIn("PassedLine = ResultMarker + PassedSuffix", code,
+                      "composed, so a change to either half cannot desynchronise the two")
+        self.assertIn('? $"{ResultMarker}{PassedSuffix}"', code,
+                      "the pass line must be composed from the constants, not retyped: a literal typed "
+                      "twice is how a reader ends up grepping for a token nobody writes")
+        self.assertIn(': $"{ResultMarker}{FailedPrefix}', code,
+                      "and so must the failure line, or the two halves of the verdict drift apart")
+        self.assertIn(f"-Pattern `{marker.split(' ')[0]}` -SimpleMatch",
+                      (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8"),
+                      "the step greps the same token PC5 writes")
+        self.assertIn(
+            "$initialized = ($marker -like " + chr(96) + "*" + marker + "*" + chr(96) + ") -and (-not $timedOut)",
+            (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8"),
+            "the step's conjunctive glob must be exactly the record's marker and pass suffix: a glob "
+            "built from a different token matches a different line, and both files agree on nothing")
+        self.assertIn("crashed", code, "a self-check that throws says so, and its exit code is 3, not 0")
+
+
+class LaunchEvidenceTests(unittest.TestCase):
+    """The headless launch path, and the two claims it must keep apart.
+
+    Before these existed, the Windows job's most capable statement was that a compiler accepted the
+    code and a suite passed. Nothing in the repository could tell "the process did not start", "it
+    started and died in the bootstrap", and "it started and initialized its services" — and a single
+    `exit 0` from a GUI executable flattens all three. The gates below hold the seam that separates
+    them: the application's own marker in its own log, and nothing else, counts as initialization.
+    """
+
+    def test_the_headless_path_is_taken_before_any_xaml_is_touched(self):
+        app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
+        ctor = app[app.index("public App()"):app.index("RunSelfCheckAsync()")]
+        self.assertIn("StartupSelfCheck.Requested()", ctor,
+                      "the argument is read too late: a WinUI host with no interactive desktop fails "
+                      "inside the XAML runtime, so a check that runs after it measures the runtime")
+        self.assertLess(ctor.index("StartupSelfCheck.Requested()"), ctor.index("InitializeComponent()"),
+                        "`InitializeComponent()` first would put the failure back where the check "
+                        "was supposed to look")
+        launched = app[app.index("protected override void OnLaunched"):]
+        self.assertIn("if (headless)", launched[:launched.index("FileLog? log")],
+                      "the window path must be declined explicitly; relying on Environment.Exit to "
+                      "win a race with OnLaunched is a flake waiting to be filed as a Windows defect")
+
+    def test_the_self_check_reads_state_and_never_advances_it(self):
+        text = (SHELL / "Diagnostics" / "StartupSelfCheck.cs").read_text(encoding="utf-8")
+        code = "\n".join(code_lines(text))
+        for mutation in ("InitializeAsync(", "StartAsync(", "StopAsync(", "PauseAsync(", "MoveTo("):
+            self.assertNotIn(mutation, code,
+                             f"a self-check that calls {mutation} reports on its own side effects")
+        self.assertIn("ProbeAsync(", code, "and it must call the real members, not describe them")
+        self.assertIn("GetStatusAsync(", code)
+        self.assertIn("DetectAsync(", code)
+        self.assertIn("ExitCheckFailed", code, "a failed check needs its own exit code: 0 or crash "
+                                                "is the only other pair, and it hides which half broke")
+
+    def test_the_launch_step_can_fail_and_names_the_two_claims_separately(self):
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        m = re.search(r"  - name: Launch PC5\.exe[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(m, "no headless launch step in the Windows job: PC5.exe has never been started")
+        body = m.group(1)
+        self.assertNotIn("if: always()", body, "launching a build that failed certifies nothing")
+        self.assertGreaterEqual(body.count("exit 1"), 2,
+                                "both halves must be able to redden the step: no process at all, and "
+                                "a process that never reported initialization")
+        # The *bounded* wait is the load-bearing call, and the wait that drains a killed child
+        # (`WaitForExit(10000)`) is spelled almost identically, so a substring test on the method name
+        # passes even when the timeout is gone. The exact call is what has to be there.
+        self.assertIn("$proc.WaitForExit(300000)", body,
+                      "a GUI executable under a service account may never return; without a bounded "
+                      "first wait the job hangs to its own timeout and reports nothing")
+        # Both guards must be *live* and both must be `::error::`. Replacing either condition with
+        # `if ($false)` keeps the `exit 1` text in the file, and turning `::error::` into `::notice::`
+        # keeps the exit — so the guard line and its annotation are matched as one unit, with the
+        # message between them, which is the only shape in which "this step can fail" is true.
+        self.assertRegex(body, r"if \(-not \$started\) \{\s*\n\s*\"::error::",
+                         "the process-creation claim needs its own refusal, or a step that launches "
+                         "nothing is a green step")
+        self.assertRegex(body, r"if \(-not \$initialized\) \{\s*\n\s*\"::error::",
+                         "the initialization claim needs its own refusal: a step that only fails when "
+                         "no process appeared cannot tell 'it did not start' from 'it started and died "
+                         "before initializing', and those are the two facts this step exists to separate")
+        self.assertRegex(body, r"if \(-not \$initialized\) \{[\s\S]*?exit 1",
+                         "and it has to end the step, not merely describe the failure")
+        # The flag has to start true. Inverted, the guard `-not $timedOut` becomes a tautology and a
+        # killed child is recorded as an application that answered — the exact confusion the step
+        # exists to prevent, and invisible to any assertion that only looks for the guard itself.
+        self.assertIn("$timedOut = $true", body,
+                      "`timedOut` must default to true and be cleared only by a wait that returned")
+        # ...and the clear has to be *reachable*, inside the branch the wait took. A step that only
+        # ever sets the flag true records every launch as a timeout: unfalsifiable, permanently red,
+        # and it reads as an application defect when it is a step defect.
+        self.assertRegex(body, r"if \(\$proc\.WaitForExit\(300000\)\) \{\s*\n\s*\$timedOut = \$false",
+                         "the wait's success branch must clear the flag it just tested")
+        self.assertRegex(body, r"\$hit = \(Select-String[^\n]*-SimpleMatch[^\n]*\)\s*\n\s*if \(\$hit\)",
+                         "the marker must reach `$marker` through the hit it read: `$hit = $null; "
+                         "(Select-String …)` keeps every string in the step and loses the only signal")
+        self.assertIn("Kill($true)", body, "and the timeout has to actually stop the child, or the log "
+                                           "the next step reads is written by a still-running process")
+        # Three strings that must all be on the same line, because each is one of the ways a launch
+        # step can go green without PC5 having said anything: match on the marker (not on a hope),
+        # require the `ok` verdict (not exit 0), and refuse a timeout (a killed child is not a pass).
+        self.assertIn(
+            "$initialized = ($marker -like " + chr(96) + "*pc5.selfcheck.result ok*" + chr(96)
+            + ") -and (-not $timedOut)", body,
+            "the initialization verdict must be the conjunction of PC5's own marker line and the "
+            "absence of a timeout; drop either half and a hung or silent process is filed as a launch")
+        self.assertIn("-Pattern `pc5.selfcheck.result` -SimpleMatch", body,
+                      "the marker is read with a literal match: a regex with unescaped dots matches "
+                      "anything, which is how a launch test starts reporting success for a crash")
+        self.assertIn("process created=", body, "process creation and initialization are separate words "
+                                                "in the annotation, because they are separate facts")
+        self.assertIn("$exe = (Get-Content build/app-exe-path.txt -Raw).Trim()", body,
+                      "the step must launch the file the hash step measured, not re-discover a binary "
+                      "by globbing: two paths means the digest and the launched file can diverge")
+        self.assertIn("Copy-Item $log build/logs/pc5-launch.log -Force", body,
+                      "and the log the verdict rests on has to leave the runner, or the annotation is "
+                      "the only copy of a claim nobody can re-check")
+
+    def test_an_absent_log_is_a_consequence_and_not_a_mystery(self):
+        # The step reads its verdict out of one file. If that file does not exist the step still has
+        # to fail for the right reason — no marker, therefore not initialized — rather than print a
+        # sentence and fall through to a generic exit-code complaint, which is what an unannotated
+        # `else` branch looks like from the outside.
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        m = re.search(r"  - name: Launch PC5\.exe[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        body = m.group(1)
+        self.assertRegex(body, r"\$marker = ''",
+                         "the marker starts empty, so a missing log and an unreadable log both land on "
+                         "the same honest verdict: nothing was reported")
+        self.assertRegex(body, r"no log file at \$log[\s\S]{0,400}not initialized",
+                         "and the branch says what follows from it, in the log the reader will open")
+
+    def test_the_launch_step_cannot_claim_a_window(self):
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        m = re.search(r"  - name: Launch PC5\.exe[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(m)
+        body = m.group(1)
+        self.assertRegex(body, r"window_shown\s+= \$false",
+                      "the literal false is the runner's honesty written down: no interactive desktop, "
+                      "no window claim")
+        self.assertNotRegex(body, r"window_shown\s+= \$true")
+        tool = (REPO / "tools" / "app_evidence.py").read_text(encoding="utf-8")
+        self.assertIn("def read_launch(", tool, "and the tool has to refuse a claim that arrives anyway")
+        self.assertIn("interactive desktop", tool[tool.index("def read_launch("):],
+                      "the refusal must say why, pointing at the human procedure rather than at itself")
+
+    def test_the_deliverable_is_identified_by_its_full_digest(self):
+        # A 16-hex prefix separates two builds; it cannot prove that a copy is this build, and equal
+        # sizes are explicitly not identity. The full digest is therefore filed in its own annotation
+        # and in the record's artifacts, so a reviewer with another copy can compare them.
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        m = re.search(r"  - name: Confirm the deliverable[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(m)
+        body = m.group(1)
+        self.assertIn("::notice::PC5.exe sha256 (full): $hash", body,
+                      "the whole 64 hex digits must reach the one channel a reviewer can always read")
+        self.assertNotIn("$hash.Substring(0,16)) under", body.replace("sha256 $($hash.Substring(0,16))", ""),
+                         "a prefix must not be the only digest in the step")
+        self.assertIn("build/app-sha256.txt", body, "and it must reach the record, not only the log")
+        self.assertIn('--artifact "sha256:$((Get-Content build/app-sha256.txt', run,
+                      "the record carries the digest too, so prose and JSON cannot disagree about it")
+
+
 if __name__ == "__main__":
     unittest.main()

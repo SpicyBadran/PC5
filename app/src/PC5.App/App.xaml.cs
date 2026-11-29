@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Pc5.App.Diagnostics;
 using Pc5.App.ViewModels;
 using Pc5.Core.Configuration;
 using Pc5.Core.Lifecycle;
@@ -30,8 +31,28 @@ public sealed partial class App : Application
     /// </summary>
     private MainWindow? window;
 
+    /// <summary>
+    /// Set when the process was started with <c>--diagnostics</c>. It is checked in three places,
+    /// which is the whole difference between "the process started" and "the application initialized":
+    /// the constructor must not build a window, <see cref="OnLaunched"/> must not be reached at all,
+    /// and the exit code the CI step reads must be the self-check's verdict rather than 0.
+    /// </summary>
+    private static bool headless;
+    private static int headlessExit = StartupSelfCheck.ExitCrashed;
+
     public App()
     {
+        headless = StartupSelfCheck.Requested();
+        if (headless)
+        {
+            // Deliberately before InitializeComponent(): the argument exists so that a host with no
+            // interactive desktop can still exercise the composition, and the composition is exactly
+            // the part that does not need XAML. Initialising the XAML runtime first would put the
+            // failure back where the check was supposed to look.
+            _ = RunSelfCheckAsync();
+            return;
+        }
+
         InitializeComponent();
         UnhandledException += (_, args) =>
         {
@@ -40,11 +61,60 @@ public sealed partial class App : Application
         };
     }
 
+    /// <summary>
+    /// The headless branch. It composes the same <see cref="HostComposition"/> the window gets, and
+    /// writes its result into the log PC5 already owns, because a <c>WinExe</c> attached to a CI step
+    /// has no console to write to.
+    ///
+    /// <see cref="Environment.Exit(int)"/> rather than returning to the message loop: with no window
+    /// activated there is nothing to keep the process alive and nothing to close it, so a graceful
+    /// return would leave the step hanging until the workflow timeout - and a timeout is not a pass.
+    /// The log is disposed on the way out so the marker line is on disk before the exit is observed.
+    /// </summary>
+    private async Task RunSelfCheckAsync()
+    {
+        var settingsPath = Pc5Paths.SettingsFile();
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Pc5Paths.LogFile())!);
+            var log = new FileLog(Pc5Paths.LogFile(), LogLevel.Debug);
+            try
+            {
+                var settings = new SettingsStore(System.IO.Path.GetDirectoryName(settingsPath)!, log).Load();
+                var host = new HostComposition(log, settings);
+                Host = host;
+                host.Log.Info("app.004", $"headless self-check requested; settings read from {settingsPath}");
+                headlessExit = await StartupSelfCheck.RunAsync(host).ConfigureAwait(false);
+            }
+            finally
+            {
+                log.Dispose();
+            }
+        }
+        catch (Exception exception)
+        {
+            // If composition itself throws, the exit code says crashed and the reason goes wherever
+            // it can still be written - the default sink, since the log file may be the failure.
+            Console.Error.WriteLine($"pc5 self-check could not initialise: {exception}");
+            headlessExit = StartupSelfCheck.ExitCrashed;
+        }
+
+        Environment.Exit(headlessExit);
+    }
+
     /// <summary>The composed host. Null before OnLaunched completes.</summary>
     public static HostComposition? Host { get; private set; }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if (headless)
+        {
+            // The window is the thing a headless host cannot prove, so the proof path declines to
+            // ask for it. Returning here is not a pass and not a failure: it leaves the exit code to
+            // RunSelfCheckAsync, which is the only thing that measured anything.
+            return;
+        }
+
         FileLog? log = null;
         var settingsPath = Pc5Paths.SettingsFile();
         try
