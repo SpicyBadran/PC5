@@ -5127,3 +5127,51 @@ lost by accident are both red (`LaunchEvidenceTests` 20 cases, `Ran 1509`).
 **Counts.** `Ran 1509 tests OK (skipped=148)`; `LaunchEvidenceTests` 20 cases (two new), `LaunchRecordTests` 24 in
 the tool's tests (two new) and 3 in the structure tests; `make check` green end to end. No launch observed, no
 marker from PC5, no window, no guest; ceiling `application-builds (E1)`.
+
+## 55. The dialog nobody could see: `PC5.exe - This application could not be started`
+
+**The runs.** `46258872821` at `3b73570`, twin `46258868620` (jobs `141333706517` and `141333694178`). Instrument D
+— the child's window title and the session's titled windows, read at the same deadline — was added to test one
+narrow guess and produced the first *named* failure this investigation has had.
+
+**The finding, and its exact size.** `status=ok count=1
+child-window='PC5.exe - This application could not be started'`, identical on both runners, with the session's only
+other titled window named as `WindowsTerminal = C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent`.
+So the process the step waited 300 s on was neither running nor dying: it was holding a modal box on a session with
+no desktop, owned by `PC5.exe` itself — which excludes Windows Error Reporting as the holder and makes the fifteen
+runs' shape (created, ~500-900 ms of CPU, no stdout, no stderr, no log, no exit code) one symptom instead of a
+mystery. What the caption does *not* do is name its author: an apphost that cannot start its app composes exactly
+this box, and so can other paths around a GUI executable, so §54's "the stop is inside PC5's own managed startup
+path" is superseded — a refusal to start is not a place inside an execution — while "the apphost refused it" is a
+hypothesis the record files as such. `startup_sequence` gains the box as a `proven` row and keeps
+`the application's own window shown` at `unknown`: a titled window belonging to the process is the opposite of a
+window the application asked for, and `window_shown` stays false in the record while the box is proven.
+
+**The instrument that names the author, and its three readings.** `dotnet <dir>/PC5.dll --diagnostics` — the same
+assembly through the same hostfxr and hostpolicy with no apphost — is filed as `dotnet_route_*` and printed as
+"the same assembly through `dotnet` instead of the apphost: status=… exit=… self-check marker=…". Stderr naming a
+missing framework or a config fault is the blocker in the host's own words; `marker=yes` with exit 0 means PC5 runs
+when not asked to wear an apphost and the defect is packaging; `no answer in 120 s` clears the apphost and returns
+to the runtime. The route's pipes are read only after the bounded wait resolves, and `no dotnet on PATH` /
+`no managed entry assembly beside the apphost` are statuses of the instrument, so it cannot fail the way the
+startup log did; the startup log itself was seen retiring properly this run — the notice now carries
+`an absent log here is a property of the instrument and no evidence about the runtime`, while `coreclr_log_state`
+keeps filing `absent`, because a retirement removes a reading and never an observation.
+
+**Two self-inflicted deletions, and the invariant that now stops them.** An earlier edit this session consumed
+`test_the_launch_step_cannot_claim_a_window` as its own anchor; the pattern repeated with the case written to police
+it, and the second time it *hid*, because a new case replaced the deleted one and the count stayed right. Both were
+restored from `HEAD`, and `gates_added` now carries `case_names` for every launch gate with `LaunchEvidenceTests`
+asserting set equality — verified by mutation (swap one name for one name and the suite goes red where the count
+gate stayed green). `case_names` also makes the record's gate claims reviewable by a reader who cannot run the
+patchers.
+
+**Reproduction and numbers.** 42 modules, `entry-assembly=yes winui=no names=PC5.dll`, `host_window_status=ok`,
+`count=1`, and the caption — all on two runners and two processes. `child cpu at the deadline: 453.125 ms`
+(twin `562.5`), `pid=9472` (twin `8468`), `launch step parses: 624 lines, 3979 tokens`, 223,313 trace bytes for an
+eleventh run, notices of 3,536 and 3,534 characters, and `152064` bytes of `PC5.exe` at `sha256 46AE823206577263`
+against the twin's `9649355241923889` — twenty-one outputs, twenty-one digests.
+
+**Counts.** `Ran 1511 tests OK (skipped=148)`; `LaunchEvidenceTests` 21 cases (two new, one restored),
+`LaunchRecordTests` 25 in the tool's tests (three new) and 3 in the structure tests; `make check` green end to
+end. No launch observed, no marker from PC5, no application window, no guest; ceiling `application-builds (E1)`.

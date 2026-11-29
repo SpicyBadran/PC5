@@ -711,28 +711,85 @@ the same commit into two files.
 **Counts.** `Ran 1509 tests OK (skipped=148)` locally; core 54 of 54 on both hosts, per the recorder's notice. No
 launch observed, no marker from PC5, no window, no guest; ceiling `application-builds (E1)`.
 
+## Run `46258872821`: the child was sitting in a box that says it could not be started
+
+Fifteenth attempt, at `3b73570`, twin push run `46258868620`, PR job `141333706517`. Instrument D shipped to test
+one hypothesis — that a Windows Error Reporting dialog was holding the process — and it came back with something
+better and different:
+
+> `what was on screen at that instant: status=ok count=1 child-window='PC5.exe - This application could not be
+> started' windows='WindowsTerminal = C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent'`
+
+word for word on both runners.
+
+**What that retires.** Fifteen attempts have been read as a startup that got somewhere and stopped: hostfxr, then
+the handover, then initialisation, then "inside PC5's own managed path" one run ago. None of those readings can
+survive the child owning a titled modal box that says the application could not be started. The process was not
+proceeding slowly; it was **refused and parked in a message nobody could read** — which is the whole explanation
+for the shape every run has had: created, 453.125 ms to 937.5 ms of CPU against a 300 s wait, no stdout, no
+stderr, no log, no exit code, killed by us. The record's `startup_sequence` now carries the box as `proven` and
+keeps `the application's own window shown` at `unknown`, because a window owned by the process is the *opposite*
+of a composed window, and `window_shown` stays false in the record while this row is true.
+
+**What it does not settle, and why nothing is claimed.** The caption is the process name plus one sentence; who
+wrote it is not in it. An apphost that cannot start the app shows exactly such a box, and so can other failure
+paths around a GUI-subsystem executable. Windows Error Reporting is ruled out — the window belongs to `PC5.exe`,
+and the session's only other titled window is the agent's own terminal — but "the apphost said it" is a
+hypothesis, not a finding, and §53's lesson holds: a later-looking string is not a promotion.
+
+**The instrument that answers it, in the same commit.** `dotnet <dir>/PC5.dll --diagnostics`: the same assembly,
+the same hostfxr and hostpolicy, no apphost in front, stdout and stderr read as tasks, bounded at 120 s, killed as
+`no answer in 120 s` if it parks and its pipes deliberately left unread so a stuck route cannot deadlock the step.
+`dotnet_route_status/_exit/_marker/_stdout/_stderr` are filed and the notice prints them, because the step already
+knows what happened to fields that only the record keeps. Three readings and all of them actionable: **stderr text**
+naming a missing framework or a config problem is the blocker in the host's own words, and the fix moves to
+`app/`'s `RuntimeFrameworkVersion`/`WindowsAppSDK` dependency wiring; **`self-check marker=yes` with exit 0** means
+PC5 runs when it is not asked to wear an apphost, and the fix moves to packaging; **`no answer in 120 s`** clears
+the apphost and sends the search to the runtime's own error path. `no dotnet on PATH` and
+`no managed entry assembly beside the apphost` are filed as defects of the instrument, in its own status field, so
+this instrument cannot fail the way its predecessor did.
+
+**Retired, and seen retiring.** The notice also carried §54's consequence for the first time: `CoreCLR's own
+startup log: state=absent bytes=0 … — and the control has shown this runtime ignores DOTNET_LogFile, so an absent
+log here is a property of the instrument and no evidence about the runtime`. The sentence changed because the
+control spoke, and the field it describes is still filed unchanged: a retirement removes a reading, never an
+observation.
+
+**Numbers, reproduced where they were.** 42 modules and `what the child had opened: entry-assembly=yes winui=no
+names=PC5.dll` again on both runners; `host_window_status=ok`, `count=1`; `child cpu at the deadline: 453.125 ms`
+(twin `562.5 ms`); `process created=True pid=9472` (twin `pid=8468`); `launch step parses: 624 lines, 3979 tokens`;
+223,313 trace bytes for an eleventh run; notices 3,536 and 3,534 characters; run `46258872821` measured `152064`
+bytes of `PC5.exe` at `sha256 46AE823206577263`, against `9649355241923889` on twin `46258868620` — twenty-one
+measured outputs of one input, twenty-one digests.
+
+**One thing this turn owes the record about itself.** Two of its edits consumed their own anchors: the first
+deleted `test_the_launch_step_cannot_claim_a_window`, the second deleted the case that had just been added to
+police deletions while adding another case in its place, so the *count* stayed correct and only the names gave it
+away. Both were restored, and `gates_added` now carries `case_names` for every launch gate with set equality
+checked in `LaunchEvidenceTests` — an invariant a compensating error cannot cancel. Verified locally:
+`Ran 1511 tests OK (skipped=148)`, `make check` green. No launch observed, no marker from PC5, no application
+window, no guest; ceiling `application-builds (E1)`.
+
 ## Next
 
-One instrument is already in the tree and unexecuted; everything else follows from what it says.
+One run answers all three, in this order.
 
-1. **Read `what was on screen at that instant:`.** `status=ok count=0` with no titled window anywhere kills the
-   dialog hypothesis, which is worth a run by itself: it removes the last explanation in which PC5 is behaving
-   and something else is holding it. Any title at all — `WerFault`, a crash prompt, anything — names the blocker
-   outright and changes what "no output" has meant for fourteen attempts.
-2. **If the window list is empty, take the crash dump.** `DOTNET_DbgEnableMiniDump=1` with
-   `DOTNET_DbgMiniDumpType`/`DOTNET_DbgMiniDumpName` is honoured on a retail runtime — which is exactly what
-   `DOTNET_LogFile` turned out not to be — and a dump of the parked child holds the managed stack that this
-   branch has been circling for nine runs. It is the only witness left that can say whether `Main` was entered.
-   The same calibration discipline applies first: run the control with the dump variables set and confirm a dump
-   *is* produced before reading PC5's silence as "no crash".
-3. **Keep the composition marker as the thing that outranks all of this.** `initialized` stays false until
-   `pc5.selfcheck.result ok` appears in a log under `PC5_HOME` or the fallback roots, because that line is written
-   by `PC5.Core` and nothing host-side can manufacture it. Every promotion in `startup_sequence` in the last two
-   runs came from a field the step files, and `LaunchEvidenceTests` now refuses a `proven` row that cites a key no
-   run it lists ever produced.
+1. **Read the route clause.** The notice will say `the same assembly through ... instead of the apphost:
+   status=… exit=… self-check marker=…`, with `stderr:` quoted when there is any. That is the first text about this
+   failure that is not the host describing its own bookkeeping, and each of its three readings already has a
+   different fix attached: a named missing framework, a working PC5 with a broken apphost, or an apphost cleared and
+   the runtime still refusing.
+2. **Then look at the box field again.** `child_main_window_title` empty on a run where the route *also* answered
+   is the sign that whatever composes that caption has been changed by the fix, and it is worth watching for
+   precisely because it is not an acceptance criterion: a green run with no box and no marker is a different
+   failure, not progress.
+3. **Only then touch PC5.** Nothing in `app/` has yet been implicated by evidence — the entry assembly was opened,
+   no WinUI type was resolved, and the process spent fifteen runs in a dialog. The smallest justified correction is
+   whatever the host's own sentence names, with a regression test on that sentence, and the acceptance test is
+   `pc5.selfcheck.result ok` in a log under `PC5_HOME` plus a person with a screen for the window line, not a
+   passing job.
 
-Fourteen attempts, eleven reported process creations, thirteen parked CPU samples from 62.5 ms to 937.5 ms, ten
-identical trace sizes, five reproduced 42-module snapshots, an instrument retired by the control built to test it,
-and `PC5.dll` opened by a runtime that initialised. The stop is inside PC5's managed startup path, above the first
-WinUI type, and silent.
+Fifteen attempts, twelve reported process creations, twelve parked CPU samples, eleven identical trace sizes, five
+reproduced 42-module snapshots, an instrument retired by the control built to test it, and now a *caption*:
+`PC5.exe - This application could not be started`. The blocker has a name for the first time and no owner yet.
 

@@ -386,6 +386,35 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertIn("record audit incomplete", blank["detail"])
         self.assertIn("no child_modules_status", blank["detail"])
 
+    def test_the_route_answers_and_the_box_stays_a_box(self):
+        # Two readings have to stay apart in one sentence: `dotnet PC5.dll` producing the self-check marker
+        # would mean the application works and the apphost refuses it, while a titled window owned by PC5.exe
+        # means a dialog, not the window M23's acceptance line asks a person to look at.
+        route = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                 "process_created": True, "log": "build/logs/pc5-launch.log",
+                                 "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                 "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                 "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                                 "child_main_window_title": "PC5.exe - This application could not be started",
+                                 "host_window_status": "ok", "host_window_count": 1,
+                                 "dotnet_route_status": "exited", "dotnet_route_exit": "1",
+                                 "dotnet_route_marker": "yes", "dotnet_route_stdout": "info: pc5.selfcheck.result ok",
+                                 "dotnet_route_stderr": "Framework 'Microsoft.WindowsDesktop.App' not found"})
+        self.assertIn("status=exited exit=1 self-check marker=yes", route["detail"])
+        self.assertIn("Framework 'Microsoft.WindowsDesktop.App' not found", route["detail"],
+                      "the host's own words travel to the notice, not only to the file")
+        self.assertIn("a box, not the application's window", route["detail"])
+        self.assertFalse(route["window_shown"],
+                         "a titled window owned by the process is not a window claim about the application")
+        silent = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                  "process_created": True, "log": "build/logs/pc5-launch.log",
+                                  "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                  "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                  "child_modules_status": "ok", "dotnet_route_status": "no answer in 120 s"})
+        self.assertIn("status=no answer in 120 s exit=not run", silent["detail"])
+        self.assertNotIn("stderr: ", silent["detail"],
+                         "a route that never answered has no output to quote, and none is invented")
+
     def test_an_open_window_list_reports_whether_it_was_read(self):
         # `count=0` from a collector that ran means no other process held a window: the absence is a finding.
         # The same numbers from a collector that could not look must not be flattened into that finding, and a

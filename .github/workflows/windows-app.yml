@@ -1041,6 +1041,52 @@ jobs:
               try { $clrLast = ((Get-Content $clrLog -Tail 2) -join ' ;; ') } catch { }
             }
           }
+          # ---- instrument E: the same assembly, started without an apphost in front --------------------------
+          # Run `46258872821` read the box the child was sitting in: `PC5.exe - This application could not be
+          # started`, a titled window owned by PC5.exe, while the module snapshot said hostfxr, hostpolicy,
+          # coreclr and PC5.dll were all in the process. Fifteen attempts were therefore a 300 s wait on a modal
+          # error shown to a session with no desktop: not running, not dying, not speaking. What separates "the
+          # apphost gave up and said so" from "the application hung" is who is asked -- `dotnet PC5.dll
+          # --diagnostics` walks the same hostfxr and hostpolicy with no apphost, and its failure arrives as text
+          # on stderr instead of as a window nobody can read. This buys a readable cause; it does not assert one.
+          $routeStatus = 'not attempted'
+          $routeExit = 'not run'
+          $routeMarker = 'not looked'
+          $routeOutRaw = ''
+          $routeErrRaw = ''
+          $routeDll = Join-Path (Split-Path -Parent $exe) 'PC5.dll'
+          $routeDllSeen = ('' + (Test-Path -LiteralPath $routeDll))
+          if ($routeDllSeen -ne 'True') {
+            $routeStatus = 'no managed entry assembly beside the apphost'
+          } elseif ($dotnetPath -eq 'unknown') {
+            $routeStatus = 'no dotnet on PATH'
+          } else {
+            $routePsi = [System.Diagnostics.ProcessStartInfo]::new()
+            $routePsi.FileName = $dotnetPath
+            $routePsi.Arguments = '"' + $routeDll + '" --diagnostics'
+            $routePsi.WorkingDirectory = Split-Path -Parent $exe
+            $routePsi.UseShellExecute = $false
+            $routePsi.RedirectStandardOutput = $true
+            $routePsi.RedirectStandardError = $true
+            try {
+              $rp = [System.Diagnostics.Process]::Start($routePsi)
+              $routeOutTask = $rp.StandardOutput.ReadToEndAsync()
+              $routeErrTask = $rp.StandardError.ReadToEndAsync()
+              # The bound is shorter than the apphost's on purpose: a route that has not answered in two minutes
+              # has already said everything a parked process will say, and the pipes are only read after the wait
+              # resolves so neither branch can deadlock on a full buffer.
+              if ($rp.WaitForExit(120000)) {
+                $routeStatus = 'exited'
+                $routeExit = '' + $rp.ExitCode
+                $routeOutRaw = '' + $routeOutTask.GetAwaiter().GetResult()
+                $routeErrRaw = '' + $routeErrTask.GetAwaiter().GetResult()
+              } else {
+                $routeStatus = 'no answer in 120 s'
+                try { $rp.Kill($true) } catch { }
+              }
+              if ($routeOutRaw -like '*pc5.selfcheck.result*') { $routeMarker = 'yes' }
+            } catch { $routeStatus = 'threw: ' + $_.Exception.Message }
+          }
           $clrLastEsc = Esc $clrLast
           $modEntryEsc = Esc (@($modEntryNames) -join ',')
           $hostWindowsJoined = (@($hostWindows) -join ' ;; ')
@@ -1052,6 +1098,7 @@ jobs:
           if ($clrSeen -and $clrBytes -gt 0) { $clrSays = 'CoreCLR was launched and logged; the wait is after the handover' }
           Say "coreclr log: exists=${clrSeen} state=${clrState} bytes=${clrBytes} readable=${clrReadable} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
           Say "modules opened: entry-assembly=${modEntry} winui=${modWinui} names=${modEntryEsc}"
+          Say "dotnet route: status=${routeStatus} exit=${routeExit} marker=${routeMarker} stdout-chars=$($routeOutRaw.Length) stderr-chars=$($routeErrRaw.Length)"
           Say "dialog witness: status=${hostWindowStatus} count=${hostWindowCount} child-window=${childWindowEsc} windows=${hostWindowsEsc}"
           Say "instrument control: build=${ctrlBuild} marker=${ctrlMarker} exit=${ctrlExit} log-instrument=${logInstrument} child-log=${ctrlChildClrState} parent-log=${ctrlClrState} modules-coreclr child=${ctrlChildCoreclr} parent=${ctrlParentCoreclr} modules-at-deadline=${modCoreclr}/${modStatus}; negatives native=${nativeExit} missing=${missingExit}"
           Say "corehost managed: lines=${managedCount} winui-in-tpa=${tpaWinui} last=${managedLastEsc}"
@@ -1117,6 +1164,14 @@ jobs:
             host_window_status = $hostWindowStatus
             host_window_count = @($hostWindows).Count
             host_windows_at_deadline = $hostWindowsJoined
+            dotnet_route_status = $routeStatus
+            dotnet_route_exit = ('' + $routeExit)
+            dotnet_route_dll = $routeDllSeen
+            dotnet_route_marker = $routeMarker
+            dotnet_route_stdout_chars = ('' + $routeOutRaw.Length)
+            dotnet_route_stderr_chars = ('' + $routeErrRaw.Length)
+            dotnet_route_stdout = ('' + $routeOutRaw)
+            dotnet_route_stderr = ('' + $routeErrRaw)
             child_modules_snapshot = @($modRows)
             child_modules_file = 'build/pc5-home/modules-at-deadline.json'
             child_modules_write = $modWrite

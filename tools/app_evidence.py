@@ -313,6 +313,11 @@ def read_launch(spec: str) -> dict | None:
             win_count = raw.get("host_window_count")
             win_list = str(raw.get("host_windows_at_deadline", ""))
             child_win = str(raw.get("child_main_window_title", ""))
+            route_status = str(raw.get("dotnet_route_status", ""))
+            route_exit = str(raw.get("dotnet_route_exit", ""))
+            route_marker = str(raw.get("dotnet_route_marker", ""))
+            route_out = str(raw.get("dotnet_route_stdout", ""))
+            route_err = str(raw.get("dotnet_route_stderr", ""))
             clr_state = str(raw.get("coreclr_log_state", ""))
             clr_bytes = raw.get("coreclr_log_bytes")
             clr_log_lines = str(raw.get("coreclr_sdk_lines", "unknown"))
@@ -372,9 +377,18 @@ def read_launch(spec: str) -> dict | None:
                          # empty window list from a collector that could not read is not "no dialog was up".
                          + (f"; what was on screen at that instant: status={win_status or 'not attempted'} "
                             f"count={win_count if win_count is not None else 'unknown'}"
-                            + (f" child-window={child_win[:120]!r}" if child_win else "")
+                            # A titled window owned by PC5.exe is not the application's window, and the record
+                            # has to say so in the same breath: `window_shown` stays whatever PC5 reported.
+                            + (f" child-window={child_win[:120]!r} (a box, not the application's window)"
+                               if child_win else "")
                             + (f" windows={win_list[:300]!r}" if win_list else "")
                             if win_status or win_count is not None else "")
+                         + (f"; the same assembly through `dotnet` instead of the apphost: "
+                            f"status={route_status} exit={route_exit or 'not run'} "
+                            f"self-check marker={route_marker or 'not looked'}"
+                            + (f", stderr: {route_err[:900]!r}" if route_err.strip() else "")
+                            + (f", stdout: {route_out[:600]!r}" if route_out.strip() else "")
+                            if route_status else "")
                          if mod_status or mod_coreclr else ""))
     elif exit_code == 0 and initialized:
         state = "verified"

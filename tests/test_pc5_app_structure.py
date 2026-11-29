@@ -1386,6 +1386,36 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("interactive desktop", tool[tool.index("def read_launch("):],
                       "the refusal must say why, pointing at the human procedure rather than at itself")
 
+    def test_the_step_asks_the_same_assembly_without_an_apphost(self):
+        """Run `46258872821` found the child sitting in a titled window of its own —
+        `PC5.exe - This application could not be started` — with coreclr and PC5.dll already mapped. That is a
+        host-level refusal shown as a dialog, and it is the first named candidate cause this branch has had; it is
+        also the reason fifteen `WaitForExit(300000)` calls could never produce a verdict. The route that turns the
+        refusal into text is `dotnet PC5.dll --diagnostics`: the same hostfxr, the same hostpolicy, no apphost, and
+        its complaint goes to stderr where the step is already listening.
+        """
+        body = self.step_body(WORKFLOW.read_text(encoding='utf-8'),
+                              'Launch PC5.exe headlessly and read its own verdict')
+        self.assertIn("dotnet_route_status", body, "the route's own state has to be filed, not implied")
+        for key in ("dotnet_route_exit", "dotnet_route_marker", "dotnet_route_dll",
+                    "dotnet_route_stdout", "dotnet_route_stderr"):
+            self.assertIn(key + " =", body, f"{key} is not filed in the record")
+        self.assertIn("""'"' + $routeDll + '" --diagnostics'""", body,
+                      "the route asks the same argument the apphost was given, quoted the way the step quotes")
+        self.assertIn("no dotnet on PATH", body, "a route that could not be started is a finding about the step")
+        self.assertIn("no answer in 120 s", body,
+                      "a parked route is filed as no answer, and its pipes are not read afterwards")
+        self.assertIn("'no managed entry assembly beside the apphost'", body,
+                      "and so is a route with nothing to run")
+        self.assertLess(body.index("$rp.WaitForExit(120000)"), body.index("child_main_window_title ="),
+                        "the route runs while the apphost's window is still on record, in the same step")
+        tool = (REPO / "tools/app_evidence.py").read_text(encoding="utf-8")
+        self.assertIn("the same assembly through `dotnet` instead of the apphost", tool,
+                      "and the notice has to print it, beside the box it is meant to explain")
+        self.assertIn("a box, not the application's window", tool,
+                      "so a titled window can never be read as the window M23 asks for")
+
+
     def test_the_record_understates_no_gate_of_its_own(self):
         """Every `gates_added` entry in the launch record claims a number of cases, and until now nothing
         counted them: a patcher that swallowed a method whole — which happened on this branch, when
@@ -1400,9 +1430,16 @@ class LaunchEvidenceTests(unittest.TestCase):
             text = (REPO / source).read_text(encoding="utf-8")
             segment = re.search(r"class " + klass + r"\b.*?(?=\nclass |\Z)", text, re.S)
             self.assertIsNotNone(segment, f"{gate['gate']} does not exist in this tree")
-            found = len(re.findall(r"    def test_\w+\(", segment.group(0)))
-            self.assertEqual(gate["cases"], found,
-                             f"{gate['gate']} is recorded as {gate['cases']} cases and the file holds {found}")
+            found = sorted(re.findall(r"    def (test_\w+)\(", segment.group(0)))
+            self.assertEqual(gate["cases"], len(found),
+                             f"{gate['gate']} is recorded as {gate['cases']} cases and the file holds {len(found)}")
+            # A count alone can be kept honest by an accident: an edit that deletes one gate and adds another
+            # leaves the number right, and this branch did exactly that to this test's own sibling. The names are
+            # the invariant a compensating error cannot cancel.
+            if "case_names" in gate:
+                self.assertEqual(sorted(gate["case_names"]), found,
+                                 f"{gate['gate']} and the file disagree about which cases exist: "
+                                 f"{sorted(set(gate['case_names']) ^ set(found))}")
 
     def test_the_launch_step_cannot_claim_a_window(self):
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")

@@ -11,6 +11,25 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **The child was found sitting in a box that says it could not be started**: fifteenth run (`M23`, `M24`). Run
+  `46258872821` at `3b73570`, twin `46258868620`: `what was on screen at that instant: status=ok count=1
+  child-window='PC5.exe - This application could not be started'` on both runners — the first named failure text
+  this investigation has produced, and the reading that supersedes §54's: fifteen 300 s waits were a modal box on a
+  desktopless session, not a startup proceeding slowly. Windows Error Reporting is excluded by ownership (the
+  window belongs to `PC5.exe`; the session's only other titled window is the runner's terminal); the caption's
+  author is not established, so nothing is called a cause. `startup_sequence` gains the box as `proven` and keeps
+  `the application's own window shown` at `unknown`, with `window_shown` still false — a titled window owned by a
+  process is the opposite of a composed window. The same commit installs the instrument that can name the author:
+  `dotnet <dir>/PC5.dll --diagnostics` with no apphost, filed as `dotnet_route_*` and printed with its own
+  collection status (`no dotnet on PATH`, `no answer in 120 s` are instrument findings), and the notice was seen
+  carrying §54's retirement correctly (`an absent log here is a property of the instrument`). `gates_added` now
+  files `case_names` per launch gate after two edits this session consumed their own anchors — the second hid
+  behind a compensating count (`EXP-AT`, §55). Numbers: 42 modules and `entry-assembly=yes winui=no
+  names=PC5.dll` reproduced, `child cpu at the deadline: 453.125 ms` (twin `562.5`), `pid=9472` (twin `8468`),
+  223,313 trace bytes for an eleventh run, `launch step parses: 624 lines, 3979 tokens`, `152064` bytes at
+  `sha256 46AE823206577263` against the twin's `9649355241923889` — twenty-one outputs, twenty-one digests.
+  `Ran 1511 tests OK (skipped=148)`; core 54 of 54 on both hosts. No launch observed, no marker from PC5, no
+  application window, no guest; ceiling `application-builds (E1)`.
 - **The control entered managed code, wrote nothing, and retired the log; the child had opened `PC5.dll`**:
   fourteenth run (`M23`, `M24`). Run `46256975019` at `a9c8a7c`, twin `46256970107`.
   `the positive control: built=ok run-exit=0, managed-entry marker yes, so DOTNET_LogFile on this runtime is void`
