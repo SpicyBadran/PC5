@@ -418,7 +418,7 @@
       "why_it_is_here": "it reproduces the answer independently: two runners, two binaries, two processes, both with no CoreCLR startup log"
     }
   ],
-  "runs_expected": "one `windows app` run per push and one per pull request, so every entry below has a twin that this record does not list unless its annotations were read and carried something the PR run did not — which is why 46246190538 is here: its notice was diffed against its pair's, and the `PC5.exe` digest each one reports is different. The next run is the first to execute the CoreCLR startup-log witness; until it does, `mechanism.handover_witness` records an instrument and not a result",
+  "runs_expected": "one `windows app` run per push and one per pull request, so every entry below has a twin that this record does not list unless its annotations were read and carried something the PR run did not — which is why 46246190538 and 46248998558 are here: each was diffed against its pair, and each `PC5.exe` digest the two report differs. The next run adds reproduction, not instrumentation: the CoreCLR startup-log witness executed at 46249003046 and answered, so `mechanism.handover_witness` now records an answer with its caveat, and the control run plus `coreclr_log_exists` are still to be built",
   "question": "Can PC5.exe be launched, and can its initialization be checked, on a host that cannot show a window?",
   "mechanism": {
     "argument": "--diagnostics",
