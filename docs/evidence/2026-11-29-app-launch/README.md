@@ -89,7 +89,7 @@ Two rules were added with it, both enforced by `tests/test_app_evidence.py::Buil
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 8 | `python3`, no .NET | passed; held against 27 mutations of the step and `App.xaml.cs`, 24 caught |
+| `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 10 | `python3`, no .NET | passed; held against 36 mutations of the step, `App.xaml.cs` and the workflow — 33 caught, and the 3 that were missed reword a `-Bad` annotation while keeping the refusal and `exit 1` |
 | `tests/test_pc5_app_structure.py::LaunchRecordTests` (this file's twin) | 3 | `python3`, no .NET | passed; holds this record to its own bans, and its attribution rule was probed with three mutations, all caught |
 | `tests/test_app_evidence.py::LaunchRecordTests` | 8 | `python3`, no .NET | passed, including the refusal of a window claim at the tool boundary |
 | `tests/test_app_evidence.py::BuildLogTests` | 6 | `python3`, no .NET | passed; both wrap directions, mark hygiene, and the two demotion rules |
@@ -136,8 +136,8 @@ stays E1 either way, because neither outcome is a guest.
 
 ## How the gates were tested against their own vacuity
 
-A gate that reads a workflow is only as good as the mutation it would catch, so 27 mutations were applied to
-the launch step and to `App.xaml.cs`, one at a time, and `LaunchEvidenceTests` had to redden. Among them: drop
+A gate that reads a workflow is only as good as the mutation it would catch, so 36 mutations were applied to
+the launch step, the workflow and `App.xaml.cs`, one at a time, and `LaunchEvidenceTests` had to redden. Among them: drop
 the bounded wait; drop the `Kill`; preset the timeout flag to false; never clear it once the wait returns;
 ignore the child's exit code; ignore the timeout in the verdict; widen the marker glob to `*pc5*`; drop
 `-SimpleMatch` when reading the marker; claim a window; launch a globbed binary instead of the hashed one; drop
@@ -146,7 +146,7 @@ initialized` into one undifferentiated line; remove `-Bad`; drop `step_lines`; d
 whether the record file exists; un-catch the record write; write the record after the guards; stop filing
 notices; re-introduce the fire-and-forget dispatch; run `InitializeComponent()` before the argument is read;
 skip the log's `Dispose`; lose the exit code; and three probes that reworded a guard's message instead of
-removing its teeth. 24 were caught. The three that were missed are the rewording ones: they change what a
+removing its teeth. 33 were caught. The three that were missed are the rewording ones: they change what a
 `-Bad` annotation *says* while keeping both the switch and the `exit 1`, so the step still fails and the reader
 still sees an error; a mutation that removes `-Bad` itself is caught. That residue is recorded here rather than
 hidden behind one more string match, because the honest limit of a textual gate is text.
@@ -156,15 +156,61 @@ that preserves the source's byte length can leave a restored file matching its c
 and size, after which Python imports stale bytecode and the harness judges a file that no longer exists. The
 counts above were re-derived with every `__pycache__` cleared (`EXP-AG`, `docs/TEST_RESULTS.md` §44.5).
 
+
+## Run `46235456801`: the C# compiles, and the silence had a reason
+
+| Fact | Verbatim annotation |
+|---|---|
+| the build | `Build PC5.exe` **success**, with `Diagnostics/StartupSelfCheck.cs` and the blocking `RunSelfCheck()` compiled in |
+| the deliverable, as run `46235456801` filed it | `PC5.exe: 152064 bytes, sha256 832EBF10A4C5C251 …` and `PC5.exe sha256 (full): 832EBF10A4C5C251183A93CC81E3FDAC0E3FA1285265E4F3F2180109DF702FC2` |
+| the test dimension | `evidence record: subsystem app-windows, status passed (54 of 54 tests passed (0 skipped))` |
+| the launch step | `Process completed with exit code 1.` — and nothing else, again |
+| what the record made of it | `launch record: not_run: the launch step named build/app-launch.json and no such file exists` |
+
+Two things changed status here. **The C# compiles**: the synchronous headless path that `867c0ca`'s run
+could not have proved was built green, so the sentence "`Build PC5.exe` was green … but the rewrite has
+been compiled nowhere" is no longer the state of the record. **And the launch step's silence is explained**,
+not guessed: the step's first statement files a notice, and no notice arrived in four runs. A PowerShell
+step behaves that way only when it never starts, and it never starts when the script cannot be parsed.
+
+The construct was a backtick. The step read
+
+```powershell
+$initialized = ($marker -like `*pc5.selfcheck.result ok*`) -and (-not $timedOut)
+```
+
+In PowerShell a backtick escapes the next character; it is not a string delimiter. Wrapped around a word
+with no spaces it happens to survive, which is why `-Pattern `pc5.selfcheck.result`
+never complained, and wrapped around a glob with a space inside it, the parse aborts and the whole script —
+including the record write that was deliberately moved first, and every `Say` added to make the step
+explain itself — is discarded before line one. That is why the fixes aimed at *what the step reported*
+produced no change in *what the step reported* at run `46235456801`: they were never executed.
+
+Two changes, both aimed at the mechanism rather than the diagnosis:
+
+1. the operands are single-quoted, which is what PowerShell treats as a literal string;
+2. a new step runs **before** the launch step and hands the launch step's own script to the runner's
+   PowerShell parser — `System.Management.Automation.Language.Parser::ParseInput` — annotating every error
+   and failing the job if there is one. A step that cannot parse can no longer hide behind exit code 1;
+   the gate that validates it says so, in words, on the annotations.
+
+Both gates are local and textual, so they were checked by mutation rather than trust: 9 mutations of the
+workflow (re-insert the backtick glob; unbalance a quote; delete the gate; move it after the step it
+validates; remove its `exit 1`; print the parser's message to the log instead of annotating it; drop the
+clean-parse notice; give it `if: always()`; point it at a different step name) reddened the gate in all 9
+cases. The CA1822 warning the run printed on `RunSelfCheck` ("does not access instance data and can be
+marked as static") is left alone deliberately: `EXP-J` already treats analyser advice as advice, and
+chasing it would put the one fact this run *did* establish — that this C# compiles — back into the
+unverified column for no change in behaviour.
+
 ## What this record does not establish
 
-- that `PC5.exe` has been launched. One run reached the launch step (`46209871954`); it failed and filed
-  one annotation, which is why the step was rebuilt around reporting. A launched-and-initialized record
-  does not exist yet, and the ceiling does not move until one does.
-- that the C# *as it now stands* compiles. `Build PC5.exe` was green at `867c0ca` with the headless path
-  in it — `AllowUnsafeBlocks` for `PC5.App` cleared the nine `CS0227` — but the synchronous rewrite of
-  `App.xaml.cs` came after that run and has been compiled nowhere. `EXP-Y`, `EXP-Z` and `EXP-AA` are three
-  separate payments for assuming a C# change is safe before a hosted build says so.
+- that `PC5.exe` has been launched. Four runs have failed the launch step and none of them reached the
+  application, because the step never started; see the run `46235456801` section for the cause and its fix.
+- that the **new** steps work. `Build PC5.exe` is green with the headless path and the blocking
+  `RunSelfCheck()` compiled in, so the C# is no longer the unverified part; the parse gate and the
+  single-quoted operands are PowerShell that has never run anywhere, and `EXP-Y`, `EXP-Z` and `EXP-AA` are
+  three payments for assuming that about a shell step too.
 - that a window appears, takes focus, accepts input, or shuts down leaving no process. A headless runner
   cannot see any of it, and `docs/engineering/WINDOWS_VALIDATION.md` remains the procedure for a person with
   a screen.

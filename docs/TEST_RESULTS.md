@@ -4601,8 +4601,9 @@ The attribution rule added to `LaunchRecordTests` in the same turn was probed wi
 own (a byte count with no run and no commit beside it; a byte count attributed to a run the record does not
 list; a hosted size in prose with neither) and all three were caught.
 
-No test in this tree can distinguish a working self-check from a broken one, and none claims to: the C#
-rewritten after `867c0ca` has been compiled nowhere. That sentence is the honest boundary of §44.
+No test in this tree can distinguish a working self-check from a broken one, and none claims to. The C#
+rewritten after `867c0ca` had been compiled nowhere when this section was written; §45 records the
+run that compiled it. That pair of sentences is the honest boundary of §44.
 
 ### 44.5 A mutation harness has to defeat the bytecode cache, or it measures the wrong file
 
@@ -4616,3 +4617,46 @@ a probe suite is re-run from a clean cache before any `MISSED` is believed. The 
 the 27 step mutations reported above were produced that way — after `find . -name __pycache__ -exec rm -rf`
 and a re-run, `Ran 106 OK` and `Ran 1481 OK` respectively. `EXP-AG` records it, because the failure mode is
 a green (or red) tick about a file that no longer exists in the form being judged.
+
+## 45. The launch step never ran: one quoting character, four runs, and a gate to end it
+
+Recorded 2026-11-29 at `1663de9` plus the parse gate. This section exists because three turns of work
+made a CI step *report better* while the step was not executing at all.
+
+**What the host measured.** Run `46235456801` (job `141260362291`), `windows-latest`:
+
+| Step | Verdict | Annotation filed |
+|---|---|---|
+| `Build PC5.exe` | success | none needed — and this is the first green build containing `Diagnostics/StartupSelfCheck.cs` *and* the blocking `RunSelfCheck()` |
+| `Test the core on Windows, where it is also expected to pass` | success | 54 of 54 |
+| `Confirm the deliverable is named PC5.exe and hash what was produced` | success | `PC5.exe: 152064 bytes, sha256 832EBF10A4C5C251 …` and the full `sha256 (full): 832EBF10A4C5C251183A93CC81E3FDAC0E3FA1285265E4F3F2180109DF702FC2` |
+| `Launch PC5.exe headlessly and read its own verdict` | **failure** | `Process completed with exit code 1.` only |
+| `File the Windows evidence record from the result file` | success | `launch record: not_run: … no such file exists` |
+
+**Why that is a diagnosis and not a guess.** The step's first statement calls a `Say` helper that writes a
+notice, and its result file is deliberately emitted before any guard. Across four runs neither produced a
+trace. A script that runs but finds nothing to report still reports; a script that never starts reports
+nothing. The parse fails on `-like ```*pc5.selfcheck.result ok*```: the backtick is
+PowerShell's escape character, so the operand is a bare word, and a bare word containing a space is a
+syntax error. `Select-String -Pattern ```pc5.selfcheck.result``` — the same mistake on
+the line above it — parsed by accident, which is how this survived four runs of staring.
+
+**What was changed.** (1) Both operands single-quoted. (2) A new step, `Parse the launch step before
+letting it run`, placed *before* the step it validates: it extracts that step's `run:` body from the
+workflow, hands it to `[System.Management.Automation.Language.Parser]::ParseInput`, annotates every error
+with its line and column, and fails the job; a clean parse is annotated with the line and token counts.
+
+**How much of that is verified, precisely.** Locally: `Ran 1483 tests OK (skipped=148)`, the same skip
+breakdown as §44.3, with `LaunchEvidenceTests` grown to 10 cases. The nine new mutations of the gate —
+re-insert the backtick glob, unbalance a quote, delete the gate, move it after the launch step, remove its
+`exit 1`, print the parser's message to the log instead of annotating it, drop the clean-parse notice,
+add `if: always()`, point it at another step name — all reddened the class. Gates: `DOCS OK` (102 files, 48
+targets), `CITATIONS OK: 263`, `roadmap: OK` (43 milestones, 15 workstreams), `COMPLETION OK: 23.4%`,
+`PRESENTATION OK`.
+
+**Not established.** That the launch works: no run has ever executed the step, so PC5 has been started
+exactly zero times under measurement. That the new PowerShell is valid: the parse gate is itself a PowerShell
+step, and the only interpreter for it is the runner — `EXP-Y`, `EXP-Z`, `EXP-AA` and §44 apply to shell
+steps too. The ceiling stays `application-builds (E1)`, and the 152,064-byte size shared by four different
+digests (`0D5088735EFED696`, `93702DE9C9606B79`, `1AD3B09245ADC2CB`, `832EBF10A4C5C251`) stays the standing
+reason not to read a size as an identity.

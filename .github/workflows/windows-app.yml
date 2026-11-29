@@ -525,6 +525,52 @@ jobs:
       # so `window_shown` is written false by the step, and `tools/app_evidence.py` refuses any record
       # that sets it true. The window and input procedure is
       # `docs/engineering/WINDOWS_VALIDATION.md`, for a person with a screen.
+      - name: Parse the launch step before letting it run
+        # Runs `46207792409` through `46235456801` left the same residue four times: the launch step
+        # was red, `Process completed with exit code 1` was its only annotation, and the record step
+        # reported that the result file did not exist. Not one notice from the step arrived — although
+        # its first act is to file one — which means the script never started: PowerShell rejected it
+        # while parsing. A step that cannot be parsed cannot explain itself, so this step asks the
+        # runner's own parser to read the script the next step will execute and files every error.
+        if: success()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $path = Join-Path $env:GITHUB_WORKSPACE '.github/workflows/windows-app.yml'
+          $lines = (Get-Content $path -Raw) -split "`r?`n"
+          $start = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\s*-\s*name:\s*Launch PC5\.exe headlessly') { $start = $i; break }
+          }
+          if ($start -lt 0) {
+            Write-Output '::error::no launch step found in this workflow: the gate that exists to read it has nothing to read'
+            exit 1
+          }
+          $body = @()
+          $i = $start + 1
+          while ($i -lt $lines.Count -and $lines[$i] -notmatch '^      - name:') {
+            if ($lines[$i] -match '^          (.*)$') { $body += $matches[1] }
+            $i++
+          }
+          $script = ($body -join "`n")
+          if (-not $script.Trim()) {
+            Write-Output '::error::the launch step produced an empty script, which is a YAML indentation failure rather than a PowerShell one'
+            exit 1
+          }
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($script, [ref]$tokens, [ref]$errors)
+          if ($errors -and $errors.Count) {
+            foreach ($e in $errors) {
+              $msg = "launch step parse error at line $($e.Extent.StartLineNumber) column $($e.Extent.StartColumnNumber): $($e.Message)"
+              Write-Output $msg
+              Write-Output "::error::$($msg -replace '[\r\n]+', ' ')"
+            }
+            Write-Output "::error::the launch step cannot be parsed, so PC5.exe was never started by it; the run says nothing about the application"
+            exit 1
+          }
+          Write-Output "::notice::launch step parses: $($body.Count) lines, $($tokens.Count) tokens"
+
       - name: Launch PC5.exe headlessly and read its own verdict
         # `success()`, like the deliverable step: launching is a claim about a build that succeeded.
         if: success()
@@ -624,7 +670,7 @@ jobs:
           if ($logSeen) {
             # `-SimpleMatch`, not a regex: the marker contains dots, and a pattern that happens to match
             # anything is how a launch test starts reporting success for a crash.
-            $hit = (Select-String -Path $log -Pattern `pc5.selfcheck.result` -SimpleMatch | Select-Object -Last 1)
+            $hit = (Select-String -Path $log -Pattern 'pc5.selfcheck.result' -SimpleMatch | Select-Object -Last 1)
             if ($hit) { $marker = ([string]$hit.Line).Trim() }
             Copy-Item $log (Join-Path $root 'build/logs/pc5-launch.log') -Force
             $tail = ((Get-Content $log -Tail 25) -join ' ;; ')
@@ -639,7 +685,7 @@ jobs:
           # Two conditions, both load-bearing: the application's own verdict line, and the absence of a
           # timeout. An exit code alone cannot tell "exited 0" from "was killed after 300 s", so
           # `initialized` is only true when PC5 wrote the words `ok` itself.
-          $initialized = ($marker -like `*pc5.selfcheck.result ok*`) -and (-not $timedOut)
+          $initialized = ($marker -like '*pc5.selfcheck.result ok*') -and (-not $timedOut)
           $record = [ordered]@{
             exe             = $exe
             bytes           = $bytes

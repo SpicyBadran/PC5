@@ -765,11 +765,11 @@ class LaunchRecordTests(unittest.TestCase):
                       "twice is how a reader ends up grepping for a token nobody writes")
         self.assertIn(': $"{ResultMarker}{FailedPrefix}', code,
                       "and so must the failure line, or the two halves of the verdict drift apart")
-        self.assertIn(f"-Pattern `{marker.split(' ')[0]}` -SimpleMatch",
+        self.assertIn("-Pattern " + chr(39) + marker.split(" ")[0] + chr(39) + " -SimpleMatch",
                       (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8"),
                       "the step greps the same token PC5 writes")
         self.assertIn(
-            "$initialized = ($marker -like " + chr(96) + "*" + marker + "*" + chr(96) + ") -and (-not $timedOut)",
+            "$initialized = ($marker -like " + chr(39) + "*" + marker + "*" + chr(39) + ") -and (-not $timedOut)",
             (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8"),
             "the step's conjunctive glob must be exactly the record's marker and pass suffix: a glob "
             "built from a different token matches a different line, and both files agree on nothing")
@@ -777,6 +777,19 @@ class LaunchRecordTests(unittest.TestCase):
 
 
 class LaunchEvidenceTests(unittest.TestCase):
+    @staticmethod
+    def step_body(text, name):
+        """One step's `run:` block, found by step name.
+
+        Every gate in this class used to re-type the search regex, which meant a change to the
+        workflow's indentation silently turned an assertion into a comparison against `None` — and a
+        `None` body makes `assertIn` pass on a step that has been deleted.
+        """
+        m = re.search("  - name: " + re.escape(name) + r"[^\n]*\n(.*?)(?=\n      - name: )", text, re.S)
+        assert m, "no step named %r in the Windows job" % name
+        return m.group(1)
+
+
     """The headless launch path, and the two claims it must keep apart.
 
     Before these existed, the Windows job's most capable statement was that a compiler accepted the
@@ -785,6 +798,81 @@ class LaunchEvidenceTests(unittest.TestCase):
     `exit 0` from a GUI executable flattens all three. The gates below hold the seam that separates
     them: the application's own marker in its own log, and nothing else, counts as initialization.
     """
+
+    def test_the_launch_step_quotes_the_way_powershell_parses(self):
+        """Four silent red runs were a quoting error in the step, not a defect in PC5.
+
+        A backtick in PowerShell escapes the next character; it does not quote a string. A
+        backtick-wrapped operand with no spaces in it parses by luck, and one with a space in it
+        aborts the whole script before line one runs. The consequence is the residue this project
+        kept getting: the step is red, its only annotation is `Process completed with exit code 1`,
+        and the result file it was supposed to write does not exist.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        body = self.step_body(run, "Launch PC5.exe headlessly")
+        bt = chr(96)
+        # Comments are scanned out: a backtick in prose cannot break a parse, and pairing them across
+        # lines would make this rule fire on English rather than on PowerShell.
+        code = "\n".join(l for l in body.split("\n") if not l.strip().startswith("#"))
+        for span in re.findall(re.escape(bt) + "[^" + re.escape(bt) + "\n]*" + re.escape(bt), code):
+            self.assertNotIn(" ", span.strip(bt),
+                             "the launch step wraps a bare word containing a space in backticks, which "
+                             "PowerShell cannot parse; quote the operand with single characters instead: "
+                             + repr(span))
+        for operand in ("-Pattern " + chr(39) + "pc5.selfcheck.result" + chr(39) + " -SimpleMatch",
+                        "-like " + chr(39) + "*pc5.selfcheck.result ok*" + chr(39)):
+            self.assertIn(operand, body,
+                          "the marker has to be read as a literal string, and only single quotes are "
+                          "both literal and parseable: " + operand)
+        # One step further than the two operands this repository actually stumbled on: any line of the
+        # step whose single quotes do not balance cannot parse, and a step that cannot parse reports
+        # nothing at all. Counting quotes is not a PowerShell parser, so the rule is deliberately narrow
+        # — lines with an odd number of them, ignoring the ones that are only comment or double-quoted
+        # text, which is where a stray `'` from an edit tends to appear.
+        sq = chr(39)
+        for n, line in enumerate(body.split("\n"), 1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if stripped.count(sq) % 2:
+                self.fail(f"launch step line {n} has an unbalanced single quote, so the script cannot "
+                          f"parse and the step will file nothing: {stripped[:70]!r}")
+
+    def test_the_launch_script_is_parsed_before_it_is_allowed_to_run(self):
+        """The diagnosis needs the runner's own parser, because a parse error is invisible outside it.
+
+        Every other failure of this step was read out of what the step chose to file; a step that
+        never starts files nothing, so there is nothing to read. The gate closes that hole by
+        extracting the launch step's script from the workflow and handing it to
+        `System.Management.Automation.Language.Parser`, then annotating each error. A Python-side
+        guess about PowerShell syntax would have been wrong four times over.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        names = re.findall("^      - name: (.+)$", run, re.M)
+        gate_name = "Parse the launch step before letting it run"
+        self.assertIn(gate_name, names, "the job has no step that validates the launch script")
+        launch = next(i for i, n in enumerate(names) if n.startswith("Launch PC5.exe headlessly"))
+        self.assertLess(names.index(gate_name), launch,
+                        "the parse gate runs after the step it validates, which is too late to matter")
+        gate = self.step_body(run, gate_name)
+        self.assertIn("System.Management.Automation.Language.Parser]::ParseInput($script", gate,
+                      "the validator must call the PowerShell parser itself")
+        self.assertIn("Launch PC5" + chr(92) + ".exe headlessly", gate,
+                      "and read the step out of the workflow file, never a copy of its text")
+        i = gate.index("if ($errors -and $errors.Count) {")
+        self.assertIn("exit 1", gate[i:i + 900],
+                      "a reported parse error has to fail the job, or the gate is a print statement")
+        self.assertIn("::error::$($msg -replace", gate,
+                      "the parser's message has to reach the annotations, because the log body is "
+                      "unreachable (EXP-T)")
+        self.assertIn("::notice::launch step parses", gate,
+                      "and a clean parse has to be recorded, so a later silence means something else")
+        self.assertNotIn("if: always()", gate,
+                         "validating a script after a failed build certifies nothing")
+        for refusal in ("no launch step found in this workflow", "produced an empty script"):
+            self.assertIn(refusal, gate,
+                          "the gate must say so when it cannot see the step, rather than pass quietly: "
+                          + refusal)
 
     def test_the_headless_path_is_taken_before_any_xaml_is_touched(self):
         app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
@@ -878,11 +966,11 @@ class LaunchEvidenceTests(unittest.TestCase):
                          "the wait's success branch must clear the flag it just tested; a step that only "
                          "ever sets it true records every launch as a timeout, permanently red")
         self.assertIn(
-            "$initialized = ($marker -like " + chr(96) + "*pc5.selfcheck.result ok*" + chr(96) + ") -and (-not $timedOut)",
+            "$initialized = ($marker -like " + chr(39) + "*pc5.selfcheck.result ok*" + chr(39) + ") -and (-not $timedOut)",
             body,
             "the initialization verdict must be the conjunction of PC5's own marker line and the absence "
             "of a timeout; drop either half and a hung or silent process is filed as a launch")
-        self.assertIn("-Pattern `pc5.selfcheck.result` -SimpleMatch", body,
+        self.assertIn("-Pattern " + chr(39) + "pc5.selfcheck.result" + chr(39) + " -SimpleMatch", body,
                       "the marker is read with a literal match: a regex with unescaped dots matches "
                       "anything, which is how a launch test starts reporting success for a crash")
         self.assertRegex(
