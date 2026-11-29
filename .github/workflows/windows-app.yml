@@ -1401,6 +1401,14 @@ jobs:
           }
           Say "launch verdict: process created=$started, application initialized=$initialized, window shown=false (no interactive desktop on a CI runner); marker '$(Esc $marker)'"
 
+          # The step's own verdict decides its exit code, and nothing else does. Run `46282286945` is the proof
+          # this was needed: `started=True exit=0 timedOut=False initialized=True record=True`, the self-check
+          # clean, no tail error, both `exit 1` branches skipped (each says so with an error annotation, and none
+          # arrived) — and still `Process completed with exit code 1.`, because `shell: pwsh` propagates
+          # $LASTEXITCODE from the last *native* command in the script, which here is an instrument probe and not
+          # a verdict. Twenty-seven runs of a red launch step were a leftover code, not a finding about PC5.
+          if ($started -and $initialized) { exit 0 } else { exit 1 }
+
       - name: File the Windows evidence record from the result file
         if: always()
         shell: pwsh

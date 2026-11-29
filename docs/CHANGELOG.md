@@ -584,6 +584,12 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **The launch step's colour is now its own verdict** (`M23`, `M24`). Run `46282286945` arrived with the state
+  filed inside the launch record — `started=True exit=0 timedOut=False initialized=True marker-chars=75
+  record=True`, no defect clause, no tail error, both exit branches silent — and the step was still red, because
+  `shell: pwsh` propagates `$LASTEXITCODE` from the last native command, which in this step is an instrument
+  probe. The step ends with `if ($started -and $initialized) { exit 0 } else { exit 1 }` and a gate refuses
+  anything else as its final act, so no future run's red launch step can be a leftover code again.
 - **A step's own state is filed, not announced** (`M23`, `M24`). Runs `46271956955` and `46271947545` showed the
   narrowed audit holding — `launch record: verified`, no `record audit incomplete`, `exit=0`, PC5's marker line on a
   second commit — with the launch step still red on `Process completed with exit code 1.` and every sentence that

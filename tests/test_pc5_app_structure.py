@@ -1627,6 +1627,20 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("no dialog was opened before the answer", tool,
                       "`not attempted` is an absence the run produced, not a reader that failed")
 
+    def test_the_launch_step_exits_on_its_own_verdict_not_on_a_leftover_code(self):
+        """`shell: pwsh` ends the step with whatever `$LASTEXITCODE` the last native command left behind.
+
+        Run `46282286945` proved the consequence: `started=True exit=0 timedOut=False initialized=True`, the filed
+        self-check clean, no tail error, and no error annotation from either `exit 1` branch — and the step still
+        read `Process completed with exit code 1.` because an instrument probe, not a verdict, set the code. So
+        the last statement of the step has to be an `exit` computed from the two claims the step actually makes.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        body = self.step_body(run, "Launch PC5.exe").rstrip()
+        self.assertTrue(body.endswith("if ($started -and $initialized) { exit 0 } else { exit 1 }"),
+                        "the step's final act must be its own verdict, or the colour belongs to a probe")
+        self.assertNotIn("$LASTEXITCODE\n", body + "\n")
+
     def test_the_record_understates_no_gate_of_its_own(self):
         """Every `gates_added` entry in the launch record claims a number of cases, and until now nothing
         counted them: a patcher that swallowed a method whole — which happened on this branch, when

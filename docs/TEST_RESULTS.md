@@ -5415,3 +5415,18 @@ gates are `LaunchEvidenceTests` 27 cases and the tool's `LaunchRecordTests` 32, 
 `sha256 B6A6DA96C80754D9` and `AE0030F060820B83`. A launch verified on a second commit, an audit that no longer
 fails it, a red step still unexplained, no window, no guest, ceiling `application-builds (E1)`.
 
+## 62. the filed state arrived, and it said the red step was never about PC5
+
+Run `46282286945` at `a132856` is the first run whose decisive sentence reached the annotation channel *because*
+it was filed rather than announced: the step's own `record self-check:` notice was again past the 30-annotation
+ceiling, and the state inside the launch record arrived in the recorder's `launch record:` —
+`the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`, with no
+`defective` clause and no `tail threw` clause, and no error annotation from either `exit 1` branch. `exit=0` from
+PC5, the marker line at `16:11:17.0801155`, `280576` bytes at `AC11027A9C4139BA`, `launch step parses: 820 lines,
+5218 tokens`. That leaves one explanation for `Process completed with exit code 1.`: `shell: pwsh` ends a step with
+whatever `$LASTEXITCODE` the last *native* command left, and the last native command in this step is an instrument
+probe. So the step's final statement is now its own verdict — `if ($started -and $initialized) { exit 0 } else {
+exit 1 }` — pinned by `LaunchEvidenceTests::test_the_launch_step_exits_on_its_own_verdict_not_on_a_leftover_code`.
+Every red launch step in this record before this line was a leftover exit code wearing a verdict's clothes; none
+of them was evidence about PC5. Ceiling unchanged, `application-builds (E1)`: no window, no guest, no package.
+

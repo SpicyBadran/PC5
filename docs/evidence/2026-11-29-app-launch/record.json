@@ -954,6 +954,30 @@
         "observed_at_run": 46271947545
       },
       "why_it_is_here": "two runners, one commit, identical size, different digests — `B6A6DA96C80754D9` and `AE0030F060820B83` — which reproduces this record's standing reproducibility fact on the self-contained build for the first time; and the second instance of a verified launch at a second commit, which is what makes it a measurement rather than one runner's mood"
+    },
+    {
+      "id": 46282286945,
+      "kind": "pull_request",
+      "job": 141406958959,
+      "at": "a132856",
+      "outcome": "the step is still red, and for the first time it says so itself: the filed state arrived inside `launch record:` — `the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True` — with no `defective` clause, no `tail threw` clause, and no error annotation from either `exit 1` branch. So the redness is `shell: pwsh` propagating a leftover `$LASTEXITCODE` from the last native probe rather than any claim of the step's own",
+      "measurements": {
+        "control_stack_frames": 4,
+        "child_stack_status": "not taken",
+        "route_stack_status": "not taken",
+        "dialog_body_status": "not attempted",
+        "install_prompt": false,
+        "process_created_pid": 7344,
+        "exit_code": 0,
+        "timed_out": false,
+        "exe_bytes": 280576,
+        "exe_sha256_prefix": "AC11027A9C4139BA",
+        "step_state_filed": true,
+        "parse_gate": "launch step parses: 820 lines, 5218 tokens",
+        "observed_at_run": 46282286945,
+        "exe_sha256": "AC11027A9C4139BA1C4B162AF1DE65A2B29B84EEF1222FE0D29AD1BA171A9F0F"
+      },
+      "why_it_is_decisive": "the instrument did its job on its first run: the sentence that decides this milestone's last open question travelled inside the record instead of on a notice, and it arrived clean — `exit=0`, the marker line at `16:11:17.0801155`, `no dialog was opened before the answer, because the child exited instead of parking`, the absence wording finally correct. Together with the silent exit branches that leaves exactly one explanation for the red step, and the fix is one line: the step now ends with `if ($started -and $initialized) { exit 0 } else { exit 1 }`, so its colour is its own verdict and not a probe's residue. `280576` bytes at `AC11027A9C4139BA` reproduces the size and not the digest, as every pair in this record has"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1202,7 +1226,8 @@
         "first_time": "both 453-character `launch record:` notices at the verified runs arrived whole, with no `notice cut at 4000 characters` clause, because a run that answers has no dialog body and no stack to print — the channel's limit was never the binding constraint once the cause was fixed",
         "what_is_still_budgeted": "the budgets stay: the log tail is 2,235 characters of 16 entries, and the same notices at runs 46265659235 and 46265655032 measured 3,929 and 3,930 characters and were cut. A channel that happens to fit is not a channel that was widened"
       },
-      "dropped_the_sentences_that_mattered_at_run_46271956955": "the channel's failure mode is selection, not truncation: 30 annotations arrived, they were the early readings of the launch step plus the recorder's digest, and the step's verdict sentences vanished. At run 46271956955 that cost this record the reason for its own red step. So the step's state is now a *field* of the launch record — `step_state`, `step_self_check`, `step_tail_error`, written back after the audit — and the recorder echoes it inside `launch record:`, the notice that has arrived from every run since the channel was mapped; and the audit's key loop is guarded, so a terminating error becomes a sentence instead of an exit code"
+      "dropped_the_sentences_that_mattered_at_run_46271956955": "the channel's failure mode is selection, not truncation: 30 annotations arrived, they were the early readings of the launch step plus the recorder's digest, and the step's verdict sentences vanished. At run 46271956955 that cost this record the reason for its own red step. So the step's state is now a *field* of the launch record — `step_state`, `step_self_check`, `step_tail_error`, written back after the audit — and the recorder echoes it inside `launch record:`, the notice that has arrived from every run since the channel was mapped; and the audit's key loop is guarded, so a terminating error becomes a sentence instead of an exit code",
+      "the_filed_state_worked": "run 46282286945 is the first run whose decisive sentence arrived *because* it was filed rather than announced: the step's 30-deep channel still dropped its own `record self-check:` notice, and the state still reached the annotation list inside the recorder's `launch record:`. This is the channel rule finally working as designed, and the evidence that filing beats announcing"
     },
     "audit_reputation": {
       "instrument": "the self-audit both the launch step and the recorder run over the launch record: every key present, every step-measured field non-blank, and a verdict the shape of the data supports",
@@ -1464,7 +1489,7 @@
   "gates_added": [
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 27,
+      "cases": 28,
       "host": "python3, no .NET",
       "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome",
       "case_names": [
@@ -1483,6 +1508,7 @@
         "test_the_launch_script_is_parsed_before_it_is_allowed_to_run",
         "test_the_launch_step_can_fail_and_names_the_two_claims_separately",
         "test_the_launch_step_cannot_claim_a_window",
+        "test_the_launch_step_exits_on_its_own_verdict_not_on_a_leftover_code",
         "test_the_launch_step_quotes_the_way_powershell_parses",
         "test_the_record_understates_no_gate_of_its_own",
         "test_the_self_check_reads_state_and_never_advances_it",
@@ -1565,13 +1591,13 @@
   ],
   "not_proven": [
     "that the application's window appears, takes focus, accepts input, or closes: the marker line proves the headless composition and nothing else, and the window line belongs to a person with a screen",
-    "that the launch step is green: it is red at runs 46267691162 and 46271956955 with the launch verified in both, and at the second the reason was written only to a log this repository cannot read — which is the specific blindness the filed step state exists to end",
+    "that the launch step is green *on this history*: every run so far was red, and run 46282286945 establishes that the redness was a leftover native exit code rather than a finding; the correction ends the step with its own verdict and awaits a run that shows it",
     "that self-contained deployment is the right delivery model rather than the one that unblocks a headless runner: no installer, no MSIX, no signing and no store packaging is exercised by any run here, and M29's packaging line is untouched",
     "that a guest of any kind runs, or that genuine PS5 firmware could be loaded: PC5's own log says `no-guest-was-started: the lifecycle is still NotInitialized`, and this record repeats it instead of improving on it",
     "that the bootstrapper frame is gone forever: at the verified runs `child_stack_status` is `not taken`, which is consistent with no prompt ever being raised and is not a sampling that came back empty"
   ],
   "blockers": [
-    "one more re-run, on the commit that files this one, and read two clauses inside the `launch record:` notice: `the step's own state: started=True exit=0 …` and, if the tail threw, `the step's tail threw …`. That is the sentence that turns this milestone's last red step from a mystery into a named defect; nothing about the application is outstanding on the headless path",
+    "re-run and read two things: step 12's colour, and `the step's own state: …` inside the `launch record:` notice. Green with the state clause inside is §11's acceptance criterion met on a headless runner; red again means the state names the clause, and the clause is the next task",
     "M23's window line: a person with a screen, per docs/engineering/WINDOWS_VALIDATION.md section 1, whose 'install the Windows App Runtime' prerequisite is exactly what the self-contained build was meant to remove — the validation should confirm PC5.exe launches on a host that never installed a runtime",
     "M29's packaging and signing line, which is untouched by this change and remains the only path from an executable that runs to a product that ships",
     "any rung above `application-builds (E1)`: `E2` needs a generic guest to boot, and a guest needs the firmware the feasibility record keeps blocked — no CI run can move it, and this record will not print it early",
@@ -1608,7 +1634,7 @@
     "distinguishing_next_run": "three sentences, in order. `status=exited … stderr: '…'` is the host's own words about why the app could not be started, and it is the first candidate cause this repository can name and check. `status=exited` with `self-check marker=yes` and exit 0 instead means PC5 runs and the apphost is the defect, which would move the fix from PC5's startup path to its packaging. `status=no answer in 120 s` means the box is not the apphost's and the search moves on to the runtime's own error path. `no dotnet on PATH` is a defect of the instrument and is written as that",
     "runtime_loaded": "coreclr.dll is in PC5.exe's module list at the deadline on two runners — the first positive statement this record can make about the runtime, and it says *loaded*, not *initialised*, not *running*",
     "runtime_entered_managed_code": "proven at run 46263647769 by a managed frame in the child",
-    "step_verdict": "red at runs 46267691162 and 46271956955 with the launch verified in both. At 46271956955 the audit complaint was gone and no other reason reached the annotation channel: `started`, `exit=0` and the marker all arrived, the control calibration was the strongest yet (15 frame-lines), so the remaining suspect is the step's own tail. Filed `step_state`/`step_self_check`/`step_tail_error` is how the next run names it; until then this milestone's last red step is a red step with a missing sentence, and this record says so rather than guessing"
+    "step_verdict": "named at run 46282286945, and it was never about PC5: the filed state arrived inside `launch record:` — `the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True` — with no `defective` clause and no `tail threw` clause, both `exit 1` branches silent, and the step still red on `Process completed with exit code 1.`. The remainder is `shell: pwsh` propagating $LASTEXITCODE from the last native command in the script, which is an instrument probe and not a verdict; the step now ends with `if ($started -and $initialized) { exit 0 } else { exit 1 }`, so its colour is its own claims. The filed state is what made this visible without a log, which is the whole reason it is filed"
   },
   "startup_sequence": {
     "why": "the question this branch has been circling is not 'did PC5 fail' but 'how far did it get'; the stages are recorded with the key that decides each one, so a later run can only move a stage by filing the evidence, and 'proven' is never granted because a later-looking string appeared — and a stage may only be moved by a key that was actually read: run 46253068873 had 42 modules and still cannot say whether PC5.dll was opened, because nothing on that commit asked; and a retirement is recorded as a retirement — `coreclr initialisation` moved to proven on the strength of an opened assembly, not on the strength of the startup log that was supposed to show it",
