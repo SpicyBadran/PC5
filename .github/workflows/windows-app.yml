@@ -735,6 +735,24 @@ jobs:
           }
           Say "corehost trace: exists=${traceSeen} bytes=${traceBytes}; ${traceSays}"
           Say "corehost trace tail: $(Esc $traceTail)"
+          # A tail is not an answer. Run `46242258185` showed hostfxr resolving
+          # `C:\Program Files\dotnet\shared\Microsoft.NETCore.App\8.0.34\coreclr.dll` across 223,313 bytes of
+          # trace, which retires "the apphost could not find a runtime" and leaves the loader's probes for the
+          # Windows App SDK as the next sentence — so the step reads those specific lines out of the file rather
+          # than asking a reviewer to scan a quarter of a megabyte in an annotation that truncates at 300 chars.
+          $sdkLines = @()
+          if ($traceSeen) {
+            try {
+              $sdkLines = @((Select-String -Path $trace -Pattern 'Microsoft\.WinUI', 'WindowsAppSDK',
+                             'WindowsAppRuntime', 'MicrosoftUIXaml' |
+                             Select-Object -Last 6 | ForEach-Object { ([string]$_.Line).Trim() }))
+            } catch { }
+          }
+          $sdkSays = 'the trace never names WinUI or the Windows App SDK, so no managed assembly was probed for it'
+          if ($sdkLines.Count) { $sdkSays = 'the loader named the SDK ' + $sdkLines.Count + ' time(s); last: ' + ($sdkLines[-1]) }
+          Say "corehost sdk: $(Esc $sdkSays)"
+          $sdkAll = (($sdkLines | Select-Object -Last 3) -join ' ;; ')
+          Say "corehost sdk lines: $(Esc $sdkAll)"
           $bytes = (Get-Item $exe).Length
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
           $started = ($procPid -ne 0) -or ($null -ne $exit)
@@ -760,6 +778,7 @@ jobs:
             corehost_trace = $trace
             corehost_trace_bytes = $traceBytes
             corehost_trace_tail = ('' + $traceTail).Substring(0, [Math]::Min(900, ('' + $traceTail).Length))
+            corehost_sdk_lines = @($sdkLines | ForEach-Object { ('' + $_).Substring(0, [Math]::Min(240, ('' + $_).Length)) })
             marker            = $marker
             start_threw     = $startThrew
             read_threw      = $readThrew

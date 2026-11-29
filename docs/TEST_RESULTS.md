@@ -4801,3 +4801,57 @@ the verdict stays where the evidence put it.
 
 **Counts.** `Ran 1492 tests OK (skipped=148)`; `LaunchEvidenceTests` 13 cases, `tests/test_app_evidence.py` 28;
 `make check` green end to end. `EXP-AJ` closed as a channel finding, `EXP-AK` opened for the annotation loss.
+
+## 49. The loader found `coreclr.dll`, the child parked anyway, and the tail of a step lost two lines twice
+
+**The run.** `46242258185`, at `921041d`, twin push run `46242253148`, PR job `141281476832`. Gate green:
+`launch step parses: 244 lines, 1384 tokens`. Launch step red, with the trace probe installed one commit
+earlier now producing the first hosted sentence that does not depend on PC5 cooperating: the recorder's notice
+read `the .NET host wrote 223313 bytes of COREHOST_TRACE` and quoted the trace's tail down to `CoreCLR path =
+'C:\Program Files\dotnet\shared\Microsoft.NETCore.App\8.0.34\coreclr.dll'`, cut off there by the 300-character
+slice in force at that commit. Same 54 of 54 core tests; eighth `PC5.exe` at 152064 bytes, digest
+`4FFC6DB65131B88E`, run `46242258185`.
+
+**What it retires.** "The apphost could not find a runtime" — the standard explanation for a .NET GUI executable
+that starts and says nothing on a headless host — is now contradicted by hostfxr's own log: the runtime was
+located and resolved, `Microsoft.NETCore.App\8.0.34`, `coreclr.dll`. What it does *not* retire is any claim about
+what happens after that, because the interval between "runtime resolved" and "PC5's first statement" contains
+the SDK bootstrap, XAML activation and the runtime's own start-up, and the record has no observation of any of
+them. The step's sentence naming the bootstrap stays the step's hypothesis.
+
+**What the two CPU figures mean together.** 62.5 ms and 546.875 ms, one run apart, against an identical 300 s
+bound and an identical outcome. A measurement that varies by 8× and reads the same way is a discriminator, not a
+meter: "parked" is the category, and the number is only there to keep "spinning" out of it. That is the whole
+reason the sample exists, and it is worth saying plainly because a reader could otherwise try to compare the two
+runs' figures as if they measured the same thing twice.
+
+**The channel, measured twice.** `launch record written to …` and `record self-check:` are missing again — the
+same two positions (the last two `Say` calls before the guard's `exit 1`), on both runs, while the `::error::`
+printed after them arrived both times. Reproducibility converts a curiosity into a property: the tail of a step
+that fails is not a reliable carrier. Cause still unestablished, and the record does not guess. The design
+consequence is the one already in force: facts go into `build/app-launch.json`, and `tools/app_evidence.py` —
+running in the next step, exiting zero, and printing one notice that has survived every run — reads them out
+again. Nothing new is asserted in this section that did not arrive that way.
+
+**The change that follows.** The step now greps its own trace for the loader's SDK probes (`Microsoft.WinUI`,
+`WindowsAppSDK`, `WindowsAppRuntime`, `MicrosoftUIXaml`, last six matches), files them as `corehost_sdk_lines`,
+and the recorder quotes 1200 characters of tail rather than 300 — so the next run either names the boundary in
+the loader's own words or shows that the probe found nothing to name. Two gates hold it: `LaunchEvidenceTests`
+requires the pattern list, the `Select-Object -Last 6`, the record key and the escaping (and forbids a backtick
+in the new operands, the defect class that discarded this step twice); `LaunchRecordTests` requires the full
+quote in the notice and that a record carrying all its keys is not called defective for PC5's silence.
+
+**Counts.** `Ran 1494 tests OK (skipped=148)`; `LaunchEvidenceTests` 14 cases, `LaunchRecordTests` 15;
+`make check` green end to end. One caution, recorded without a cause: an intermediate `make check` reported `Ran 1473 … FAILED (errors=1)`,
+21 tests short and one collection error, immediately after the same command line had run
+`find . -name __pycache__ -not -path "./.git/*" -exec rm -rf {} +`. The missing 21 are `tests/test_release_esp`,
+which is green standalone (21 tests, 45 s, building `efi.img` under a `/tmp` prefix) and green in the two full
+runs that followed without touching the caches. So the observation is this: a cache sweep issued in the same
+shell line as a suite that writes temp fixtures can collide with it — which is §44.5's hazard seen from the other
+side, a cache removed while a test still expects the tree to be what it was a moment ago. Cause not established,
+no mechanism claimed; the practice that follows is to sweep caches, then run the suite as its own command, and to
+re-run before believing a red that names no file. With the tree as committed `make check` is green twice in a
+row, and `evidence/usb-descriptor-remediation-v2/__pycache__/*.pyc` was restored before each run, since it is
+tracked and its sibling `.py` is in the same directory.
+No launch observed, no marker, no guest; ceiling
+`application-builds (E1)`.

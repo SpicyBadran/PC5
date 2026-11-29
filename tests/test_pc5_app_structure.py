@@ -1122,6 +1122,35 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertNotIn("bytes=$((", body,
                          "`$((...))` is not a PowerShell interpolation form; it yields an empty notice")
 
+    def test_the_step_reads_the_decisive_lines_out_of_the_trace_instead_of_quoting_its_tail(self):
+        r"""A quarter of a megabyte of host trace is not evidence until something reads the right lines.
+
+        Run `46242258185` answered the question the CPU sample opened: hostfxr wrote 223,313 bytes and got as
+        far as resolving `coreclr.dll` under `Microsoft.NETCore.App\8.0.34`, which retires "the apphost could
+        not find a runtime" and leaves the loader's probes for the Windows App SDK as the next sentence. Quoting
+        a tail is how that sentence gets truncated at 300 characters in an annotation, so the step pulls the
+        named lines out of the file itself and files them, and the local lints that guard this step's quoting
+        apply to the new patterns as they do to every other line.
+        """
+        body = self.step_body(WORKFLOW.read_text(encoding="utf-8"),
+                              "Launch PC5.exe headlessly and read its own verdict")
+        self.assertRegex(body, r"Select-String -Path \$trace -Pattern 'Microsoft\\.WinUI', 'WindowsAppSDK',",
+                         "the probe must be a named pattern list, not a grep a reader has to trust")
+        self.assertIn("'WindowsAppRuntime', 'MicrosoftUIXaml'", body,
+                      "and it must name every form the SDK's assemblies appear under in a host trace")
+        self.assertIn("Select-Object -Last 6", body,
+                      "the last probes are the interesting ones: earlier ones describe directories that existed")
+        self.assertIn("corehost_sdk_lines = @($sdkLines", body,
+                      "the lines go into the record, where they survive; the annotation truncates them")
+        self.assertIn("Say \"corehost sdk lines: $(Esc $sdkAll)\"", body,
+                      "and are said out loud, escaped, for whoever reads the step's log")
+        # The patterns are single-quoted regexes: the class of defect that discarded this step twice came
+        # from an operand quoted with a backtick and from a bare `$name` before a colon.
+        for line in body.split("\n"):
+            if "Select-String -Path $trace" in line:
+                self.assertNotIn("`", line, "no backtick quoting in a pattern list")
+                self.assertIn("'", line, "patterns are single-quoted")
+
     def test_the_step_asks_the_host_to_witness_what_pc5_cannot(self):
         """`COREHOST_TRACE` is set on the child, and what it wrote is filed, not only printed.
 

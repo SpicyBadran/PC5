@@ -278,13 +278,16 @@ def read_launch(spec: str) -> dict | None:
         else:
             trace_bytes = raw.get("corehost_trace_bytes")
             trace_tail = str(raw.get("corehost_trace_tail", ""))
+            sdk_lines = [str(x) for x in (raw.get("corehost_sdk_lines") or [])]
             detail = ("the launch step hit its timeout, which is a runner giving up rather than an "
                       "application answering"
                       + ("; child cpu at the deadline: " + cpu if cpu else "")
                       + ("; no marker in the log at PC5_HOME or in the roots PC5 falls back to"
                          if elsewhere else "")
                       + (f"; the .NET host wrote {trace_bytes} bytes of COREHOST_TRACE"
-                         f" and its tail is {trace_tail[:300]!r}" if trace_bytes else ""))
+                         f" and its tail is {trace_tail[:1200]!r}" if trace_bytes else "")
+                      + (f"; the loader's own words about the SDK: {' ;; '.join(sdk_lines)[:1200]!r}"
+                         if sdk_lines else ""))
     elif exit_code == 0 and initialized:
         state = "verified"
         detail = f"exit 0 with the application's own marker: {marker}"

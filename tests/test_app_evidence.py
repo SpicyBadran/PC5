@@ -266,6 +266,25 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertNotIn("no marker key", launch["detail"])
         self.assertFalse(launch["initialized"])
 
+    def test_the_loader_lines_about_the_sdk_are_quoted_in_full(self):
+        # The reader of a CI annotation cannot open the file, so the sentence has to carry the words
+        # themselves: 1200 characters of tail (not the 300 that truncated run `46242258185` mid-path) and the
+        # SDK probe lines the step pulled out of the trace.
+        launch = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                  "process_created": True, "log": "build/logs/pc5-launch.log",
+                                  "cpu_at_deadline": "546.875 ms", "log_elsewhere": [],
+                                  "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                  "corehost_trace_bytes": 223313,
+                                  "corehost_trace_tail": "CoreCLR path = 'coreclr.dll'" + (" pad" * 400),
+                                  "corehost_sdk_lines": ["Probe candidate assembly 'Microsoft.WinUI' ...",
+                                                         "Proposed component [WindowsAppRuntime] not found"]})
+        self.assertIn("223313 bytes", launch["detail"])
+        self.assertIn("Microsoft.WinUI", launch["detail"])
+        self.assertIn("WindowsAppRuntime", launch["detail"])
+        self.assertIn(" pad pad", launch["detail"], "the tail is quoted at length, not truncated mid-sentence")
+        self.assertNotIn("record audit incomplete", launch["detail"],
+                         "a record that carries its keys is not called defective for PC5's silence")
+
     def test_the_host_trace_arrives_in_the_timeout_sentence(self):
         # The trace is the witness that does not need PC5 to cooperate, so it has to be readable in the
         # annotation and not only in a file the workflow cannot ship.

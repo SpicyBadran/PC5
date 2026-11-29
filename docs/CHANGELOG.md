@@ -11,6 +11,19 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **The loader found the runtime and the child parked anyway**: the eighth run, a retired explanation, and a
+  channel property measured twice (`M23`, `M24`). Run `46242258185` at `921041d` came back with the gate green
+  (`launch step parses: 244 lines, 1384 tokens`) and the recorder's notice carrying hostfxr's own words: `the
+  .NET host wrote 223313 bytes of COREHOST_TRACE`, its tail naming `CoreCLR path =
+  '…\Microsoft.NETCore.App\8.0.34\coreclr.dll'` before the 300-character slice cut it — so "the apphost could
+  not find a runtime" is retired by the loader's log, not by inference, and nothing after that point is claimed.
+  `child cpu at the deadline` read 62.5 ms and then 546.875 ms across the same 300 s bound with the same
+  outcome, which is what makes it a discriminator between parked and working rather than a measurement of time.
+  The step's two tail notices went missing on this run exactly as they did on the last one (`EXP-AK`), so the
+  next fact is filed rather than printed: the trace's SDK probe lines are now grep-ed out into
+  `corehost_sdk_lines` and the recorder quotes 1200 characters instead of 300. Eighth `PC5.exe`, same size,
+  eighth digest (`4FFC6DB65131B88E`, run `46242258185`); core 54 of 54; suite `Ran 1494 tests OK
+  (skipped=148)`. No launch observed, no marker line, no guest; ceiling `application-builds (E1)`.
 - **62.5 milliseconds, and the first sentence about PC5 rather than about CI**: the seventh run, a decided
   question, and a channel that lost two lines (`M23`, `M24`). Run `46240557562` at `48afc6f`: parse gate green
   (`launch step parses: 201 lines, 1185 tokens`), then `process created=True pid=2336 timedOut=True`,

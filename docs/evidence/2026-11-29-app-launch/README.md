@@ -366,22 +366,65 @@ step's `$record` *and* in a `raw.get("…")` in the tool, so the list cannot be 
 `tools/app_evidence.py` also distinguishes two kinds of emptiness: a blank `marker` is PC5 saying nothing, which
 is the finding, and a blank `cpu_at_deadline` is the step not having looked, which is a defect of the step.
 
+## Run `46242258185`: the loader found its runtime, and the child parked anyway
+
+Eighth attempt, at `921041d`, twin push run `46242253148` (job `141281460246`), PR job `141281476832`. The
+gate green on a bigger script again — `launch step parses: 244 lines, 1384 tokens` — and then, in the
+recorder's own notice, the answer to the question the CPU sample had opened:
+
+```
+process created=True pid=3892 exit= timedOut=True
+child cpu at the deadline: 546.875 ms
+child stdout chars: 0
+application log at D:\a\PC5\PC5\build\pc5-home\logs\pc5.log: exists=False
+no log at PC5_HOME and none at the fallback roots: …
+launch record: failed: the launch step hit its timeout, …; child cpu at the deadline: 546.875 ms;
+  the .NET host wrote 223313 bytes of COREHOST_TRACE and its tail is "Property HOST_RUNTIME_CONTRACT =
+  0x168dcaff938 ;; CoreCLR path = 'C:\Program Files\dotnet\shared\Microsoft.NETCore.App\8.0.34\coreclr.dll',
+  CoreCLR dir = 'C"
+```
+
+**What that settles.** hostfxr wrote 223,313 bytes of trace and its last words name `coreclr.dll` under
+`Microsoft.NETCore.App\8.0.34`: the runtime was found and resolved. So "the apphost could not find a runtime" —
+the reading a WinUI process with no desktop most often gets — is retired by the loader's own writing rather than
+by inference. And the wait reproduced at a different magnitude: 62.5 ms on one run, 546.875 ms on this, both
+against the same 300 s bound. The CPU figure is therefore a statement about *where* a process stops, not a
+clock; an order of magnitude between runs changed no reading, which is what makes it usable as a discriminator.
+
+**What it leaves open, precisely.** Between "the runtime is resolved" and "PC5's first statement" sits
+everything the trace has not yet been asked about: the Windows App SDK bootstrap, `Microsoft.UI.Xaml`
+activation, the runtime's own start-up. The step's notice names the bootstrap, and this record keeps that as the
+step's hypothesis rather than as a finding, because naming a loader's reputation is how `EXP-P` and `EXP-Q`
+happened. The next sentence is measurable: the step now pulls the SDK probe lines out of the trace
+(`Microsoft.WinUI`, `WindowsAppSDK`, `WindowsAppRuntime`, `MicrosoftUIXaml`; the last six matches), files them as
+`corehost_sdk_lines`, and the recorder quotes 1200 characters of tail instead of the 300 that cut this run's
+notice in the middle of a path.
+
+**The channel finding, now measured twice.** `launch record written to …` and `record self-check:` did not
+arrive — the same two positions as on run `46240557562`, at the tail of a step that ends in `exit 1`, with the
+guard's `::error::` from after them arriving on both runs. A repeated loss is a property of the channel, not
+luck: a step's last lines are the least reliable place to put a fact. The mechanism is still not established and
+none is claimed. What follows is a rule for this workflow — load-bearing output goes in the record file and is
+printed by the *next* step, which is exactly how every number in this section arrived.
+
+**The build, as ever.** Eighth `PC5.exe`: 152064 bytes, digest `4FFC6DB65131B88E`, run 46242258185 — and 54 of
+54 core tests green on the same runner, which is the control that keeps this from being read as Windows failing
+to run PC5.
+
 ## Next
 
-The two questions the step could already answer are answered: the child waited rather than spun, and it left no
-log anywhere PC5 would put one. One question is left, and it is the one PC5 cannot answer for itself — how far
-the .NET host got. Read it out of the recorder's notice, not out of the step's:
+The step's tail notices are not a source: two runs lost the same two lines. Read the recorder's notice, which
+has carried every field on every run, and look for two sentences in it:
 
-1. `launch record: failed: …; the .NET host wrote N bytes of COREHOST_TRACE and its tail is …` — `N` near zero
-   or a missing file means the process died before hostfxr wrote, which is an apphost or OS-level refusal, and
-   PC5 is still not accused of anything; tens of kilobytes ending inside startup means the host handed over and
-   the block is above PC5's own statements;
-2. `record audit incomplete` in the same sentence means the step's file is not what the verdict assumes, and
-   the run should be re-read rather than re-run;
-3. if the tail says the managed application exited, then the step's own `PC5_HOME` handling is the suspect
-   again, and `launch_outcome` gets reopened rather than restated.
+1. `the loader's own words about the SDK: …` — a trace whose last SDK probe names a candidate and then goes
+   quiet puts the wait inside the SDK's own start-up; a trace that never names WinUI at all puts it before
+   managed code reached the shell, and PC5 remains unaccused either way;
+2. the 1200-character trace quotation, whose end is where a loader stops — this run's was cut mid-path by the
+   shorter slice, which is the difference between a fact and a fragment.
 
-A marker line found in any log the step names is still the only thing that moves this record's headline: it
-would be filed as `initialized: true` beside `state: failed`, and the open question would become the exit rather
-than the startup. Nine runs have failed this step; run `46240557562` is the second whose failure was a
-measurement, and the first to say something about PC5.
+`record audit incomplete` anywhere in that notice means the step's file is not what the verdict assumes: re-read
+the run rather than re-running it. And if a marker line appears in any log the step names, it is filed as
+`initialized: true` beside `state: failed`, and the open question becomes the exit rather than the startup —
+which would be the first launch evidence this repository has had, and would rewrite `launch_outcome` rather than
+extend it. Eight runs have failed this step; two of them were measurements, and this is the first where the
+silence had a witness that did not need PC5 to speak.
