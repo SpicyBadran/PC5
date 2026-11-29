@@ -24,7 +24,7 @@ registers the external evidence about the format, with its reliability marked.
 | Its contents | `version https://git-lfs.github.com/spec/v1`<br>`oid sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb`<br>`size 1423697408` | `git cat-file -p` on the blob |
 | Is it routed through LFS? | **Yes.** `.gitattributes` carries `*.pup filter=lfs diff=lfs merge=lfs -text` and an explicit `PS5UPDATE.PUP` line; `git check-attr -a -- PS5UPDATE.PUP` → `filter: lfs`, `diff: lfs`, `merge: lfs` | `git check-attr -a`, `git show origin/main:.gitattributes` |
 | Does the named object exist locally? | **No.** `git cat-file -t 42ea0e5a…` → `fatal: Not a valid object name` | measured |
-| Does it exist in the remote LFS store? | **No.** CI died on exactly this: `remote missing object 42ea0e5…`, `fatal: PS5UPDATE.PUP: smudge filter lfs failed`, exit 128, recorded in [`../../ci/README.md`](../../ci/README.md) as the cause of two red runs, with `docs/BUILDING.md` holding a `404` for it since the provenance work | repository's own incident record |
+| Does it exist in the remote LFS store? | **No — re-verified 2026-11-29 with a second instrument.** CI died on exactly this: `remote missing object 42ea0e5…`, `fatal: PS5UPDATE.PUP: smudge filter lfs failed`, exit 128, recorded in [`../../ci/README.md`](../../ci/README.md) as the cause of two red runs, with `docs/BUILDING.md` holding a `404` for it since the provenance work | repository's own incident record |
 | Can `git lfs` be consulted here? | No — `git: 'lfs' is not a git command` in this sandbox, so the store cannot even be probed from the development environment | `git lfs ls-files` |
 | Is any firmware payload anywhere in the tree? | No. The extension census of `origin/main` (442 files) contains no `.bin`, `.elf`, `.self`, `.iso`, `.pkg`, `.img` or `.pup` payload — the only `.pup`-related entry is the pointer | `git ls-tree -r --name-only origin/main \| sed 's/.*\.//' \| sort \| uniq -c` |
 
@@ -166,3 +166,23 @@ while `M18`–`M21` stay blocked with their reason visible in the graph.
 * Se7enSins, *PS5 PUP Format Reverse Engineered — Full Breakdown, Tools & 5.50 Analysis* — <https://www.se7ensins.com/forums/threads/ps5-pup-format-reverse-engineered-full-breakdown-tools-5-50-analysis.1923472/>
 * `ZigZagBoi1/PS5-14.10-Research`, [Issue #73](https://github.com/ZigZagBoi1/PS5-14.10-Research/issues/73) — the `SLB2` / `PS5UPDATE1.PUP` / `PS5UPDATE2.PUP` description and the authentication warning
 * Sony, *How to update the PS5 console system software* — <https://www.playstation.com/en-us/support/hardware/ps5/system-software/>
+
+## Second instrument, same answer (2026-11-29)
+
+The first answer above rested on a CI smudge failure. It was re-tested directly against the LFS protocol, with and
+without the repository-scoped credential this sandbox already holds (`git credential fill` for `github.com`), by
+POSTing a `download` batch request for the pointer's own `oid`/`size` to
+`https://github.com/SpicyBadran/pc5.git/info/lfs/objects/batch`:
+
+```
+HTTP 200 · objects[0].error = {"code": 404, "message": "Object does not exist on the server"}
+```
+
+both unauthenticated **and** authenticated, with no `actions.download` offered either way. Two things follow, and
+both are narrow. The store does not hold the payload — so no `curl` range read, no `git lfs pull` and no CI fetch
+can produce bytes, and the explanation is not a missing local LFS client or a credential scope. And the credential
+test rules out the alternative that an authorized actor could see bytes that this session cannot: the object is
+simply not there, so **no size, hash, `SLB2` header, package type or firmware version can be stated from this
+checkout**, and this document's expectation list above (magic `53 4c 42 32` at `0x00`) stays an instruction for
+wherever the payload lives, not a result. Nothing here was decrypted, and no original byte was touched: the
+pointer file in the tree is exactly as commit `bff449e` wrote it.

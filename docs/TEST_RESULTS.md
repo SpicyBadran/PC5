@@ -5430,3 +5430,25 @@ exit 1 }` — pinned by `LaunchEvidenceTests::test_the_launch_step_exits_on_its_
 Every red launch step in this record before this line was a leftover exit code wearing a verdict's clothes; none
 of them was evidence about PC5. Ceiling unchanged, `application-builds (E1)`: no window, no guest, no package.
 
+## 63. Run 22: the launch step is green by its own verdict; and a test that measured a runner got fixed
+
+**Command:** `gh run list --commit 00fecdf`; `gh run view 46283211830 --json jobs`; annotations of jobs
+`141409857077` (windows app, PR), `141409857077`'s push twin `46283207163`, and the two `build` twins
+`46283211825` / `46283207224`; `make check`; `python3 -m unittest tests.test_tss64` — 2026-11-29.
+
+**Result:** `windows app` green on **both** twins at `00fecdf`, step 12 `Launch PC5.exe headlessly and read its own
+verdict` = **success**, zero failure-level annotations among the 30, and the record notice ending `the step's own
+state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True` — the terminal statement
+that §62 predicted. Same head, opposite `build` verdicts: the pull-request twin succeeded, the push twin failed
+`ImportError: Failed to import test module: tests/test_tss64.py` from `AssertionError: cannot place 1048576 bytes
+at 0x40000000 for the host test (mmap returned 139645291679744)` at `tests/test_tss64.py:277`, a module-level
+`_slab(RAM_BASE, RAM_PAGES * PAGE)` that runs before `unittest` collects anything — 52 files run, one not
+collected. Locally the same file passes `Ran 22 tests OK`. The test was reading the **runner**, not the repo.
+
+**Interpretation:** the milestone's last headless question is closed: a step that judges itself must end with its
+own conclusion, and now it does, so the green is the launch and not a leftover code. The `build` failure is the
+same lesson one level down: an `mmap` hint is not a placement, `0x100` is not `MAP_FIXED_NOREPLACE`, and a module
+that asserts a host capability at import time converts a machine's memory layout into a red job. Both are now
+gated. `docs/research/PS5_FIRMWARE_AND_PUP.md` was re-verified with a second instrument (the LFS batch API, also
+with the repository-scoped token): `Object does not exist on the server` — the pointer in the tree is real, the
+payload it names was never in the store, and no firmware claim is available to anyone reading this checkout.

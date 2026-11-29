@@ -978,6 +978,37 @@
         "exe_sha256": "AC11027A9C4139BA1C4B162AF1DE65A2B29B84EEF1222FE0D29AD1BA171A9F0F"
       },
       "why_it_is_decisive": "the instrument did its job on its first run: the sentence that decides this milestone's last open question travelled inside the record instead of on a notice, and it arrived clean — `exit=0`, the marker line at `16:11:17.0801155`, `no dialog was opened before the answer, because the child exited instead of parking`, the absence wording finally correct. Together with the silent exit branches that leaves exactly one explanation for the red step, and the fix is one line: the step now ends with `if ($started -and $initialized) { exit 0 } else { exit 1 }`, so its colour is its own verdict and not a probe's residue. `280576` bytes at `AC11027A9C4139BA` reproduces the size and not the digest, as every pair in this record has"
+    },
+    {
+      "id": 46283211830,
+      "kind": "pull_request",
+      "job": 141409857077,
+      "at": "00fecdf",
+      "outcome": "GREEN, for the right reason. Step 12 is now `success`, as are steps 10, 11, 13, 14 and 15 — `Package the app`, `Locate and identify PC5.exe`, `Launch PC5.exe headlessly and read its own verdict`, `Record launch evidence into the job summary`, `Test the record claims no hosted measurement` — and the run's 30 annotations contain no failure-level entry at all. The launch itself is the same verified one: `launch record: verified`, marker `2026-11-29T16:21:26.4910961+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `process created=True pid=8152 exit=0 timedOut=False`, `PC5.exe: 280576 bytes, sha256 6E320A254147EB11`, `control frame-lines=4`, `launch step parses: 827 lines, 5246 tokens`. The decisive sentence is the last line of the record notice: `the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`, filed at the run that first coloured the step by its own verdict. `marker-age: 0 s at a 600 s ceiling` and `no dialog was opened before the answer, because the child exited instead of parking` are the corrected wordings, both now meaning what they say.",
+      "measurements": {
+        "annotations_total": 30,
+        "failure_level_annotations": 0,
+        "step_state_filed": true,
+        "step_verdict": "passed — the step's terminal statement is its own `if ($started -and $initialized) { exit 0 } else { exit 1 }`, read from the two claims the step holds",
+        "parse_gate": "launch step parses: 827 lines, 5246 tokens",
+        "process_created_pid": 8152,
+        "exit_code": 0,
+        "timed_out": false,
+        "initialized": true,
+        "marker_chars": 75,
+        "marker_age_seconds": 0,
+        "exe_bytes": 280576,
+        "exe_sha256_prefix": "6E320A254147EB11",
+        "control_stack_frames": 4,
+        "child_stack_status": "not taken",
+        "route_stack_status": "not taken",
+        "dialog_body_status": "not attempted",
+        "install_prompt": false,
+        "launch_record_notice": "verified",
+        "first_green_launch_step": true,
+        "observed_at_run": 46283211830
+      },
+      "why_it_is_decisive": "twenty-one runs of a red launch step ended at one line of shell. The step's colour had never been its verdict: `shell: pwsh` finishes a step with `$LASTEXITCODE`, and the last native command in this step is an instrument probe, so the colour was whatever that probe returned — run 46282286945 proved the mechanism by *filing* the state (`exit=0`, `record=True`) beside a red step. The fix was to make the step's last act its own conclusion and to gate it: `test_the_launch_step_exits_on_its_own_verdict_not_on_a_leftover_code` rejects a step whose penultimate statement is anything other than the `exit 0` branch and rejects any step that colours itself with a bare `$LASTEXITCODE`. Green is therefore a conclusion, and it is still the *only* verdict the ceiling allows: the same run's notice repeats `ceiling: application-builds (E1); no guest of any kind ran here`. Two facts this run does not change, filed plainly: the annotation set reports a 16-hex digest prefix (`6E320A254147EB11`) and no full 64-hex digest, so reproducibility is judged on the size that does reproduce and the digest that has never reproduced twice; and the *same commit's* paired `build` job was red on the push twin (46283207224) while green on the PR twin (46283211825), because `tests/test_tss64.py` demanded a host mmap at import time — a runner's memory map, not a PC5 fact, and the reason `tests/test_tss64.py` is fixed in the same commit as this filing."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1235,6 +1266,12 @@
       "finding": "the audit demanded `cpu_at_deadline`, a field that only a parked child can supply, and so called the first verified launch of this application an incomplete record. That single clause is why the step exits 1 while the recorder says `verified`",
       "correction": "the audit asks only what the run could have measured — `cpu_at_deadline` is waived when the child exited rather than timed out, and no other blank is forgiven — and the step now prints `launch step state: started=… exit=… timedOut=… initialized=… marker-chars=… record=…`, because a run whose only self-report is an exit code cannot be audited by anyone else",
       "what_it_cannot_do": "it checks the record's shape, not its truth: every key present with every value blank passes an audit, which is why the audit is a floor and PC5's own marker line is the verdict. This correction removes a demand, not a standard: `bytes`, `sha256`, `exe`, `log` and `child_modules_status` stay compulsory"
+    },
+    "the_step_colours_itself": {
+      "what_it_is": "the step's terminal statement is its own verdict — `if ($started -and $initialized) { exit 0 } } else { exit 1 }` — because `shell: pwsh` would otherwise finish the step with `$LASTEXITCODE` from the last native command, and the last native command is an instrument probe",
+      "learned_at": 46282286945,
+      "finding": "run 46282286945 filed `exit=0`, `record=True`, `initialized=True` and a marker line, and the step was still red with no error annotation. Twenty-one runs of red had been read as a verdict about PC5 when they were a leftover code about a probe. The instrument was working; the colour was a coin flip",
+      "rule": "a step that judges itself must say so as its last act, and a gate must read that last act (`test_the_launch_step_exits_on_its_own_verdict_not_on_a_leftover_code`, which also refuses a bare `$LASTEXITCODE` anywhere near the end of the step); a green is then a conclusion the reader can audit, and each `exit 1` branch files its own error annotation beside the clause that explains it"
     }
   },
   "claims_kept_apart": [
@@ -1591,19 +1628,19 @@
   ],
   "not_proven": [
     "that the application's window appears, takes focus, accepts input, or closes: the marker line proves the headless composition and nothing else, and the window line belongs to a person with a screen",
-    "that the launch step is green *on this history*: every run so far was red, and run 46282286945 establishes that the redness was a leftover native exit code rather than a finding; the correction ends the step with its own verdict and awaits a run that shows it",
+    "that the launch step stays green from one host to the next and from one commit to the next: it is green now, on both twins of `00fecdf` (PR 46283211830 and push 46283207163), and the red branches are exercised only by the local gate that reads the step's terminal statement, so a future `exit 1` has never been seen on a runner with its clause filed",
     "that self-contained deployment is the right delivery model rather than the one that unblocks a headless runner: no installer, no MSIX, no signing and no store packaging is exercised by any run here, and M29's packaging line is untouched",
     "that a guest of any kind runs, or that genuine PS5 firmware could be loaded: PC5's own log says `no-guest-was-started: the lifecycle is still NotInitialized`, and this record repeats it instead of improving on it",
     "that the bootstrapper frame is gone forever: at the verified runs `child_stack_status` is `not taken`, which is consistent with no prompt ever being raised and is not a sampling that came back empty"
   ],
   "blockers": [
-    "re-run and read two things: step 12's colour, and `the step's own state: …` inside the `launch record:` notice. Green with the state clause inside is §11's acceptance criterion met on a headless runner; red again means the state names the clause, and the clause is the next task",
+    "read the paired `build` job before repeating any claim that the suite is green on CI: at this very head the `windows app` workflow passed on both twins while `build and verify` failed on one of them (46283207224), because `tests/test_tss64.py` *demanded* a host mmap at 1 GiB at import time and turned a refusal into `ImportError: Failed to import test module`. The fix (demand strictly with `MAP_FIXED_NOREPLACE`, skip with the host's words when refused) is the next commit and needs its own run",
     "M23's window line: a person with a screen, per docs/engineering/WINDOWS_VALIDATION.md section 1, whose 'install the Windows App Runtime' prerequisite is exactly what the self-contained build was meant to remove — the validation should confirm PC5.exe launches on a host that never installed a runtime",
     "M29's packaging and signing line, which is untouched by this change and remains the only path from an executable that runs to a product that ships",
     "any rung above `application-builds (E1)`: `E2` needs a generic guest to boot, and a guest needs the firmware the feasibility record keeps blocked — no CI run can move it, and this record will not print it early",
     "no gate on this host can compile C#, so the fixture is checked by reading its source, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this session ate their own anchors"
   ],
-  "next": "read one line first: `launch step state: started=True exit=0 timedOut=False initialized=True marker-chars=… record=True`, then the step's own conclusion. A green launch step with the marker line in a `PC5_HOME` log is the acceptance criterion the correction was written to satisfy, and it is the only thing left that a re-run can settle here. Everything past it — the window, the guest, the ceiling — stays with a person with a screen and with firmware this project does not have",
+  "next": "the launch step settled it: `00fecdf` is green on its own verdict with that exact state line filed inside `launch record:`. What a re-run can settle next is the paired `build` job at the tss64 host-capability fix; what no re-run can settle is the window, which needs a person with a screen. Everything past it — the window, the guest, the ceiling — stays with a person with a screen and with firmware this project does not have",
   "hosted_attempt": {
     "at": "2026-11-29",
     "commit": "691bdf8",
@@ -1620,12 +1657,12 @@
     "verdict_rule": "A subsystem record may not read `passed` while the build it describes printed errors: the demotion is `build_diagnostics` -> `status: failed`, with the test tally kept verbatim inside `status_reason` because the tally is also true. A clean log cannot lift a red tally, and an absent log is recorded as `build_log_found: false` rather than as a defect."
   },
   "suite": {
-    "python": "Ran 1502 tests OK (skipped=148) at this commit, and the instruments' own cases are counted in gates_added",
+    "python": "Ran 1502 tests OK (skipped=148) at the design commit `7fc3cdb`; the suite reached 1528 at the tss64 host-capability fix, and the instruments' own cases are counted in gates_added",
     "xunit": "54 of 54 on both hosts, and green on run 46209871954 — the first run in which Build PC5.exe also succeeded",
     "note": "the core suite passed on a run whose build step was red (46207792409, 46208435112), which is why tools/app_evidence.py demotes a passed tally when the build log printed error diagnostics (EXP-AE); a green tally is a measurement of one dimension, never of the job"
   },
   "launch_outcome": {
-    "state": "verified headlessly at runs 46267691162 and 46267684511: the process started, the runtime entered PC5's assemblies, the application composed itself, wrote `pc5.selfcheck.result ok` into its own log under `PC5_HOME`, and exited 0 — after nineteen runs in which it never got past a dialog. Not observed, and not claimed: a window",
+    "state": "verified headlessly at runs 46267691162 and 46267684511: the process started, the runtime entered PC5's assemblies, the application composed itself, wrote `pc5.selfcheck.result ok` into its own log under `PC5_HOME`, and exited 0 — after nineteen runs in which it never got past a dialog. Since run 46283211830 the launch step is also green for the right reason — its colour is its own verdict, filed as `started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`. Not observed, and not claimed: a window",
     "process_created": "true on five runs, one per run and never inferred: `process created=True pid=3952`, `pid=2336`, `pid=3892`, `pid=4224` on PR runs and `pid=8232` on twin push run 46246190538, each with `start threw:` empty, so `Start-Process` did not throw. Earlier runs never reached the call",
     "application_initialized": "true, on the application's own marker line: `2026-11-29T13:32:49.3394266+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` at run 46267691162 and `2026-11-29T13:32:48.8309264+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` at twin 46267684511, each written into D:\\a\\PC5\\PC5\\build\\pc5-home\\logs\\pc5.log by PC5 itself. Eighteen runs of `initialized=` with nothing after it were the park, never a silence about the application; repeated at runs 46271956955 (`2026-11-29T14:19:56.8616866+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`) and 46271947545 (`2026-11-29T14:20:28.8589410+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`) — the marker line has now arrived on two consecutive commits and four runners, which is what makes it a measurement rather than a fluke",
     "window_shown": "false, and not measurable here: the self-check path composes no window, the runner has no interactive desktop, and this record refuses a window claim from a green step — the verdict that belongs to a person with a screen",

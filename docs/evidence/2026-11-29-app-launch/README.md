@@ -1072,12 +1072,52 @@ exited 4 is not described as having parked happily.
 `AE0030F060820B83` on the twin: the self-contained build reproduces the size and not the digest, which is this
 record's oldest fact restated on a new build model. `launch step parses: 800 lines, 5108 tokens`.
 
-## Next — one re-run, then a person, then firmware
+## Run 22 — `46283211830` at `00fecdf`: the step's colour became its own verdict, and it is green
 
-1. **Read the state line and the step's colour, in that order.** `launch step state: started=True exit=0
-   timedOut=False initialized=True marker-chars=… record=True` is the whole of what is owed here; a green step
-   beside it closes §11's acceptance criterion and nothing else. If the audit complains again, the complaint names
-   the field, and the field is the defect.
+Everything run 21 predicted, and one thing it did not: the same commit ran two `build` jobs and two `windows app`
+jobs, the launch step passed on **both** twins (`46283211830` on the pull request, `46283207163` on the push), and
+**one of the two `build` jobs went red** — on `tests/test_tss64.py`, which had nothing to do with PC5's app.
+
+* **the launch step is `success`**: steps 10 through 15 — `Package the app`, `Locate and identify PC5.exe`, `Launch
+  PC5.exe headlessly and read its own verdict`, `Record launch evidence into the job summary`, `Test the record
+  claims no hosted measurement` — and the run's 30 annotations contain **no failure-level entry at all**.
+* **the state clause arrived inside the record**, as it was built to: `the step's own state: started=True exit=0
+  timedOut=False initialized=True marker-chars=75 record=True`, beside `launch record: verified`, the marker line
+  `2026-11-29T16:21:26.4910961+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `process created=True pid=8152
+  exit=0 timedOut=False`, `PC5.exe: 280576 bytes, sha256 6E320A254147EB11`, `control frame-lines=4`, `launch step
+  parses: 827 lines, 5246 tokens`.
+* **the corrected wordings are in the wild**: `marker-age: 0 s at a 600 s ceiling`, and `no dialog was opened before
+  the answer, because the child exited instead of parking` — the `not attempted` clause that used to imply a broken
+  reader now says what it means.
+* **the ceiling sentence is in the same notice**: `ceiling: application-builds (E1); no guest of any kind ran
+  here`. A green step moved the milestone's last open question and nothing else: `application initialized` and `a
+  WinUI type resolved without an App` from a launched process are now `proven`, and the window line is a person's.
+* **one measurement this run could not give**: the annotation channel reports a 16-hex prefix, `6E320A254147EB11`,
+  and no full digest. The size `280576` reproduces across every self-contained build since `D53A0E9B…`; the digest
+  has never reproduced twice, and this record still says `the build is not reproducible` rather than treating that
+  as a rounding error.
+
+**The red twin, since it is the honest part.** At `00fecdf`, `build and verify` on the push runner failed with
+`ImportError: Failed to import test module: tests/test_tss64.py … AssertionError: cannot place 1048576 bytes at
+0x40000000 for the host test (mmap returned …)` while the pull-request twin of the same commit passed. One line of
+that test file *demanded* a host `mmap` at a fixed address at **import time** — and demanded it with
+`MAP_PRIVATE_ANONYMOUS_NOREPLACE`, whose `0x100` is not Linux's `MAP_FIXED_NOREPLACE` (`0x100000`), so the kernel
+was free to relocate the map and the test called the relocation a repository defect. It was a coin flip conducted by
+a runner's memory layout. The fix, in this same commit, asks strictly — `MAP_FIXED_NOREPLACE` first — and when the host
+still refuses, the module records `HOST_RAM_ERROR` and the five batteries **skip with the host's own words** as the
+reason, instead of reddening a job before a single test is collected. Three new gates in
+`Tss64HostContractTests` pin it: no `_slab(...)` call at module scope, the strict bit present, and the refusal
+path producing a `SkipTest` whose reason quotes the host. The suite is `Ran 1528 tests OK` here, and no claim about
+PC5 changed in the process.
+
+## Next — a person, a clean host, a green `build`, then firmware
+
+1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
+   launch step's own question is closed at `00fecdf` — the state line `started=True exit=0 timedOut=False
+   initialized=True marker-chars=75 record=True` arrived inside `launch record:` beside a green step, on both
+   twins — and that closes §11's acceptance criterion and nothing else. The open CI fact is that `build and verify`
+   was red on one twin of the same commit for a reason inside `tests/test_tss64.py`: a module-level `mmap` demand.
+   The fix must be seen green before this file says anything about the hosted suite.
 2. **Do not read the verified launch as the milestone.** M23's first acceptance line is *"starts to a navigable
    window with no dialog and no crash"*. `no crash` is measured on hosted runners now — `exit=0` on two of them.
    `no dialog` is *inferred*: the sweep that reads a box belongs to the deadline, and a child that exits in
@@ -1089,7 +1129,10 @@ record's oldest fact restated on a new build model. `launch step parses: 800 lin
    the only way the self-contained build stops being an inference about deployment.
 4. **Everything above `E1` needs a guest, and the guest needs firmware this project does not have.** No property,
    instrument or channel can move that line, and the ceiling vocabulary exists to make the attempt visible when
-   someone tries.
+   someone tries. `docs/research/PS5_FIRMWARE_AND_PUP.md` now carries the direct proof for the firmware half: the
+   LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
+   credential, so the analysis resumes where the payload lives and not here.
 
-Twenty PR runs, twenty-one reported creations, two commits with a verified headless launch, one ceiling that did not move on the
+Twenty-one PR runs, twenty-two reported creations, three commits with a verified headless launch, one launch step that
+colours itself, one `build` job that stopped measuring its runner, and one ceiling that did not move on the
 application's own instruction. No window, no guest, no package; `application-builds (E1)`.

@@ -11,6 +11,25 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+
+- **Run 22 filed: the launch step's colour became its own verdict, and it is green** (`M23`, `M24`). Run
+  `46283211830` at `00fecdf` — and its push twin `46283207163` — reports step 12 `Launch PC5.exe headlessly and
+  read its own verdict` as `success` with **zero failure-level annotations** among its 30, `launch record:
+  verified`, marker `2026-11-29T16:21:26.4910961+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `process
+  created=True pid=8152 exit=0 timedOut=False`, `PC5.exe: 280576 bytes, sha256 6E320A254147EB11`, `launch step
+  parses: 827 lines, 5246 tokens`, and the sentence the instruments were built to produce: `the step's own state:
+  started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`. The record files run 38 and
+  `mechanism.the_step_colours_itself`; `not_proven` loses its "awaits a run that shows it" and gains the honest
+  replacement — the red branches have never been seen on a runner. Nothing above `application-builds (E1)` moved,
+  and the same notice repeats `ceiling: application-builds (E1); no guest of any kind ran here`.
+- **The PUP's missing payload, proven with a second instrument** (`EXP-BA`). `docs/research/PS5_FIRMWARE_AND_PUP.md`
+  rested on a CI smudge failure; it now rests on the LFS protocol itself. A `download` batch request for the
+  pointer's own `oid sha256:42ea0e5a…` / `size 1423697408` returned `HTTP 200` with
+  `objects[0].error = {"code": 404, "message": "Object does not exist on the server"}` **both unauthenticated and
+  with the repository-scoped credential** — no `actions.download` offered either way. So the store never held the
+  payload: not a missing LFS client, not a credential scope, and nothing an authorized actor could see that this
+  checkout cannot. No size, hash, `SLB2` header, package type, firmware version or build date is knowable from
+  here, the pointer's bytes are untouched as `bff449e` wrote them, and no claim about the ceiling changes.
 - **The child's stack names the call, and the managed entry point is proven** (`M23`, `M24`). Run
   `46263647769` and twin `46263642577`: `control frame-lines=5` (twin `3`), `parked child status=reported
   frame-lines=3`, `child top: 'Microsoft.WindowsAppRuntime.Bootstrap.Net!…DynamicDependency.Bootstrap
@@ -584,6 +603,19 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+
+- **A test that was measuring its runner, and the green that proved it** (`M23`). At `00fecdf` the `windows app`
+  workflow passed on both twins while the push twin's `build and verify` failed with
+  `ImportError: Failed to import test module: tests/test_tss64.py` — `AssertionError: cannot place 1048576 bytes at
+  0x40000000 for the host test (mmap returned 139645291679744)` — and the pull-request twin of the *same commit*
+  passed. The file demanded a fixed host `mmap` at module scope, and demanded it with `MAP_PRIVATE_ANONYMOUS_NOREPLACE`,
+  whose `0x100` is not Linux's `MAP_FIXED_NOREPLACE` (`0x100000`), so the kernel was free to relocate and the test
+  called the relocation a repository defect before `unittest` had collected a single case. `_slab` now asks with
+  `MAP_FIXED_NOREPLACE` first, records `HOST_RAM_ERROR` instead of raising, and the five batteries skip with the
+  host's own words — a skip that quotes the refusal, never a deleted assertion. Three cases in
+  `Tss64HostContractTests` pin all of it: no module-level `_slab`, the strict bit present, and the refusal path
+  raising `SkipTest` with the host's sentence in the reason. `Ran 25 tests OK` in that file, `Ran 1528 tests OK`
+  for the suite, and no statement about PC5 moved.
 - **The launch step's colour is now its own verdict** (`M23`, `M24`). Run `46282286945` arrived with the state
   filed inside the launch record — `started=True exit=0 timedOut=False initialized=True marker-chars=75
   record=True`, no defect clause, no tail error, both exit branches silent — and the step was still red, because
