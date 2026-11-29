@@ -279,6 +279,9 @@ def read_launch(spec: str) -> dict | None:
             trace_bytes = raw.get("corehost_trace_bytes")
             trace_tail = str(raw.get("corehost_trace_tail", ""))
             sdk_lines = [str(x) for x in (raw.get("corehost_sdk_lines") or [])]
+            managed_count = raw.get("corehost_managed_count")
+            winui = str(raw.get("corehost_winui_named", ""))
+            managed_last = str(raw.get("corehost_managed_last", ""))
             detail = ("the launch step hit its timeout, which is a runner giving up rather than an "
                       "application answering"
                       + ("; child cpu at the deadline: " + cpu if cpu else "")
@@ -287,7 +290,10 @@ def read_launch(spec: str) -> dict | None:
                       + (f"; the .NET host wrote {trace_bytes} bytes of COREHOST_TRACE"
                          f" and its tail is {trace_tail[:1200]!r}" if trace_bytes else "")
                       + (f"; the loader's own words about the SDK: {' ;; '.join(sdk_lines)[:1200]!r}"
-                         if sdk_lines else ""))
+                         if sdk_lines else "")
+                      + (f"; managed lines in the trace: {managed_count}, "
+                         f"WinUI named: {winui or 'unknown'}, last: {managed_last[:400]!r}"
+                         if managed_count is not None else ""))
     elif exit_code == 0 and initialized:
         state = "verified"
         detail = f"exit 0 with the application's own marker: {marker}"

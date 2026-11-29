@@ -1122,6 +1122,35 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertNotIn("bytes=$((", body,
                          "`$((...))` is not a PowerShell interpolation form; it yields an empty notice")
 
+    def test_the_step_asks_the_trace_whether_managed_code_ever_began(self):
+        """The seam after the loader: hostfxr writes about `managed` things when it hands over.
+
+        Run `46244990459` carried the loader's own words out of the trace — `Microsoft.WindowsAppRuntime
+        .Bootstrap.Net.dll` matched and TPA-registered, `[Microsoft.WindowsAppSDK, 1.6.240829007,
+        runtimes/win-x64/native]` being processed — and the file was 223,313 bytes on both that run and the one
+        before it, byte-identical in size, so where the trace stops is a fact rather than a sample. What it does
+        not say is whether the handover happened, and that is the boundary between "PC5 never got control" and
+        "PC5 got control and stopped before its own first statement". So the step counts the trace's `managed`
+        lines, keeps the last, and records whether `Microsoft.WinUI` was ever named.
+
+        The interpolation is a regression guard as much as a style rule: every value is computed into a
+        variable and interpolated bare, because `$(if …)` inside a string has never executed on a runner here,
+        and an untested idiom in a notice is how `bytes=` arrived empty.
+        """
+        body = self.step_body(WORKFLOW.read_text(encoding="utf-8"),
+                              "Launch PC5.exe headlessly and read its own verdict")
+        self.assertRegex(body, r"Select-String -Path \$trace -Pattern 'managed'",
+                         "the handover seam must be read out of the trace, not inferred from its size")
+        self.assertIn("corehost_managed_count = $managedCount", body,
+                      "and filed, because the step's own tail notices have been lost on two runs")
+        self.assertIn("corehost_winui_named = $winuiNamed", body, "including whether WinUI was ever named")
+        self.assertRegex(body, r"Say \"corehost managed: lines=\$\{managedCount\} winui=\$\{winuiNamed\}",
+                         "said with bare braced interpolation only")
+        for line in body.split("\n"):
+            if "corehost managed:" in line:
+                self.assertNotIn("$(", line,
+                                 "no command substitution in this notice: `$(if …)` has never run here")
+
     def test_the_step_reads_the_decisive_lines_out_of_the_trace_instead_of_quoting_its_tail(self):
         r"""A quarter of a megabyte of host trace is not evidence until something reads the right lines.
 

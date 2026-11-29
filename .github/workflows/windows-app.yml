@@ -753,6 +753,30 @@ jobs:
           Say "corehost sdk: $(Esc $sdkSays)"
           $sdkAll = (($sdkLines | Select-Object -Last 3) -join ' ;; ')
           Say "corehost sdk lines: $(Esc $sdkAll)"
+          # Run `46244990459` carried the loader's own words: it matched and TPA-registered
+          # `Microsoft.WindowsAppRuntime.Bootstrap.Net.dll` (1.6.0.0) and was processing
+          # `[Microsoft.WindowsAppSDK, 1.6.240829007, runtimes/win-x64/native]` when the trace ended — at
+          # 223,313 bytes, the same size the previous run wrote, byte for byte, which is what makes the end
+          # point a fact rather than a sample. The next seam is whether hostfxr ever handed over: it writes
+          # about `managed` things when it does, so the step counts those lines and keeps the last one, and
+          # says whether the trace ever named `Microsoft.WinUI` at all. Interpolated as bare variables,
+          # because `$(if …)` inside a string has never executed here and an untested idiom is not evidence.
+          $managed = @()
+          $winuiNamed = 'no'
+          if ($traceSeen) {
+            try {
+              $managed = @((Select-String -Path $trace -Pattern 'managed' |
+                            ForEach-Object { ([string]$_.Line).Trim() }))
+            } catch { }
+            if (@($managed | Where-Object { $_ -match 'Microsoft\.WinUI' }).Count) { $winuiNamed = 'yes' }
+          }
+          $managedCount = $managed.Count
+          $managedLast = 'none'
+          if ($managedCount) { $managedLast = $managed[$managedCount - 1] }
+          $managedLastEsc = Esc $managedLast
+          Say "corehost managed: lines=${managedCount} winui=${winuiNamed} last=${managedLastEsc}"
+          $corehostHandover = 'no managed line in the trace at all'
+          if ($managedCount) { $corehostHandover = $managedLast }
           $bytes = (Get-Item $exe).Length
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
           $started = ($procPid -ne 0) -or ($null -ne $exit)
@@ -778,6 +802,9 @@ jobs:
             corehost_trace = $trace
             corehost_trace_bytes = $traceBytes
             corehost_trace_tail = ('' + $traceTail).Substring(0, [Math]::Min(900, ('' + $traceTail).Length))
+            corehost_managed_count = $managedCount
+            corehost_winui_named = $winuiNamed
+            corehost_managed_last = ('' + $managedLast).Substring(0, [Math]::Min(400, ('' + $managedLast).Length))
             corehost_sdk_lines = @($sdkLines | ForEach-Object { ('' + $_).Substring(0, [Math]::Min(240, ('' + $_).Length)) })
             marker            = $marker
             start_threw     = $startThrew

@@ -266,6 +266,20 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertNotIn("no marker key", launch["detail"])
         self.assertFalse(launch["initialized"])
 
+    def test_the_handover_seam_reaches_the_notice_with_the_sdk_words(self):
+        # Whether the host ever handed over is the difference between "PC5 never got control" and "PC5 got
+        # control and stopped early"; it has to be readable in the annotation, since nobody can open the file.
+        launch = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                  "process_created": True, "log": "build/logs/pc5-launch.log",
+                                  "cpu_at_deadline": "609.375 ms", "log_elsewhere": [],
+                                  "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                  "corehost_trace_bytes": 223313,
+                                  "corehost_managed_count": 3, "corehost_winui_named": "no",
+                                  "corehost_managed_last": "Calling into managed entry point"})
+        self.assertIn("managed lines in the trace: 3", launch["detail"])
+        self.assertIn("WinUI named: no", launch["detail"])
+        self.assertIn("Calling into managed entry point", launch["detail"])
+
     def test_the_loader_lines_about_the_sdk_are_quoted_in_full(self):
         # The reader of a CI annotation cannot open the file, so the sentence has to carry the words
         # themselves: 1200 characters of tail (not the 300 that truncated run `46242258185` mid-path) and the
