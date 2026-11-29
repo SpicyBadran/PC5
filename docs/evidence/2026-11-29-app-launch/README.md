@@ -203,10 +203,35 @@ marked as static") is left alone deliberately: `EXP-J` already treats analyser a
 chasing it would put the one fact this run *did* establish — that this C# compiles — back into the
 unverified column for no change in behaviour.
 
-## What this record does not establish
 
-- that `PC5.exe` has been launched. Four runs have failed the launch step and none of them reached the
-  application, because the step never started; see the run `46235456801` section for the cause and its fix.
+## Run `46237827081`: the gate pays for itself on its first execution, and the diagnosis doubles
+
+| Fact | Verbatim annotation |
+|---|---|
+| the parse gate | `launch step parse error at line 19 column 37: Variable reference is not valid. ':' was not followed by a valid variable name character. Consider using ${} to delimit the name.` — and the same sentence at lines 90 and 140 |
+| its verdict | `the launch step cannot be parsed, so PC5.exe was never started by it; the run says nothing about the application` |
+| the launch step | `skipped` — the designed answer to a script that could not be validated, and the first honest verdict this step has ever produced |
+| the deliverable, as run `46237827081` filed it | `PC5.exe: 152064 bytes, sha256 B55A23FC52D9ADCF …` and `sha256 (full): ` B55A23FC52D9ADCFA64AB851B8EEC5E305BAFAFE4244C5C95BED050DCB5921C0 |
+
+Five runs, and this is the first in which the workflow said something true about the launch step instead of
+nothing. The backtick was real but it was not the whole story: three more parse defects were waiting behind
+it, all of the same shape — `Say "… at $exePathFile: the deliverable step …"`, `"… at $log: exists=…"`,
+`"… written to $out: exists=…"`. In a double-quoted PowerShell string a colon after a name opens a
+**scope-qualified variable reference**, so those colons were never punctuation; the parse aborted, the script
+was discarded, and the step could not report any of the four facts its `Say` helper exists to file.
+
+Which is the lesson worth keeping: a parse report is a **list**, and a fix that removes one entry from it has
+not removed the class. The remedy is the parser's own suggestion — brace the interpolation (`${out}`) — plus a
+lint on this host that flags a `$name:` followed by anything that cannot continue a variable name, inside a
+double-quoted string, on any non-comment line of a `pwsh` block. It deliberately leaves `$env:COMPUTERNAME`
+and the `::notice title=$label::$escaped` idiom alone, because those parse and hosted runs prove it; the lint
+was checked in both directions, three ways, before it was trusted.
+
+
+
+- that `PC5.exe` has been launched. Five runs have failed the launch step and none of them reached the
+  application, because the step never started; the run `46237827081` section names all four parse defects and
+  the gate that found them.
 - that the **new** steps work. `Build PC5.exe` is green with the headless path and the blocking
   `RunSelfCheck()` compiled in, so the C# is no longer the unverified part; the parse gate and the
   single-quoted operands are PowerShell that has never run anywhere, and `EXP-Y`, `EXP-Z` and `EXP-AA` are

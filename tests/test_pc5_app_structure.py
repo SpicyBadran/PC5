@@ -838,6 +838,33 @@ class LaunchEvidenceTests(unittest.TestCase):
                 self.fail(f"launch step line {n} has an unbalanced single quote, so the script cannot "
                           f"parse and the step will file nothing: {stripped[:70]!r}")
 
+    def test_no_pwsh_message_interpolates_a_bare_variable_before_a_colon(self):
+        """Run `46237827081` is the parse gate paying for itself, and this gate is the local half of it.
+
+        Three of the step'  "s message strings read `Say "… at $exePathFile: the deliverable step …"`. In a
+        PowerShell double-quoted string `$name:` opens a *scope-qualified* variable reference, so a colon
+        followed by a space is not punctuation — it is a malformed reference, the script does not parse, and
+        the step files nothing. That is the same silence the backtick produced (`EXP-AH`), reached from the
+        other direction, and it survived four runs until a step was added that asks the runner'  "s own
+        parser. This assertion is the version that can run here: it flags a `$name` immediately followed by
+        `:` and then anything that cannot continue a variable name, inside a double-quoted string, on a
+        non-comment line of any `pwsh` block. It deliberately ignores `$label::`, where the next character is
+        another colon, because the workflow-command idiom uses that form and hosted runs prove it parses.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        bad = []
+        for n, line in enumerate(run.split("\n"), 1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            for quoted in re.findall(r'"[^"]*"', line):
+                for m in re.finditer(r"\$[A-Za-z_][A-Za-z0-9_]*:[^A-Za-z0-9_{:]", quoted):
+                    bad.append((n, m.group(0)))
+        self.assertEqual([], bad,
+                         "PowerShell reads `$name:` as a scoped variable, so a colon after a bare "
+                         "interpolation inside double quotes aborts the parse and the step reports nothing; "
+                         "brace it — `${out}` — or move the colon outside the string")
+
     def test_the_launch_script_is_parsed_before_it_is_allowed_to_run(self):
         """The diagnosis needs the runner's own parser, because a parse error is invisible outside it.
 
@@ -1011,9 +1038,11 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertLess(write_at, guard_at,
                         "the record has to exist before any guard can end the step, or every refusal "
                         "erases the evidence that explains it")
-        self.assertIn("launch record written to $out: exists=$(Test-Path $out)", body,
-                      "and the step has to say whether its own write worked, because `not_run` in the "
-                      "record means either thing and only one of them is about PC5")
+        self.assertIn("launch record written to ${out}: exists=$(Test-Path $out)", body,
+                      "braced because a bare `$out:` inside double quotes is a malformed scope "
+                      "reference to PowerShell, and that is what silenced four runs; and the step has to "
+                      "say whether its own write worked, because `not_run` in the record means either "
+                      "thing and only one of them is about PC5")
         self.assertRegex(body, r"step_lines\s+= @\(\$script:diags",
                          "the facts it printed travel into the JSON too, so the record can be read "
                          "without the log body")

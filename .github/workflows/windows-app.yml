@@ -595,7 +595,7 @@ jobs:
           $out = Join-Path $root 'build/app-launch.json'
           $exePathFile = Join-Path $root 'build/app-exe-path.txt'
           if (-not (Test-Path $exePathFile)) {
-            Say "no build/app-exe-path.txt at $exePathFile: the deliverable step writes it, so the launch step has no measured binary to start" -Bad
+            Say "no build/app-exe-path.txt at ${exePathFile}: the deliverable step writes it, so the launch step has no measured binary to start" -Bad
             exit 1
           }
           $exe = (Get-Content $exePathFile -Raw).Trim()
@@ -666,7 +666,7 @@ jobs:
           Say "child stdout chars: $($stdout.Length)"
           $marker = ''
           $logSeen = Test-Path $log
-          Say "application log at $log: exists=$logSeen"
+          Say "application log at ${log}: exists=$logSeen"
           if ($logSeen) {
             # `-SimpleMatch`, not a regex: the marker contains dots, and a pattern that happens to match
             # anything is how a launch test starts reporting success for a crash.
@@ -716,7 +716,7 @@ jobs:
           } catch {
             $writeErr = "$($_.Exception.Message)"
           }
-          Say "launch record written to $out: exists=$(Test-Path $out) bytes=$((if (Test-Path $out) { (Get-Item $out).Length } else { 0 })) error='$(Esc $writeErr)'"
+          Say "launch record written to ${out}: exists=$(Test-Path $out) bytes=$((if (Test-Path $out) { (Get-Item $out).Length } else { 0 })) error='$(Esc $writeErr)'"
           if (-not $started) {
             Say "PC5.exe could not be started at all: this run has no launch evidence, which is a statement about the runner or the binary and never a pass" -Bad
             exit 1

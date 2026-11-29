@@ -4607,7 +4607,7 @@ run that compiled it. That pair of sentences is the honest boundary of §44.
 
 ### 44.5 A mutation harness has to defeat the bytecode cache, or it measures the wrong file
 
-Twice in this turn a mutation appeared to be missed, and the gate was fine. The sandbox' ' "s clock and the
+Twice in this turn a mutation appeared to be missed, and the gate was fine. The sandbox's clock and the
 source mtime can agree to the second, and a mutation that keeps the source the same length — replacing
 `"amber"` with `"green"` inside a `.get()` default is exactly that — leaves the restored file matching the
 cached `__pycache__/*.pyc` in both mtime and size. Python then imports the stale bytecode, the harness
@@ -4660,3 +4660,46 @@ step, and the only interpreter for it is the runner — `EXP-Y`, `EXP-Z`, `EXP-A
 steps too. The ceiling stays `application-builds (E1)`, and the 152,064-byte size shared by four different
 digests (`0D5088735EFED696`, `93702DE9C9606B79`, `1AD3B09245ADC2CB`, `832EBF10A4C5C251`) stays the standing
 reason not to read a size as an identity.
+
+## 46. The gate's first execution, and the four defects behind one exit code
+
+Recorded 2026-11-29 at the commit that braces the launch step's interpolations. §45 stopped short: the
+backtick was a real parse defect and removing it did not make the step run, because it was one of four.
+
+**Hosted facts (run `46237827081`, job `141267671118`, `windows-latest`).** `Build PC5.exe` success; core tests
+success, 54 of 54; deliverable success at 152,064 bytes with the full digest
+`B55A23FC52D9ADCFA64AB851B8EEC5E305BAFAFE4244C5C95BED050DCB5921C0` — the fifth distinct digest on that size, so
+the rule that a size is not an identity has now been paid for five times. Then:
+
+```
+[failure] launch step parse error at line 19 column 37: Variable reference is not valid. ':' was not followed by a valid variable name character. Consider using ${} to delimit the name.
+[failure] launch step parse error at line 90 column 25: (same sentence)
+[failure] launch step parse error at line 140 column 31: (same sentence)
+[failure] the launch step cannot be parsed, so PC5.exe was never started by it; the run says nothing about the application
+[notice ] launch record: not_run: the launch step named build/app-launch.json and no such file exists
+```
+
+with `Launch PC5.exe headlessly and read its own verdict` reporting `skipped`. That is the workflow saying, in
+words, on the channel a reviewer can read, that the *step* is broken — which is exactly what it could not say in
+five runs, and precisely why the launch step's status has never been evidence about PC5.
+
+**The mechanism.** PowerShell reads `$name:` inside a double-quoted string as the start of a scope-qualified
+variable reference (`$env:PATH`), so a colon followed by a space is not punctuation but a malformed reference:
+`Say "… written to $out: exists=$(Test-Path $out)…"` aborts the parse of the whole script. The fix is the
+parser's own suggestion — brace the name (`${out}`) — applied to all three sites.
+
+**The local half, and what it is not.** A lint in `LaunchEvidenceTests` now flags a `$name` followed by `:` and
+then by a character that cannot continue a variable name, inside a double-quoted string, on any non-comment line
+of a `pwsh` block in the workflow. It was probed in both directions: re-inserting `$out:` reddens it; a valid
+`$env:COMPUTERNAME` and the `::notice title=$label::$escaped` idiom stay green. `EXP-AI` records the boundary —
+a lint this narrow shortens the loop, and the runner's parser remains the authority, which is why the
+gate stays in the job rather than being replaced by the lint.
+
+**Counts.** Host suite after this change: `Ran 1484 tests OK (skipped=148)`; `LaunchEvidenceTests` is 11 cases.
+Gates: `DOCS OK` (102 files, 48 targets), `CITATIONS OK: 263`, `roadmap: OK` (43 milestones, 15 workstreams),
+`COMPLETION OK: 23.4%`, `PRESENTATION OK`.
+
+**Unchanged, on purpose.** No launch has been observed. PC5 has been started zero times under measurement, there
+is no `initialized` record, no window evidence, and no guest; the ceiling stays `application-builds (E1)`. The
+next run is the first one that can reach the application at all — and if it fails now, it will have to say so in
+PC5's own marker line or in the step's notices, not in silence.
