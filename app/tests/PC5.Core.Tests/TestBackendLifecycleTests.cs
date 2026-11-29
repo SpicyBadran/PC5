@@ -31,7 +31,11 @@ public class TestBackendLifecycleTests
 
         Assert.Equal(ExecutionState.Stopped, machine.Current);
         Assert.Equal(GuestKind.TestWorkload, running.Guest);
-        Assert.Equal(EvidenceLevel.GenericGuest, running.Level);
+        Assert.Equal(EvidenceLevel.ApplicationBuilds, running.Level);
+        // The workload no longer gets to print the E2 sentence at all: a running test backend may
+        // support exactly the E1 claim, and that is what this assertion now holds it to.
+        Assert.Equal("the PC5 application exists; no guest has been started", running.AllowableClaim());
+        Assert.DoesNotContain("a generic guest ran", running.AllowableClaim(), StringComparison.Ordinal);
         Assert.Contains("not PS5", running.AllowableClaim(), StringComparison.Ordinal);
         Assert.Contains("not PS5", backend.DisplayName, StringComparison.Ordinal);
         Assert.True(log.Contains("test workload running"));
@@ -120,8 +124,17 @@ public class TestBackendLifecycleTests
         var support = await backend.ProbeAsync();
 
         Assert.True(support.Supported);
+        // M24's line, kept exactly: the declaration is the ceiling, and the ceiling is generic-guest.
         Assert.Equal(EvidenceLevel.GenericGuest, support.Ceiling);
         Assert.Equal(EvidenceLevel.GenericGuest, backend.MaximumEvidenceLevel);
+        Assert.True(backend.MaximumEvidenceLevel < EvidenceLevel.GenuineOsBoots);
+        // EXP-BF's line, added beside it rather than instead of it: a ceiling is not a claim, and the
+        // level this backend has earned for a running workload sits below the rung it is capped at.
+        await backend.InitializeAsync(Config());
+        await backend.StartAsync();
+        var earned = await backend.GetStatusAsync();
+        Assert.Equal(EvidenceLevel.ApplicationBuilds, earned.Level);
+        Assert.True(earned.Level < backend.MaximumEvidenceLevel);
         Assert.True(backend.MaximumEvidenceLevel < EvidenceLevel.GenuineOsBoots);
     }
 

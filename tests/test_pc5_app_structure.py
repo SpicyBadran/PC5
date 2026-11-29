@@ -568,6 +568,12 @@ class ClaimTests(unittest.TestCase):
         self.assertIn("EvidenceLevel.GenericGuest", backend)
         self.assertIn("MaximumEvidenceLevel => EvidenceLevel.GenericGuest", backend,
                       "the backend must declare its own ceiling")
+        # EXP-BF's addition, kept beside the two lines above rather than in place of them: the ceiling
+        # is what M24 pins, and the earned level is what a claim sentence is built from.
+        self.assertIn("var level = EvidenceLevel.ApplicationBuilds;", backend,
+                      "a running workload must not report the guest level it is merely capped at")
+        self.assertIn("not a guest, so the level stays", backend,
+                      "and the status detail has to say which of the two it is")
 
     def test_the_build_states_its_evidence_ceiling(self):
         build_info = (CORE / "Versioning" / "BuildInfo.cs").read_text(encoding="utf-8")
@@ -1695,6 +1701,150 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("build/app-sha256.txt", body, "and it must reach the record, not only the log")
         self.assertIn('--artifact "sha256:$((Get-Content build/app-sha256.txt', run,
                       "the record carries the digest too, so prose and JSON cannot disagree about it")
+
+
+
+class GuestEvidenceTests(unittest.TestCase):
+    """EXP-BF: the ladder's E2 rung may only be reached by a guest that wrote its own completion line.
+
+    The defect this class exists to keep out was real and shipped: `Pc5TestBackend` declared
+    `EvidenceLevel.GenericGuest` while its own tick loop ran, so the E2 sentence in `Contracts.cs` —
+    `a generic guest ran under {BackendId}; this is not PS5 execution` — was printable by a process that
+    had never started a guest of any kind. The correction lowers that backend to E1 and puts the promotion
+    rule in exactly one place, in `EmulatedGuestBackend`. A test suite can pin behaviour; this gate pins
+    the *shape*, so a future edit cannot re-open the hole by accident.
+    """
+
+    CORE = REPO / "app" / "src" / "PC5.Core"
+    TEST_PROJECT = REPO / "app" / "tests" / "PC5.Core.Tests"
+
+    @staticmethod
+    def _read(path):
+        return (GuestEvidenceTests.CORE / path).read_text(encoding="utf-8")
+
+    def test_the_test_backend_earns_less_than_it_is_capped_at(self):
+        source = self._read(Path("Execution") / "Pc5TestBackend.cs")
+        self.assertIn(
+            "MaximumEvidenceLevel => EvidenceLevel.GenericGuest", source,
+            "M24 requires the shipped backend to declare the generic-guest ceiling; that line is a limit "
+            "and it stays")
+        self.assertIn(
+            "var level = EvidenceLevel.ApplicationBuilds;", source,
+            "and the *earned* level is E1: EXP-BF's correction is that a workload no longer tracks the "
+            "ceiling it happens to be capped at")
+        self.assertNotIn(
+            "? EvidenceLevel.GenericGuest : EvidenceLevel.ApplicationBuilds", source,
+            "the conditional that handed the E2 sentence to a tick loop must not come back")
+        self.assertIn("as the ceiling M24 requires of it", source,
+                      "the ceiling/earned distinction has to be written where the code lives, or the next "
+                      "reader collapses them and re-inflates the claim")
+
+    def test_the_promotion_rule_lives_in_exactly_one_place(self):
+        backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
+        self.assertIn("running && completion is not null && kind == GuestKind.GenericGuest", backend,
+                      "E2 needs a generic guest *and* an observed completion; if either half can promote "
+                      "on its own, the run is not evidence")
+        promotion_sites = [
+            path for path in (self.CORE / "Execution").glob("*.cs")
+            if "EvidenceLevel.GenericGuest" in path.read_text(encoding="utf-8")
+            and not path.name.endswith("Pc5TestBackend.cs")
+        ]
+        naming = sorted(p.name for p in promotion_sites)
+        self.assertEqual(
+            ["Contracts.cs", "EmulatorGuestBackend.cs"], naming,
+            "only the contract (which defines the rung) and the guest backend (which can earn it) may "
+            "name `GenericGuest` in PC5.Core")
+
+    def test_no_backend_can_volunteer_a_boot(self):
+        offenders = []
+        for path in (self.CORE / "Execution").glob("*.cs"):
+            text = path.read_text(encoding="utf-8")
+            for needle in ("booted = true", "BootCompleted = true", "guestBooted = true", "Level = EvidenceLevel.GenericGuest"):
+                if needle in text:
+                    offenders.append(f"{path.name}: {needle}")
+        self.assertEqual([], offenders,
+                         "a boot is an observation of the guest's output, never an assignment; the "
+                         "completion is built from a scanned line and the level is derived from it")
+
+    def test_the_completion_is_an_observation_and_not_a_flag(self):
+        contracts = self._read(Path("Execution") / "Contracts.cs")
+        start = contracts.index("record GuestCompletionEvidence")
+        record = contracts[start:start + 600]
+        for field in ("Marker", "ObservedLine", "AtUtc", "Source"):
+            self.assertIn(field, record,
+                          f"`GuestCompletionEvidence` has to carry {field}: a record a reader can audit "
+                          "needs the line, the clock and the stream it came from")
+        self.assertIn("record GuestImageEvidence", contracts,
+                      "the image being run is evidence too: path, digest, size and kind, or nothing is attributable")
+
+    def test_the_emulator_version_is_read_or_left_null(self):
+        launcher = self._read(Path("Execution") / "GuestProcess.cs")
+        backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
+        self.assertIn('startInfo.ArgumentList.Add("--version")', launcher,
+                      "the banner has to come from the binary; a version string typed into a record is "
+                      "exactly the kind of confident detail that has cost this project retracted remedies")
+        self.assertIn("emulatorVersion = banner", backend)
+        self.assertIn("version unread", backend,
+                      "and the status says so when nothing was read")
+
+    def test_the_shipped_app_checks_the_ceiling_and_the_earned_level(self):
+        self_check = (self.CORE.parent / "PC5.App" / "Diagnostics" / "StartupSelfCheck.cs").read_text(encoding="utf-8")
+        self.assertIn("engine.MaximumEvidenceLevel == EvidenceLevel.GenericGuest", self_check,
+                      "the app certifies the declared ceiling, because M24 asks for it by name")
+        self.assertIn("ceiling-is-a-limit-not-a-claim", self_check,
+                      "and it certifies the distinction too: the same engine declares E2 as its cap and "
+                      "earns E1 as its status, and a self-check that reads only one of the two cannot tell "
+                      "a limit from a claim")
+        self.assertIn("status.Level == EvidenceLevel.ApplicationBuilds", self_check)
+
+    def test_a_ps5_image_through_this_backend_is_refused_not_promoted(self):
+        backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
+        self.assertIn("GuestKind.Ps5Component or GuestKind.Ps5SystemSoftware", backend,
+                      "routing a PS5 image through an emulator must be a refusal with a reason, not a "
+                      "level the infrastructure hands out for free")
+        self.assertIn("PS5_SYSTEM_SOFTWARE_MAP.md", backend,
+                      "and the refusal has to point at the dependency analysis behind it")
+
+    def test_the_guest_tests_exist_and_name_their_own_cases(self):
+        tests = (self.TEST_PROJECT / "EmulatedGuestBackendTests.cs").read_text(encoding="utf-8")
+        for case in (
+            "AGenericGuestThatWritesItsOwnLineEarnsE2AndSaysWhatItIsNot",
+            "AWorkloadThatBootsPerfectlyIsStillNotAGuest",
+            "StartingTheEmulatorAloneIsNotABoot",
+            "ASerialFileLeftByAnEarlierRunCannotLaunderThisOne",
+            "ADigestThatDisagreesStopsTheRunBeforeTheEmulatorStarts",
+            "ASizeThatDisagreesStopsTheRunAndNamesBothNumbers",
+            "AMissingImageBlocksTheLifecycleInsteadOfInventingOne",
+            "NoImageNoMarkerAndNoKindAreEachRefusedAsConfiguration",
+            "ABackendNeverStartsAGuestBeforeItHasBeenConfigured",
+            "AGuestThatExitsEarlyReportsItsCodeAndItsLastLine",
+            "AGuestThatHangsIsKilledAndFiledAsATimeout",
+            "ACancellationKillsTheEmulatorAndFailsTheLifecycle",
+            "PAUSEAndResumeAreRefusedRatherThanSimulated",
+            "AStopWithAMonitorIsReportedAsGracefulAndLeavesNothing",
+            "AStopWithoutAMonitorIsAKillAndIsNamedAsOne",
+            "AGuestProcessThatSurvivesAKillIsFiledAsAnOrphan",
+            "AHostWithoutTheEmulatorIsUnsupportedAndCeilsAtE1",
+            "TheVersionBannerIsOnlyEverWhatWasRead",
+            "AMissingEmulatorBinaryCannotBeStartedAndSaysSo",
+            "NothingRunsAndNothingIsClaimedBeforeAnythingHappens",
+            "TheRecordCarriesGuestIdentityBackendIdentityAndImageIdentity",
+            "TheRealLauncherIsHonestAboutAHostWithNoEmulator",
+        ):
+            self.assertIn(case, tests, f"the guest contract lost its case `{case}`")
+        self.assertEqual(tests.count("[Fact]"), 22,
+                         "22 cases, all of them in the list above; a case that disappears is a rule that "
+                         "stopped being enforced, and this file has already eaten two edits by ignoring that")
+
+    def test_the_ladder_words_and_the_code_sentence_still_match(self):
+        vision = (REPO / "docs" / "PRODUCT_VISION.md").read_text(encoding="utf-8")
+        self.assertIn("`E2` a generic guest boots", vision,
+                      "the rung's definition is the thing the code sentence has to be checked against")
+        contracts = self._read(Path("Execution") / "Contracts.cs")
+        self.assertIn("a generic guest ran under {BackendId}; this is not PS5 execution", contracts,
+                      "the E2 claim string is unchanged: EXP-BF made the sentence harder to earn, it did "
+                      "not soften it")
+
 
 
 if __name__ == "__main__":

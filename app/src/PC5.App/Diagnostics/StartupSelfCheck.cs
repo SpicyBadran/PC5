@@ -105,6 +105,10 @@ public static class StartupSelfCheck
             var engine = host.Services.Resolve<IExecutionEngine>();
             Check("engine-is-the-shipped-backend", engine.Id == Pc5TestBackendId,
                 $"id={engine.Id} display='{engine.DisplayName}'");
+            // A ceiling is a limit and a claim is a result, so both are checked here and neither is
+            // inferred from the other. M24 requires the shipped backend to *declare* generic-guest; EXP-BE
+            // is what made the *status* stop handing that level out for a tick loop, and a self-check that
+            // tested only the declaration would pass on code that overstates itself.
             Check("ceiling-declared-before-use", engine.MaximumEvidenceLevel == EvidenceLevel.GenericGuest,
                 $"declared {engine.MaximumEvidenceLevel}");
 
@@ -115,7 +119,15 @@ public static class StartupSelfCheck
             var status = await engine.GetStatusAsync(cancellation).ConfigureAwait(false);
             Check("status-carries-its-own-claim",
                 status.State == ExecutionState.NotInitialized && status.Level == EvidenceLevel.ApplicationBuilds,
+                // The ceiling is E2 and the earned level is E1 in the same breath: that difference is
+                // what `ceiling-is-a-limit-not-a-claim` below exists to keep from being collapsed again.
+
                 $"state={status.State} level={status.Level} claim='{status.AllowableClaim()}'");
+            Check("ceiling-is-a-limit-not-a-claim",
+                engine.MaximumEvidenceLevel == EvidenceLevel.GenericGuest
+                && status.Level == EvidenceLevel.ApplicationBuilds,
+                $"declared ceiling={engine.MaximumEvidenceLevel} earned level={status.Level}");
+
             Check("no-guest-was-started", status.State == ExecutionState.NotInitialized,
                 $"the lifecycle is still {status.State}; a self-check that moved it would be reporting on itself");
 

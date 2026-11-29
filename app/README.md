@@ -21,14 +21,19 @@ app/
 |---|---|
 | Source exists for a core library, a Windows application and tests | yes, in this directory |
 | The core has no Windows reference | enforced by `tests/test_pc5_app_structure.py` |
-| The application builds and runs on Windows 11 | **not yet validated.** No `dotnet` exists in the environment this was written in; CI's `windows app` workflow is the first place it will be |
-| Anything PS5 executes | **no.** The only backend in the tree is `Pc5TestBackend`, named "PC5 test backend (not PS5)" in its own `DisplayName` |
+| The application builds, tests and launches on Windows 11 | **builds and tests: yes.** The hosted `windows app` workflow restores, builds and runs the core suite on `windows-latest`; 26 runs are filed at `docs/evidence/2026-11-29-app-launch/record.json`, and the run at this head is what re-verifies the two new C# files, because no host in this sandbox has a `dotnet`. **Window shown: no** — `where the parked process waits` and `the application's own window shown` are the rows that record still cannot print |
+| Anything PS5 executes | **no.** Two backends exist. `Pc5TestBackend` is named "PC5 test backend (not PS5)" in its own `DisplayName`; `EmulatedGuestBackend` (EXP-BF) drives a real emulator through the same contract and is capped by the same rule — it recognises a boot only from a marker line read back from the guest's own serial file, and refuses a PS5 system-software image with a pointer to `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md` §6. No guest has been booted through either one here |
 
 The build, test and packaging commands, and the physical-Windows procedure that proves them,
 live in [`../docs/engineering/WINDOWS_VALIDATION.md`](../docs/engineering/WINDOWS_VALIDATION.md).
 The evidence ladder this tree is graded against (`E0`…`E6`) is
 [`../docs/research/VIRTUALIZATION_BACKENDS.md`](../docs/research/VIRTUALIZATION_BACKENDS.md) and the
-milestone graph; `app/` sits at **E0** by design until a Windows job has run.
+milestone graph. `app/` was written to sit at **E0** until a Windows job had run; the hosted workflow has run, and it files
+`application-builds (E1)` — the ceiling `BuildInfo.BuildEvidenceCeiling` repeats in the binary, and still the highest
+level any claim in this directory may use. A backend's *declared ceiling* and its *earned level* are deliberately
+different numbers: `Pc5TestBackend` declares `GenericGuest` as the limit `M24` requires and earns `ApplicationBuilds`
+for a running workload, and `StartupSelfCheck` prints `ceiling-is-a-limit-not-a-claim` so the app certifies the
+difference rather than the collapse of it.
 
 ## Rules for anyone adding to this tree
 

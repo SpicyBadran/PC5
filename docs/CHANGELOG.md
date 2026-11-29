@@ -12,6 +12,24 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 
 ### Added
 
+- **EXP-BF's instrument: an emulated-guest execution backend that cannot promote itself** (source only, on
+  this branch). `app/src/PC5.Core/Execution/GuestProcess.cs` puts exactly one seam between PC5 and an
+  emulator — `IGuestLauncher`, implemented by `ProcessGuestLauncher` and by a test fake, so "the guest ran"
+  stays tied to something that started a guest — and `EmulatorGuestBackend.cs` recognises a boot *only* when
+  a line containing `configuration.BootMarker` is read back from the serial file the guest wrote, after the
+  image's size and SHA-256 are re-measured against the record. A `Ps5SystemSoftware` image is refused with a
+  pointer to the dependency analysis; `PauseAsync`/`ResumeAsync` throw rather than simulate a freeze; a guest
+  that survives `Kill()` is filed as a suspected orphan. 22 xunit cases drive the lifecycle against a fake
+  launcher that writes a real file. **Nothing was booted and no ceiling moved:** no host here compiles C# and
+  none runs an emulator (see `docs/TEST_RESULTS.md` §66 for the measurements), so the compile and the 22 cases
+  belong to the first hosted run, and the gates that do run locally pin the *shape* rather than the result.
+- **The test backend's ceiling is now a limit, and its claim is a separate number.** `Pc5TestBackend` keeps
+  `MaximumEvidenceLevel => GenericGuest`, because that is what `M24` requires it to declare, and its
+  *earned* level — the one a claim sentence is built from — is `ApplicationBuilds`. Before this it was
+  `guest == TestWorkload ? GenericGuest : ApplicationBuilds`, which let a tick loop print the shipped E2
+  sentence `a generic guest ran under test-backend`; `StartupSelfCheck` gained
+  `ceiling-is-a-limit-not-a-claim` so the app can no longer certify the collapse of the two.
+
 - **The PUP entry is now *identified*, from metadata alone** (`M25`). `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md`
   §1 registers the package-metadata model the official update flow uses — `updatelist.xml` as the authority on
   currency, the download path's `<YYYY_MMDD>/<TYPE>_<SHA256>` where `TYPE` is `sys`/`rec`/`sys_ex`, the long
@@ -633,6 +651,11 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **A shipped miscitation, corrected at its source.** `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md` §6a called the
+  generic-guest route "EXP-BE", but §7 of the same file reserves that id for the update/recovery package
+  reading and gives the guest-boot instrument the id EXP-BF; the §6a sentence, the `Pc5TestBackend` and
+  `TestBackendLifecycleTests` comments and the new `GuestEvidenceTests` docstring now name EXP-BF, and the
+  §7 row records "instrument landed, guest not yet booted" where a proposal used to sit.
 
 - **Both `build` twins agree at `bd2533e`** (`M23`). `build and verify` passed on the pull request
   (`46295617449`) and on the push (`46295609125`) — the pair that had disagreed at `00fecdf`, and was cancelled at

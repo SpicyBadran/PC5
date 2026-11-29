@@ -5496,3 +5496,36 @@ boot of PC5's own image executed by genuine firmware in an ad-hoc QEMU invocatio
 forms the E2 sentence as `a generic guest ran under {BackendId}` and there is no backend to name — the reasoning
 is written into `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md` §6a, where it also becomes the cheapest honest route to
 the rung.
+
+## 66. EXP-BF lands as source: what a gate can and cannot certify without a compiler
+
+**Command:** `python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence`; `make check`;
+`command -v dotnet`; `curl -sSI https://dot.net/v1/dotnet-install.sh`; `make iso && make boot-test` — 2026-11-29.
+
+**Result:** the guest backend is in the tree (`app/src/PC5.Core/Execution/GuestProcess.cs`,
+`EmulatorGuestBackend.cs`, 22 contract cases in `EmulatedGuestBackendTests.cs`) and `make check` is green at
+`Ran 1537 tests OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`,
+`PRESENTATION OK: 7 figures, 9 blocks, 13 status rows, 11 validation records`, `BRAND OK: 11 assets`. One
+repeatability caveat on this host, recorded because it is the kind of thing that reads as a regression: the first
+`make check` of the cycle died with `make check FAILED in 'suite' (exit 139)` at `Attack 6: reintroduce the 1
+GiB-only identity map` — an interpreter killed while mapping, inside a 3.9 GB sandbox — and the next run passed
+1537 in 116 s, while `python3 -m unittest tests.test_tss64` was `OK` twice standalone in between. The suite is
+therefore read twice before anything is concluded from it, exactly as `tools/app_evidence.py` requires of a
+segfaulting attack 6. No C# compile or xunit run backs that sentence: `dotnet` is absent, the SDK installer's host is unreachable
+(`SSL_ERROR_SYSCALL in connection to dot.net:443`), `apt-cache policy dotnet-sdk-8.0` names no candidate, and
+`qemu-system-x86_64`/`unicorn` are both missing — so the one thing this cycle changed about the ceiling is
+nothing at all, and `application-builds (E1)` is still the highest level anywhere in the record.
+
+**Interpretation:** two findings are worth more than the file count. The first is that the shipped tree
+labelled this work **EXP-BE**, while the proposal table in the research map uses that id for the
+update/recovery package reading and gives the guest-boot instrument the id **EXP-BF**; §6a's sentence and
+every comment copied from it are corrected, because an experiment citation that resolves to the wrong
+question is worse than no citation. The second is that EXP-BE's ceiling correction nearly over-corrected:
+`M24`'s acceptance line requires the shipped test backend to *declare* `generic-guest`, and a declaration of a
+ceiling is a limit, not a claim. `Pc5TestBackend.MaximumEvidenceLevel` therefore stays at
+`EvidenceLevel.GenericGuest`, while the level it *earns* in `GetStatusAsync` is now
+`EvidenceLevel.ApplicationBuilds` — which is the half that was printing the shipped E2 sentence about a tick
+loop. The self-check keeps the two apart in prose a user can read (`ceiling-declared-before-use`,
+`probe-ceiling-is-honest`, `ceiling-is-a-limit-not-a-claim`) and the xunit case asserts both, so re-inflating
+either side is a red test. The v86 re-run belongs here for one reason only: it produced a real boot of a real
+image and the record still refuses to read it as E2, because nothing in `app/` started it.

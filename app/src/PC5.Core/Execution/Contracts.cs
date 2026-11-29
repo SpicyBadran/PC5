@@ -59,6 +59,20 @@ public sealed record ExecutionConfiguration
     public string? StorageDirectory { get; init; }
     public string? FirmwarePath { get; init; }
 
+    /// <summary>
+    /// What will actually run, identified by content. A backend with no image has nothing to boot,
+    /// and it says so rather than running its own process and calling that a guest.
+    /// </summary>
+    public GuestImageEvidence? GuestImage { get; init; }
+
+    /// <summary>The line the guest must write for the lifecycle to be called a boot. It is a caller
+    /// input because only the guest knows its own completion; nothing in PC5 invents a default.</summary>
+    public string? BootMarker { get; init; }
+
+    /// <summary>How long the backend waits for that line before it calls the attempt a failure. A
+    /// timeout is a measurement of the guest, so it is declared here and enforced in the backend.</summary>
+    public TimeSpan BootTimeout { get; init; } = TimeSpan.FromMinutes(3);
+
     /// <summary>Free text naming the workload, so a log can be read years later.</summary>
     public string Label { get; init; } = "unlabelled";
 }
@@ -127,3 +141,43 @@ public readonly record struct PauseHandle(Guid Id);
 
 /// <summary>Whether this host can run this backend at all, with the reason.</summary>
 public sealed record HostSupportResult(bool Supported, string Reason, EvidenceLevel Ceiling);
+
+/// <summary>
+/// The artifact a guest backend was handed, recorded by content rather than by filename.
+///
+/// `Kind` belongs to the evidence and not to the caller's mood: it is the difference between a
+/// PC5-authored workload and a generic guest, and therefore the difference between E1 and E2.
+/// </summary>
+public sealed record GuestImageEvidence
+{
+    public required string Path { get; init; }
+
+    /// <summary>Lower-case hex, computed from the bytes that are about to run.</summary>
+    public required string Sha256 { get; init; }
+
+    public required long SizeBytes { get; init; }
+
+    public required GuestKind Kind { get; init; }
+
+    /// <summary>Where it came from, in the preparer's words: a distribution, a build target, an
+    /// owner-supplied path. A checksum a reader cannot trace is a claim with the serial number filed off.</summary>
+    public string Origin { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// The only thing that turns "a process was started" into "a guest reached its boot point": a line
+/// the guest wrote, in the stream the guest owns. It is a record about an observation, so a boolean
+/// cannot stand in for it anywhere in this tree.
+/// </summary>
+public sealed record GuestCompletionEvidence
+{
+    public required string Marker { get; init; }
+
+    /// <summary>The whole line as it was read, not the marker alone: the tail is what a reader audits.</summary>
+    public required string ObservedLine { get; init; }
+
+    public required DateTimeOffset AtUtc { get; init; }
+
+    /// <summary>Which guest stream it arrived on, verbatim: `serial`, `console`, `qmp-event`.</summary>
+    public string Source { get; init; } = "serial";
+}

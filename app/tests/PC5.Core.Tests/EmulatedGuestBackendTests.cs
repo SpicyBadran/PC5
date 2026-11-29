@@ -1,0 +1,618 @@
+using System.Security.Cryptography;
+using System.Text;
+using Pc5.Core.Errors;
+using Pc5.Core.Execution;
+using Pc5.Core.Lifecycle;
+using Xunit;
+
+namespace Pc5.Core.Tests;
+
+/// <summary>
+/// The rule E2 turns on, tested from both sides: an emulator process starting is not a boot, a
+/// host-side file is not a signal, and the only path to
+/// <see cref="EvidenceLevel.GenericGuest"/> is a generic guest writing its own completion line while
+/// the lifecycle is running. The mirror-image cases are here too — a PC5-authored workload that boots
+/// perfectly stays E1, and a guest that dies, hangs, is missing, or is corrupt is refused before it
+/// can be described as anything.
+///
+/// The fake launcher below writes into the same serial file the real one would hand to the
+/// emulator, so the backend is tested against the *stream*, not against a flag it could set itself.
+/// </summary>
+public sealed class EmulatedGuestBackendTests : IDisposable
+{
+    private const string Marker = "PC5-GUEST-BOOT-COMPLETE";
+
+    private readonly string directory;
+
+    public EmulatedGuestBackendTests()
+    {
+        directory = Path.Combine(Path.GetTempPath(), "pc5-guest-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A leftover temp directory is not a test failure, and this suite must not depend on it.
+        }
+    }
+
+    // ---------------------------------------------------------------- the promotion rule
+
+    [Fact]
+    public async Task AGenericGuestThatWritesItsOwnLineEarnsE2AndSaysWhatItIsNot()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var backend = Backend(out var machine, guestWrites: Marker + " after 3s of boot");
+        await backend.ProbeAsync();
+        await backend.InitializeAsync(Config(image));
+        await backend.StartAsync();
+
+        var status = await backend.GetStatusAsync();
+
+        Assert.Equal(ExecutionState.Running, status.State);
+        Assert.Equal(GuestKind.GenericGuest, status.Guest);
+        Assert.Equal(EvidenceLevel.GenericGuest, status.Level);
+        Assert.Equal($"a generic guest ran under {backend.Id}; this is not PS5 execution", status.AllowableClaim());
+        Assert.Equal(ExecutionState.Running, machine.Current);
+
+        // The evidence, not just the verdict: the whole guest line and when it appeared.
+        var completion = backend.Completion!;
+        Assert.Equal(Marker, completion.Marker);
+        Assert.Contains("after 3s of boot", completion.ObservedLine, StringComparison.Ordinal);
+        Assert.Equal("serial", completion.Source);
+        Assert.True(completion.AtUtc <= DateTimeOffset.UtcNow);
+        Assert.Contains(backend.EmulatorVersion!, status.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AWorkloadThatBootsPerfectlyIsStillNotAGuest()
+    {
+        var image = await WriteImageAsync(GuestKind.TestWorkload);
+        var backend = Backend(out _, guestWrites: Marker);
+        await backend.InitializeAsync(Config(image));
+        await backend.StartAsync();
+
+        var status = await backend.GetStatusAsync();
+
+        Assert.Equal(ExecutionState.Running, status.State);
+        Assert.Equal(GuestKind.TestWorkload, status.Guest);
+        Assert.Equal(EvidenceLevel.ApplicationBuilds, status.Level);
+        Assert.DoesNotContain("a generic guest ran", status.AllowableClaim(), StringComparison.Ordinal);
+        Assert.Equal("the PC5 application exists; no guest has been started", status.AllowableClaim());
+    }
+
+    [Fact]
+    public async Task StartingTheEmulatorAloneIsNotABoot()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        // The process is alive and the file holds boot chatter, but the guest has said nothing that
+        // completes it: this is the case a `booted = true` shortcut would have silently passed.
+        var backend = Backend(out var machine, guestWrites: "SeaBIOS want to boot from CD");
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromMilliseconds(40)));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(ExecutionState.Failed, machine.Current);
+        Assert.Equal(Pc5ErrorCategory.Capability, failure.Category);
+        Assert.Contains("within", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("PC5-GUEST-BOOT-COMPLETE", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("SeaBIOS want to boot from CD", failure.Message, StringComparison.Ordinal);
+        var status = await backend.GetStatusAsync();
+        Assert.Equal(EvidenceLevel.ApplicationBuilds, status.Level);
+        Assert.Equal(GuestKind.None, status.Guest);
+        Assert.Null(backend.Completion);
+    }
+
+    [Fact]
+    public async Task ASerialFileLeftByAnEarlierRunCannotLaunderThisOne()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var serial = Path.Combine(directory, "serial.log");
+        // A previous run's marker sitting in the file is the cheapest way for a backend to "boot" a
+        // guest that never ran, so initialization clears the log and this test holds it to that.
+        await File.WriteAllTextAsync(serial, Marker + " left by a previous run\n");
+        var backend = Backend(out var machine, guestWrites: null, serialPath: serial);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromMilliseconds(40)));
+
+        Assert.DoesNotContain(Marker, await File.ReadAllTextAsync(serial), StringComparison.Ordinal);
+        await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+        Assert.NotEqual(ExecutionState.Running, machine.Current);
+        Assert.Null(backend.Completion);
+    }
+
+    // ---------------------------------------------------------------- identity and integrity of the image
+
+    [Fact]
+    public async Task ADigestThatDisagreesStopsTheRunBeforeTheEmulatorStarts()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var tampered = image with { Sha256 = new string('a', 64) };
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.InitializeAsync(Config(tampered)));
+
+        Assert.Equal(Pc5ErrorCategory.Storage, failure.Category);
+        Assert.Contains("hashes to", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task ASizeThatDisagreesStopsTheRunAndNamesBothNumbers()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var tampered = image with { SizeBytes = image.SizeBytes + 4096 };
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.InitializeAsync(Config(tampered)));
+
+        Assert.Contains("bytes", failure.Message, StringComparison.Ordinal);
+        Assert.True(launcher.Started.Count == 0);
+    }
+
+    [Fact]
+    public async Task AMissingImageBlocksTheLifecycleInsteadOfInventingOne()
+    {
+        var missing = new GuestImageEvidence
+        {
+            Path = Path.Combine(directory, "not-here.iso"),
+            Sha256 = new string('b', 64),
+            SizeBytes = 1,
+            Kind = GuestKind.GenericGuest,
+            Origin = "the file that is not on this host",
+        };
+        var backend = Backend(out var machine, guestWrites: Marker);
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.InitializeAsync(Config(missing)));
+
+        Assert.Equal(Pc5ErrorCategory.BlockedOnInput, failure.Category);
+        Assert.Equal(ExecutionState.Blocked, machine.Current);
+        Assert.Contains("not present", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NoImageNoMarkerAndNoKindAreEachRefusedAsConfiguration()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+
+        var noImage = new EmulatedGuestBackend(Options(), new FakeLauncher());
+        var first = await Assert.ThrowsAsync<Pc5Exception>(async () => await noImage.InitializeAsync(new ExecutionConfiguration
+        {
+            BackendId = "qemu-ovmf",
+            BootMarker = Marker,
+        }));
+        Assert.Equal(Pc5ErrorCategory.Configuration, first.Category);
+
+        var noMarker = new EmulatedGuestBackend(Options(), new FakeLauncher());
+        var second = await Assert.ThrowsAsync<Pc5Exception>(async () => await noMarker.InitializeAsync(new ExecutionConfiguration
+        {
+            BackendId = "qemu-ovmf",
+            GuestImage = image,
+        }));
+        Assert.Equal(Pc5ErrorCategory.Configuration, second.Category);
+        Assert.Contains("boot marker", second.Message, StringComparison.Ordinal);
+
+        var noKind = new EmulatedGuestBackend(Options(), new FakeLauncher());
+        var third = await Assert.ThrowsAsync<Pc5Exception>(async () => await noKind.InitializeAsync(
+            Config(image with { Kind = GuestKind.None })));
+        Assert.Contains("guest kind", third.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ABackendNeverStartsAGuestBeforeItHasBeenConfigured()
+    {
+        var backend = Backend(out var machine, guestWrites: Marker);
+
+        await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(ExecutionState.NotInitialized, machine.Current);
+    }
+
+    // ---------------------------------------------------------------- the guest that does not come up
+
+    [Fact]
+    public async Task AGuestThatExitsEarlyReportsItsCodeAndItsLastLine()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var backend = Backend(out var machine, guestWrites: null, exitsBeforeMarker: true, exitCode: 3,
+            prefill: "boot: no bootable device found");
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromSeconds(5)));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(ExecutionState.Failed, machine.Current);
+        Assert.Contains("code 3", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("no bootable device found", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AGuestThatHangsIsKilledAndFiledAsATimeout()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(
+            Options() with { GracefulShutdownTimeout = TimeSpan.FromMilliseconds(20), KillWaitTimeout = TimeSpan.FromMilliseconds(20) },
+            launcher);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromMilliseconds(40)));
+        await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        var process = launcher.Started.Single();
+        Assert.True(process.Killed);
+        Assert.False(backend.SuspectedOrphan);
+    }
+
+    [Fact]
+    public async Task ACancellationKillsTheEmulatorAndFailsTheLifecycle()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        using var cancellation = new CancellationTokenSource();
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromSeconds(30)));
+
+        var started = backend.StartAsync(cancellation.Token);
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await started);
+
+        Assert.True(launcher.Started.Single().Killed);
+    }
+
+    // ---------------------------------------------------------------- teardown, orphan and the refused pause
+
+    [Fact]
+    public async Task PAUSEAndResumeAreRefusedRatherThanSimulated()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var backend = Backend(out _, guestWrites: Marker);
+        await backend.InitializeAsync(Config(image));
+        await backend.StartAsync();
+
+        var pause = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.PauseAsync());
+        Assert.Contains("freeze", pause.Message, StringComparison.Ordinal);
+        var resume = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.ResumeAsync(new PauseHandle(Guid.NewGuid())));
+        Assert.Contains("no pause", resume.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AStopWithAMonitorIsReportedAsGracefulAndLeavesNothing()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher(monitorOnStdin: true);
+        var backend = new EmulatedGuestBackend(Options() with { MonitorOnStdin = true }, launcher);
+        await backend.InitializeAsync(Config(image));
+        await backend.StartAsync();
+        await backend.StopAsync();
+
+        var process = launcher.Started.Single();
+        Assert.True(process.GraceRequested);
+        Assert.False(process.Killed);
+        Assert.False(backend.SuspectedOrphan);
+        Assert.Equal(ExecutionState.Stopped, (await backend.GetStatusAsync()).State);
+    }
+
+    [Fact]
+    public async Task AStopWithoutAMonitorIsAKillAndIsNamedAsOne()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        await backend.InitializeAsync(Config(image));
+        await backend.StartAsync();
+        await backend.StopAsync();
+
+        var process = launcher.Started.Single();
+        Assert.False(process.GraceRequested);
+        Assert.True(process.Killed);
+        Assert.False(process.ShutdownWasGraceful);
+        Assert.False(backend.SuspectedOrphan);
+        Assert.DoesNotContain("graceful", (await backend.GetStatusAsync()).Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AGuestProcessThatSurvivesAKillIsFiledAsAnOrphan()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(
+            Options() with { GracefulShutdownTimeout = TimeSpan.FromMilliseconds(10), KillWaitTimeout = TimeSpan.FromMilliseconds(10) },
+            launcher);
+        await backend.InitializeAsync(Config(image));
+        await backend.StartAsync();
+        launcher.Started.Single().RefusesToDie = true;
+        await backend.StopAsync();
+
+        Assert.True(backend.SuspectedOrphan);
+        Assert.Contains("still alive", (await backend.GetStatusAsync()).Detail, StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------- the probe, and what it may report
+
+    [Fact]
+    public async Task AHostWithoutTheEmulatorIsUnsupportedAndCeilsAtE1()
+    {
+        var launcher = new FakeLauncher { VersionBanner = null };
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+
+        var support = await backend.ProbeAsync();
+
+        Assert.False(support.Supported);
+        Assert.Equal(EvidenceLevel.ApplicationBuilds, support.Ceiling);
+        Assert.Contains("did not answer", support.Reason, StringComparison.Ordinal);
+        Assert.Null(backend.EmulatorVersion);
+        var status = await backend.GetStatusAsync();
+        Assert.Equal(ExecutionState.Unsupported, status.State);
+        Assert.Equal(GuestKind.None, status.Guest);
+    }
+
+    [Fact]
+    public async Task TheVersionBannerIsOnlyEverWhatWasRead()
+    {
+        var launcher = new FakeLauncher { VersionBanner = "QEMU emulator version 11.0.2" };
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+
+        var support = await backend.ProbeAsync();
+
+        Assert.True(support.Supported);
+        Assert.Equal("QEMU emulator version 11.0.2", backend.EmulatorVersion);
+        Assert.Equal("QEMU emulator version 11.0.2", support.Reason);
+    }
+
+    [Fact]
+    public async Task AMissingEmulatorBinaryCannotBeStartedAndSaysSo()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher { ThrowOnStart = "qemu-system-x86_64: not found" };
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        await backend.InitializeAsync(Config(image));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.BackendUnavailable, failure.Category);
+        Assert.Equal(ExecutionState.Failed, (await backend.GetStatusAsync()).State);
+    }
+
+    [Fact]
+    public async Task NothingRunsAndNothingIsClaimedBeforeAnythingHappens()
+    {
+        var backend = Backend(out _, guestWrites: Marker);
+
+        var status = await backend.GetStatusAsync();
+
+        Assert.Equal(ExecutionState.NotInitialized, status.State);
+        Assert.Equal(GuestKind.None, status.Guest);
+        Assert.Equal(EvidenceLevel.ApplicationBuilds, status.Level);
+        Assert.Equal("the PC5 application exists; no guest has been started", status.AllowableClaim());
+        Assert.Null(backend.Completion);
+    }
+
+    [Fact]
+    public async Task TheRecordCarriesGuestIdentityBackendIdentityAndImageIdentity()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var backend = Backend(out _, guestWrites: Marker);
+        await backend.ProbeAsync();
+        await backend.InitializeAsync(Config(image));
+        await backend.StartAsync();
+
+        var status = await backend.GetStatusAsync();
+
+        Assert.Equal("qemu-ovmf", status.BackendId);
+        Assert.Contains(image.Sha256[..16], status.Detail, StringComparison.Ordinal);
+        Assert.Contains("GenericGuest", status.Detail, StringComparison.Ordinal);
+        Assert.Contains(backend.EmulatorVersion!, status.Detail, StringComparison.Ordinal);
+        Assert.StartsWith("emulated guest backend (not PS5)", backend.DisplayName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheRealLauncherIsHonestAboutAHostWithNoEmulator()
+    {
+        // The integration half, executable anywhere: the *real* launcher is used, and on a host with
+        // no emulator it must report that instead of reporting a boot. When an emulator is present
+        // (CI, or a developer box with `PC5_GUEST_QEMU` pointing at one) the same assertion holds:
+        // reading a banner is not a guest run, so the lifecycle stays where the probe left it.
+        var options = Options() with
+        {
+            Executable = Environment.GetEnvironmentVariable("PC5_GUEST_QEMU") ?? "pc5-emulator-that-is-not-installed",
+        };
+        var backend = new EmulatedGuestBackend(options, new ProcessGuestLauncher());
+
+        var support = await backend.ProbeAsync();
+
+        Assert.NotNull(support);
+        if (support.Supported)
+        {
+            // No assertion here that the banner *starts with* "QEMU": the variable can point at any
+            // emulator binary, and a test that fails because someone's `qemu-system-x86_64` prints a
+            // different first word would be a test about the host, not about PC5.
+            Assert.NotNull(backend.EmulatorVersion);
+            Assert.True(support.Ceiling <= EvidenceLevel.GenericGuest);
+            Assert.Null(backend.Completion);
+            var status = await backend.GetStatusAsync();
+            Assert.Contains(backend.EmulatorVersion!, status.Detail, StringComparison.Ordinal);
+            Assert.Equal(ExecutionState.NotInitialized, status.State);
+        }
+        else
+        {
+            Assert.False(support.Supported);
+            Assert.Equal(EvidenceLevel.ApplicationBuilds, support.Ceiling);
+            Assert.Equal(ExecutionState.Unsupported, (await backend.GetStatusAsync()).State);
+            Assert.Null(backend.EmulatorVersion);
+        }
+    }
+
+    // ---------------------------------------------------------------- fixtures
+
+    private EmulatedGuestOptions Options() => new()
+    {
+        BackendId = "qemu-ovmf",
+        DisplayName = "emulated guest backend (not PS5)",
+        Executable = "qemu-system-x86_64",
+        SerialLogPath = Path.Combine(directory, "serial-" + Guid.NewGuid().ToString("N") + ".log"),
+        PollInterval = TimeSpan.FromMilliseconds(2),
+        GracefulShutdownTimeout = TimeSpan.FromMilliseconds(50),
+        KillWaitTimeout = TimeSpan.FromMilliseconds(50),
+    };
+
+    private EmulatedGuestBackend Backend(
+        out ExecutionStateMachine machine,
+        string? guestWrites,
+        bool exitsBeforeMarker = false,
+        int? exitCode = null,
+        string? prefill = null,
+        string? serialPath = null)
+    {
+        var options = Options();
+        if (serialPath is not null)
+        {
+            options = options with { SerialLogPath = serialPath };
+        }
+
+        machine = new ExecutionStateMachine();
+        return new EmulatedGuestBackend(
+            options,
+            new FakeLauncher
+            {
+                GuestLine = guestWrites,
+                ExitsBeforeMarker = exitsBeforeMarker,
+                ExitCode = exitCode,
+                Prefill = prefill,
+            },
+            machine);
+    }
+
+    private ExecutionConfiguration Config(
+        GuestImageEvidence image,
+        TimeSpan? bootTimeout = null) => new()
+    {
+        BackendId = "qemu-ovmf",
+        GuestMemoryMiB = 128,
+        GuestProcessors = 1,
+        Label = "unit-test-guest",
+        GuestImage = image,
+        BootMarker = Marker,
+        BootTimeout = bootTimeout ?? TimeSpan.FromSeconds(5),
+    };
+
+    private async Task<GuestImageEvidence> WriteImageAsync(GuestKind kind)
+    {
+        var path = Path.Combine(directory, "guest-" + Guid.NewGuid().ToString("N") + ".iso");
+        var bytes = Encoding.UTF8.GetBytes("PC5 unit-test guest image; not a firmware package.\n");
+        await File.WriteAllBytesAsync(path, bytes);
+        return new GuestImageEvidence
+        {
+            Path = path,
+            Sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+            SizeBytes = bytes.LongLength,
+            Kind = kind,
+            Origin = "the xunit fixture itself",
+        };
+    }
+
+    private sealed class FakeLauncher : IGuestLauncher
+    {
+        public string? VersionBanner { get; init; } = "QEMU emulator version 11.0.2 (fake)";
+        public string? GuestLine { get; init; }
+        public string? Prefill { get; init; }
+        public bool ExitsBeforeMarker { get; init; }
+        public int? ExitCode { get; init; }
+        public string? ThrowOnStart { get; init; }
+        public bool MonitorOnStdin { get; init; }
+        public List<FakeGuestProcess> Started { get; } = new();
+
+        public IGuestProcess Start(GuestProcessSpec spec)
+        {
+            if (ThrowOnStart is not null)
+            {
+                throw new Pc5Exception(Pc5ErrorCategory.BackendUnavailable, ThrowOnStart, "install the emulator");
+            }
+
+            if (Prefill is not null)
+            {
+                File.AppendAllText(spec.SerialLogPath, Prefill + "\n");
+            }
+
+            var process = new FakeGuestProcess(spec.SerialLogPath, MonitorOnStdin || spec.MonitorOnStdin)
+            {
+                Alive = !ExitsBeforeMarker,
+                ExitCode = ExitsBeforeMarker ? ExitCode ?? 1 : ExitCode,
+            };
+            if (GuestLine is not null)
+            {
+                File.AppendAllText(spec.SerialLogPath, GuestLine + "\n");
+            }
+
+            Started.Add(process);
+            return process;
+        }
+
+        public string? ReadVersion(string executable) => VersionBanner;
+    }
+
+    private sealed class FakeGuestProcess : IGuestProcess
+    {
+        private readonly string serialPath;
+        private readonly bool monitorWired;
+
+        internal FakeGuestProcess(string serialPath, bool monitorWired)
+        {
+            this.serialPath = serialPath;
+            this.monitorWired = monitorWired;
+        }
+
+        public int ProcessId => 424242;
+
+        public bool Alive { get; internal set; } = true;
+
+        public int? ExitCode { get; internal set; }
+
+        public bool Killed { get; private set; }
+
+        public bool GraceRequested { get; private set; }
+
+        public bool RefusesToDie { get; internal set; }
+
+        public bool ShutdownWasGraceful => GraceRequested && !Killed;
+
+        /// <summary>The fake answers exactly one question: is the process still there? It never
+        /// volunteers an exit, which is what makes the no-monitor case below end in a kill.</summary>
+        public Task<bool> WaitExitAsync(TimeSpan timeout, CancellationToken cancellationToken = default) =>
+            Task.FromResult(!Alive);
+
+        public void RequestGracefulShutdown()
+        {
+            if (!monitorWired)
+            {
+                return;
+            }
+
+            GraceRequested = true;
+
+            // A wired monitor answers, and the guest ends itself: that is the only path the backend is
+            // allowed to call graceful.
+            Alive = false;
+        }
+
+        public void Kill()
+        {
+            Killed = true;
+            if (RefusesToDie)
+            {
+                File.AppendAllText(serialPath, "guest did not react to the kill\n");
+                return;
+            }
+
+            Alive = false;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}

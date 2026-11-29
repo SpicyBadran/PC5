@@ -10,9 +10,16 @@ namespace Pc5.Core.Execution;
 /// mistaken for the objective: it runs a PC5-authored workload that exercises the
 /// lifecycle, the state machine, logging, cancellation and teardown.
 ///
-/// It reports <see cref="EvidenceLevel.GenericGuest"/> at best and
-/// <see cref="GuestKind.TestWorkload"/> always. It has no code path that can enter a state
-/// claiming a PlayStation, and its status string says "not PS5 execution" every time.
+/// It reports <see cref="GuestKind.TestWorkload"/> always, and — since EXP-BF —
+/// <see cref="EvidenceLevel.ApplicationBuilds"/> as the level it has *earned*, while still *declaring*
+/// <see cref="EvidenceLevel.GenericGuest"/> as the ceiling M24 requires of it. Keeping those two apart
+/// is the whole point: the ceiling is the highest level the type may never exceed, and the earned level
+/// is what its status may put in a claim sentence. Before EXP-BF the earned level tracked the ceiling, so
+/// a running tick loop printed the shipped E2 sentence (`a generic guest ran under test-backend`) about a
+/// process that had never started a guest of any kind. A workload is not a guest. The only backend in the
+/// tree that can reach that rung is <see cref="EmulatedGuestBackend"/>, which demands a real image, a
+/// declared boot marker and a line the guest itself wrote. This type still has no code path that can
+/// enter a state claiming a PlayStation, and its status string says "not PS5 execution" every time.
 /// </summary>
 public sealed class Pc5TestBackend : IExecutionEngine
 {
@@ -46,6 +53,11 @@ public sealed class Pc5TestBackend : IExecutionEngine
 
     public string DisplayName => "PC5 test backend (not PS5)";
 
+    /// <summary>The ceiling M24 requires this backend to declare before anything can select it, and a
+    /// ceiling is a limit rather than a claim: it says this backend can never produce E3 or above. What the
+    /// backend has actually earned is a different question, and it is answered in <see cref="GetStatusAsync"/>,
+    /// where a running workload is E1. EXP-BF corrected that half and left this one alone, because the
+    /// acceptance line is "declares generic-guest" and a limit must stay above the claims under it.</summary>
     public EvidenceLevel MaximumEvidenceLevel => EvidenceLevel.GenericGuest;
 
     /// <summary>The lifecycle the backend drove, exposed so a test can assert the exact edges.</summary>
@@ -56,7 +68,8 @@ public sealed class Pc5TestBackend : IExecutionEngine
     public Task<HostSupportResult> ProbeAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(new HostSupportResult(
             Supported: true,
-            Reason: "the test backend needs no host feature beyond a .NET process",
+            Reason: "the test backend needs no host feature beyond a .NET process; the ceiling it reports "
+                    + "is the highest level it may never exceed, not a level it has earned",
             Ceiling: EvidenceLevel.GenericGuest));
 
     public async Task InitializeAsync(ExecutionConfiguration configuration, CancellationToken cancellationToken = default)
@@ -134,14 +147,21 @@ public sealed class Pc5TestBackend : IExecutionEngine
         var guest = machine.Current == ExecutionState.Running || machine.Current == ExecutionState.Paused
             ? GuestKind.TestWorkload
             : GuestKind.None;
-        var level = guest == GuestKind.TestWorkload ? EvidenceLevel.GenericGuest : EvidenceLevel.ApplicationBuilds;
+        // The earned level, and the half that was wrong before EXP-BF: this used to be
+        // `guest == TestWorkload ? GenericGuest : ApplicationBuilds`, which let a tick loop print the
+        // shipped E2 sentence (`a generic guest ran under test-backend`) about a process that had never
+        // started a guest. A ceiling may sit at E2; a claim may not be handed out without an image, a
+        // boot marker and a line the guest itself wrote. `EmulatedGuestBackend` is where that evidence
+        // can be produced, and it is the only type in the tree that can reach this level.
+        var level = EvidenceLevel.ApplicationBuilds;
         return Task.FromResult(new ExecutionStatus
         {
             State = machine.Current,
             Guest = guest,
             Level = level,
             BackendId = Id,
-            Detail = $"test backend '{DisplayName}': workload ticks={ticks}; guest kind {guest}",
+            Detail = $"test backend '{DisplayName}': workload ticks={ticks}; {guest} is a PC5-authored workload, "
+                   + $"not a guest, so the level stays {level}",
         });
     }
 

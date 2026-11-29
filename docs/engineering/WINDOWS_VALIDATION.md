@@ -40,6 +40,15 @@ answers a *deployment* question, because CI has no desktop and no second machine
 carry over is named by `docs/evidence/2026-11-29-app-launch/record.json`: pick the run whose size and
 digest pair you can match on the target box, and write that run id on the sheet before you start.
 
+**What the headless self-check must print, and what it must not.** Run `PC5.exe --selfcheck
+--diagnostics` first, and read three lines before the summary: `ceiling-declared-before-use`,
+`probe-ceiling-is-honest` and `ceiling-is-a-limit-not-a-claim`. They are the ones EXP-BF changed, and they
+check two different things on purpose — the shipped backend *declares* `generic-guest` as its ceiling (the
+limit `M24` asks for) while the level it has *earned* stays `application-builds`, so a passing run says the
+app knows the difference between the highest level it may never exceed and the level it may print. A box that
+reports both lines as passing with `level=generic-guest` in the status is the inflation back again, whatever
+the summary says; `ok=true` alone does not exclude it, which is why the detail is what you are reading.
+
 **What to prepare.** A Windows 11 x64 host (or a fresh VM of it) that has never installed the Windows
 App Runtime, never run `winget install Microsoft.WindowsAppRuntime*`, and has no PC5 on it. Take the
 `PC5.exe` from a specific workflow run — the run id, the commit and the digest are the record, and the

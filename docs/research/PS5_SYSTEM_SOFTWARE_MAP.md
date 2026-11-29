@@ -200,7 +200,7 @@ guest*: an ad-hoc QEMU invocation in a workflow step has no `BackendId` to inter
 sentence cannot be formed honestly. Read the other way, the same table is the cheapest route to E2
 that this project has: take the harness that already boots under genuine firmware, and drive it
 through the `IExecutionEngine` backend so that the shipped claim string becomes printable with a real
-identifier in it. That is EXP-BE, and it is why §6 places `[first GENERIC guest boots]` behind the
+identifier in it. That is EXP-BF, and it is why §6 places `[first GENERIC guest boots]` behind the
 capability measurement rather than behind the firmware reading — the firmware half is already green.
 
 Nothing above is a claim that E2 is close. `IdentifiedComponent` (E3) and beyond still require PS5
@@ -216,7 +216,7 @@ print and the finding the record will keep.
 | EXP-BC | can the intended backend express the HV-facing primitives at all? | a capability probe on a real host: SVM availability, NPT, MSR/CR interception, GMET | every capability answered `yes`/`no`/`unknown` **from a measurement**, never from a marketing page — the same rule as `unknown` in the app's host probe |
 | EXP-BD | is there any host-side equivalent of `xotext`/NPT bit 58? | the same probe, plus a documented negative result if none exists | a *negative* answer recorded as a result and fed to `EXECUTION_FEASIBILITY.md`, not quietly dropped |
 | EXP-BE | what does the update/recovery flow actually require of a package? | read `Secure_Loader`, `Safe_Mode`, `System_Software_Installation`, `Filesystem`; then one page of notes keyed to §1's fields | each note carries the page revision read and a confidence, and no note claims a stage was reproduced |
-| EXP-BF | can a *generic* guest boot under the backend chosen in EXP-BC? | the OVMF harness of §6a, driven through `IExecutionEngine` so a real `BackendId` exists | **E2 and nothing more**; the record must call it a generic guest, and any temptation to name the rung `launch-observed` or similar is refused by the gates already in `test_pc5_app_structure.py` |
+| EXP-BF | **instrument landed, guest not yet booted** — see `docs/EXPERIMENTS.md`. Can a *generic* guest boot under the backend chosen in EXP-BC? | the OVMF harness of §6a, driven through `IExecutionEngine` so a real `BackendId` exists | **E2 and nothing more**; the record must call it a generic guest, and any temptation to name the rung `launch-observed` or similar is refused by the gates already in `test_pc5_app_structure.py` |
 
 ## 8. What this file does not change
 
