@@ -275,10 +275,36 @@ class LaunchRecordTests(unittest.TestCase):
                                   "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
                                   "corehost_trace_bytes": 223313,
                                   "corehost_managed_count": 3, "corehost_winui_named": "no",
+                                  "corehost_tpa_winui": "no",
                                   "corehost_managed_last": "Calling into managed entry point"})
-        self.assertIn("managed lines in the trace: 3", launch["detail"])
-        self.assertIn("WinUI named: no", launch["detail"])
+        self.assertIn("host-trace lines mentioning 'managed': 3", launch["detail"])
+        self.assertIn("a loose count", launch["detail"],
+                      "the notice must say what the pattern cannot answer, not let the number imply it")
+        self.assertIn("was in the list the host handed the runtime: no", launch["detail"])
         self.assertIn("Calling into managed entry point", launch["detail"])
+
+    def test_the_runtime_log_exists_is_the_handover_answer_and_absence_is_not_a_pc5_verdict(self):
+        # `coreclr_log_bytes: 0` means the runtime never started; that sentence must be about hostfxr, and
+        # must not be allowed to read as "PC5 failed to initialize" — the application was never launched.
+        absent = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                  "process_created": True, "log": "build/logs/pc5-launch.log",
+                                  "cpu_at_deadline": "765.625 ms", "log_elsewhere": [],
+                                  "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                  "corehost_trace_bytes": 223313, "coreclr_log_bytes": 0,
+                                  "coreclr_sdk_lines": "none", "coreclr_last": "no log"})
+        self.assertIn("CoreCLR's own startup log: 0 bytes", absent["detail"])
+        self.assertIn("the runtime was never launched, so the wait is inside hostfxr", absent["detail"])
+        self.assertFalse(absent["initialized"])
+        present = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                   "process_created": True, "log": "build/logs/pc5-launch.log",
+                                   "cpu_at_deadline": "765.625 ms", "log_elsewhere": [],
+                                   "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                   "corehost_trace_bytes": 223313, "coreclr_log_bytes": 40960,
+                                   "coreclr_sdk_lines": "yes",
+                                   "coreclr_last": "Attempting load of Microsoft.WinUI.dll"})
+        self.assertIn("40960 bytes", present["detail"])
+        self.assertIn("Attempting load of Microsoft.WinUI.dll", present["detail"])
+        self.assertIn("the wait is after the handover", present["detail"])
 
     def test_the_loader_lines_about_the_sdk_are_quoted_in_full(self):
         # The reader of a CI annotation cannot open the file, so the sentence has to carry the words

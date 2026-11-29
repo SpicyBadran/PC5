@@ -11,6 +11,24 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **Hostfxr finished its own work for the fourth identical byte count, a probe was retired for saying more than its
+  pattern could see, and one commit built two different binaries**: tenth run (`M23`, `M24`). Run `46246196080` at
+  `1449566`, gate green (`launch step parses: 290 lines, 1717 tokens`): hostfxr processed `[Microsoft.WindowsAppSDK,
+  1.6.240829007, runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll]`, matched that DLL in the deps
+  directory and printed `Property TRUSTED_PLATFORM_ASSEMBLIES = …` (which contains this build's
+  `Microsoft.WinUI.dll`) before its breadcrumb block — at 223313 bytes, as in the three runs before it, from four
+  different processes. `child cpu at the deadline: 765.625 ms` on the PR run, `734.375 ms` on its twin. The probe
+  this commit installed to answer "was managed code entered" failed usefully: `managed lines in the trace: 8, WinUI
+  named: yes` counted the host's assembly-list dump, the longest line in the file, so the notice now calls itself a
+  loose count, quotes its match, and the handover moved to `DOTNET_LogFile` (CoreCLR cannot write a startup log
+  before it is started), filed as four record keys and never yet executed. The twin is what made this run worth
+  reading twice: same commit `1449566`, same 152,064-byte `PC5.exe`, **different digests** (`5C616DD6165BFBB7` against
+  `8008AB01B2982506`), and traces that part at offset 150 over a per-process `HOST_RUNTIME_CONTRACT` address — so
+  what is deterministic is the stopping point, not the bytes, and a digest identifies an output rather than a
+  commit (`EXP-AM` for the notice channel, `EXP-AN` for the probe). Tests hold both: `LaunchEvidenceTests` pins the
+  pattern-to-claim tie and the refusal phrases; `LaunchRecordTests` requires a zero-byte runtime log to be read as
+  "the wait is inside hostfxr", never as a verdict on PC5. `Ran 1497 tests OK (skipped=148)`; core 54 of 54 on both
+  hosts. No launch observed, no marker, no window, no guest; ceiling `application-builds (E1)`.
 - **The loader found the runtime and the child parked anyway**: the eighth run, a retired explanation, and a
   channel property measured twice (`M23`, `M24`). Run `46242258185` at `921041d` came back with the gate green
   (`launch step parses: 244 lines, 1384 tokens`) and the recorder's notice carrying hostfxr's own words: `the

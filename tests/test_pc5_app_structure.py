@@ -1144,8 +1144,20 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("corehost_managed_count = $managedCount", body,
                       "and filed, because the step's own tail notices have been lost on two runs")
         self.assertIn("corehost_winui_named = $winuiNamed", body, "including whether WinUI was ever named")
-        self.assertRegex(body, r"Say \"corehost managed: lines=\$\{managedCount\} winui=\$\{winuiNamed\}",
-                         "said with bare braced interpolation only")
+        self.assertRegex(body, r'Say "corehost managed: lines=\$\{managedCount\} winui-in-tpa=\$\{tpaWinui\}',
+                         "said with bare braced interpolation, and named for what it measures")
+        # Run `46246196080` is the reason these two lines exist: the bare pattern `managed` matched the host's
+        # TRUSTED_PLATFORM_ASSEMBLIES dump, so `managed lines: 8` was a measurement of line length. A probe may
+        # only be described by what its pattern can see.
+        self.assertIn("$l -match 'TRUSTED_PLATFORM_ASSEMBLIES' -and $l -match 'Microsoft\\.WinUI\\.dll'", body,
+                      "the TPA claim must be tied to the line that actually supports it")
+        self.assertIn("$psi.EnvironmentVariables['DOTNET_LogFile'] = $clrLog", body,
+                      "and the handover question must be asked of CoreCLR, which cannot log before it starts")
+        self.assertIn("$psi.EnvironmentVariables['DOTNET_LogLevel'] = '3'", body,
+                      "at a level that records loader traffic without a full verbose dump")
+        self.assertIn("coreclr_log_bytes = $clrBytes", body, "filed, not only said")
+        self.assertRegex(body, r"'Could not load', 'File not found'",
+                         "the loader's own refusals are what the log is searched for")
         for line in body.split("\n"):
             if "corehost managed:" in line:
                 self.assertNotIn("$(", line,

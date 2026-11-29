@@ -4853,5 +4853,85 @@ no mechanism claimed; the practice that follows is to sweep caches, then run the
 re-run before believing a red that names no file. With the tree as committed `make check` is green twice in a
 row, and `evidence/usb-descriptor-remediation-v2/__pycache__/*.pyc` was restored before each run, since it is
 tracked and its sibling `.py` is in the same directory.
-No launch observed, no marker, no guest; ceiling
-`application-builds (E1)`.
+No launch observed, no marker, no guest; ceiling `application-builds (E1)`.
+
+## 50. A probe that outran its pattern, and the witness that cannot be misread
+
+**The run.** `46244990459` is the ninth, recorded in §49; `46246196080`, at
+`1449566`, is the tenth, and the two are read together because the ninth installed the probe the tenth answered
+with a correction. Gate green at `launch step parses: 290 lines, 1717 tokens`; `child cpu at the deadline:
+765.625 ms`; no log at `PC5_HOME` or at any fallback root; tenth `PC5.exe` at 152064 bytes, digest
+`8008AB01B2982506`, run 46246196080; core 54 of 54 on the same host.
+
+**What the loader's own words close, and what they had closed already.** §49 installed the 1,200-character quote,
+and the ninth run read the sentence out of it; what the tenth run contributes is the reproduction, and it is
+exact. The clause is 1,157 characters in the ninth run's notice, this run's, and this run's twin's — three
+processes, three different `PC5.exe` binaries (`516A01510AAE70D1` at `b892377`, `8008AB01B2982506` and
+`5C616DD6165BFBB7` at `1449566`), one byte-identical 1,157-character quotation, six lines each, all of them
+ending mid-path at the same
+`…;D:\a\PC5\PC5\app\src\P` because the budget that cut it is the recorder's and not the loader's. So: hostfxr
+processed the native/culture entry for `Microsoft.WindowsAppRuntime.Bootstrap.dll`, ran a
+`Local path query … (skipped file existence check)`, matched the DLL in the deps directory, and printed
+`Property TRUSTED_PLATFORM_ASSEMBLIES = …` — its last substantive act before launching the runtime — after which
+the trace ends with its breadcrumb block. The trace is 223,313 bytes on this run and 223,313 on each of the two
+before: three runs, three processes, one byte count, so the stop point reads as a property of the failure rather than a
+sample of timing — four, once this run's twin is counted, which is the comparison below. `Microsoft.WinUI.dll` is
+in that assembly list, which means it was *offered* to the runtime;
+the sentence in the record keeps that distinction rather than letting a reader collapse it into a load.
+
+**The probe's overreach, which is this section's finding.** `managed lines in the trace: 8, WinUI named: yes` was
+built to answer whether the handover to managed code happened, and it cannot: the pattern was the bare word
+`managed`, and in a host trace the lines containing it are dominated by property dumps — the TPA line is enormous
+and full of assembly names, and the match was case-insensitive. The count measured how big the file's lines are.
+`WinUI named: yes` is true and empty for the same reason. Nothing had to be retracted, because nothing had been
+claimed yet: the notice was still being read. That is what "file it, then say it" buys — there was a moment in
+which this run's headline could have been "the runtime was launched and hung", and the only reason it is not is
+that the claim was checked against the pattern that produced it before it was written down.
+
+**The replacement witness.** `DOTNET_LogFile` and `DOTNET_LogLevel=3` on the child, so CoreCLR writes its own
+startup log; the step files `coreclr_log`, `coreclr_log_bytes`, `coreclr_sdk_lines`, `coreclr_last`, and the
+recorder prints the sentence with its reading attached (`the runtime was never launched, so the wait is inside
+hostfxr` / `the runtime was launched, so the wait is after the handover`). Existence is the discriminator because
+CoreCLR cannot log before it starts: no guessing at hostfxr's phrasing, no counting a word that a bigger line
+contains. It is installed in the change that carries this section, and has never been executed by a runner — which is the only claim this paragraph is entitled to make about it.
+
+**The pair, which is worth more than the run.** Its twin `46246190538` (job `141293765118`) reached the same
+step at the same commit and reported the same shape: `launch step parses: 290 lines, 1717 tokens`, `child cpu at the
+deadline: 734.375 ms`, `process created=True pid=8232`, 223,313 trace bytes, and a 2,639-character notice that
+arrived whole — a fifth CPU sample in the same parked category, and a second run in which a long notice delivered
+while short ones vanished. Two facts came out of diffing the notices, neither of which either run alone could give.
+**The binaries differ**: the twin's `PC5.exe` (run `46246190538`) is 152,064 bytes with digest
+`5C616DD6165BFBB7` where the PR run's is
+`8008AB01B2982506`, so one commit built twice produced two different files. The record's `why_full_digest` field had
+been arguing that size is not identity; the pair settles the stronger half — a digest identifies a build, never a
+commit, and the eleven 152,064-byte outputs of `PC5.exe` this record has measured have had eleven different digests.
+**The traces differ too**: the notices part at offset 150, over `Property HOST_RUNTIME_CONTRACT = 0x2617d1ef188`
+against `0x21e15c7c778`, a per-process address. So the deterministic thing is the *stopping point*, and the record
+says exactly that (`mechanism.host_witness.deterministic_size.what_it_is_not`), because a reader who concluded "the
+same trace every time" would have claimed something the file refutes. That is the same discipline as the `managed`
+claimed something the file refutes. That is the same discipline as the `managed` count, one step further along:
+quote the shape a witness can produce, and no better.
+
+**One number that is not a measurement of anything, quoted twice.** The notice's last clause is worth keeping
+beside the correction it provoked, because it shows how far a truncation reaches: the step quoted 400 characters of
+the line its pattern matched last, and those 400 characters do not contain `managed` — the match is deeper in a
+single line of the trace, which is the same reason `WinUI named: yes` carried no more information than the count.
+`Microsoft.WinUI.dll` is visible only because the quote happened to extend into the region where the trusted-assembly
+list names it. The wording that replaces both clauses (200 characters, a self-labelled loose count, and a TPA
+predicate instead of a yes/no) is installed with this section and has never run, and nothing in this record reads as
+though it had.
+
+**The gate that keeps the lesson.** `LaunchEvidenceTests` pins the tie between pattern and claim — the TPA
+predicate must name `TRUSTED_PLATFORM_ASSEMBLIES`, so the loose `managed` count can never again be the sole basis
+of a handover claim; the two `DOTNET_` variables must be set on the child; the four `coreclr_*` keys must be
+filed; and the phrases searched for include the loader's own refusals (`Could not load`, `File not found`).
+`LaunchRecordTests` requires the notice to call the count loose, and requires a zero-byte runtime log to be read
+as "the wait is inside hostfxr" rather than as a verdict on PC5 — an absent log is never an application finding.
+
+**The channel, one hypothesis poorer.** The recorder's notice was 2,639 characters and arrived whole while short
+notices from the same job went missing, so the loss is not a length cap (`EXP-AM` remains unexplained and remains
+harmless to this record, which quotes only the recorder).
+
+**Counts.** `Ran 1497 tests OK (skipped=148)`; `LaunchEvidenceTests` 15 cases (one extended rather than added),
+`LaunchRecordTests` 17; `make check` green end to end. No launch observed, no marker, no window, no guest;
+ceiling `application-builds (E1)`.

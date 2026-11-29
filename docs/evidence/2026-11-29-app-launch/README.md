@@ -411,20 +411,89 @@ printed by the *next* step, which is exactly how every number in this section ar
 54 core tests green on the same runner, which is the control that keeps this from being read as Windows failing
 to run PC5.
 
+## Run `46246196080`: the loader finished its own work, and a probe said more than its pattern could see
+
+Tenth attempt, at `1449566`, twin push run `46246190538`, PR job `141293782859`. Gate green on a 290-line script
+(`launch step parses: 290 lines, 1717 tokens`); the recorder's notice came back 2,639 characters long and arrived
+whole. Five things in it are worth separating.
+
+**Hostfxr finished, and it said so in the same words as last run.** The clause the step quotes from its own trace is
+six lines here and was six lines on `46244990459`: `Probed deps dir and matched
+'…Microsoft.WindowsAppRuntime.Bootstrap.Net.dll'`, `Adding tpa entry: … AssemblyVersion: 1.6.0.0, FileVersion:
+1.6.0.0`, `Processing native/culture for deps entry [Microsoft.WindowsAppSDK, 1.6.240829007,
+runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll]`, `Local path query …
+Microsoft.WindowsAppRuntime.Bootstrap.dll (skipped file existence check)`, `Probed deps dir and matched
+'…Microsoft.WindowsAppRuntime.Bootstrap.dll'`, `Property TRUSTED_PLATFORM_ASSEMBLIES = C:\Program
+Files\dotnet\shared\Microsoft.NETCore.App\8.0.34\System.Collections.NonGeneric.dll;…;D:\a\PC5\PC5\app\src\P`. It runs
+to 1,157 characters in every notice this record holds of the clause — the ninth run's, this run's and this run's
+twin's — byte for byte identical, all three stopping mid-path at the same `…\app\src\P` because the 1,200-character
+budget that cut them is the recorder's and not the loader's: a cut in the *quoting*, not in the *file*. Three
+processes, three different `PC5.exe` binaries, one identical self-description. Building that property is hostfxr's
+last substantive act before launching the runtime, and the breadcrumb block is its last act at all. The stop is
+therefore not "the host got stuck mid-look-up": the host completed, in four runs now (three PR attempts and this one's
+twin), at 223,313 bytes each time. A loader's account of itself that survives a commit change and three different
+binaries is the difference between a fact and a reading of one file.
+
+**`Microsoft.WinUI.dll` was offered to the runtime — and only the deeper quote can see it.** The
+trusted-assembly list is one line, and the recorder's 1,200-character SDK clause never reaches the entry: the
+sighting comes from the notice's separate `last:` quote, which carried 400 characters of the line the step's
+pattern matched last and shows `…\win-x64\Microsoft.WinUI.dll;…` inside it. Both halves of that matter. The offer
+is real — the host wrote the DLL into the list it hands the runtime — and it is a fact about the *offer*: the list
+is built by the host without asking the application anything, so its contents say nothing about what the
+application later tried to load, and one line of it is long enough that a 400-character window can miss the word
+that put it in the count. The system-wide unpackaged runtime stays a prerequisite owned by `M29`, unmeasured.
+
+**And the probe overreached.** `managed lines in the trace: 8, WinUI named: yes` was designed to answer "was
+managed code ever entered", and it does not. `managed` is a bare word, `Select-String` is case-insensitive by
+default, and the largest lines in a host trace are property dumps thousands of characters long: in the notice's
+own quotation of the line that produced the last match, the first 400 characters do not contain `managed` at all,
+so the match sat deeper in a line too long to display. A count of such lines is a measurement
+of line length. The notice, as it stands in the change that carries this section, says so about itself —
+`a loose count — it matches the host's assembly-list dump, so it cannot say whether managed code ran` — quotes
+200 characters of the match rather than 400, and replaces the yes/no with the narrower question the pattern can
+actually answer: whether Microsoft.WinUI.dll was in the list the host handed the runtime. That wording has not
+been executed by a runner, and this record says nothing beyond its having been installed. The handover question
+itself moved to a witness that cannot be misread: `DOTNET_LogFile`/`DOTNET_LogLevel=3` on the child, because
+CoreCLR cannot write a startup log before it is started. A test pins the tie between the pattern and the claim it supports, which is the generalisable rule
+this run paid for: **a probe may only be described by what its pattern can see.**
+
+**The channel, one hypothesis poorer.** The 2,639-character notice arrived intact while short notices from the
+same job went missing, so the loss is not a length cap. It remains unexplained (`EXP-AM`), and it remains
+without consequence for this record: every number in this section is a recorder quotation of
+`build/app-launch.json`. The CPU sample read 765.625 ms against the same 300 s bound, and its twin's read
+734.375 ms: the fourth and fifth samples, all five in the same parked category.
+
+**The twin, and what it costs.** The push run at the same commit — `46246190538`, job `141293765118` — failed in the
+same step with the same reading: `launch step parses: 290 lines, 1717 tokens`, `child cpu at the deadline: 734.375
+ms`, `process created=True pid=8232`, 223,313 trace bytes, and a recorder notice 2,639 characters long that arrived
+whole too. It is the most useful pair this record has, for two reasons. Run `46246190538` measured `PC5.exe` at
+**152064 bytes with digest `5C616DD6165BFBB7`**, while run `46246196080` measured 152064 bytes with
+`8008AB01B2982506`: one commit, two files. So a digest identifies an output and never a commit — this is the eleventh
+measured build and the eleventh distinct digest, and eight of the ten runs were built from commits that touched no
+`app/src` file at all. And the twin's trace opens with `Property HOST_RUNTIME_CONTRACT = 0x21e15c7c778` where the PR
+run's is `0x2617d1ef188`. So what repeats is the **stopping point**, not the bytes: the record says "the same
+223,313th byte ends the file in four processes", and a reader should not upgrade that into "the same trace", because
+the file plainly is not the same. Two notices of equal length, one differing at offset 150 — the shape of a channel
+finding and a determinism finding in one diff, which is why the comparison is worth doing before drawing any
+conclusion from a size.
+
+**The build, as ever.** Tenth `PC5.exe` on the PR run: 152064 bytes, digest `8008AB01B2982506`, run 46246196080;
+its twin's eleventh: 152064 bytes, digest `5C616DD6165BFBB7`, run 46246190538; core 54 of 54 on both hosts.
+
 ## Next
 
-The step's tail notices are not a source: two runs lost the same two lines. Read the recorder's notice, which
-has carried every field on every run, and look for two sentences in it:
+`CoreCLR's own startup log: N bytes` in the recorder's notice is the whole reading:
 
-1. `the loader's own words about the SDK: …` — a trace whose last SDK probe names a candidate and then goes
-   quiet puts the wait inside the SDK's own start-up; a trace that never names WinUI at all puts it before
-   managed code reached the shell, and PC5 remains unaccused either way;
-2. the 1200-character trace quotation, whose end is where a loader stops — this run's was cut mid-path by the
-   shorter slice, which is the difference between a fact and a fragment.
+1. `N = 0` — the runtime was never launched, the wait is inside hostfxr after its last recorded act, and PC5
+   stays unaccused; this would be the fourth consecutive run saying so, with the interval now closed on both
+   sides by the loader's own writing;
+2. `N > 0` with `Could not load` or `File not found` among its SDK lines — the first *named* refusal this
+   project has had, and the record should quote it verbatim rather than paraphrase it;
+3. `N > 0` with clean loader traffic — the runtime was launched and the wait is after the handover, which is
+   the first point at which `Microsoft.UI.Xaml` activation may be named instead of suspected.
 
-`record audit incomplete` anywhere in that notice means the step's file is not what the verdict assumes: re-read
-the run rather than re-running it. And if a marker line appears in any log the step names, it is filed as
-`initialized: true` beside `state: failed`, and the open question becomes the exit rather than the startup —
-which would be the first launch evidence this repository has had, and would rewrite `launch_outcome` rather than
-extend it. Eight runs have failed this step; two of them were measurements, and this is the first where the
-silence had a witness that did not need PC5 to speak.
+`record audit incomplete` in the same notice means the step's file is not what the verdict assumes: re-read the
+run rather than re-running it. A marker line in any log the step names still outranks all of the above, and would
+be filed `initialized: true` beside `state: failed`. Ten attempts, five reported process creations, zero reports
+from PC5 — and one probe retired for saying more than its pattern could see, which is the kind of finding that
+keeps a mechanism like this worth having.

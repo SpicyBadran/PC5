@@ -282,6 +282,9 @@ def read_launch(spec: str) -> dict | None:
             managed_count = raw.get("corehost_managed_count")
             winui = str(raw.get("corehost_winui_named", ""))
             managed_last = str(raw.get("corehost_managed_last", ""))
+            clr_bytes = raw.get("coreclr_log_bytes")
+            clr_log_lines = str(raw.get("coreclr_sdk_lines", "unknown"))
+            clr_last = str(raw.get("coreclr_last", ""))
             detail = ("the launch step hit its timeout, which is a runner giving up rather than an "
                       "application answering"
                       + ("; child cpu at the deadline: " + cpu if cpu else "")
@@ -291,9 +294,17 @@ def read_launch(spec: str) -> dict | None:
                          f" and its tail is {trace_tail[:1200]!r}" if trace_bytes else "")
                       + (f"; the loader's own words about the SDK: {' ;; '.join(sdk_lines)[:1200]!r}"
                          if sdk_lines else "")
-                      + (f"; managed lines in the trace: {managed_count}, "
-                         f"WinUI named: {winui or 'unknown'}, last: {managed_last[:400]!r}"
-                         if managed_count is not None else ""))
+                      + (f"; host-trace lines mentioning 'managed': {managed_count} (a loose count — "
+                         "it matches the host's assembly-list dump, so it cannot say whether managed code ran), "
+                         f"and `Microsoft.WinUI.dll` was in the list the host handed the runtime: "
+                         f"{str(raw.get('corehost_tpa_winui', 'unknown'))}, last match: {managed_last[:200]!r}"
+                         if managed_count is not None else "")
+                      + (f"; CoreCLR's own startup log: {clr_bytes} bytes, SDK/load-error lines: "
+                         f"{clr_log_lines}, last: {clr_last[:600]!r}"
+                         + (" — the runtime was never launched, so the wait is inside hostfxr"
+                            if not clr_bytes else
+                            " — the runtime was launched, so the wait is after the handover")
+                         if clr_bytes is not None else ""))
     elif exit_code == 0 and initialized:
         state = "verified"
         detail = f"exit 0 with the application's own marker: {marker}"

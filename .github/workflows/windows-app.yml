@@ -629,6 +629,14 @@ jobs:
           $trace = Join-Path $home5 'corehost-trace.log'
           $psi.EnvironmentVariables['COREHOST_TRACE'] = '1'
           $psi.EnvironmentVariables['COREHOST_TRACEFILE'] = $trace
+          # Run `46246196080` showed the count below matching the host's `TRUSTED_PLATFORM_ASSEMBLIES` dump
+          # rather than any sentence about handover, because a bare word matches the biggest line in the file.
+          # CoreCLR's own startup log cannot be written before the runtime is started, so its existence is the
+          # seam: no file means the process was parked inside hostfxr, a file means the runtime was launched and
+          # the wait is after that.
+          $clrLog = Join-Path $home5 'coreclr-startup.log'
+          $psi.EnvironmentVariables['DOTNET_LogFile'] = $clrLog
+          $psi.EnvironmentVariables['DOTNET_LogLevel'] = '3'
           $stdout = ''
           $stderr = ''
           $readThrew = ''
@@ -774,7 +782,40 @@ jobs:
           $managedLast = 'none'
           if ($managedCount) { $managedLast = $managed[$managedCount - 1] }
           $managedLastEsc = Esc $managedLast
-          Say "corehost managed: lines=${managedCount} winui=${winuiNamed} last=${managedLastEsc}"
+          # What the loose count does establish, stated at the width it supports: the TPA the host handed the
+          # runtime contains `Microsoft.WinUI.dll`, so WinUI was made loadable. Whether it was ever loaded is
+          # the coreclr log's question, not this one.
+          $tpaWinui = 'no'
+          foreach ($l in $managed) {
+            if ($l -match 'TRUSTED_PLATFORM_ASSEMBLIES' -and $l -match 'Microsoft\.WinUI\.dll') {
+              $tpaWinui = 'yes'
+            }
+          }
+          $clrSeen = Test-Path $clrLog
+          $clrBytes = 0
+          $clrLines = @()
+          $clrWinui = 'none'
+          $clrLast = 'no log'
+          if ($clrSeen) {
+            try { $clrBytes = (Get-Item $clrLog).Length } catch { }
+            try {
+              $clrLines = @((Select-String -Path $clrLog -Pattern 'Microsoft\.WinUI', 'WindowsAppRuntime',
+                             'Could not load', 'File not found' |
+                             ForEach-Object { ([string]$_.Line).Trim() }))
+            } catch { }
+            if ($clrLines.Count) {
+              $clrWinui = 'yes'
+              $clrLast = $clrLines[$clrLines.Count - 1]
+            } elseif ($clrBytes -gt 0) {
+              $clrWinui = 'no'
+              try { $clrLast = ((Get-Content $clrLog -Tail 2) -join ' ;; ') } catch { }
+            }
+          }
+          $clrLastEsc = Esc $clrLast
+          $clrSays = 'CoreCLR wrote no startup log, so the runtime was never launched and the wait is inside hostfxr'
+          if ($clrSeen -and $clrBytes -gt 0) { $clrSays = 'CoreCLR was launched and logged; the wait is after the handover' }
+          Say "coreclr log: exists=${clrSeen} bytes=${clrBytes} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
+          Say "corehost managed: lines=${managedCount} winui-in-tpa=${tpaWinui} last=${managedLastEsc}"
           $corehostHandover = 'no managed line in the trace at all'
           if ($managedCount) { $corehostHandover = $managedLast }
           $bytes = (Get-Item $exe).Length
@@ -803,6 +844,11 @@ jobs:
             corehost_trace_bytes = $traceBytes
             corehost_trace_tail = ('' + $traceTail).Substring(0, [Math]::Min(900, ('' + $traceTail).Length))
             corehost_managed_count = $managedCount
+            corehost_tpa_winui = $tpaWinui
+            coreclr_log = $clrLog
+            coreclr_log_bytes = $clrBytes
+            coreclr_sdk_lines = $clrWinui
+            coreclr_last = ('' + $clrLast).Substring(0, [Math]::Min(400, ('' + $clrLast).Length))
             corehost_winui_named = $winuiNamed
             corehost_managed_last = ('' + $managedLast).Substring(0, [Math]::Min(400, ('' + $managedLast).Length))
             corehost_sdk_lines = @($sdkLines | ForEach-Object { ('' + $_).Substring(0, [Math]::Min(240, ('' + $_).Length)) })
