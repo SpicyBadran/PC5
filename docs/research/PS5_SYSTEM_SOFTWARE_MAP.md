@@ -176,6 +176,38 @@ behind them, and the original OS is behind that. No percentage in this repositor
 `▼` in this diagram, and the two streams keep their own numbers: Windows-app progress and
 genuine-execution progress are not the same quantity, and this turn moved only the first.
 
+## 6a. The rung E2 is defined by a string in shipped code, and today's green firmware job does not print it
+
+There is already a real-firmware boot in this repository's CI, and it is worth stating precisely
+before anyone reaches for it: job **`UEFI boot under genuine OVMF`** reported step 5
+`Boot it under OVMF, including the Secure Boot policy check` = `success` at `bd2533e`
+(run `46295617449`; the record beside it is
+[`docs/evidence/2026-11-23-64bit-genuine-ovmf-boot/README.md`](../evidence/2026-11-23-64bit-genuine-ovmf-boot/README.md),
+QEMU 11.0.2 with the OVMF shipped inside that same package, TCG-only, no network, serial log kept).
+Its outcome is PC5's own 64-bit image executed by firmware that is not PC5's stub, printing
+`PC5-64BIT-LONG-MODE-OK` and `PC5-64-DONE`, with `tr=not-loaded` filed rather than hidden.
+
+That is not E2, and the reason is not a policy preference — it is the shape of the claim the code is
+willing to print (`app/src/PC5.Core/Execution/Contracts.cs`):
+
+| Level | The only sentence that level may produce | What the sentence requires |
+|---|---|---|
+| `ApplicationBuilds` (E1) | `the PC5 application exists; no guest has been started` | nothing more than what the app record files |
+| `GenericGuest` (E2) | `a generic guest ran under {BackendId}; this is not PS5 execution` | a **`BackendId`** — a guest that ran *through PC5's execution infrastructure*, not beside it |
+
+So the difference between the green OVMF job and the rung above the app's ceiling is *who started the
+guest*: an ad-hoc QEMU invocation in a workflow step has no `BackendId` to interpolate, and the
+sentence cannot be formed honestly. Read the other way, the same table is the cheapest route to E2
+that this project has: take the harness that already boots under genuine firmware, and drive it
+through the `IExecutionEngine` backend so that the shipped claim string becomes printable with a real
+identifier in it. That is EXP-BE, and it is why §6 places `[first GENERIC guest boots]` behind the
+capability measurement rather than behind the firmware reading — the firmware half is already green.
+
+Nothing above is a claim that E2 is close. `IdentifiedComponent` (E3) and beyond still require PS5
+material lawfully held, and the run in which a generic guest first boots must print
+`this is not PS5 execution` in the same breath, because that is the string the code was written to
+print and the finding the record will keep.
+
 ## 7. Experiment proposals (rows enter `docs/EXPERIMENTS.md` when an instrument exists)
 
 | ID | Question | Instrument | Pass criterion, stated before running |
@@ -184,7 +216,7 @@ genuine-execution progress are not the same quantity, and this turn moved only t
 | EXP-BC | can the intended backend express the HV-facing primitives at all? | a capability probe on a real host: SVM availability, NPT, MSR/CR interception, GMET | every capability answered `yes`/`no`/`unknown` **from a measurement**, never from a marketing page — the same rule as `unknown` in the app's host probe |
 | EXP-BD | is there any host-side equivalent of `xotext`/NPT bit 58? | the same probe, plus a documented negative result if none exists | a *negative* answer recorded as a result and fed to `EXECUTION_FEASIBILITY.md`, not quietly dropped |
 | EXP-BE | what does the update/recovery flow actually require of a package? | read `Secure_Loader`, `Safe_Mode`, `System_Software_Installation`, `Filesystem`; then one page of notes keyed to §1's fields | each note carries the page revision read and a confidence, and no note claims a stage was reproduced |
-| EXP-BF | can a *generic* guest boot under the backend chosen in EXP-BC? | the existing harness path, per `docs/PRODUCT_VISION.md` §5 | **E2 and nothing more**; the record must call it a generic guest, and any temptation to name the rung `launch-observed` or similar is refused by the gates already in `test_pc5_app_structure.py` |
+| EXP-BF | can a *generic* guest boot under the backend chosen in EXP-BC? | the OVMF harness of §6a, driven through `IExecutionEngine` so a real `BackendId` exists | **E2 and nothing more**; the record must call it a generic guest, and any temptation to name the rung `launch-observed` or similar is refused by the gates already in `test_pc5_app_structure.py` |
 
 ## 8. What this file does not change
 

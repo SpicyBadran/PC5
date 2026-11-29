@@ -634,6 +634,14 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 
 ### Fixed
 
+- **Both `build` twins agree at `bd2533e`** (`M23`). `build and verify` passed on the pull request
+  (`46295617449`) and on the push (`46295609125`) — the pair that had disagreed at `00fecdf`, and was cancelled at
+  the two heads in between because a push to this branch cancels the in-flight runs of the previous head. The PR
+  twin's job carries three annotations, levels `notice` and `warning`, none a failure, summary `OK
+  (skipped=13)`; `blockers[0]` of the launch record is closed with that sentence and with its limit stated in the
+  same breath — the channel does not say whether the five TSS batteries ran or skipped on that runner, so no
+  per-battery verdict is invented from a job summary.
+
 - **A test that was measuring its runner, and the green that proved it** (`M23`). At `00fecdf` the `windows app`
   workflow passed on both twins while the push twin's `build and verify` failed with
   `ImportError: Failed to import test module: tests/test_tss64.py` — `AssertionError: cannot place 1048576 bytes at

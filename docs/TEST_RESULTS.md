@@ -5474,3 +5474,25 @@ one remaining headless-visible question is a deployment question: `WINDOWS_VALID
 App Runtime *must* be installed, which the self-contained build is supposed to make false; the correction is a
 procedure with a negative check first (`Get-AppxPackage -Name *WindowsAppRuntime*` prints nothing), and it ends
 by refusing, in writing, to accept a mock shell or a relabelled headless success as a window.
+
+## 65. The `build` twins at `bd2533e`: green on both hosts, with the one thing the channel cannot say
+
+**Command:** `gh run list --branch arena/5e36f38b-pc5`; `gh api repos/SpicyBadran/pc5/actions/runs/46295617449/jobs`;
+annotations of job `141448887023` — 2026-11-29.
+
+**Result:** `build completed/success` on **both** twins (`46295617449` pull request, `46295609125` push) — the
+pair that disagreed at `00fecdf` and was cancelled at the two heads in between, because a push to this branch
+cancels the in-flight runs of the head before it. The PR twin's job carries three annotations, levels `notice` and
+`warning`, none a failure, with the unittest summary `OK (skipped=13)`; in the same workflow, the job
+`UEFI boot under genuine OVMF` finished with step 5 `Boot it under OVMF, including the Secure Boot policy check`
+`success` and its report-keeping step `success`.
+
+**Interpretation:** the import-time host assertion that reddened one twin is gone — `_slab` now demands
+`MAP_FIXED_NOREPLACE` and skips with the host's refusal instead of raising before collection — and the job that
+used to be a coin flip agrees with itself. What is deliberately *not* claimed: the channel does not report whether
+the five TSS batteries ran or skipped on that runner, so `skipped=13` is filed as the job's own summary and no
+per-battery verdict is invented from it. The green is also read at the correct distance from the product: an OVMF
+boot of PC5's own image executed by genuine firmware in an ad-hoc QEMU invocation is not E2, because `Contracts.cs`
+forms the E2 sentence as `a generic guest ran under {BackendId}` and there is no backend to name — the reasoning
+is written into `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md` §6a, where it also becomes the cheapest honest route to
+the rung.
