@@ -12,8 +12,9 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 
 ### Added
 
-- **EXP-BF's instrument: an emulated-guest execution backend that cannot promote itself** (source only, on
-  this branch). `app/src/PC5.Core/Execution/GuestProcess.cs` puts exactly one seam between PC5 and an
+- **EXP-BF's instrument: an emulated-guest execution backend that cannot promote itself** — compiled and
+  tested green at `9f83fda` (runs `46310451956` / `46310447018`: `76 of 76 tests passed (0 skipped)`,
+  `ceiling: application-builds (E1); no guest of any kind ran here`), written on a host that has no compiler. `app/src/PC5.Core/Execution/GuestProcess.cs` puts exactly one seam between PC5 and an
   emulator — `IGuestLauncher`, implemented by `ProcessGuestLauncher` and by a test fake, so "the guest ran"
   stays tied to something that started a guest — and `EmulatorGuestBackend.cs` recognises a boot *only* when
   a line containing `configuration.BootMarker` is read back from the serial file the guest wrote, after the
@@ -652,7 +653,7 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 
 ### Fixed
 - **Six red cases from the guest backend's first hosted execution, each attributed rather than smoothed
-  over** (`ae9bdcc` → this head). `Failed: 6, Passed: 70, Total: 76` on `ubuntu` and `windows-latest` alike:
+  over** (`ae9bdcc` → `9f83fda`, where both twins are green). `Failed: 6, Passed: 70, Total: 76` on `ubuntu` and `windows-latest` alike:
   three Stop/orphan cases handed the backend a launcher that wrote nothing and so were refused a boot by the
   promotion rule (a mis-written test caught by the rule it was meant to exercise), two asserted a paraphrase
   of a message instead of the message, and one asked the `E1` claim sentence to contain "not PS5" — which it

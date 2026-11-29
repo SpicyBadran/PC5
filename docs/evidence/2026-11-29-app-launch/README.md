@@ -1156,6 +1156,41 @@ are kept apart on purpose: the hosted `build` job's `1550` and this branch's `ma
 scopes, not a discrepancy to reconcile, and the job's `skipped=13` says nothing about whether the five TSS
 batteries ran or skipped — so no per-battery verdict is filed.
 
+## Run 27 — `46310451956` at `9f83fda`: the guest backend compiled, and the ceiling sentence printed anyway
+
+**Command:** `gh run list --branch arena/5e36f38b-pc5`; `gh api repos/SpicyBadran/pc5/actions/runs/46310451956/jobs`;
+`gh api repos/SpicyBadran/pc5/check-runs/141495416976/annotations` — 2026-11-29.
+
+`evidence record: subsystem app-windows, status passed (76 of 76 tests passed (0 skipped)), milestones M23,
+tests 76/76 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`
+
+That sentence is the reason this section exists. `9f83fda` is the head where `app/src/PC5.Core/Execution/GuestProcess.cs`
+and `EmulatorGuestBackend.cs` were compiled for the first time anywhere — no host in this sandbox has a `dotnet`, so
+every line of them had been verified only by `GuestEvidenceTests`, ten gates that read the shipped source and
+pin its *shape* — and the same job that compiled them also ran the 22 contract cases they were written against,
+green on `ubuntu` (`PC5.Core builds and tests cross-platform`) and on `windows-latest`
+(`PC5.exe builds and packages on Windows`). Steps 7–15 are `success`, 39 annotations carry nothing at failure
+level, `process created=True pid=1828 exit=0 timedOut=False`, and `PC5.exe: 280576 bytes, sha256 68AE1F894206EC4E`
+is a new digest at an unchanged size — the same pair of facts this record has been making since `f24f471`.
+
+**The two red heads before it are part of the filing, not footnotes.** At `8d5c4fe`, `Build` was already success
+and `Unit tests` died on one compiler line — `CS1739: The best overload for 'FakeLauncher' does not have a
+parameter named 'monitorOnStdin'`, a named argument aimed at an `init` property. At `ae9bdcc` the suite ran:
+`Failed: 6, Passed: 70, Skipped: 0, Total: 76`, the same six names on both hosts. Three of those six were
+mis-written tests stopped by the thing they were written around: they handed the backend a launcher that wrote
+nothing, and `StartAsync` refused to call an empty serial log a boot
+(`no `PC5-GUEST-BOOT-COMPLETE` from the guest within 00:00:05; last guest line: the serial log is empty`). Two
+asserted a paraphrase of a message instead of the message. The sixth asked the `E1` claim sentence to contain
+"not PS5" — and `the PC5 application exists; no guest has been started` does not, because "not PS5 execution" is
+`E2`'s wording and this backend cannot reach `E2`. None of the six was fixed by loosening an assertion; the
+detail gained a three-way shutdown clause instead, so a kill can never be narrated as a graceful stop.
+
+**What this run does not say.** No emulator ran, so no guest ran, so the rung above `E1` is empty —
+`E2` needs `a generic guest ran under {BackendId}`, and the only `BackendId` this run exercised is one that
+started nothing. The remaining `E2` step is a host with `qemu-system-x86_64` and OVMF pointed at one small,
+self-describing, non-PS5 image with a declared marker, driven through `EmulatedGuestBackend`; the window line
+still belongs to a person with a screen.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1179,6 +1214,4 @@ batteries ran or skipped — so no per-battery verdict is filed.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-Twenty-five PR runs, twenty-six reported creations, seven commits with a verified headless launch, a launch step that
-colours itself and is green at five heads, one `build` job that stopped measuring its runner, and one ceiling that did not move on the
-application's own instruction. No window, no guest, no package; `application-builds (E1)`.
+26 PR runs and 16 push twins, 42 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.

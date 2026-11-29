@@ -1099,6 +1099,42 @@
         "observed_at_run": 46298957359
       },
       "why_it_is_decisive": "two things were owed here and both arrived. First, the paired `build` job at the final head — the run that the previous head's filing had to leave as `in progress` because a push to this branch cancels the in-flight runs of the head before it: both twins of `de2973b` completed `success` with the identical pair `Ran 1550 tests in 485.192s` (push) / `Ran 1550 tests in 485.233s` (pull request) and `OK (skipped=13)` on both, which is what collection looks like when `tests/test_tss64.py` imports cleanly instead of raising at module scope. Second, the ceiling sentence in the same notice, unchanged. What remains deliberately unfilled: whether the five TSS batteries ran or skipped on those runners — the channel reports the job's totals, not a per-file verdict, and this record will not infer one. The ninth digest at the unchanged `280576` bytes keeps the reproducibility finding exactly where it was."
+    },
+    {
+      "id": 46310451956,
+      "kind": "pull_request",
+      "job": 141495416976,
+      "at": "9f83fda",
+      "outcome": "green at the head that changed the application, which is what a green was owed after two red heads. Steps 7–15 all `success` — `Restore the application`, **`Build PC5.exe`**, `Test the core on Windows, where it is also expected to pass`, `Confirm the deliverable is named PC5.exe and hash what was produced`, `Parse the launch step before letting it run`, `Launch PC5.exe headlessly and read its own verdict`, `File the Windows evidence record from the result file`, `Upload the application artifacts`, `What this run did not prove` — with 39 annotations and none at failure level. The job's own sentences: `evidence record: subsystem app-windows, status passed (76 of 76 tests passed (0 skipped)), milestones M23, tests 76/76 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`; `process created=True pid=1828 exit=0 timedOut=False`; marker `2026-11-29T21:13:02.3000396+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`; `PC5.exe: 280576 bytes, sha256 68AE1F894206EC4E`; `launch step parses: 827 lines, 5246 tokens`; `corehost trace: exists=True bytes=223313`; `launch record: verified: managed stacks: control frame-lines=12, parked child status=not taken, parked route status=not taken`. This is the first compile of `app/src/PC5.Core/Execution/GuestProcess.cs` and `EmulatorGuestBackend.cs` anywhere, and the first execution of the 22 `EmulatedGuestBackendTests` cases. Its push twin `46310447018` reported the same job at the same head. Two heads of the same cycle are in this entry deliberately: `8d5c4fe` failed with one compiler line (`CS1739: The best overload for 'FakeLauncher' does not have a parameter named 'monitorOnStdin'`) after a green `Build`, and `ae9bdcc` compiled on both hosts and ran `Failed: 6, Passed: 70, Skipped: 0, Total: 76, Duration: 15 s` — so the 76 here is a measurement of a fixed tree, not of a design that was guessed to work",
+      "measurements": {
+        "annotations_total": 39,
+        "failure_level_annotations": 0,
+        "xunit_total": 76,
+        "xunit_passed": 76,
+        "xunit_failed": 0,
+        "xunit_skipped": 0,
+        "guest_backend_compiled": true,
+        "guest_cases_executed": 22,
+        "step_verdict": "passed — the step's own terminal verdict, and the build step above it green",
+        "parse_gate": "launch step parses: 827 lines, 5246 tokens",
+        "process_created_pid": 1828,
+        "exit_code": 0,
+        "timed_out": false,
+        "corehost_trace_bytes": 223313,
+        "exe_bytes": 280576,
+        "exe_sha256_prefix": "68AE1F894206EC4E",
+        "exe_sha256_full": "68AE1F894206EC4E40057D9F2F6F1CD5F190DF79F02AEF88FDE57450E281C9D7",
+        "control_stack_frames": 12,
+        "child_stack_status": "not taken",
+        "route_stack_status": "not taken",
+        "dialog_body_status": "no dialog was swept; a child that exits in milliseconds leaves no deadline",
+        "install_prompt": false,
+        "launch_record_notice": "verified",
+        "ceiling_filed": "application-builds (E1)",
+        "guest_of_any_kind_booted": false,
+        "observed_at_run": 46310451956
+      },
+      "why_it_is_decisive": "three things were owed and all three arrived. First, a compile: EXP-BF's backend had been written, gated in source and committed, but no host in this sandbox has a `dotnet` (measured: `curl -sSI https://dot.net/v1/dotnet-install.sh` → `SSL_ERROR_SYCALL` — see `docs/TEST_RESULTS.md` §66 for the verbatim form), so until this run every line of that C# was unverified; `Build PC5.exe` `success` ends that state. Second, an execution of the 22 cases on two hosts, which is the only way a contract test about a guest can mean anything: the same six names failed at `ae9bdcc` and none fails here, and three of those six failed *because* the backend refused to call an empty serial log a boot — the promotion rule catching a mis-written test rather than a claim. Third, the ceiling sentence in the same notice, unchanged and un-improved: `no guest of any kind ran here` printed next to a green build of the first guest backend this repository has shipped is the whole point of having the sentence in the record at all. What stays unfilled, and is not fillable by any run: the window, and a guest actually booted through `EmulatedGuestBackend` on a host with an emulator (`E2` needs both a `BackendId` and a guest that wrote its own completion line, and this run started neither)"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1428,14 +1464,25 @@
   "deliverable_identification": {
     "name": "PC5.exe",
     "bytes": 280576,
-    "sha256": "B6A6DA96C80754D960456F55A1F2429C23A186EB6ED112D7BF8F0626F04764CA",
-    "sha256_prefix_from_previous_record": "D53A0E9BAA3722C1",
+    "sha256": "68AE1F894206EC4E40057D9F2F6F1CD5F190DF79F02AEF88FDE57450E281C9D7",
+    "sha256_prefix_from_previous_record": "B489A86FB9F9983C",
     "why_full_digest": "the 16-hex prefix separates builds but cannot prove that a copy elsewhere is this build; twenty-three measured outputs of PC5.exe have come in at 152,064 bytes with twenty-three different digests, all 6 same-commit PR/push pairs whose digests are filed here (d96144e to f15adfe) produced two different files, and 13 of the 16 PR runs in this record changed no file under app/src at all — so size is not identity, a digest is not commit-identity, and neither is ever a claim about behaviour",
     "local_reproduction": "not possible from this sandbox: it has no dotnet, no MSBuild and no Windows, so the hosted runner is the only compiler and the only host here",
-    "sha256_prefix": "B6A6DA96C80754D9",
-    "observed_at_run": 46271956955,
-    "observed_at_commit": "1b964ee",
+    "sha256_prefix": "68AE1F894206EC4E",
+    "observed_at_run": 46310451956,
+    "observed_at_commit": "9f83fda",
+    "unchanged_size_note": "280576 bytes again: the B6A6DA96C80754D9 build at `1b964ee`, the B489A86FB9F9983C build at `de2973b` and this one share a size and share nothing else, which is the finding this field exists to keep in front of a reader",
     "previous_full_digests": [
+      {
+        "commit": "1b964ee",
+        "sha256_prefix": "B6A6DA96C80754D9",
+        "bytes": 280576
+      },
+      {
+        "commit": "de2973b",
+        "sha256_prefix": "B489A86FB9F9983C",
+        "bytes": 280576
+      },
       {
         "commit": "f24f471",
         "sha256_prefix": "0D5088735EFED696",
@@ -1714,7 +1761,25 @@
         "test_the_compiler_output_cannot_upgrade_a_red_test_tally",
         "test_the_internal_marks_never_reach_the_record"
       ]
-    }
+    },
+      {
+        "gate": "tests/test_pc5_app_structure.py::GuestEvidenceTests",
+        "cases": 10,
+        "case_names": [
+          "test_a_ps5_image_through_this_backend_is_refused_not_promoted",
+          "test_a_stop_names_which_kind_of_stop_it_was",
+          "test_no_backend_can_volunteer_a_boot",
+          "test_the_completion_is_an_observation_and_not_a_flag",
+          "test_the_emulator_version_is_read_or_left_null",
+          "test_the_guest_tests_exist_and_name_their_own_cases",
+          "test_the_ladder_words_and_the_code_sentence_still_match",
+          "test_the_promotion_rule_lives_in_exactly_one_place",
+          "test_the_shipped_app_checks_the_ceiling_and_the_earned_level",
+          "test_the_test_backend_earns_less_than_it_is_capped_at"
+        ],
+        "host": "python3, no .NET — the same constraint that made the hosted run the only compiler",
+        "verdict": "10 gates, counted from the file rather than remembered, and the count is the same invariant that caught this record's own bookkeeping three times before. They pin *shape*, because shape is what can be checked where no compiler exists: the promotion conjunction in one place, the old `? EvidenceLevel.GenericGuest :` conditional asserted *absent* from the test backend, no `booted = true` anywhere under `PC5.Core/Execution`, the version banner read from `--version` or left `null`, the self-check demanding the ceiling *and* the earned level, the three-way shutdown clause, the two claim sentences quoted verbatim, and the 22 named xunit cases. The `run 46310451956` entry supplies the behaviour these gates cannot reach"
+      }
   ],
   "not_proven": [
     "that the application's window appears, takes focus, accepts input, or closes: the marker line proves the headless composition and nothing else, and the window line belongs to a person with a screen",
@@ -1728,7 +1793,7 @@
     "M23's window line: a person with a screen, per docs/engineering/WINDOWS_VALIDATION.md section 1, whose 'install the Windows App Runtime' prerequisite is exactly what the self-contained build was meant to remove — the validation should confirm PC5.exe launches on a host that never installed a runtime",
     "M29's packaging and signing line, which is untouched by this change and remains the only path from an executable that runs to a product that ships",
     "any rung above `application-builds (E1)`: `E2` needs a generic guest to boot, and a guest needs the firmware the feasibility record keeps blocked — no CI run can move it, and this record will not print it early",
-    "no gate on this host can compile C#, so the fixture is checked by reading its source, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this session ate their own anchors"
+    "no gate on this host can compile C#, so the fixture is checked by reading its source — and the compilation that half owed is now filed: run 46310451956 at `9f83fda` reported `Build PC5.exe` success and 76 of 76 cases, so the source-reading gates are the local half of a pair rather than the whole of it, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this session ate their own anchors"
   ],
   "next": "the launch step settled it: `00fecdf` is green on its own verdict with that exact state line filed inside `launch record:`. What a re-run can settle next is the paired `build` job at the tss64 host-capability fix; what no re-run can settle is the window, which needs a person with a screen. Everything past it — the window, the guest, the ceiling — stays with a person with a screen and with firmware this project does not have",
   "hosted_attempt": {
@@ -1747,13 +1812,13 @@
     "verdict_rule": "A subsystem record may not read `passed` while the build it describes printed errors: the demotion is `build_diagnostics` -> `status: failed`, with the test tally kept verbatim inside `status_reason` because the tally is also true. A clean log cannot lift a red tally, and an absent log is recorded as `build_log_found: false` rather than as a defect."
   },
   "suite": {
-    "python": "Ran 1502 tests OK (skipped=148) at the design commit `7fc3cdb`; the suite reached 1528 at the tss64 host-capability fix, and the instruments' own cases are counted in gates_added",
-    "xunit": "54 of 54 on both hosts, and green on run 46209871954 — the first run in which Build PC5.exe also succeeded",
+    "python": "Ran 1502 tests OK (skipped=148) at the design commit `7fc3cdb`; the suite reached 1528 at the tss64 host-capability fix and 1538 (`OK (skipped=141)`) with the guest-evidence gates, and the instruments' own cases are counted in gates_added",
+    "xunit": "54 of 54 on both hosts, and green on run 46209871954 — the first run in which Build PC5.exe also succeeded; **76 of 76 (0 skipped) on both hosts at run 46310451956**, the count after the 22 EmulatedGuestBackendTests cases were added and the guest backend compiled for the first time. The 22 are in the 76: `dotnet test` counts cases, not files, and this is the number the job printed, not a sum",
     "note": "the core suite passed on a run whose build step was red (46207792409, 46208435112), which is why tools/app_evidence.py demotes a passed tally when the build log printed error diagnostics (EXP-AE); a green tally is a measurement of one dimension, never of the job"
   },
   "launch_outcome": {
     "state": "verified headlessly at runs 46267691162 and 46267684511: the process started, the runtime entered PC5's assemblies, the application composed itself, wrote `pc5.selfcheck.result ok` into its own log under `PC5_HOME`, and exited 0 — after nineteen runs in which it never got past a dialog. Since run 46283211830 the launch step is also green for the right reason — its colour is its own verdict, filed as `started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`. Not observed, and not claimed: a window",
-    "process_created": "true on five runs, one per run and never inferred: `process created=True pid=3952`, `pid=2336`, `pid=3892`, `pid=4224` on PR runs and `pid=8232` on twin push run 46246190538, each with `start threw:` empty, so `Start-Process` did not throw. Earlier runs never reached the call",
+    "process_created": "true on seven runs, one per run and never inferred: `process created=True pid=1828` at 46310451956, `process created=True pid=3952`, `pid=2336`, `pid=3892`, `pid=4224` on PR runs and `pid=8232` on twin push run 46246190538, each with `start threw:` empty, so `Start-Process` did not throw. Earlier runs never reached the call",
     "application_initialized": "true, on the application's own marker line: `2026-11-29T13:32:49.3394266+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` at run 46267691162 and `2026-11-29T13:32:48.8309264+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` at twin 46267684511, each written into D:\\a\\PC5\\PC5\\build\\pc5-home\\logs\\pc5.log by PC5 itself. Eighteen runs of `initialized=` with nothing after it were the park, never a silence about the application; repeated at runs 46271956955 (`2026-11-29T14:19:56.8616866+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`) and 46271947545 (`2026-11-29T14:20:28.8589410+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`) — the marker line has now arrived on two consecutive commits and four runners, which is what makes it a measurement rather than a fluke",
     "window_shown": "false, and not measurable here: the self-check path composes no window, the runner has no interactive desktop, and this record refuses a window claim from a green step — the verdict that belongs to a person with a screen",
     "cause_established": "the bootstrapper's unmet runtime dependency, asked as a modal consent prompt from a module initializer before `Main`, on hosts with no Windows App Runtime — established at run 46265659235 from the box's own four controls, and confirmed negatively at runs 46267691162/46267684511, where carrying the runtime in the executable removed the question and nothing else was waiting behind it",

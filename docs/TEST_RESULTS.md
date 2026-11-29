@@ -5566,3 +5566,35 @@ why a fake launcher writing a real serial file is the closest thing to a boot av
 this branch stays `application-builds (E1)`. `Application structure gates (no .NET required)` was `success`
 on both runs, so the ten source-level gates in `GuestEvidenceTests` are green against a fresh checkout of the
 tree they were written into.
+
+## 68. The re-run at `9f83fda`: 76 of 76 on both hosts, and the ceiling sentence unchanged
+
+**Command:** `gh run list --branch arena/5e36f38b-pc5`; `gh api repos/SpicyBadran/pc5/actions/runs/46310451956/jobs`;
+`gh api repos/SpicyBadran/pc5/check-runs/141495416976/annotations` (39 annotations); `gh api .../141495417011/annotations`
+— 2026-11-29.
+
+**Result:** both twins green. `46310451956` (pull request) and `46310447018` (push) completed `success`, and the
+Windows job's fifteen steps read `success` end to end, including `Build PC5.exe`, `Test the core on Windows, where
+it is also expected to pass`, `Launch PC5.exe headlessly and read its own verdict` and
+`File the Windows evidence record from the result file`. The notices, in the job's own words:
+`evidence record: subsystem app-windows, status passed (76 of 76 tests passed (0 skipped)), milestones M23,
+tests 76/76 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`;
+`process created=True pid=1828 exit=0 timedOut=False`; marker `2026-11-29T21:13:02.3000396+00:00 INFO
+[selfcheck] pc5.selfcheck.result ok`; `PC5.exe: 280576 bytes, sha256 68AE1F894206EC4E`
+(full `68AE1F894206EC4E40057D9F2F6F1CD5F190DF79F02AEF88FDE57450E281C9D7`);
+`launch step parses: 827 lines, 5246 tokens`; `corehost trace: exists=True bytes=223313`; and the launch record's
+own stack inventory, `control frame-lines=12, parked child status=not taken, parked route status=not taken`.
+Filed as entry 42 of `docs/evidence/2026-11-29-app-launch/record.json`, with `LaunchEvidenceTests` unchanged at
+28 cases and `GuestEvidenceTests` recorded at its derived 10.
+
+**Interpretation:** three separate claims are being made here and only two are about the product. The first is
+the one this branch has been unable to make: `EmulatorGuestBackend.cs` and `GuestProcess.cs` compile, and their
+contract cases pass on Linux and Windows alike — the C# is no longer a document. The second is that the fix held:
+six named failures at `ae9bdcc` became zero, and every one of the six was answered by changing the thing that was
+wrong (a test that never booted its guest, a paraphrased string, an assertion aimed at the level rather than the
+detail) rather than by relaxing a rule. The third is a claim about the *run*, and it is the one usually made
+backwards: a green `dotnet test` tally measures the suite, not the emulator, and the job that compiled the first
+guest backend in this repository's history is also the job that printed `no guest of any kind ran here`. That
+sentence is why `E2` is still empty and why the record's ceiling line reads `application-builds (E1)`; the next
+rung needs an image with a marker line and a host that has `qemu-system-x86_64` and OVMF, which
+`tools/ovmf_setup.sh` provisions and this sandbox cannot.
