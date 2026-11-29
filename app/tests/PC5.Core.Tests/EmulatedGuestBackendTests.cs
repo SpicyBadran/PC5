@@ -284,7 +284,9 @@ public sealed class EmulatedGuestBackendTests : IDisposable
     public async Task AStopWithAMonitorIsReportedAsGracefulAndLeavesNothing()
     {
         var image = await WriteImageAsync(GuestKind.GenericGuest);
-        var launcher = new FakeLauncher(monitorOnStdin: true);
+        // `init` properties, not constructor parameters: `FakeLauncher` has no ctor to name, which is
+        // what run 46308878226's `CS1739` said in one line and this comment keeps from coming back.
+        var launcher = new FakeLauncher { MonitorOnStdin = true };
         var backend = new EmulatedGuestBackend(Options() with { MonitorOnStdin = true }, launcher);
         await backend.InitializeAsync(Config(image));
         await backend.StartAsync();
