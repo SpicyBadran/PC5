@@ -1255,8 +1255,22 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("child_modules_hostfxr", body)
         self.assertIn("child_modules_appsdk", body)
         self.assertIn("modules-at-deadline.json", body, "the full list needs a durable artifact")
+        self.assertIn("child_modules_key_names", body,
+                      "flags alone cannot be checked by a reader: the names have to be in the record")
+        self.assertIn("child_modules_appsdk_names", body)
         self.assertIn("build/pc5-home", run.split("Upload the application artifacts")[1],
                       "the traces, the control's record and the module snapshot have to leave the runner")
+        # An instrument has to report its own failure. Run `46251321443` filed `control_project_build` and
+        # `control_exit` in `build/app-launch.json` and printed neither, so "the control found no marker" and
+        # "the control never built" reached the reader as one sentence.
+        self.assertIn('Say "instrument control: build=${ctrlBuild}', body,
+                      "the control's own build status has to be in the step's notice as well as in the record")
+        # The startup log is a one-directional witness: a file means the runtime logged, an absent file means
+        # nothing, because the same run mapped `coreclr.dll` into the child while the probe answered `0 bytes`.
+        # So the sentence the recorder falls back to may not read the absence as a verdict on the host.
+        self.assertNotIn("the runtime was never launched", body)
+        self.assertIn("the module snapshot is what says whether the runtime was loaded", body,
+                      "the fallback names the witness that can settle a load instead of condemning this one")
 
     def test_the_control_itself_touches_nothing_it_should_not(self):
         """The control is a fixture, not a product: no package, no Windows-only API, no reference to PC5."""

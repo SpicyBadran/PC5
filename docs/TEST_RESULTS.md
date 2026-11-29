@@ -4975,3 +4975,46 @@ has no mechanism, and the design that ignores the channel still delivered every 
 **Counts.** `Ran 1497 tests OK (skipped=148)`; no new test needed, because §50's pins already cover the witness's
 variables, its record keys and its reading; `make check` green end to end. No launch observed, no marker, no window,
 no guest; ceiling `application-builds (E1)`.
+
+## 52. A module list answered what a log could not, and a control could not answer for itself
+
+**The run.** `46251321443` at `91e4d36`, twin `46251317924` (jobs `141309972848` and `141309961580`). Three
+instruments shipped together — §51's startup-log witness, a managed positive control, and an outside module list —
+the parse gate went green on a 559-line step, and the launch step went red in the place it always has.
+
+**The measurement that moved the boundary.** `the module snapshot taken from outside the child at its deadline:
+coreclr=yes hostfxr=yes hostpolicy=yes WindowsAppRuntime=yes total=42 status=ok`, on the PR run and identically on
+its twin: 42 modules, four flags, `status=ok` rather than an access failure. This is the first positive statement
+this record can make about the runtime, and the reason it is trusted where §51's log was not is structural — the
+parent reads a child's loaded images, and nothing asks the code under test to cooperate. A mapped `coreclr.dll` is
+a load; it is not an initialisation and not an executing managed program, so the record's new `startup_sequence`
+keeps those three apart across twelve stages: seven `proven` (creation, image mapping, hostfxr, framework and TPA
+resolution, hostpolicy, the `coreclr.dll` load, a Windows App SDK native module), three `unknown` (`coreclr`
+initialisation, managed entry point, window), application initialisation `not reached on the evidence available`, and
+clean shutdown `no` because the wait expired and the child was killed. The failure has moved from "hostfxr never launched the runtime" to "the runtime is in the process
+and the stop is at or after its initialisation, with the SDK's native side already mapped" — narrower, and arrived
+at with a witness that cannot be talked into agreeing.
+
+**The control, and the defect it found in itself.** `the positive control: managed-entry marker not looked, so
+DOTNET_LogFile on this runtime is unknown` is correct and useless: it does not say whether `dotnet build` failed,
+whether the process failed to start, or whether the marker was printed and never matched — and the record holds
+those three fields, filed and unprinted. §51 warned that an absence needs a presence to be believed; this run shows
+the rule applies to the calibration instrument too. The notice now leads with `built=<status> exit=<code>`, which
+`LaunchRecordTests` requires, and the two negatives — a native `cmd.exe /c exit 7`, which can never enter managed
+code, and a missing assembly, which can never become a process — are filed beside it so the four states stay
+distinguishable once the control works.
+
+**Reproduction, counted rather than assumed.** Eight runs at 223,313 trace bytes; nine CPU samples in one parked
+category, 62.5 ms to 812.5 ms against the same 300 s bound; nine reported creations (`pid=1332`, twin `pid=9180`);
+fifteen measured `PC5.exe` outputs at 152,064 bytes with fifteen distinct digests, the last three commits each
+building the same source into two files. The module list is the only *reproduced* new fact here, so the boundary
+shift is written as a measurement and the two remaining stages are written as unknowns.
+
+**The channel.** `coreclr log:` and `instrument control:` were lost from the step's tail while a 3,011-character
+recorder notice arrived whole and a successful earlier step's notices delivered — so the loss is not length, not
+position, and not a step boundary: it is the last few `Say` calls of a step that exits 1, fifth run pair running.
+`EXP-AM` stays open, mechanism unestablished, and irrelevant to this section's content for the same reason as ever.
+
+**Counts.** `Ran 1502 tests OK (skipped=148)`; `LaunchEvidenceTests` 17 cases (two new), `LaunchRecordTests` 20 in
+the tool's tests (three new) and 3 in the structure tests; `make check` green end to end. No launch observed, no
+marker, no window, no guest; ceiling `application-builds (E1)`.

@@ -11,6 +11,27 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **A module list answered the question a log could not: `coreclr.dll` is in `PC5.exe`'s process**: twelfth run
+  (`M23`, `M24`). Run `46251321443` at `91e4d36`, twin `46251317924`, with three instruments in the launch step at
+  once: `the module snapshot taken from outside the child at its deadline: coreclr=yes hostfxr=yes hostpolicy=yes
+  WindowsAppRuntime=yes total=42 status=ok` — identical on both runners, `status=ok` rather than an access failure.
+  The boundary moves from "hostfxr never launched the runtime" to "the runtime is mapped into the process and the
+  stop is at or after its initialisation, with the Windows App SDK's native side already present", and the
+  startup-log witness (`state=absent bytes=0` on four runs) is superseded rather than repaired, because reading a
+  process's images asks nothing of the code inside it. `record.json` gains `startup_sequence` — twelve stages, each
+  with the key that decides it: seven `proven` (creation, image mapping, hostfxr, framework and TPA resolution,
+  hostpolicy, the `coreclr.dll` load, a Windows App SDK module), three `unknown` (`coreclr` initialisation, managed
+  entry point, window), application initialisation `not reached on the evidence available`, clean shutdown `no` — and
+  no stage promoted because a later-looking string appeared. Instrument A failed informatively-but-not-informingly:
+  `managed-entry marker not looked` with its `control_project_build`/`control_exit` fields filed and unprinted, so
+  an instrument that could not report its own failure was indistinguishable from a subject that did nothing; the
+  notice now leads with `built=<status> exit=<code>`, the module names are filed beside the flags,
+  `build/pc5-home` is uploaded with the artifacts, and `MEASUREMENT_KEYS` refuses a blank `child_modules_status` or
+  `control_log_instrument` (`EXP-AP`, `EXP-AQ`, §52). Numbers: `launch step parses: 559 lines, 3573 tokens`,
+  `child cpu at the deadline: 812.5 ms` (twin `796.875`), `pid=1332` (twin `9180`), 223,313 trace bytes for an
+  eighth run, and `PC5.exe: 152064 bytes, sha256 10BFFFF61E21AE3D` against its twin's `B7A77DC6458A0B68` — fifteen
+  measured outputs, fifteen digests. `Ran 1502 tests OK (skipped=148)`; core 54 of 54 on both hosts. No launch
+  observed, no marker, no window, no guest; ceiling `application-builds (E1)`.
 - **The runtime was asked for a log and wrote nothing, and the record refuses to over-read it**: eleventh run
   (`M23`, `M24`). Run `46249003046` at `d96144e`, twin `46248998558`: `launch step parses: 336 lines, 2007 tokens`,
   and the witness installed one commit earlier answered on both runners — `CoreCLR's own startup log: 0 bytes,

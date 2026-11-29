@@ -340,6 +340,16 @@ class LaunchRecordTests(unittest.TestCase):
                                "child_modules_status": "ok"})
         self.assertIn("managed-entry marker yes", void["detail"])
         self.assertIn("DOTNET_LogFile on this runtime is void", void["detail"])
+        unbuild = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                   "process_created": True, "log": "build/logs/pc5-launch.log",
+                                   "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                   "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                   "coreclr_log_bytes": 0, "coreclr_log_state": "absent",
+                                   "control_project_build": "failed exit=1", "control_marker": "not looked",
+                                   "child_modules_status": "ok", "control_log_instrument": "unknown"})
+        self.assertIn("built=failed exit=1", unbuild["detail"],
+                      "a control that never built must not read as a control that found nothing")
+        self.assertIn("marker not looked", unbuild["detail"])
         honoured = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
                                     "process_created": True, "log": "build/logs/pc5-launch.log",
                                     "cpu_at_deadline": "1 ms", "log_elsewhere": [],
@@ -372,6 +382,18 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertIn("status=access failure: InvalidOperationException", reported["detail"],
                       "the notice must say the collector failed, not that nothing was loaded")
         self.assertIn("coreclr=no hostfxr=yes", reported["detail"])
+        self.assertNotIn("loaded=", reported["detail"], "no names, no names clause")
+        named = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                 "process_created": True, "log": "build/logs/pc5-launch.log",
+                                 "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                 "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                 "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                                 "child_modules_total": 42, "control_log_instrument": "honoured",
+                                 "control_marker": "yes",
+                                 "child_modules_key_names": "coreclr.dll,hostpolicy.dll,hostfxr.dll",
+                                 "child_modules_appsdk_names": "Microsoft.WinUI.dll,Microsoft.WindowsAppRuntime.Bootstrap.dll"})
+        self.assertIn("loaded=coreclr.dll,hostpolicy.dll,hostfxr.dll", named["detail"])
+        self.assertIn("sdk=Microsoft.WinUI.dll", named["detail"])
         self.assertNotIn("record audit incomplete", reported["detail"])
 
     def test_the_loader_lines_about_the_sdk_are_quoted_in_full(self):

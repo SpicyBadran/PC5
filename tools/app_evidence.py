@@ -292,6 +292,10 @@ def read_launch(spec: str) -> dict | None:
             mod_appsdk = str(raw.get("child_modules_appsdk", ""))
             mod_total = raw.get("child_modules_total")
             ctrl_parent_coreclr = str(raw.get("control_parent_coreclr", ""))
+            ctrl_build = str(raw.get("control_project_build", ""))
+            ctrl_exit = str(raw.get("control_exit", ""))
+            mod_key_names = str(raw.get("child_modules_key_names", ""))
+            mod_appsdk_names = str(raw.get("child_modules_appsdk_names", ""))
             clr_state = str(raw.get("coreclr_log_state", ""))
             clr_bytes = raw.get("coreclr_log_bytes")
             clr_log_lines = str(raw.get("coreclr_sdk_lines", "unknown"))
@@ -316,13 +320,17 @@ def read_launch(spec: str) -> dict | None:
                             if not clr_bytes else
                             " — the runtime wrote, so the wait is after the handover")
                          if clr_bytes is not None else "")
-                      + ("; the positive control: managed-entry marker " + (ctrl_marker or "not recorded")
+                      + ("; the positive control: built=" + (ctrl_build or "unknown")
+                         + " exit=" + (ctrl_exit or "unknown")
+                         + ", managed-entry marker " + (ctrl_marker or "not recorded")
                          + ", so DOTNET_LogFile on this runtime is " + (log_instrument or "unclassified")
-                         if ctrl_marker or log_instrument else "")
+                         if ctrl_marker or log_instrument or ctrl_build else "")
                       + ("; the module snapshot taken from outside the child at its deadline: "
                          f"coreclr={mod_coreclr or 'unknown'} hostfxr={mod_hostfxr or 'unknown'} "
                          f"hostpolicy={mod_hostpolicy or 'unknown'} WindowsAppRuntime={mod_appsdk or 'unknown'} "
                          f"total={mod_total if mod_total is not None else 'unknown'} status={mod_status or 'unknown'}"
+                         + (f", loaded={mod_key_names[:150]}" if mod_key_names else "")
+                         + (f", sdk={mod_appsdk_names[:150]}" if mod_appsdk_names else "")
                          if mod_status or mod_coreclr else ""))
     elif exit_code == 0 and initialized:
         state = "verified"

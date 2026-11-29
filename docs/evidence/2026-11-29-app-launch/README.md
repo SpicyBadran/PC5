@@ -535,28 +535,81 @@ and nine of the eleven PR runs built from commits that touched no `app/src` file
 hosts.
 
 
+## Run `46251321443`: the module list said what the log could not — `coreclr.dll` is in the process
+
+Twelfth attempt, at `91e4d36`, twin push run `46251317924`, PR job `141309972848`. Three instruments went in at
+once and two of them answered; the third exposed a way its own reporting could mislead. The step is 559 lines and
+parses (`launch step parses: 559 lines, 3573 tokens`), the recorder's notice is over 3,000 characters — the longest
+yet — and it arrived whole, carrying this:
+
+> `the module snapshot taken from outside the child at its deadline: coreclr=yes hostfxr=yes hostpolicy=yes
+> WindowsAppRuntime=yes total=42 status=ok`
+
+and the twin reported the same line, the same 42 modules and the same four flags.
+
+**What that settles.** The startup log's answer — `state=absent bytes=0` — could not distinguish "the runtime was
+never launched" from "the runtime does not log", so it was load-bearing on an uncalibrated assumption. The module
+list is not: enumerating a process's loaded images asks nothing of the code inside it, and the enumeration happens
+in the parent, which is not the thing under test. `hostfxr.dll`, `hostpolicy.dll`, `coreclr.dll` and a Windows App
+SDK module are **mapped into `PC5.exe`'s address space on two runners**, and `status=ok` says the collector read
+them rather than failing to. So the boundary this branch has been pushing inward moves again, in a direction no
+reading of the log could have shown: the failure is at or after CoreCLR's initialisation, with the SDK's native
+side already present in the process. `proven: loaded` and `unknown: initialised` are separate rows of
+`startup_sequence`, because a mapped image is not an executing runtime and this record has paid for that
+distinction before.
+
+**The sequence, written down at last.** `record.json` now carries `startup_sequence`: twelve stages from process
+creation to clean shutdown, each naming the record key that decides it, with a verdict of `proven`, `unknown`, `not
+reached on the evidence available`, or `no`. Seven are `proven`, and six of those seven are measurement where they
+used to be inference: process creation, executable image mapping, hostfxr, framework and TPA resolution, hostpolicy,
+the `coreclr.dll` load, and a Windows App SDK native module. Three are `unknown` — `coreclr` initialisation, the
+managed entry point, and the window — one is `not reached on the evidence available` (application initialisation,
+which is PC5's own silence and a finding rather than a mystery), and one is `no`: clean shutdown, because the wait
+expired and the child was killed.
+
+**The control, which failed in a way that could not be read.** Instrument A was meant to calibrate the logging
+probe, and its notice said only `managed-entry marker not looked, so DOTNET_LogFile on this runtime is unknown`.
+That is *correct* — the control did not establish a managed entry — and *useless*, because `control_project_build`,
+`control_exit` and `control_stderr`, which say whether `dotnet build` failed or the process failed to start or the
+marker was printed and never matched, were filed in the record and never printed. An instrument that cannot report
+its own failure is indistinguishable from a subject that did nothing: the same defect class as a step whose tail is
+lost, seen from the other end. The notice now leads with `built=<status> exit=<code>` and a test pins it, so the
+next run either says `failed exit=1` — a build problem, and a 40-line project with no packages to have one — or
+`ok` with `marker yes`, which would make the startup log `void` on a retail runtime and retire it honestly.
+
+**What was reproduced, and what was not.** Eight runs at 223,313 trace bytes; nine CPU samples in one parked
+category, 62.5 ms to 812.5 ms against the same 300 s bound; nine reported process creations (this pair:
+`pid=1332`, twin `pid=9180`). The module list is the only *reproduced* new fact in the pair, and it is the one that
+changed the diagnosis. The binaries differ as ever: run `46251321443` reports `PC5.exe: 152064 bytes, sha256
+10BFFFF61E21AE3D` and its twin `46251317924` reports 152064 bytes with `B7A77DC6458A0B68` — fifteen measured
+outputs, fifteen digests, and three consecutive commits each building the same source into two different files.
+
+**The channel, unchanged and unanswered.** The two new tail notices — `coreclr log:` and `instrument control:` —
+were lost again, while a 3,011-character notice from the *next* step arrived whole and the hashing step's notices
+delivered. The loss is still not length, not position in the job and not a step boundary: it is the last few `Say`
+calls of a step that goes on to exit 1, on a fifth run pair, for a reason nobody has established (`EXP-AM`). Nothing
+here depends on it, because every figure in this section is the recorder quoting `build/app-launch.json`.
+
 ## Next
 
-Two measurements, in this order, and the second is the one that actually asks the question.
+The questions are ordered by what a reader can act on.
 
-1. **Give the witness its control.** Set `DOTNET_LogFile` and `DOTNET_LogLevel=3` on a `dotnet` invocation on the
-   same runner that certainly starts, and look for the file. If it appears, `0 bytes` in the launch step means what
-   this record currently reads into it; if it does not, the instrument is void on a retail runtime and
-   `handover_witness.caveat` becomes the whole of what can be said — the finding would then be that the seam is
-   *unreachable by logging*, which is itself worth having. Either way the launch record gains a line and no
-   interpretation.
-2. **Ask the process instead of the log.** Enumerate the child's loaded modules at the deadline and file the
-   answer: `coreclr.dll` in that list is the runtime loaded into `PC5.exe`, whether or not it talks, and its
-   absence is hostfxr stopping before it got there. This is a direct measurement of the thing the whole M23 launch
-   line has been circling, it needs no cooperation from the runtime, and it survives the module list being
-   obtained through `Get-Process -Module` on a killed child.
-3. **Disambiguate the witness's own output.** File `coreclr_log_exists` as its own key so "absent" and "empty"
-   cannot share a value — the two readings differ for the next run's sentence, and the step already knows which one
-   it saw.
+1. **Read the control's own verdict.** The next notice opens its control clause with `built=<status> exit=<code>`.
+   Three readings, all actionable: `failed exit=…` means the control never started and the logging question is
+   still open; `ok` with `marker=yes` and `control_log_instrument=void` means a retail `coreclr.dll` ignores
+   `DOTNET_LogFile`, so the startup-log witness is retired and its four `0 bytes` answers are reclassified as
+   noise; `honoured` means the log witness was right that CoreCLR never reached its own logging, which sits oddly
+   beside a loaded `coreclr.dll` and points at initialisation hanging before the logger's own init.
+2. **Read `child_modules_appsdk_names`.** The flag says a Windows App SDK module is in the process; the names say
+   *which*, and which dependency to ask about next. That is the difference between "the SDK's native side is
+   reached" and a named component, and the field exists so the flag can be audited rather than trusted.
+3. **Ask for managed entry without asking the runtime.** PC5's own first line is written by `PC5.Core`, so a
+   marker in any log under `PC5_HOME` still outranks everything above and would be filed `initialized: true` beside
+   `state: failed`. A second process attached at the deadline would answer the two `unknown` stages directly, and
+   should not be built until 1 and 2 have reported.
 
-A marker line in any log the step names still outranks every clause above and would be filed `initialized: true`
-beside `state: failed`. Eleven PR attempts, seven reported process creations, seven CPU samples all in the same
-parked category, six identical trace sizes, one identical loader sentence in five notices, zero reports from PC5 —
-and now one measurement that the runtime wrote nothing, held carefully short of the sentence "the runtime was
-never loaded" until the control says it can be said.
+Twelve attempts, nine reported process creations, nine parked CPU samples, eight identical trace sizes, one
+reproduced 42-module snapshot with `coreclr.dll` in the child, and still zero reports from PC5. The diagnosis is
+narrower than it was: the process has the runtime and the SDK mapped, and what remains is `coreclr_initialize`
+returning and managed code beginning.
 

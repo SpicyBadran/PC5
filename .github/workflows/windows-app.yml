@@ -747,9 +747,10 @@ jobs:
           $psi.EnvironmentVariables['COREHOST_TRACEFILE'] = $trace
           # Run `46246196080` showed the count below matching the host's `TRUSTED_PLATFORM_ASSEMBLIES` dump
           # rather than any sentence about handover, because a bare word matches the biggest line in the file.
-          # CoreCLR's own startup log cannot be written before the runtime is started, so its existence is the
-          # seam: no file means the process was parked inside hostfxr, a file means the runtime was launched and
-          # the wait is after that.
+          # CoreCLR's own startup log cannot be written before the runtime is started, so a FILE is evidence: it
+          # means the runtime was launched and the wait is after that. An ABSENT file is not evidence of the
+          # opposite — run `46251321443` mapped coreclr.dll into the child while this probe answered 0 bytes —
+          # so the reading here is one-directional by design and the module snapshot below is what settles a load.
           $clrLog = Join-Path $home5 'coreclr-startup.log'
           $psi.EnvironmentVariables['DOTNET_LogFile'] = $clrLog
           $psi.EnvironmentVariables['DOTNET_LogLevel'] = '3'
@@ -814,7 +815,15 @@ jobs:
               $modHostfxr = 'no'
               $modHostpolicy = 'no'
               $modAppsdk = 'no'
+              $modKeyNames = @()
+              $modAppsdkNames = @()
               foreach ($mm in $modNames) {
+                if ($mm -match 'coreclr\.dll|hostfxr\.dll|hostpolicy\.dll|clrjit\.dll|wpg\d\.dll') {
+                  if (@($modKeyNames).Count -lt 8) { $modKeyNames += $mm }
+                }
+                if ($mm -match 'WindowsAppRuntime|WindowsAppSDK|Microsoft\.WinUI|Microsoft\.UI\.Xaml') {
+                  if (@($modAppsdkNames).Count -lt 8) { $modAppsdkNames += $mm }
+                }
                 if ($mm -match 'coreclr\.dll') { $modCoreclr = 'yes' }
                 if ($mm -match 'hostfxr\.dll') { $modHostfxr = 'yes' }
                 if ($mm -match 'hostpolicy\.dll') { $modHostpolicy = 'yes' }
@@ -993,7 +1002,7 @@ jobs:
             }
           }
           $clrLastEsc = Esc $clrLast
-          $clrSays = 'CoreCLR wrote no startup log, so the runtime was never launched and the wait is inside hostfxr'
+          $clrSays = 'CoreCLR wrote no startup log, which this probe cannot interpret on its own; the module snapshot is what says whether the runtime was loaded'
           if ($clrSeen -and $clrBytes -gt 0) { $clrSays = 'CoreCLR was launched and logged; the wait is after the handover' }
           Say "coreclr log: exists=${clrSeen} state=${clrState} bytes=${clrBytes} readable=${clrReadable} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
           Say "instrument control: build=${ctrlBuild} marker=${ctrlMarker} exit=${ctrlExit} log-instrument=${logInstrument} child-log=${ctrlChildClrState} parent-log=${ctrlClrState} modules-coreclr child=${ctrlChildCoreclr} parent=${ctrlParentCoreclr} modules-at-deadline=${modCoreclr}/${modStatus}; negatives native=${nativeExit} missing=${missingExit}"
@@ -1051,6 +1060,8 @@ jobs:
             child_modules_hostfxr = $modHostfxr
             child_modules_hostpolicy = $modHostpolicy
             child_modules_appsdk = $modAppsdk
+            child_modules_key_names = (@($modKeyNames) -join ',')
+            child_modules_appsdk_names = (@($modAppsdkNames) -join ',')
             child_modules_snapshot = @($modRows)
             child_modules_file = 'build/pc5-home/modules-at-deadline.json'
             child_modules_write = $modWrite
