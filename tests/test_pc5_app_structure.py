@@ -1258,6 +1258,17 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("child_modules_key_names", body,
                       "flags alone cannot be checked by a reader: the names have to be in the record")
         self.assertIn("child_modules_appsdk_names", body)
+        # Run `46253068873` printed `WindowsAppRuntime=yes` with `Microsoft.WindowsAppRuntime.Bootstrap.dll` as
+        # the only name behind it, which hostpolicy maps from deps.json before any managed code runs. The SDK
+        # flag therefore cannot say the bootstrapper was called, and the record answers by filing the assemblies
+        # that only map when the runtime goes looking for them.
+        for key in ("child_modules_entry_names", "child_modules_entry_assembly", "child_modules_winui_mapped"):
+            self.assertIn(key + " =", body, f"{key} is not filed in the record")
+        self.assertLess(body.index("$modEntryNames += $mm"), body.index("$proc.Kill($true)"),
+                        "the opened-assembly names come from the same snapshot, before the child dies")
+        self.assertIn("^pc5", body, "anchored, so a longer path cannot raise a false yes")
+        self.assertIn("what the child had opened", (REPO / "tools/app_evidence.py").read_text(encoding="utf-8"),
+                      "and the notice has to print them, not merely file them")
         self.assertIn("build/pc5-home", run.split("Upload the application artifacts")[1],
                       "the traces, the control's record and the module snapshot have to leave the runner")
         # An instrument has to report its own failure. Run `46251321443` filed `control_project_build` and
@@ -1284,6 +1295,47 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("clr_log_state_at_entry", program,
                       "the log is read from inside the child too, so the parent's timing cannot explain it away")
         self.assertNotIn("Pc5.Core", program, "the control must not depend on the application it is calibrating")
+
+    def test_the_control_is_written_so_this_host_can_check_it_at_all(self):
+        """The fixture that failed run `46253068873` failed before it could measure anything: its first version
+        put top-level statements under a file-scoped namespace (CS8803) and named `RuntimeInformation` with no
+        `System.Runtime.InteropServices` in scope (CS0103), so `dotnet build` exited 1 and the control's whole
+        purpose — saying whether the other instruments could speak — went unanswerable. This host has no .NET
+        SDK, so no gate here could have caught it by compiling. These checks are what stand in for the compiler
+        the runner has and the branch does not: they are narrow on purpose, because a fixture is allowed to be
+        plain and is not allowed to be unauditable.
+        """
+        program = (REPO / "tools/startup-control/Program.cs").read_text(encoding="utf-8")
+        project = (REPO / "tools/startup-control/PC5.StartupControl.csproj").read_text(encoding="utf-8")
+        code = "\n".join(line for line in program.split("\n") if not line.strip().startswith("//"))
+        self.assertNotIn("namespace Pc5.Tools.StartupControl;", program,
+                         "top-level statements cannot share a file with a namespace declaration (CS8803)")
+        self.assertIn("static int Main(", code,
+                      "an explicit entry point, so the shape cannot drift back without a test noticing")
+        self.assertIn("<ImplicitUsings>disable</ImplicitUsings>", project,
+                      "the control may not rely on SDK-injected usings: they are exactly how a type ends up "
+                      "named in a file that imports nothing a reader can see")
+        # Every BCL type the fixture names must be imported by the file that names it. This is not a compiler,
+        # it is the absence of one: the check fails for the class of defect that cost the run, and says nothing
+        # about the rest of the language.
+        for type_name, namespace in (
+                ("RuntimeInformation", "System.Runtime.InteropServices"),
+                ("Process", "System.Diagnostics"), ("ProcessModule", "System.Diagnostics"),
+                ("JsonSerializer", "System.Text.Json"), ("JsonSerializerOptions", "System.Text.Json"),
+                ("Thread", "System.Threading"), ("File", "System.IO"), ("Path", "System.IO"),
+                ("Directory", "System.IO"), ("FileInfo", "System.IO"),
+                ("List", "System.Collections.Generic"), ("Dictionary", "System.Collections.Generic"),
+                ("IReadOnlyList", "System.Collections.Generic"),
+                ("StringComparer", "System"), ("StringSplitOptions", "System"), ("AppContext", "System"),
+                ("Environment", "System"), ("Console", "System"), ("Math", "System"),
+                ("DateTimeOffset", "System"), ("Exception", "System"), ("Array", "System"),
+                ("IDisposable", "System")):
+            if re.search(r"\b" + type_name + r"\b", code):
+                self.assertIn(f"using {namespace};", code,
+                              f"{type_name} needs `using {namespace};` or the build says CS0103")
+        for opener, closer in (("{", "}"), ("(", ")"), ("[", "]")):
+            self.assertEqual(code.count(opener), code.count(closer),
+                             f"unbalanced {opener} in the control's source")
 
     def test_the_launch_step_cannot_claim_a_window(self):
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")

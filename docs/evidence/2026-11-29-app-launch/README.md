@@ -590,26 +590,88 @@ delivered. The loss is still not length, not position in the job and not a step 
 calls of a step that goes on to exit 1, on a fifth run pair, for a reason nobody has established (`EXP-AM`). Nothing
 here depends on it, because every figure in this section is the recorder quoting `build/app-launch.json`.
 
+## Run `46253068873`: the names behind the flags, and a control that never compiled
+
+Thirteenth attempt, at `0a97dc0`, twin push run `46253062810`, PR job `141315456495`. This is the run §52's
+`## Next` asked for, and both of its answers came back — one useful, one embarrassing.
+
+> `the module snapshot taken from outside the child at its deadline: coreclr=yes hostfxr=yes hostpolicy=yes
+> WindowsAppRuntime=yes total=42 status=ok, loaded=hostfxr.dll,hostpolicy.dll,coreclr.dll,clrjit.dll,
+> sdk=Microsoft.WindowsAppRuntime.Bootstrap.Net.dll,Microsoft.WindowsAppRuntime.Bootstrap.dll`
+
+and the control's own verdict, which had been filed and unprinted a run earlier:
+
+> `the positive control: built=failed exit=1 exit=not run, managed-entry marker not looked, so DOTNET_LogFile on
+> this runtime is unknown`
+
+**What the names undo, honestly.** §52 read `WindowsAppRuntime=yes` as "the SDK's native side is reached", and the
+names say why that was too kind: the only two Windows App SDK modules in the child are the **bootstrap shims**, and
+`hostpolicy` maps the native dependencies named in `deps.json` *before any managed code runs* — the trace shows it
+doing exactly that (`Processing native/culture for deps entry [Microsoft.WindowsAppSDK, 1.6.240829007,
+runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll]`). So the flag records what the host resolved,
+not what PC5 did. It is *not* evidence that `Microsoft.WindowsAppRuntime.dll` or `Microsoft.UI.Xaml.dll` are absent
+from the process either, because the patterns that produced this list never looked for them by name: an absence
+from a list is bounded by what the list asked for, which is the rule this branch keeps having to re-learn. The
+instrument now asks — `child_modules_entry_assembly` for `pc5.dll`, `child_modules_winui_mapped` for the WinUI
+assemblies, `child_modules_entry_names` for the anchored whole list — and a mapped entry assembly is a different
+kind of fact from a mapped dependency: the runtime opens `PC5.dll` to go looking for an entry point, and
+`Microsoft.WinUI.dll` only maps once managed code asks for a WinUI type.
+
+**The control, which failed for a reason inside this repository.** `built=failed exit=1` is the sentence the
+notice was rewritten to print, and it converted "the control found nothing" into something fixable: the fixture
+could not compile. Its first version used top-level statements under a file-scoped namespace (CS8803) and named
+`RuntimeInformation` without `System.Runtime.InteropServices` (CS0103). No gate on this host could have caught
+that, because this host has no C# compiler at all — the same asymmetry that let the backtick-quoted pattern list
+through, found again one layer down, in a file whose only job was to calibrate the other instruments. It is now an
+explicit `internal static class Program` with an explicit `Main`, every `using` written out,
+`<ImplicitUsings>disable</ImplicitUsings>`, and a test that reads the fixture's source: namespace shape, entry
+point, brace and bracket balance, and every BCL type it names against the `using` that would import it.
+
+**The notice's own second defect.** `built=failed exit=1 exit=not run` prints two exit codes under one word, where
+the first is the build's and the second is the process's; and the build's actual words, filed by the step as
+`control_build_tail`, reached nobody. Both are fixed the way the first was: the clause reads `built=… run-exit=…`
+and appends `the build's own words: …` whenever the build did not say `ok`, and a record whose instrument failed
+without its tail on file is audited as incomplete, because an instrument that reports a failure it cannot explain
+has told the reader nothing about why it failed.
+
+**Reproduction and its limits.** 42 modules, the same four flags and the same two name lists on two runners — the
+module witness has now reproduced twice and is the most reliable thing in this record. `child cpu at the deadline:
+468.75 ms` (twin `937.5 ms`), the tenth and eleventh samples in the parked category, against the same 300 s bound
+and `process created=True pid=8652` (twin `pid=8988`); 223,313 trace bytes for a ninth run; `launch step parses:
+570 lines, 3657 tokens`; `152064` bytes of `PC5.exe` with `sha256 2AACDB3AA43A6CCF` on run `46253068873`, and the
+same size with `sha256 DCD12F2EA62AB46F` on twin `46253062810` — seventeen measured outputs of one input. `args: --diagnostics` is visible
+in the tail again, with `app: D:\a\PC5\PC5\app\src\PC5.App\bin\x64\Release\net8.0-windows10.0.19041.0\
+win-x64\PC5.dll` beside it, so the file the runtime was handed to enter is named in the host's own words.
+
+**One thing this run did not settle, recorded so it stays unsettled.** The `build` workflow's PR run `46253068857`
+at this same commit was **cancelled** in its gate step (`Verify, test and stage the release assets`) while its twin
+push run `46253062852` passed. A cancelled run is no answer in either direction, so the green suite this pair
+rests on is the twin's; the cancellation is written down and not explained, and the local figures below come from
+this checkout rather than from either runner.
+
+**Counts.** `Ran 1504 tests OK (skipped=148)` locally; core 54 of 54 on both hosts, as the recorder's notice says.
+No launch observed, no marker, no window, no guest; ceiling `application-builds (E1)`.
+
 ## Next
 
-The questions are ordered by what a reader can act on.
+In the order a reader can act on them, all three answered by the *same* next run.
 
-1. **Read the control's own verdict.** The next notice opens its control clause with `built=<status> exit=<code>`.
-   Three readings, all actionable: `failed exit=…` means the control never started and the logging question is
-   still open; `ok` with `marker=yes` and `control_log_instrument=void` means a retail `coreclr.dll` ignores
-   `DOTNET_LogFile`, so the startup-log witness is retired and its four `0 bytes` answers are reclassified as
-   noise; `honoured` means the log witness was right that CoreCLR never reached its own logging, which sits oddly
-   beside a loaded `coreclr.dll` and points at initialisation hanging before the logger's own init.
-2. **Read `child_modules_appsdk_names`.** The flag says a Windows App SDK module is in the process; the names say
-   *which*, and which dependency to ask about next. That is the difference between "the SDK's native side is
-   reached" and a named component, and the field exists so the flag can be audited rather than trusted.
-3. **Ask for managed entry without asking the runtime.** PC5's own first line is written by `PC5.Core`, so a
-   marker in any log under `PC5_HOME` still outranks everything above and would be filed `initialized: true` beside
-   `state: failed`. A second process attached at the deadline would answer the two `unknown` stages directly, and
-   should not be built until 1 and 2 have reported.
+1. **`built=`, again.** The fixture is fixed locally and statically gated but unexecuted. `built=ok run-exit=0`
+   with `marker=yes` and `control_log_instrument=void` retires the startup-log witness and reclassifies five
+   `0 bytes` answers as noise; `built=failed` now arrives with `the build's own words:`, so a second failure is
+   legible instead of mysterious; `honoured` would mean CoreCLR really never reached its own logging, which beside
+   a loaded `coreclr.dll` points at initialisation hanging before the logger's init.
+2. **`what the child had opened:`.** `entry-assembly=yes` is the first evidence in this investigation that the
+   runtime went looking for managed code; `entry-assembly=no winui=no` with 42 modules and a loaded `coreclr.dll`
+   is the first evidence that it did not. Neither has been observed: the fields did not exist at `0a97dc0`'s run,
+   which is why their absence in that record is written as `not looked for` rather than as a finding.
+3. **Only then, the bigger instrument.** A second process attached at the deadline to ask whether
+   `coreclr_initialize` returned. It is worth building when 1 and 2 have answered, because both of them are
+   free: they are the same collector, the same deadline, the same snapshot.
 
-Twelve attempts, nine reported process creations, nine parked CPU samples, eight identical trace sizes, one
-reproduced 42-module snapshot with `coreclr.dll` in the child, and still zero reports from PC5. The diagnosis is
-narrower than it was: the process has the runtime and the SDK mapped, and what remains is `coreclr_initialize`
+Thirteen attempts, ten reported process creations, eleven parked CPU samples, nine identical trace sizes, two
+reproduced 42-module snapshots with their names, and still zero reports from PC5. The boundary is now stated where
+it actually is: the runtime and the SDK's bootstrap shims are mapped into the child by the host, the SDK's
+*activation* has never been witnessed, and the two stages that would name the cause are `coreclr_initialize`
 returning and managed code beginning.
 

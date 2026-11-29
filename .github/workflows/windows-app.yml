@@ -817,6 +817,9 @@ jobs:
               $modAppsdk = 'no'
               $modKeyNames = @()
               $modAppsdkNames = @()
+              $modEntryNames = @()
+              $modEntry = 'no'
+              $modWinui = 'no'
               foreach ($mm in $modNames) {
                 if ($mm -match 'coreclr\.dll|hostfxr\.dll|hostpolicy\.dll|clrjit\.dll|wpg\d\.dll') {
                   if (@($modKeyNames).Count -lt 8) { $modKeyNames += $mm }
@@ -824,6 +827,17 @@ jobs:
                 if ($mm -match 'WindowsAppRuntime|WindowsAppSDK|Microsoft\.WinUI|Microsoft\.UI\.Xaml') {
                   if (@($modAppsdkNames).Count -lt 8) { $modAppsdkNames += $mm }
                 }
+                # The first two lists cannot answer the question that is actually open. hostpolicy maps the native
+                # dependencies named in deps.json before any managed code runs, so a mapped
+                # Microsoft.WindowsAppRuntime.Bootstrap.dll says the host resolved the SDK -- not that PC5 ever
+                # called its bootstrapper. An assembly named here is different in kind: PC5.dll is opened by the
+                # runtime to find the entry point, and Microsoft.WinUI.dll only maps once managed code asks for a
+                # WinUI type. Anchored and whole-named, so a substring of a longer path cannot raise a false yes.
+                if ($mm -match '^(pc5|pc5\.core|microsoft\.winui|microsoft\.ui\.xaml|microsoft\.windowsappruntime)\.dll$') {
+                  if (@($modEntryNames).Count -lt 8) { $modEntryNames += $mm }
+                }
+                if ($mm -match '^pc5\.dll$') { $modEntry = 'yes' }
+                if ($mm -match '^(microsoft\.winui|microsoft\.ui\.xaml)\.dll$') { $modWinui = 'yes' }
                 if ($mm -match 'coreclr\.dll') { $modCoreclr = 'yes' }
                 if ($mm -match 'hostfxr\.dll') { $modHostfxr = 'yes' }
                 if ($mm -match 'hostpolicy\.dll') { $modHostpolicy = 'yes' }
@@ -1002,9 +1016,11 @@ jobs:
             }
           }
           $clrLastEsc = Esc $clrLast
+          $modEntryEsc = Esc (@($modEntryNames) -join ',')
           $clrSays = 'CoreCLR wrote no startup log, which this probe cannot interpret on its own; the module snapshot is what says whether the runtime was loaded'
           if ($clrSeen -and $clrBytes -gt 0) { $clrSays = 'CoreCLR was launched and logged; the wait is after the handover' }
           Say "coreclr log: exists=${clrSeen} state=${clrState} bytes=${clrBytes} readable=${clrReadable} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
+          Say "modules opened: entry-assembly=${modEntry} winui=${modWinui} names=${modEntryEsc}"
           Say "instrument control: build=${ctrlBuild} marker=${ctrlMarker} exit=${ctrlExit} log-instrument=${logInstrument} child-log=${ctrlChildClrState} parent-log=${ctrlClrState} modules-coreclr child=${ctrlChildCoreclr} parent=${ctrlParentCoreclr} modules-at-deadline=${modCoreclr}/${modStatus}; negatives native=${nativeExit} missing=${missingExit}"
           Say "corehost managed: lines=${managedCount} winui-in-tpa=${tpaWinui} last=${managedLastEsc}"
           $corehostHandover = 'no managed line in the trace at all'
@@ -1062,6 +1078,9 @@ jobs:
             child_modules_appsdk = $modAppsdk
             child_modules_key_names = (@($modKeyNames) -join ',')
             child_modules_appsdk_names = (@($modAppsdkNames) -join ',')
+            child_modules_entry_names = (@($modEntryNames) -join ',')
+            child_modules_entry_assembly = $modEntry
+            child_modules_winui_mapped = $modWinui
             child_modules_snapshot = @($modRows)
             child_modules_file = 'build/pc5-home/modules-at-deadline.json'
             child_modules_write = $modWrite

@@ -345,11 +345,24 @@ class LaunchRecordTests(unittest.TestCase):
                                    "cpu_at_deadline": "1 ms", "log_elsewhere": [],
                                    "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
                                    "coreclr_log_bytes": 0, "coreclr_log_state": "absent",
-                                   "control_project_build": "failed exit=1", "control_marker": "not looked",
+                                   "control_project_build": "failed exit=1", "control_exit": "not run",
+                                   "control_marker": "not looked",
+                                   "control_build_tail": "Program.cs(83,42): error CS0103: The name "
+                                                          "'RuntimeInformation' does not exist",
                                    "child_modules_status": "ok", "control_log_instrument": "unknown"})
         self.assertIn("built=failed exit=1", unbuild["detail"],
                       "a control that never built must not read as a control that found nothing")
         self.assertIn("marker not looked", unbuild["detail"])
+        # Run `46253068873` printed `built=failed exit=1 exit=not run`, which reads as two exit codes for one
+        # event. They are the build's and the process's, and a reader who cannot tell them apart cannot tell a
+        # broken fixture from a runtime that refuses to start.
+        self.assertIn("run-exit=not run", unbuild["detail"])
+        # The failure has to arrive with its own cause: `control_build_tail` is in the record either way, but a
+        # reader of the annotation is the person who has to decide whether the fixture or the runner is broken.
+        # Quoted with `!r`, whose choice of quote character is the string's business, so both halves are asserted
+        # separately rather than assuming the rendering.
+        self.assertIn("the build's own words:", unbuild["detail"])
+        self.assertIn("Program.cs(83,42)", unbuild["detail"])
         honoured = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
                                     "process_created": True, "log": "build/logs/pc5-launch.log",
                                     "cpu_at_deadline": "1 ms", "log_elsewhere": [],
@@ -370,6 +383,52 @@ class LaunchRecordTests(unittest.TestCase):
                                 "child_modules_status": "", "control_log_instrument": "ok"})
         self.assertIn("record audit incomplete", blank["detail"])
         self.assertIn("no child_modules_status", blank["detail"])
+
+    def test_a_mapped_dependency_is_not_an_opened_assembly(self):
+        # The distinction the run needed: `WindowsAppRuntime=yes` is hostpolicy loading what deps.json names,
+        # while a mapped `PC5.dll` is the runtime going to find the entry point. The field only exists when the
+        # step looked for it, so a record from before it must render without it rather than as a `no`.
+        opened = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                  "process_created": True, "log": "build/logs/pc5-launch.log",
+                                  "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                  "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                  "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                                  "child_modules_entry_assembly": "yes",
+                                  "child_modules_winui_mapped": "no",
+                                  "child_modules_entry_names": "PC5.dll,PC5.Core.dll"})
+        self.assertIn("what the child had opened: entry-assembly=yes winui=no", opened["detail"])
+        self.assertIn("names=PC5.dll,PC5.Core.dll", opened["detail"])
+        quiet = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                 "process_created": True, "log": "build/logs/pc5-launch.log",
+                                 "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                 "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                 "child_modules_status": "ok", "child_modules_coreclr": "yes"})
+        self.assertIn("coreclr=yes", quiet["detail"])
+        self.assertNotIn("what the child had opened", quiet["detail"],
+                         "a record written before the field existed is not evidence that PC5.dll stayed shut")
+
+    def test_an_instrument_that_fails_silently_is_itself_a_defect(self):
+        # The other half of the same rule, aimed at the calibration instrument: a control whose build failed and
+        # whose build output the step filed but left blank has reported a failure it cannot explain, and that is
+        # a property of the step, not of PC5.
+        blind = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                 "process_created": True, "log": "build/logs/pc5-launch.log",
+                                 "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                 "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                 "control_project_build": "failed exit=1", "control_build_tail": "",
+                                 "control_marker": "not looked", "child_modules_status": "ok",
+                                 "control_log_instrument": "unknown"})
+        self.assertIn("record audit incomplete", blind["detail"])
+        self.assertIn("no `control_build_tail`", blind["detail"])
+        ok = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                              "process_created": True, "log": "build/logs/pc5-launch.log",
+                              "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                              "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                              "control_project_build": "ok", "control_build_tail": "",
+                              "control_marker": "yes", "child_modules_status": "ok",
+                              "control_log_instrument": "void"})
+        self.assertNotIn("control_build_tail", ok["detail"],
+                         "a control that built needs no build output to explain itself")
         reported = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
                                     "process_created": True, "log": "build/logs/pc5-launch.log",
                                     "cpu_at_deadline": "1 ms", "log_elsewhere": [],

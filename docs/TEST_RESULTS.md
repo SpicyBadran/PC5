@@ -5018,3 +5018,55 @@ position, and not a step boundary: it is the last few `Say` calls of a step that
 **Counts.** `Ran 1502 tests OK (skipped=148)`; `LaunchEvidenceTests` 17 cases (two new), `LaunchRecordTests` 20 in
 the tool's tests (three new) and 3 in the structure tests; `make check` green end to end. No launch observed, no
 marker, no window, no guest; ceiling `application-builds (E1)`.
+
+## 53. The instrument that could not compile, and the flag that turned out to be the host's
+
+**The runs.** `46253068873` at `0a97dc0`, twin `46253062810` (jobs `141315456495` and `141315437688`) — the pair
+§52's `## Next` asked for, and both of its questions answered in one pass. The `build` workflow's own PR run at the
+same commit, `46253068857`, was **cancelled** in its gate step while its push twin `46253062852` passed; a
+cancelled run is no answer, so this section's hosted suite figure is the twin's (`54 of 54`) and the cancellation is
+recorded in `runs_expected` rather than explained.
+
+**What the names did to the previous section's conclusion.** §52 wrote that "the SDK's native side is reached",
+reading `WindowsAppRuntime=yes` as progress inside PC5. The names this run filed — `sdk=Microsoft.WindowsAppRuntime
+.Bootstrap.Net.dll,Microsoft.WindowsAppRuntime.Bootstrap.dll` — show the inference was too kind: those are the
+bootstrap shims, and `hostpolicy` maps the native entries listed in `deps.json` before any managed code runs, which
+the trace had been saying all along (`Processing native/culture for deps entry [Microsoft.WindowsAppSDK,
+1.6.240829007, runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll]`). The flag is a fact about the
+host, not about the application. Equally, the *absence* of `Microsoft.WindowsAppRuntime.dll` or
+`Microsoft.UI.Xaml.dll` from that list proves nothing, because the patterns that built the list never asked for
+them — an absence is bounded by what the instrument searched for, which is the same rule §50 learned from a bare
+`managed` word count and §51 from a zero-length log.
+
+**The correction, in the direction of asking.** The snapshot now also collects the assemblies that only appear
+when the runtime goes looking for them: `child_modules_entry_assembly` for `pc5.dll`, `child_modules_winui_mapped`
+for the WinUI pair, `child_modules_entry_names` for the whole anchored list, printed as
+`what the child had opened: entry-assembly=… winui=… names=…`. A mapped dependency is the host doing its job; a
+mapped entry assembly is a decision made inside managed code. That is the first distinction this step can draw
+without the runtime's cooperation, and it costs one regex and one field.
+
+**The control, and the layer the defect lived in.** `the positive control: built=failed exit=1 exit=not run` —
+`dotnet build` of a 40-line console fixture with no package references exited 1 on both runners, because the file
+put top-level statements under a file-scoped namespace (CS8803) and named `RuntimeInformation` without importing
+`System.Runtime.InteropServices` (CS0103). Every instrument this branch has built was checked against the parse
+rules of the language the *runner* speaks; the control was written in one this host cannot speak at all, so no gate
+here could have caught it by compiling, and its silence was read for a run as a measurement. The fixture is now
+plain C# (explicit `Program`/`Main`, explicit usings, `ImplicitUsings` off), and `LaunchEvidenceTests` reads its
+source as a stand-in for the compiler it does not have.
+
+**And the notice, again.** `exit=1 exit=not run` put a build status and a process status under one label, and the
+step's `control_build_tail` — the only thing that could tell a broken fixture from a hostile runner — was filed and
+unprinted. The clause reads `built=… run-exit=…` and appends the build's own words when the build did not succeed;
+`LaunchRecordTests` audits a record whose instrument failed with no tail on file, and renders an old record without
+the new fields as *without them*, never as a `no`.
+
+**Reproduction.** 42 modules, four flags, two name lists, identical on both runners — the module witness has now
+reproduced twice, which makes it the most reliable instrument in the record even where it argues against the
+record's previous reading. `child cpu at the deadline: 468.75 ms` and `937.5 ms` (samples ten and eleven, still the
+parked category against the 300 s bound); `pid=8652`, twin `pid=8988`; 223,313 trace bytes, ninth run;
+`launch step parses: 570 lines, 3657 tokens`; `PC5.exe` 152,064 bytes with `2AACDB3AA43A6CCF`, twin `DCD12F2EA62AB46F`
+— seventeen outputs, seventeen digests.
+
+**Counts.** `Ran 1504 tests OK (skipped=148)`; `LaunchEvidenceTests` 18 cases (one new), `LaunchRecordTests` in
+the tool's tests 22 (two new), structure `LaunchRecordTests` 3; `make check` green end to end. No launch observed,
+no marker, no window, no guest; ceiling `application-builds (E1)`.

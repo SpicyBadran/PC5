@@ -248,10 +248,19 @@ def read_launch(spec: str) -> dict | None:
     # Emptiness is a defect only for the fields the *step* measures. An empty `marker` is PC5's
     # silence, which is a finding; an empty `cpu_at_deadline` is the step failing to look, which is not.
     blank = [key for key in MEASUREMENT_KEYS if raw.get(key) in ("", None, [])]
+    # An instrument that failed has to say how. Run `46253068873` reported `built=failed exit=1` while the
+    # build's own words sat filed in `control_build_tail` and unread, so "the fixture is broken" and "the
+    # runner refused `dotnet`" looked identical — and only one of them can be fixed from a checkout.
+    ctrl_build = str(raw.get("control_project_build", ""))
+    blind = ""
+    if ctrl_build and not ctrl_build.startswith("ok") and raw.get("control_build_tail") in ("", None):
+        blind = ("the control's build reported a failure with no `control_build_tail`, "
+                 "so the cause of an instrument's own failure is not on file")
     audit = "the record carries every key the verdict is built from"
-    if missing or blank:
+    if missing or blank or blind:
         audit = ("incomplete: " + "; ".join(
-            ([f"no {key} key" for key in missing] + [f"the step measured no {key}" for key in blank])))
+            ([f"no {key} key" for key in missing] + [f"the step measured no {key}" for key in blank]
+             + ([blind] if blind else []))))
     exit_code = raw.get("exit_code")
     marker = str(raw.get("marker", ""))
     timed_out = bool(raw.get("timed_out"))
@@ -294,8 +303,12 @@ def read_launch(spec: str) -> dict | None:
             ctrl_parent_coreclr = str(raw.get("control_parent_coreclr", ""))
             ctrl_build = str(raw.get("control_project_build", ""))
             ctrl_exit = str(raw.get("control_exit", ""))
+            ctrl_build_tail = str(raw.get("control_build_tail", ""))
             mod_key_names = str(raw.get("child_modules_key_names", ""))
             mod_appsdk_names = str(raw.get("child_modules_appsdk_names", ""))
+            mod_entry_names = str(raw.get("child_modules_entry_names", ""))
+            mod_entry = str(raw.get("child_modules_entry_assembly", ""))
+            mod_winui = str(raw.get("child_modules_winui_mapped", ""))
             clr_state = str(raw.get("coreclr_log_state", ""))
             clr_bytes = raw.get("coreclr_log_bytes")
             clr_log_lines = str(raw.get("coreclr_sdk_lines", "unknown"))
@@ -321,7 +334,11 @@ def read_launch(spec: str) -> dict | None:
                             " — the runtime wrote, so the wait is after the handover")
                          if clr_bytes is not None else "")
                       + ("; the positive control: built=" + (ctrl_build or "unknown")
-                         + " exit=" + (ctrl_exit or "unknown")
+                         # `built=failed exit=1` and `exit=not run` in one sentence read as two exit codes for
+                         # one event; they are the build's and the process's, and the label says which.
+                         + " run-exit=" + (ctrl_exit or "unknown")
+                         + (f"; the build's own words: {ctrl_build_tail[:600]!r}"
+                            if ctrl_build_tail and not ctrl_build.startswith("ok") else "")
                          + ", managed-entry marker " + (ctrl_marker or "not recorded")
                          + ", so DOTNET_LogFile on this runtime is " + (log_instrument or "unclassified")
                          if ctrl_marker or log_instrument or ctrl_build else "")
@@ -331,6 +348,14 @@ def read_launch(spec: str) -> dict | None:
                          f"total={mod_total if mod_total is not None else 'unknown'} status={mod_status or 'unknown'}"
                          + (f", loaded={mod_key_names[:150]}" if mod_key_names else "")
                          + (f", sdk={mod_appsdk_names[:150]}" if mod_appsdk_names else "")
+                         # What a *load* cannot say, the opened-names list can: mapped by hostpolicy's deps
+                         # probing before managed code runs, versus opened because the runtime went looking for
+                         # an entry point. Absent on records written before the field existed, and rendered as
+                         # absent rather than as a `no`, which would be inventing an observation.
+                         + (f"; what the child had opened: entry-assembly={mod_entry or 'unknown'} "
+                            f"winui={mod_winui or 'unknown'}"
+                            + (f" names={mod_entry_names[:150]}" if mod_entry_names else "")
+                            if mod_entry or mod_winui or mod_entry_names else "")
                          if mod_status or mod_coreclr else ""))
     elif exit_code == 0 and initialized:
         state = "verified"

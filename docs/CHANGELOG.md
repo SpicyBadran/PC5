@@ -11,6 +11,27 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **The flags turned out to be the host's, and the control had never compiled**: thirteenth run (`M23`, `M24`).
+  Run `46253068873` at `0a97dc0`, twin `46253062810`. The module names came back — `loaded=hostfxr.dll,
+  hostpolicy.dll,coreclr.dll,clrjit.dll, sdk=Microsoft.WindowsAppRuntime.Bootstrap.Net.dll,
+  Microsoft.WindowsAppRuntime.Bootstrap.dll` — and they undo §52's reading: those are the bootstrap shims, which
+  `hostpolicy` maps from `deps.json` before any managed code runs, so `WindowsAppRuntime=yes` records what the host
+  resolved and not what PC5 did; and the absence of `Microsoft.WindowsAppRuntime.dll` or `Microsoft.UI.Xaml.dll`
+  from the list proves nothing, because the patterns never asked for them. The snapshot now asks:
+  `child_modules_entry_assembly`, `child_modules_winui_mapped`, `child_modules_entry_names`, printed as
+  `what the child had opened:` — a mapped dependency is the host doing its job, a mapped `PC5.dll` is the runtime
+  going looking for an entry point. The control answered `built=failed exit=1 exit=not run`: the fixture could not
+  compile (top-level statements under a file-scoped namespace CS8803; `RuntimeInformation` with no
+  `System.Runtime.InteropServices` CS0103), so the run read as an inconclusive measurement when the instrument had
+  never been switched on; it is now explicit C# with declared usings, read locally by a test that stands in for the
+  compiler this host lacks, and the notice says `built=… run-exit=… the build's own words: …` while a record whose
+  instrument failed without its `control_build_tail` audits as incomplete (`EXP-AR`, §53). Numbers: 42 modules
+  reproduced on both runners, `child cpu at the deadline: 468.75 ms` (twin `937.5`), `pid=8652` (twin `8988`),
+  223,313 trace bytes for a ninth run, `launch step parses: 570 lines, 3657 tokens`, and `PC5.exe: 152064 bytes,
+  sha256 2AACDB3AA43A6CCF` against its twin's `DCD12F2EA62AB46F` — seventeen outputs, seventeen digests. The
+  `build` workflow's PR run `46253068857` at this commit was cancelled in its gate step while its push twin passed,
+  which is recorded and not explained. `Ran 1504 tests OK (skipped=148)`; core 54 of 54 on both hosts. No launch
+  observed, no marker, no window, no guest; ceiling `application-builds (E1)`.
 - **A module list answered the question a log could not: `coreclr.dll` is in `PC5.exe`'s process**: twelfth run
   (`M23`, `M24`). Run `46251321443` at `91e4d36`, twin `46251317924`, with three instruments in the launch step at
   once: `the module snapshot taken from outside the child at its deadline: coreclr=yes hostfxr=yes hostpolicy=yes
