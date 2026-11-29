@@ -1836,6 +1836,19 @@ class GuestEvidenceTests(unittest.TestCase):
                          "22 cases, all of them in the list above; a case that disappears is a rule that "
                          "stopped being enforced, and this file has already eaten two edits by ignoring that")
 
+    def test_a_stop_names_which_kind_of_stop_it_was(self):
+        backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
+        for clause in (
+            "still alive after Kill, orphan suspected",
+            "guest answered its monitor and exited",
+            "terminated by Kill, no monitor acknowledged it",
+        ):
+            self.assertIn(clause, backend,
+                          f"the status detail has to be able to say `{clause}`: a kill described as a "
+                          "graceful stop is the same class of error as a workload described as a guest")
+        self.assertIn("stopAcknowledged = process.ShutdownWasGraceful && !orphanSuspected", backend,
+                      "graceful is derived from what the process reported, never from what the backend attempted")
+
     def test_the_ladder_words_and_the_code_sentence_still_match(self):
         vision = (REPO / "docs" / "PRODUCT_VISION.md").read_text(encoding="utf-8")
         self.assertIn("`E2` a generic guest boots", vision,

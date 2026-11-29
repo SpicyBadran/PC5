@@ -105,6 +105,12 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
     private string guestTail = string.Empty;
     private bool orphanSuspected;
 
+    /// <summary>Set only from what the guest process itself reported during <see cref="StopAsync"/>: a
+    /// graceful stop is one the guest's own monitor acknowledged, never one the backend merely attempted.</summary>
+    private bool stopAcknowledged;
+
+    private int stoppedProcessId = -1;
+
     public EmulatedGuestBackend(
         EmulatedGuestOptions options,
         IGuestLauncher launcher,
@@ -400,6 +406,11 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             }
 
             orphanSuspected = process.Alive || !ended;
+            // `ShutdownWasGraceful` is derived inside the process from "the monitor write landed and the
+            // guest then went away on its own", so an unacknowledged kill can never be described here as a
+            // graceful stop. The detail below repeats those words rather than inventing new ones.
+            stopAcknowledged = process.ShutdownWasGraceful && !orphanSuspected;
+            stoppedProcessId = process.ProcessId;
             log?.Info(
                 "exec.015",
                 $"guest process {process.ProcessId} ended={ended} graceful={process.ShutdownWasGraceful} "
@@ -429,10 +440,18 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             ? EvidenceLevel.GenericGuest
             : EvidenceLevel.ApplicationBuilds;
 
+        // Three ways a stop can be described, and a reader must be able to tell them apart from the
+        // words alone: the orphan names itself, a clean stop names the guest's own acknowledgement, and
+        // a kill is named a kill. The pid is the one recorded while the process was still held.
+        var shutdown = orphanSuspected
+            ? $"pid {stoppedProcessId} still alive after Kill, orphan suspected"
+            : stopAcknowledged ? "guest answered its monitor and exited" : "terminated by Kill, no monitor acknowledged it";
+
         var detail =
             $"emulator {emulatorVersion ?? "version unread"}; image {Shorten(image?.Sha256 ?? "none")}… as {kind}; "
             + $"completion {(completion is null ? $"not observed in {options.SerialLogPath}" : $"observed at {completion.AtUtc:O}")}; "
-            + $"serial tail: {(guestTail.Length == 0 ? "empty" : guestTail)}";
+            + $"serial tail: {(guestTail.Length == 0 ? "empty" : guestTail)}; "
+            + $"shutdown: {shutdown}";
         return Task.FromResult(new ExecutionStatus
         {
             State = machine.Current,

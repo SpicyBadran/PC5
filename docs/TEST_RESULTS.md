@@ -5529,3 +5529,40 @@ loop. The self-check keeps the two apart in prose a user can read (`ceiling-decl
 `probe-ceiling-is-honest`, `ceiling-is-a-limit-not-a-claim`) and the xunit case asserts both, so re-inflating
 either side is a red test. The v86 re-run belongs here for one reason only: it produced a real boot of a real
 image and the record still refuses to read it as E2, because nothing in `app/` started it.
+
+## 67. The first hosted compile of the guest backend: 70 of 76, and each of the six has a different owner
+
+**Command:** `gh run list --branch arena/5e36f38b-pc5`; `gh api repos/SpicyBadran/pc5/actions/runs/46308878226/jobs`;
+`gh api repos/SpicyBadran/pc5/check-runs/141492415105/annotations` and `.../141492415091/annotations` — 2026-11-29.
+
+**Result:** two pushes, two verdicts, and the distance between them is the point. At `8d5c4fe` both twins
+(`46308878226`, `46308871776`) reported `Restore` **success**, `Build` **success** — the first time
+`GuestProcess.cs` and `EmulatorGuestBackend.cs` were compiled anywhere — and `Unit tests` red on a single
+compiler line: `CS1739: The best overload for 'FakeLauncher' does not have a parameter named
+'monitorOnStdin'`, a named argument aimed at an `init` property of a class with no constructor. At
+`ae9bdcc` the suite compiled on both hosts and ran: `Failed: 6, Passed: 70, Skipped: 0, Total: 76,
+Duration: 15 s - PC5.Core.Tests.dll (net8.0)`, with the same six names on `ubuntu` and `windows-latest`.
+
+**Interpretation:** the six split three ways, and only one of the three groups is a code change. Three cases
+(`AStopWithAMonitorIsReportedAsGracefulAndLeavesNothing`, `AStopWithoutAMonitorIsAKillAndIsNamedAsOne`,
+`AGuestProcessThatSurvivesAKillIsFiledAsAnOrphan`) failed *before* reaching what they measured, with the
+backend's own refusal: `no `PC5-GUEST-BOOT-COMPLETE` from the guest within 00:00:05; last guest line: the
+serial log is empty`. They built a launcher that wrote nothing and then asked for a stop — so the promotion
+rule caught a mis-written test, which is the strongest possible evidence that the rule is live. Two cases
+were paraphrase: `Assert.Contains("did not answer", support.Reason)` and `Assert.Contains("not present",
+failure.Message)` both quote what the author remembered rather than what the string says, and the missing
+image's path turns out to be named in the *state-change reason*, not in the exception's one-line message —
+so that test now asserts the message and the history entry separately. The sixth,
+`TestBackendLifecycleTests.AFullLifecycleEndsStoppedAndNeverClaimsAGuest`, is the interesting one: it asked
+the E1 claim sentence to contain "not PS5", and the E1 sentence is `the PC5 application exists; no guest has
+been started`. Nothing at E1 mentions a PlayStation — that wording belongs to E2's sentence and to the
+backend's display name and detail, which is where the assertion now looks. It is the same category of error
+EXP-BF exists to remove, arriving from the opposite direction: a level's sentence holds exactly what that
+level may say.
+
+**What is not claimed:** the six fixes are in the next commit, and the re-run at that head is what will say
+76 of 76 or not. No guest was booted by any of this — the emulator is never started in these cases, which is
+why a fake launcher writing a real serial file is the closest thing to a boot available — and the ceiling of
+this branch stays `application-builds (E1)`. `Application structure gates (no .NET required)` was `success`
+on both runs, so the ten source-level gates in `GuestEvidenceTests` are green against a fresh checkout of the
+tree they were written into.

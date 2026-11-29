@@ -36,7 +36,12 @@ public class TestBackendLifecycleTests
         // support exactly the E1 claim, and that is what this assertion now holds it to.
         Assert.Equal("the PC5 application exists; no guest has been started", running.AllowableClaim());
         Assert.DoesNotContain("a generic guest ran", running.AllowableClaim(), StringComparison.Ordinal);
-        Assert.Contains("not PS5", running.AllowableClaim(), StringComparison.Ordinal);
+        // The E1 claim sentence is about the application existing and says nothing about a PlayStation,
+        // which is exactly the point of the level: only E2's sentence has "not PS5" in it, and this
+        // backend cannot reach E2. The wording a reader of the window sees is in the detail and the
+        // display name, so that is where the assertion looks. Run 46309489963 failed here for asking a
+        // claim string to carry a sentence from a rung the backend never earned.
+        Assert.Contains("not PS5", running.Detail, StringComparison.Ordinal);
         Assert.Contains("not PS5", backend.DisplayName, StringComparison.Ordinal);
         Assert.True(log.Contains("test workload running"));
     }

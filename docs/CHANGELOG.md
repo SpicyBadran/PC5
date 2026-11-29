@@ -651,6 +651,15 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **Six red cases from the guest backend's first hosted execution, each attributed rather than smoothed
+  over** (`ae9bdcc` → this head). `Failed: 6, Passed: 70, Total: 76` on `ubuntu` and `windows-latest` alike:
+  three Stop/orphan cases handed the backend a launcher that wrote nothing and so were refused a boot by the
+  promotion rule (a mis-written test caught by the rule it was meant to exercise), two asserted a paraphrase
+  of a message instead of the message, and one asked the `E1` claim sentence to contain "not PS5" — which it
+  must not, since that wording belongs to `E2`. The status detail gained an explicit three-way shutdown clause
+  (`still alive after Kill, orphan suspected` / `guest answered its monitor and exited` / `terminated by Kill,
+  no monitor acknowledged it`) so a kill can never be described as a graceful stop, and a gate now pins all
+  three strings plus the `stopAcknowledged = process.ShutdownWasGraceful && !orphanSuspected` derivation.
 - **A shipped miscitation, corrected at its source.** `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md` §6a called the
   generic-guest route "EXP-BE", but §7 of the same file reserves that id for the update/recovery package
   reading and gives the guest-boot instrument the id EXP-BF; the §6a sentence, the `Pc5TestBackend` and

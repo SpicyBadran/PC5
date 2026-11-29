@@ -174,7 +174,12 @@ public sealed class EmulatedGuestBackendTests : IDisposable
 
         Assert.Equal(Pc5ErrorCategory.BlockedOnInput, failure.Category);
         Assert.Equal(ExecutionState.Blocked, machine.Current);
-        Assert.Contains("not present", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("no guest image", failure.Message, StringComparison.Ordinal);
+        // and the path itself is named where it is actually recorded: the state-change reason, which is
+        // the durable account of the block, as opposed to the exception's one-line summary
+        var blocked = machine.History[machine.History.Count - 1];
+        Assert.Contains("not present", blocked.Reason, StringComparison.Ordinal);
+        Assert.Contains("not-here.iso", blocked.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -286,7 +291,12 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var image = await WriteImageAsync(GuestKind.GenericGuest);
         // `init` properties, not constructor parameters: `FakeLauncher` has no ctor to name, which is
         // what run 46308878226's `CS1739` said in one line and this comment keeps from coming back.
-        var launcher = new FakeLauncher { MonitorOnStdin = true };
+        // `GuestLine` is not decoration: `StartAsync` refuses to reach `Running` without a marker line
+        // from the guest, so a test that means to measure a *stop* has to give it a boot first. Runs
+        // 46309489963 and 46309483441 failed these cases with the boot timeout instead of the stop — the
+        // backend correctly refusing to read an empty serial log as a boot, which is the rule several
+        // other cases here exist to prove.
+        var launcher = new FakeLauncher { MonitorOnStdin = true, GuestLine = Marker };
         var backend = new EmulatedGuestBackend(Options() with { MonitorOnStdin = true }, launcher);
         await backend.InitializeAsync(Config(image));
         await backend.StartAsync();
@@ -303,7 +313,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
     public async Task AStopWithoutAMonitorIsAKillAndIsNamedAsOne()
     {
         var image = await WriteImageAsync(GuestKind.GenericGuest);
-        var launcher = new FakeLauncher();
+        var launcher = new FakeLauncher { GuestLine = Marker };
         var backend = new EmulatedGuestBackend(Options(), launcher);
         await backend.InitializeAsync(Config(image));
         await backend.StartAsync();
@@ -321,7 +331,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
     public async Task AGuestProcessThatSurvivesAKillIsFiledAsAnOrphan()
     {
         var image = await WriteImageAsync(GuestKind.GenericGuest);
-        var launcher = new FakeLauncher();
+        var launcher = new FakeLauncher { GuestLine = Marker };
         var backend = new EmulatedGuestBackend(
             Options() with { GracefulShutdownTimeout = TimeSpan.FromMilliseconds(10), KillWaitTimeout = TimeSpan.FromMilliseconds(10) },
             launcher);
@@ -346,7 +356,10 @@ public sealed class EmulatedGuestBackendTests : IDisposable
 
         Assert.False(support.Supported);
         Assert.Equal(EvidenceLevel.ApplicationBuilds, support.Ceiling);
-        Assert.Contains("did not answer", support.Reason, StringComparison.Ordinal);
+        // Quoted from `ProbeAsync` rather than paraphrased: the reason is that reading the banner
+        // produced nothing. `did not answer` is the state-change wording, not this string's, and a test
+        // that paraphrases its subject is how run 46309489963 came to fail on a word.
+        Assert.Contains("produced no version banner", support.Reason, StringComparison.Ordinal);
         Assert.Null(backend.EmulatorVersion);
         var status = await backend.GetStatusAsync();
         Assert.Equal(ExecutionState.Unsupported, status.State);
