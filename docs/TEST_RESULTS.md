@@ -4703,3 +4703,52 @@ Gates: `DOCS OK` (102 files, 48 targets), `CITATIONS OK: 263`, `roadmap: OK` (43
 is no `initialized` record, no window evidence, and no guest; the ceiling stays `application-builds (E1)`. The
 next run is the first one that can reach the application at all — and if it fails now, it will have to say so in
 PC5's own marker line or in the step's notices, not in silence.
+
+## 47. The step ran, the process existed, and the record had to audit itself
+
+**The run.** `46238536254`, at `3fabb5e`, twin push run `46238534123`, job `141269891724`. The gate step
+`Parse the launch step before letting it run` went **success** and noticed `launch step parses: 149 lines,
+867 tokens`; `Launch PC5.exe headlessly and read its own verdict` then went **failure** having actually executed.
+That is the first time in six runs that a launch failure has been a measurement rather than an absence, and what
+it measured is: `start threw:` empty, `process created=True pid=3952 exit= timedOut=True`, `child stdout chars:
+0`, `child stderr:` empty, `application log at D:\a\PC5\PC5\build\pc5-home\logs\pc5.log: exists=False`, and
+`launch record: failed: the launch step hit its timeout…` filed by `tools/app_evidence.py` from the step's own
+JSON. `PC5.exe` has now existed as a process on a hosted runner, which it never had before; PC5 has still never
+said anything, which is the same gap it always was, narrowed.
+
+**The two readings the run cannot separate.** Either the child died before its first statement — the WinUI
+bootstrap on a host with no desktop, where an executable that creates a process, prints nothing and never exits
+usually lives — or it ran, resolved `Pc5Paths.Root()`, did not see the `PC5_HOME` the step exported, and wrote
+its log into `%LOCALAPPDATA%\PC5\logs\`, which nothing was reading until now. The second reading would mean a
+launch result has been sitting unread on the runner between the two steps and the artifact upload. Both are now
+checkable in one run because the step searches the fallback roots (`%LOCALAPPDATA%`, `%APPDATA%`, the exe
+directory), and reports `PC5 wrote its log somewhere else` for the second reading and `no log at PC5_HOME and
+none at the fallback roots` for the first. `tools/app_evidence.py` reads the marker out of any path the step
+names, so a recovered line counts and a recovered absence still does not.
+
+**The split that had to happen in the recorder.** `initialized` used to be computed as *marker present and not
+timed out*, which folds two facts into one field: a GUI process that printed `pc5.selfcheck.result ok` and then
+had no reason to exit would have been filed as never having initialized. It now reports what the application
+said (`"ok" in marker`) and leaves the run's outcome in `state`, so the record can read `initialized: true` with
+`state: failed` and a detail naming the missing fact as a clean exit. Three tests cover it, including the
+adversarial pair: a log with no marker recovers nothing, and a named path that is not a file is neither a marker
+nor a crash.
+
+**The empty notice, which is the finding about the tooling.** `launch record written to …: exists=True bytes=` —
+no number. The interpolation was `$((if (Test-Path $out) { (Get-Item $out).Length } else { 0 }))`, and `$(( … ))`
+is not a PowerShell interpolation form; it yields nothing, and a notice with nothing in it looks exactly like a
+measurement of nothing. It is the same class as the swallowed `pwsh` exit code two runs earlier, from the
+opposite direction: silence is not a value. Two responses, both local-first: the notice uses `$(if …)`, and the
+step now re-reads its own record before the recorder gets it — exists, non-empty, parses, carries the six keys
+`tools/app_evidence.py` reads — printing `record self-check:` with the confirmation or the named defect. The
+`LaunchEvidenceTests` case that holds this forbids both the `$((` form and the deleted audit, so the fix cannot
+quietly regress.
+
+**Counts.** Host suite after this change: `Ran 1488 tests OK (skipped=148)`; `LaunchEvidenceTests` is 12 cases
+and `tests/test_app_evidence.py` 25. `make check` green: `DOCS OK` (102 files, 48 targets), `CITATIONS OK:
+263`, `PRESENTATION OK`, `BRAND OK`, PSM conformance `261/261`.
+
+**Unchanged, on purpose, after §47.** No launch has been observed. There is no `initialized` record, no marker
+line, no window evidence and no guest; the ceiling stays `application-builds (E1)`. What changed is that the
+next red is obliged to be legible: the step says where it looked, what the child used in CPU, and whether its
+own record was sound.

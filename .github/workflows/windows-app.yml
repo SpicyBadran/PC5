@@ -622,6 +622,7 @@ jobs:
           $stdout = ''
           $stderr = ''
           $readThrew = ''
+          $cpu = ''
           $exit = $null
           $timedOut = $true
           $procPid = 0
@@ -641,6 +642,14 @@ jobs:
               # tools/app_evidence.py turns it into `failed`. A GUI executable with no window to close
               # can otherwise hold the job until the workflow's own limit, and a job that ran out of
               # time has no verdict at all.
+              #
+              # Sampled *before* the kill, because the handle is what carries it: a process that has
+              # used a few milliseconds of CPU in 300 s is waiting on something, and one that has used
+              # minutes is working. "It hung" and "it spun" are different defects, and after this many
+              # runs the step is not allowed to confuse them.
+              $cpu = 'unreadable'
+              try { $cpu = "$($proc.TotalProcessorTime.TotalMilliseconds) ms" } catch { }
+              Say "child cpu at the deadline: $cpu"
               try { $proc.Kill($true) } catch { try { $proc.Kill() } catch { } }
               try { $proc.WaitForExit(10000) | Out-Null } catch { }
               Say "the wait expired at 300 s; the child was killed, so this is 'no answer', not 'a clean exit'"
@@ -666,6 +675,16 @@ jobs:
           Say "child stdout chars: $($stdout.Length)"
           $marker = ''
           $logSeen = Test-Path $log
+          # Run `46238536254` found no log at PC5_HOME while `Pc5Paths.Root()` honours that variable,
+          # which leaves two candidates: the child never reached its first line, or it reached it with a
+          # different idea of where home is. `Root()`'s own fallback is %LOCALAPPDATA%\PC5 (and Roaming
+          # for a host without it), so look there before blaming either half.
+          $elsewhere = @()
+          foreach ($candidate in @((Join-Path $env:LOCALAPPDATA 'PC5\logs\pc5.log'),
+                                  (Join-Path $env:APPDATA 'PC5\logs\pc5.log'),
+                                  (Join-Path (Split-Path -Parent $exe) 'pc5.log'))) {
+            if ($candidate -and (Test-Path $candidate)) { $elsewhere += $candidate }
+          }
           Say "application log at ${log}: exists=$logSeen"
           if ($logSeen) {
             # `-SimpleMatch`, not a regex: the marker contains dots, and a pattern that happens to match
@@ -676,8 +695,12 @@ jobs:
             $tail = ((Get-Content $log -Tail 25) -join ' ;; ')
             Say "log tail: $(Esc $tail)"
             Say "marker: $(Esc $marker)"
+          } elseif ($elsewhere.Count) {
+            Say "PC5 wrote its log somewhere else: $($elsewhere -join ' ;; ') — the child did not see PC5_HOME=$home5, so the step is the thing that is wrong and PC5 is not being measured yet"
+            Copy-Item $elsewhere[0] (Join-Path $root 'build/logs/pc5-launch.log') -Force
+            Say "copied that log to build/logs/pc5-launch.log so the record tool reads what PC5 actually wrote"
           } else {
-            Say "no log file: PC5 never reached the line where it opens its log, so the failure is in the bootstrap or the runtime, not in the composition"
+            Say "no log at PC5_HOME and none at the fallback roots: PC5 never reached its own first line, which places the failure above PC5 — the Windows App SDK bootstrap on a session with no desktop — and not in the composition"
           }
           $bytes = (Get-Item $exe).Length
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
@@ -699,6 +722,8 @@ jobs:
             window_shown    = $false
             log             = 'build/logs/pc5-launch.log'
             log_seen        = [bool]$logSeen
+            log_elsewhere = @($elsewhere)
+            cpu_at_deadline = $cpu
             marker            = $marker
             start_threw     = $startThrew
             read_threw      = $readThrew
@@ -716,7 +741,35 @@ jobs:
           } catch {
             $writeErr = "$($_.Exception.Message)"
           }
-          Say "launch record written to ${out}: exists=$(Test-Path $out) bytes=$((if (Test-Path $out) { (Get-Item $out).Length } else { 0 })) error='$(Esc $writeErr)'"
+          Say "launch record written to ${out}: exists=$(Test-Path $out) bytes=$(if (Test-Path $out) { (Get-Item $out).Length } else { 0 }) error='$(Esc $writeErr)'"
+          # A notice that prints nothing is a broken measurement, not a fact about PC5. Run
+          # `46238536254` printed `bytes=` with no number after it, because a `$((if ...))` interpolation
+          # yields nothing in PowerShell — the same shape of silence as the swallowed `pwsh` exit code two
+          # runs earlier, arriving from the opposite direction. So the step now checks its own record before
+          # the recorder reads it: the file must exist, be non-empty, parse, and carry the keys
+          # `tools/app_evidence.py` reads. It says plainly which of those it could not confirm.
+          $selfCheck = 'the record parses and carries the keys the recorder reads'
+          $broken = @()
+          $raw0 = ''
+          if (Test-Path $out) {
+            try { $raw0 = Get-Content $out -Raw } catch { $broken += "record unreadable: $($_.Exception.Message)" }
+          } else {
+            $broken += 'the record file does not exist'
+          }
+          if ($broken.Count -eq 0 -and -not $raw0) { $broken += 'the record file is empty' }
+          if ($broken.Count -eq 0) {
+            $rt = $null
+            try { $rt = $raw0 | ConvertFrom-Json } catch { $broken += "record does not parse as JSON: $($_.Exception.Message)" }
+            if ($rt) {
+              foreach ($key in @('mode', 'exit_code', 'timed_out', 'marker', 'log_seen', 'started')) {
+                if ($null -eq $rt.PSObject.Properties[$key]) { $broken += "the record has no $key key" }
+              }
+            }
+          }
+          if ($started -and -not $bytes) { $broken += 'the exe size did not print' }
+          if ($broken.Count) { $selfCheck = 'defective: ' + ($broken -join '; ') }
+          Say "record self-check: $selfCheck"
+
           if (-not $started) {
             Say "PC5.exe could not be started at all: this run has no launch evidence, which is a statement about the runner or the binary and never a pass" -Bad
             exit 1

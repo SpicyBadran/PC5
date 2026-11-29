@@ -1060,9 +1060,43 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertRegex(body, r"\$marker = ''",
                          "the marker starts empty, so a missing log and an unreadable log both land on "
                          "the same honest verdict: nothing was reported")
-        self.assertRegex(body, r"no log file: PC5 never reached[\s\S]{0,200}bootstrap",
-                         "and the branch says what follows from it, which is a statement about where the "
-                         "process died — not about the composition")
+        # Three cases, not two: absent from PC5_HOME is not the same as absent from the world.
+        # Run `46238536254` found no log at PC5_HOME, and `Pc5Paths.Root()` honours PC5_HOME only
+        # when the child can see it, so a step that searched one directory would let the record
+        # claim the application never ran when the step had simply looked in the wrong place.
+        self.assertIn("Join-Path $env:LOCALAPPDATA 'PC5\\logs\\pc5.log'", body,
+                      "the step must look at the root PC5 falls back to, not only the one it set")
+        self.assertIn("Join-Path $env:APPDATA 'PC5\\logs\\pc5.log'", body,
+                      "and at the roaming fallback, which is what the app uses without LOCALAPPDATA")
+        self.assertRegex(body,
+                         r"PC5 wrote its log somewhere else[\s\S]{0,300}the step is the thing that is wrong",
+                         "a log found elsewhere must be reported as a defect of the step, not a verdict on the app")
+        self.assertRegex(body,
+                         r"no log at PC5_HOME and none at the fallback roots[\s\S]{0,320}above PC5",
+                         "and an absence everywhere must name the layer it points at — not the composition")
+
+    def test_the_step_audits_its_own_measurements_before_filing_them(self):
+        """Every notice in the launch step must be able to fail loudly, including about itself.
+
+        Two silences cost this workflow two runs: a `pwsh` block whose `exit 1` was swallowed by
+        `2>&1 | Out-File`, and a `bytes=` notice whose interpolation yields nothing in PowerShell.
+        Neither could be told apart from a fact about PC5 from the outside. The step therefore re-reads
+        the record it just wrote and reports what it cannot confirm, so that "the tool refused" and
+        "the step never measured" cannot arrive at the same place.
+        """
+        body = self.step_body(WORKFLOW.read_text(encoding="utf-8"),
+                              "Launch PC5.exe headlessly and read its own verdict")
+        self.assertIn("$rt = $raw0 | ConvertFrom-Json", body,
+                      "the step must parse the record it wrote, not just write it")
+        self.assertIn("foreach ($key in @('mode', 'exit_code', 'timed_out', 'marker', 'log_seen', 'started'))",
+                      body, "the keys the recorder reads must be the keys the step checks")
+        self.assertRegex(body, r'Say "record self-check: \$selfCheck"',
+                         "and the result must be said out loud, not only exit-coded")
+        self.assertRegex(body, r"defective: ",
+                         "a self-check has to name the defect class it found, or it reads as a pass")
+        # The interpolation that printed nothing is not allowed back.
+        self.assertNotIn("bytes=$((", body,
+                         "`$((...))` is not a PowerShell interpolation form; it yields an empty notice")
 
     def test_the_launch_step_cannot_claim_a_window(self):
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")

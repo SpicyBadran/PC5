@@ -169,6 +169,61 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertFalse(launch["initialized"])
         self.assertIn("timeout", launch["detail"])
 
+    def record_with_a_log(self, payload, log_lines):
+        """The launch payload plus a log file PC5 wrote, in one directory that still exists.
+
+        Run `46238536254` reported `created=True pid=3952 timedOut=True`, no marker at `PC5_HOME`
+        and no log at the fallback roots either, so the recorder now has to read the marker from
+        wherever PC5 actually wrote it. The file and the record are produced and parsed inside the
+        same `with`, because a directory deleted before the read turns "no marker" into "no file"
+        and both of those tests would pass for the wrong reason.
+        """
+        with tempfile.TemporaryDirectory() as root:
+            log = Path(root) / "pc5.log"
+            if log_lines is not None:
+                log.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
+            payload = dict(payload)
+            payload["log_elsewhere"] = [str(log)]
+            result = run("--trx", str(self.write(root, trx(["Passed"] * 3))), "--out", "-",
+                         "--launch", str(self.write_launch(root, payload)))
+            self.assertEqual(0, result.returncode, result.stderr)
+            return json.loads(result.stdout)["launch"], str(log)
+
+    def test_a_marker_in_the_logs_own_file_counts_even_when_the_step_pointed_elsewhere(self):
+        # The whole reason `log_elsewhere` exists: `Pc5Paths.Root()` honours PC5_HOME only when the
+        # child can see it, so "no log at PC5_HOME" cannot be allowed to mean "the application never
+        # ran". A marker the application printed is its own word wherever it landed; the line, not
+        # the directory, is what earns the claim.
+        launch, log = self.record_with_a_log({"exit_code": None, "timed_out": True, "marker": ""},
+                                            ["info: pc5.selfcheck.result ok"])
+        self.assertTrue(launch["initialized"],
+                        "PC5 said it composed itself; a step that listened in the wrong place cannot unsay it")
+        self.assertEqual("failed", launch["state"],
+                         "and the run still did not produce a clean exit, so the state stays failed")
+        self.assertIn("pc5.selfcheck.result ok", launch["detail"])
+        self.assertIn("clean exit", launch["detail"])
+        self.assertEqual(log, launch["marker_log"], "the record says which file the word came from")
+
+    def test_a_log_without_the_marker_recovers_nothing_and_says_so(self):
+        # The adversarial half: the fallback must not become a place where optimism lives. A log that
+        # exists, is readable and does not contain the line is a run in which PC5 got less far.
+        launch, _log = self.record_with_a_log(
+            {"exit_code": None, "timed_out": True, "marker": "", "cpu_at_deadline": "12 ms"},
+            ["info: pc5.settings.load ok"])
+        self.assertFalse(launch["initialized"])
+        self.assertEqual("", launch["marker_log"])
+        self.assertIn("roots PC5 falls back to", launch["detail"])
+        self.assertIn("12 ms", launch["detail"], "the cpu sample rides along: a few ms is a block, minutes is a spin")
+
+    def test_a_named_log_that_is_not_a_file_recovers_nothing(self):
+        # The step can name a path that has gone by the time the record is filed (the workspace is
+        # torn down between steps, and a runner cleans up). That is still "no word from PC5" and
+        # never "PC5 crashed".
+        launch, log = self.record_with_a_log({"exit_code": None, "timed_out": True, "marker": ""}, None)
+        self.assertFalse(launch["initialized"])
+        self.assertIn(log, launch["log_elsewhere"], "the path the step found is still reported")
+        self.assertEqual("", launch["marker_log"])
+
     def test_exit_zero_without_the_applications_own_marker_is_a_failure(self):
         launch = self.record_for({"exit_code": 0, "timed_out": False, "marker": ""})
         self.assertEqual("failed", launch["state"])

@@ -229,9 +229,9 @@ was checked in both directions, three ways, before it was trusted.
 
 
 
-- that `PC5.exe` has been launched. Five runs have failed the launch step and none of them reached the
-  application, because the step never started; the run `46237827081` section names all four parse defects and
-  the gate that found them.
+- that `PC5.exe` has been launched and heard from. The step has now executed once (run `46238536254`): it
+  created the process, waited its bound, killed the child and read a log that was not there. That is a started
+  binary with no word from the application, which is narrower than the five runs before it and is not a launch.
 - that the **new** steps work. `Build PC5.exe` is green with the headless path and the blocking
   `RunSelfCheck()` compiled in, so the C# is no longer the unverified part; the parse gate and the
   single-quoted operands are PowerShell that has never run anywhere, and `EXP-Y`, `EXP-Z` and `EXP-AA` are
@@ -248,9 +248,80 @@ The ceiling stays `application-builds (E1)` even if the next run is green. The l
 next rung are "a generic guest boots", and nothing here touches a guest: starting a process and composing
 services is a step beyond compiling one, and it is still not `generic-guest (E2)`.
 
+## Run `46238536254`: the gate went green, the step ran, and PC5 said nothing
+
+Sixth hosted attempt, at `3fabb5e`, twin push run `46238534123`, job `141269891724`. This is the run the
+previous five were preparation for: the step that starts the application executed, and the guard in front of it
+passed. No launch succeeded, and that is still the honest headline — but the shape of the failure
+changed, and a changed shape is what a probe is for.
+
+**The gate, first.** `Parse the launch step before letting it run` reported `launch step parses: 149 lines,
+867 tokens` and succeeded. On the previous commit it had failed with three annotated parse errors; the four
+braces and quotes between those two commits are the difference. For the first time in this workflow, PowerShell
+text was validated by the runner's own parser before the runner was asked to depend on it.
+
+**What the step then measured**, in its own notices, verbatim:
+
+```
+candidate: D:\a\PC5\PC5\app\…\win-x64\PC5.exe (exists=True)
+start threw:
+process created=True pid=3952 exit= timedOut=True
+the wait expired at 300 s; the child was killed, so this is 'no answer', not 'a clean exit'
+child stdout chars: 0
+child stderr:
+application log at D:\a\PC5\PC5\build\pc5-home\logs\pc5.log: exists=False
+launch record written to D:\a\PC5\PC5\build\app-launch.json: exists=True bytes= error=''
+launch record: failed: the launch step hit its timeout, which is a runner giving up rather than an application answering
+```
+
+**What that establishes.** `PC5.exe` has been created as a process on a hosted Windows runner — pid 3952, for
+300 seconds, reported by the operating system rather than inferred from a green step. `Start-Process` did not
+throw. The bounded wait, the kill, the record write and the recorder's read of it all worked end to end, so the
+channel built to replace the unreachable artifact is proven: the record's `launch record:` line is the step's
+own JSON, arriving. The build stayed green at 54 of 54 core tests, and the sixth `PC5.exe` of the same size
+arrived with its own digest: 152064 bytes, `BDF55157ED7CD0CD`, run 46238536254.
+
+**What it does not establish, and why the question is now narrower.** PC5 never wrote its marker, and it never
+wrote the log the marker is read from. Two readings fit every line above, and this run cannot separate them:
+
+1. the child died before its first statement — the Windows App SDK bootstrap on a session with no desktop, which
+   is where a WinUI executable that creates a process, prints nothing and exits nowhere usually goes; or
+2. the child ran, consulted `Pc5Paths.Root()`, did not see `PC5_HOME` (which the step sets for itself and passes
+   through `Start-Process`'s environment only in the way the parent's was inherited), and wrote its log into
+   `%LOCALAPPDATA%\PC5\logs\`, where nothing was looking.
+
+Reading 2 would mean this repository has had a launch result it never read. The step now searches those fallback
+roots and says which way it found: `PC5 wrote its log somewhere else` is a defect of the step, `no log at
+PC5_HOME and none at the fallback roots` places the failure above PC5's own composition.
+
+**A third finding, about the step rather than the application.** `bytes=` printed with no number after it. The
+interpolation was `$((if (Test-Path $out) { (Get-Item $out).Length } else { 0 }))`, and `$(( … ))` is not a
+PowerShell interpolation form — it yields nothing, so the notice was silently empty. It is the same class of
+defect as the swallowed `pwsh` exit code two runs earlier, arriving from the opposite direction: a measurement
+that prints nothing is indistinguishable, in an annotation, from a fact. So the step now audits its own output
+before the recorder reads it — re-read `build/app-launch.json`, parse it back, and confirm the six keys
+`tools/app_evidence.py` reads exist — and it prints `record self-check:` with either the confirmation or the
+named defect. The local gate holds that audit in place, and forbids the `$((` form in that notice.
+
+**The recorder, meanwhile, learned the distinction this run could not make.** `initialized` is now what the
+application said and nothing else: a marker found in a log at any path the step names — including the fallback
+roots — sets `initialized: true` even when the step timed out, with `state: failed` beside it and a detail that
+says which file the word came from. A GUI process that printed its verdict and then had no reason to exit has
+initialized; the missing fact is an exit. Folding those together would have filed "PC5 never started" over a run
+in which PC5 started and answered, which is the opposite finding. A log with no marker in it recovers nothing,
+and a named path that is not a file is neither a marker nor a crash — both are tested.
+
 ## Next
 
-Push, read `launch verdict:` and `launch record:` out of the run's annotations, then replace the `no run`
-rows above with the numbers — and if the marker never appears, record `started without initializing` as the
-finding it is. A red launch step that explains itself is the mechanism working; a red launch step that
-files one line is the step failing, which is what run `46209871954` showed.
+Read three lines out of the next run's annotations, in this order:
+
+1. `record self-check:` — if it says `defective`, everything below is unreadable and the step is the bug;
+2. `PC5 wrote its log somewhere else` or `no log at PC5_HOME and none at the fallback roots` — which of those
+   printed decides whether PC5 is being accused correctly;
+3. `child cpu at the deadline:` — a few milliseconds is a process waiting on something, minutes is a process
+   working, and only one of those is worth a retry.
+
+If a marker appears in any log the step names, `tools/app_evidence.py` files it as `initialized: true` with
+`state: failed`, and the open question becomes the exit rather than the startup — which would be the first
+launch evidence this repository has had, and the record's `launch_outcome` should be rewritten around it. A red
+launch step that explains itself is the mechanism working: run `46238536254` is the first of six that did.

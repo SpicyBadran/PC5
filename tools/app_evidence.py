@@ -99,6 +99,7 @@ DIAG_FILE = re.compile(r"(?P<file>[A-Za-z]:\\[^:\r\n]*?\.(?:cs|csproj|xaml|props
                        r"\s*\(?(?P<line>\d+)?[,:]?", re.I)
 ERROR_MARK = "\x00error\x00"
 TAIL_MARK = "\x00tail\x00"
+MARKER_LINE = "pc5.selfcheck.result"       # the line PC5 prints when it has composed itself
 
 
 def read_buildlog(spec: str, limit: int = 4) -> tuple[list, bool]:
@@ -161,6 +162,33 @@ def read_buildlog(spec: str, limit: int = 4) -> tuple[list, bool]:
     return out, True
 
 
+def _marker_from_elsewhere(paths):
+    """Read the marker from a log PC5 wrote somewhere the step did not point it at.
+
+    `Pc5Paths.Root()` honours `PC5_HOME` only when the child can see it, so "no log at PC5_HOME"
+    has two readings: the application never reached its first line, or the step's environment never
+    reached the child. They are opposite findings, and the way to tell them apart is to look in the
+    directories the application would have used by itself. A marker found there is still the
+    application's own word, so this is not a loosening of what counts as evidence - it is a
+    correction of where the step was listening. Nothing is inferred: the line must be the one PC5
+    prints, in a file that exists.
+    """
+    found = []
+    for spec in paths:
+        try:
+            path = Path(str(spec))
+            if not path.is_file():
+                continue
+            hits = [line.strip() for line in
+                    path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if MARKER_LINE in line]
+            if hits:
+                found.append((hits[-1], str(path)))
+        except OSError:
+            continue          # unreadable counts as absent; the step already said it looked
+    return found
+
+
 def read_launch(spec: str) -> dict | None:
     """Validate the headless-launch result a CI step measured, or refuse it.
 
@@ -177,14 +205,17 @@ def read_launch(spec: str) -> dict | None:
     * `window_shown` may never be true from a headless runner, so a file that says so is a bug or
       an overclaim, and the honest answer lives in `docs/engineering/WINDOWS_VALIDATION.md`;
     * `initialized` is only true when the application's own marker line is in the log. An exit
-      code of 0 with no marker is the process exiting, not the composition succeeding.
+      code of 0 with no marker is the process exiting, not the composition succeeding. The marker may
+      be read from a log the step did not point `PC5_HOME` at - see `_marker_from_elsewhere` - but
+      never from anything other than the line the application prints itself.
     """
     # Every branch returns the same keys. That is the point of the fixed shape below: a reader that
     # has to guess whether `initialized` exists will eventually read its absence as consent.
     def skeleton(state: str, detail: str) -> dict:
         return {"state": state, "detail": detail, "exit_code": None, "timed_out": False,
                 "process_created": False, "initialized": False, "window_shown": False,
-                "arguments": [], "exe": "", "bytes": None, "sha256": "", "log": "", "marker": ""}
+                "arguments": [], "exe": "", "bytes": None, "sha256": "", "log": "", "marker": "",
+                "marker_log": "", "log_elsewhere": [], "cpu_at_deadline": ""}
 
     if not spec:
         # No file named, so nothing was measured — which is a state, not an absence.
@@ -198,11 +229,33 @@ def read_launch(spec: str) -> dict | None:
     exit_code = raw.get("exit_code")
     marker = str(raw.get("marker", ""))
     timed_out = bool(raw.get("timed_out"))
-    initialized = "ok" in marker and not timed_out
+    elsewhere = [str(p) for p in (raw.get("log_elsewhere") or [])]
+    marker_log = ""
+    if not marker and elsewhere:
+        recovered = _marker_from_elsewhere(elsewhere)
+        if recovered:
+            marker, marker_log = recovered[0]
+    cpu = str(raw.get("cpu_at_deadline", ""))
+    # `initialized` is the application's own word and nothing else, so a timeout cannot cancel it.
+    # A GUI process that printed its verdict and then had no reason to exit did initialize; the fact
+    # this run failed to produce is an exit. Collapsing the two would file "PC5 never started" over a
+    # run in which PC5 started, composed itself and reported, which is the opposite finding.
+    initialized = "ok" in marker
     if timed_out or exit_code is None:
         state = "failed"
-        detail = ("the launch step hit its timeout, which is a runner giving up rather than an "
-                  "application answering")
+        if initialized:
+            detail = ("the launch step hit its timeout after the application had already reported "
+                      "initialization: " + marker
+                      + (" (read from " + marker_log + ", not from the path PC5_HOME named)"
+                         if marker_log else "")
+                      + "; process creation and initialization are measured here, and the fact this "
+                        "run did not produce is a clean exit")
+        else:
+            detail = ("the launch step hit its timeout, which is a runner giving up rather than an "
+                      "application answering"
+                      + ("; child cpu at the deadline: " + cpu if cpu else "")
+                      + ("; no marker in the log at PC5_HOME or in the roots PC5 falls back to"
+                         if elsewhere else ""))
     elif exit_code == 0 and initialized:
         state = "verified"
         detail = f"exit 0 with the application's own marker: {marker}"
@@ -235,6 +288,9 @@ def read_launch(spec: str) -> dict | None:
         "sha256": raw.get("sha256", ""),
         "log": raw.get("log", ""),
         "marker": marker,
+        "marker_log": marker_log,
+        "log_elsewhere": elsewhere,
+        "cpu_at_deadline": cpu,
         "initialized": initialized,
         "window_shown": False,
         "not_proven": [
