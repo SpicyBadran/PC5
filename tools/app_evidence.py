@@ -35,6 +35,7 @@ STATUSES = ("passed", "failed", "blocked", "not_run", "unknown")
 #: that the tool cannot be talked into claiming it.
 MAXIMUM_CLAIM = "application-builds (E1); no guest of any kind ran here"
 
+
 TRX_NS = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
 
 
@@ -251,6 +252,12 @@ def read_launch(spec: str) -> dict | None:
     # Emptiness is a defect only for the fields the *step* measures. An empty `marker` is PC5's
     # silence, which is a finding; an empty `cpu_at_deadline` is the step failing to look, which is not.
     blank = [key for key in MEASUREMENT_KEYS if raw.get(key) in ("", None, [])]
+    # ...except the CPU sample, which only a parked child can give: `cpu_at_deadline` is read at the deadline,
+    # and a run where PC5 answers in 74 ms has no deadline to sample. Demanding it there would call the first
+    # verified launch of this application an incomplete record — which is exactly what run `46267691162` did,
+    # and the reason a missing measurement is only a defect when the instrument could have made it.
+    if blank and not raw.get("timed_out") and raw.get("exit_code") is not None:
+        blank = [key for key in blank if key != "cpu_at_deadline"]
     # An instrument that failed has to say how. Run `46253068873` reported `built=failed exit=1` while the
     # build's own words sat filed in `control_build_tail` and unread, so "the fixture is broken" and "the
     # runner refused `dotnet`" looked identical — and only one of them can be fixed from a checkout.
@@ -433,10 +440,20 @@ def read_launch(spec: str) -> dict | None:
     # The box's body, with the same privilege as the frames: both are answers to the question this branch is
     # currently asking, and a clause that can be cut must not be last. An unreadable dialog is filed as a reader
     # that failed, never as a dialog with nothing in it.
-    body_status = str(raw.get("dialog_body_status", ""))
+    body_status = str(raw.get("dialog_body_status", "") or "").strip()
+    if body_status == "None":
+        # A JSON null landing in a string slot is an unread field, which is the same state as an absent one.
+        body_status = ""
     body_texts = str(raw.get("dialog_body_texts", ""))
     body_clause = ""
-    if body_status:
+    if not body_status and exit_code is not None and not timed_out:
+        # Nothing was read because there was nothing to read, and the exit is what proves it: a process that
+        # answers in milliseconds never raises a refusal box. Run `46267691162` printed this case as a broken
+        # reader (`the reader could not look (None)`), blaming the instrument for the run's success; an absence
+        # is a finding only when the record says it is one, and only when the instrument could have seen it.
+        body_clause = ("; the box's own words: no dialog was open at the deadline, because the child "
+                       "answered instead of parking")
+    elif body_status:
         if body_status != "ok":
             body_clause = f"; the box's own words: the reader could not look ({body_status[:160]})"
         elif body_texts.strip():
@@ -536,6 +553,8 @@ def build(args: argparse.Namespace) -> dict:
         "tests": tests,
         "artifacts": sorted(a for a in args.artifact or []),
         "limitations": [
+            # The dimension's ceiling is a rung on the project's evidence ladder, not a property of this step's
+            # verdict: a verified headless launch earns a sentence in the launch record, never a new rung here.
             MAXIMUM_CLAIM,
             "a green app dimension says nothing about the legacy kernel/image, the research "
             "record, or release readiness; those are separate records by design",

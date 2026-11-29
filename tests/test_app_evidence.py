@@ -762,6 +762,65 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertFalse(quiet["install_prompt"],
                          "a reader that could not look never reports a prompt")
 
+    def test_a_run_that_answered_is_not_called_incomplete_for_a_park_only_field(self):
+        # `cpu_at_deadline` is sampled at the deadline, and a child that exits in milliseconds has no deadline
+        # sample to give. Run 46267691162 was therefore called `record audit incomplete` while the launch was
+        # verified — a floor that fails the run it should certify. The refusal has to survive every *other* blank.
+        answered = self.record_for({"exit_code": 0, "timed_out": False,
+                                    "marker": "2026-11-29 INFO [selfcheck] pc5.selfcheck.result ok",
+                                    "process_created": True, "log": "build/logs/pc5-launch.log",
+                                    "cpu_at_deadline": "", "log_elsewhere": [],
+                                    "bytes": 280576, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                    "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                                    "control_log_instrument": "void", "control_marker": "yes"})
+        self.assertEqual("verified", answered["state"])
+        self.assertNotIn("record audit incomplete", answered["detail"],
+                         "the audit may not demand from an answered run what only a park can produce")
+        self.assertIn("no dialog was open at the deadline", answered["detail"],
+                      "the dialog reader reports an absence it is capable of seeing, not its own failure")
+        silent = self.record_for({"exit_code": None, "timed_out": False, "marker": "", "process_created": False,
+                                  "log": "build/logs/pc5-launch.log", "cpu_at_deadline": "", "log_elsewhere": [],
+                                  "bytes": 280576, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                  "child_modules_status": "ok", "control_log_instrument": "ok"})
+        self.assertNotIn("no dialog was open at the deadline", silent["detail"],
+                         "a run with no exit code cannot be described as an answered one")
+        still = self.record_for({"exit_code": 0, "timed_out": False,
+                                 "marker": "2026-11-29 INFO [selfcheck] pc5.selfcheck.result ok",
+                                 "process_created": True, "log": "build/logs/pc5-launch.log",
+                                 "log_elsewhere": [], "bytes": 280576, "sha256": "A" * 64,
+                                 "exe": "D:\\x\\PC5.exe",
+                                 "child_modules_status": "", "control_log_instrument": "ok"})
+        self.assertIn("record audit incomplete", still["detail"])
+        self.assertIn("no child_modules_status", still["detail"],
+                      "the exemption is for one field, not for an instrument that did not look")
+        parked = self.record_for({"exit_code": None, "timed_out": True, "marker": "", "process_created": True,
+                                  "log": "build/logs/pc5-launch.log", "cpu_at_deadline": "", "log_elsewhere": [],
+                                  "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                  "child_modules_status": "ok", "control_log_instrument": "ok"})
+        self.assertIn("record audit incomplete", parked["detail"],
+                      "a parked child could have been sampled, so its blank stays a defect")
+
+    def test_a_verified_launch_never_moves_the_dimension_ceiling(self):
+        # The launch record has its own level and the dimension has its ladder; the two must never be confused.
+        # This test is the guard against the proudest sentence in the file winning, which is what a first
+        # successful launch invites: run 46267691162 verified the launch and the ceiling stayed E1 on purpose.
+        with tempfile.TemporaryDirectory() as root:
+            payload = {"exit_code": 0, "timed_out": False,
+                       "marker": "2026-11-29 INFO [selfcheck] pc5.selfcheck.result ok",
+                       "process_created": True, "log": "build/logs/pc5-launch.log", "cpu_at_deadline": "62.5 ms",
+                       "log_elsewhere": [], "bytes": 280576, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                       "child_modules_status": "ok", "control_log_instrument": "void"}
+            result = run("--trx", str(self.write(root, trx(["Passed"] * 3))), "--out", "-", "--milestone", "M23",
+                         "--launch", str(self.write_launch(root, payload)))
+            self.assertEqual(0, result.returncode, result.stderr)
+            record = json.loads(result.stdout)
+        self.assertEqual("verified", record["launch"]["state"])
+        self.assertIn("application-builds (E1)", record["limitations"][0])
+        self.assertNotIn("launch-observed", json.dumps(record["limitations"]),
+                         "no rung of the ceiling ladder is coined from a CI step")
+        self.assertTrue(any("window" in line for line in record["launch"]["not_proven"]),
+                        "a verified launch that stops disclaiming the window it never saw lies by omission")
+
 class BuildLogTests(unittest.TestCase):
     """The record quotes the compiler, because an annotation's address can be lost and a log line's cannot.
 

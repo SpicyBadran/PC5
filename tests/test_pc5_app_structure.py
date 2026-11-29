@@ -654,7 +654,24 @@ class LaunchRecordTests(unittest.TestCase):
                          "a mechanism record carries exactly its prose and its JSON twin")
         data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
         self.assertEqual("application-builds (E1)", data["level"],
-                         "the launch mechanism must not raise its own ceiling in advance")
+                         "the ladder is fixed by docs/PRODUCT_VISION.md section 5, where E2 is *a generic guest "
+                         "boots*; a verified headless launch earns a sentence, never a rung, and this assertion "
+                         "exists because a filing this session tried to coin `launch-observed (E2)`")
+        self.assertNotIn("launch-observed", json.dumps(data),
+                         "no rung of the ceiling ladder may be coined from a CI step, in prose as well as in the "
+                         "`level` field")
+        self.assertIn("pc5.selfcheck.result ok", json.dumps(data),
+                      "the launch is called verified on one artefact only: PC5's own verdict line, which has to be "
+                      "quoted here for the word `verified` to be printed at all")
+        self.assertIn("ceiling_refused", data,
+                      "a record that moves its outcome and not its ceiling has to say, in a field, that the ceiling "
+                      "did not move and who said so — the application, via `build ceiling ApplicationBuilds`")
+        refused = json.dumps(data["ceiling_refused"])
+        for needle in ("PRODUCT_VISION", "generic guest", "ApplicationBuilds"):
+            self.assertIn(needle, refused, f"`ceiling_refused` does not carry {needle}")
+        self.assertTrue(any(stage["verdict"] == "unknown" and "window" in stage["stage"]
+                            for stage in data["startup_sequence"]["stages"]),
+                        "a verified launch must not launder the window claim: a window stage still has to sit at `unknown`, whatever its ceiling is called")
         # A run may be named only to record what it refused to prove. This is the shape of every
         # honest entry here today: `46207792409` is in the file because it was red at the build step,
         # and that is exactly the kind of run a project is tempted to leave out.
@@ -664,8 +681,11 @@ class LaunchRecordTests(unittest.TestCase):
                              f"run {run.get('id')} is cited in a record whose launch never happened")
         if not data["runs"]:
             self.assertEqual("pending", data["outcome"])
-        self.assertIn(data["outcome"], ("pending", "blocked"),
-                      "no launch has been observed, so no better word is available")
+        # `verified headlessly` is the only word the evidence supports: the application launched, composed and
+        # reported on a runner with no desktop. It is not `launched and initialized`, which this file forbids,
+        # because the window half of that phrase is still a person's to observe.
+        self.assertIn(data["outcome"], ("pending", "blocked", "verified headlessly"),
+                      "the outcome says either no launch, a blocked launch, or a launch verified without a window")
         attempt = data.get("hosted_attempt", {})
         if attempt:
             self.assertIn("not established", attempt.get("no_claim", "") + attempt.get("what_the_run_did_not_say", ""),
@@ -1114,8 +1134,14 @@ class LaunchEvidenceTests(unittest.TestCase):
             self.assertNotIn(invented, keys, f"{invented!r} was the invented name this gate exists to stop")
         self.assertTrue({"exit_code", "timed_out", "marker", "cpu_at_deadline"} <= set(keys),
                         "the four facts the verdict is built from must all be audited")
-        self.assertRegex(body, r'Say "record self-check: \$selfCheck"',
+        # The notice grew a second clause (the step's own state) and the assertion grew with it, deliberately
+        # written as a prefix: the audit sentence still has to be said out loud, and the channel's 30-annotation
+        # cap forbids a second notice to say it beside. A gate that pins the exact string would be defeated by
+        # the very thing that keeps this step audible.
+        self.assertRegex(body, r'Say "record self-check: \$selfCheck',
                          "and the result must be said out loud, not only exit-coded")
+        self.assertRegex(body, r'Say "record self-check: \$selfCheck[^"]*launch step state:',
+                         "the state clause has to ride this notice, where it survives, and not a new one")
         self.assertRegex(body, r"defective: ",
                          "a self-check has to name the defect class it found, or it reads as a pass")
         # The interpolation that printed nothing is not allowed back.
@@ -1533,6 +1559,38 @@ class LaunchEvidenceTests(unittest.TestCase):
         body = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
         for witness in ("child_stack_top", "dialog_body_texts"):
             self.assertIn(witness, body, f"the re-run is measured by {witness}, which has to be filed")
+
+    def test_an_instrument_never_reports_a_state_it_could_not_have_measured(self):
+        """Run 46267691162: the child answered in milliseconds, and two instruments called that their own failure.
+
+        The dialog reader printed `the reader could not look (None)` and the record's audit called the verified
+        launch incomplete for wanting `cpu_at_deadline` — both the same mistake, one generation later than
+        instrument B: an instrument whose *branch* did not run has no answer to give, and a field only a parked
+        process can fill is not a defect of a process that never parked. So the states are hoisted above every
+        conditional, the filed values are cast, and the CPU sample is demanded only when there was a deadline to
+        sample at. A green run that never reached an instrument must read as `not taken`, never as `0` and never
+        as a broken reader.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        body = self.step_body(run, "Launch PC5.exe")
+        for state in ("$dialogBodyStatus = 'not attempted'", "$dialogChildCount = 0", "$dialogBodyTexts = @()",
+                      "$dialogBodyJoined = ''", "$ctrlStack = $null", "$childStack = $null", "$routeStack = $null"):
+            self.assertIn(state, body, f"{state} has no unconditional initialiser")
+            self.assertLess(body.index(state), body.index("$proc = [System.Diagnostics.Process]::Start("),
+                            f"{state} is set after the process exists, so a fast exit can skip it")
+        for key in ("dialog_body_status", "dialog_child_count", "dialog_body_texts"):
+            self.assertRegex(body, key + r" = \('' \+ \$\w+\)",
+                             f"{key} is filed raw, so a skipped branch reaches the record as JSON null")
+        self.assertIn("launch step state: started=", body,
+                      "the step has to announce how far its own tail got, or `exit 1` is the whole report")
+        self.assertIn("launch step state: started=", body,
+                      "the step has to announce how far its own tail got, or `exit 1` is the whole report")
+        state = [l for l in body.splitlines() if "launch step state:" in l and l.strip().startswith("Say")]
+        self.assertEqual(1, len(state), "the state line must be a single notice-shaped statement")
+        self.assertTrue(state[0].count("record self-check:") == 1,
+                        "and it must ride the notice the step already writes: the job's channel is 30 annotations "
+                        "deep, run `46240557562` lost the two in the middle, and a reading that displaces another "
+                        "reading has not added evidence but traded it")
 
     def test_the_record_understates_no_gate_of_its_own(self):
         """Every `gates_added` entry in the launch record claims a number of cases, and until now nothing

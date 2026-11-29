@@ -643,6 +643,10 @@ jobs:
           $ctrlStack = $null
           $childStack = $null
           $routeStack = $null
+          $dialogBodyStatus = 'not attempted'
+          $dialogChildCount = 0
+          $dialogBodyTexts = @()
+          $dialogBodyJoined = ''
           if ($dotnetPath -eq 'unknown') {
             $stackToolStatus = 'no dotnet on PATH'
           } else {
@@ -900,10 +904,6 @@ jobs:
               $hostWindows = @()
               $hostWindowStatus = 'not attempted'
               $childWindow = 'unreadable'
-              $dialogBodyStatus = 'not attempted'
-              $dialogChildCount = 0
-              $dialogBodyTexts = @()
-              $dialogBodyJoined = ''
               try {
                 try { $childWindow = ('' + $proc.MainWindowTitle) } catch { $childWindow = 'unreadable: ' + $_.Exception.Message }
                 # Instrument G: the box's own words. A caption is a name; the controls under the window are the
@@ -1265,9 +1265,9 @@ jobs:
             child_main_window_title = ('' + $childWindow)
             host_window_status = $hostWindowStatus
             host_window_count = @($hostWindows).Count
-            dialog_body_status = $dialogBodyStatus
-            dialog_child_count = $dialogChildCount
-            dialog_body_texts = $dialogBodyJoined
+            dialog_body_status = ('' + $dialogBodyStatus)
+            dialog_child_count = ('' + $dialogChildCount)
+            dialog_body_texts = ('' + $dialogBodyJoined)
             host_windows_at_deadline = $hostWindowsJoined
             dotnet_route_status = $routeStatus
             dotnet_route_exit = ('' + $routeExit)
@@ -1364,7 +1364,12 @@ jobs:
           # reach the annotation list on run `46240557562`, so the same audit is performed again by the
           # recorder, in Python, where its answer arrives in the `launch record:` notice. What is printed
           # here is a courtesy for whoever reads the step's log.
-          Say "record self-check: $selfCheck"
+          # `46267691162` is the run where this mattered: the application answered, the recorder called the launch
+          # verified, and the step still ended in a bare `exit 1` with no sentence attached. The state is carried on
+          # the notice this step already writes rather than on one of its own, because the job's channel is 30
+          # annotations deep and run `46240557562` showed what happens past that: the readings in the middle of
+          # the step never arrived at all.
+          Say "record self-check: $selfCheck ;; launch step state: started=$started exit=$exit timedOut=$timedOut initialized=$initialized marker-chars=$($marker.Length) record=$(Test-Path $out)"
 
           if (-not $started) {
             Say "PC5.exe could not be started at all: this run has no launch evidence, which is a statement about the runner or the binary and never a pass" -Bad

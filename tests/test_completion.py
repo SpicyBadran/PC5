@@ -312,10 +312,15 @@ class AppRowTests(unittest.TestCase):
     def test_the_repository_row_reads_the_dated_record(self):
         row = C.app_summary()
         self.assertTrue(row["available"], "the repository files dated app records")
-        self.assertEqual("blocked", row["status"].split(" ")[0],
-                         "the newest dated record says blocked; the row must repeat that and nothing kinder")
-        self.assertIn("BLOCKED", row["text"])
-        self.assertEqual("amber", row["light"], "a blocked record is not grey (absent) and not green")
+        self.assertEqual("verified", row["status"].split(" ")[0],
+                         "the newest dated record says the launch was verified headlessly, and the row repeats "
+                         "exactly that phrase — not `passed`, not `launched and initialized`, nothing kinder")
+        self.assertIn("VERIFIED HEADLESSLY", row["text"])
+        self.assertIn("application-builds (E1)", row["text"],
+                      "a verified launch does not move the ceiling the row prints beside it")
+        self.assertEqual("amber", row["light"],
+                         "verified without a window and with no record the job filed itself is not green, and it "
+                         "is no longer blocked — amber is the colour of a fact that still needs a person")
         self.assertNotIn("never been built", row["text"],
                          "the row may not assert an absence the evidence directory contradicts")
 
@@ -405,7 +410,12 @@ class AppRowTests(unittest.TestCase):
         j = block.index("<!-- pc5:completion:end -->")
         row = next(l for l in block[i:j].split("\n") if l.startswith("| **Windows application**"))
         summary = C.app_summary()
-        self.assertIn("**" + summary["status"].split(" ")[0].upper() + "**", row,
+        # The whole label, not its first word: `verified headlessly` is one claim and `VERIFIED` beside a row
+        # that dropped the qualifier would pass a first-word check while printing something kinder than the
+        # record said. The generator's `status` carries " (dated record)" as provenance, which is not part of
+        # the label the row prints, so it is trimmed rather than duplicated in the expectation.
+        label = summary["status"].split(" (dated")[0].upper()
+        self.assertIn("**" + label + "**", row,
                       "the README's Windows application row no longer prints the status the generator "
                       "derives; a stale generated block is how `never been built` survived a green build")
         self.assertIn(summary["file"], row,

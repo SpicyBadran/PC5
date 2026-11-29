@@ -5332,3 +5332,52 @@ still sees frames before the frame evidence is treated as re-earned rather than 
 from the tree by the self-counting gate (which fired twice on this commit before the record caught up). No launch
 observed, no marker from PC5, no application window, no guest; ceiling `application-builds (E1)`.
 
+## 60. the answer to the correction, the rung this record refused, and an audit that failed a good run
+
+Run `46267691162` (pull request) at `6717b91`, with twin push run `46267684511`, both reading the one-property
+correction §59 shipped. §59 pre-registered three measurements — `child_stack_top` no longer naming
+`Bootstrap.TryInitialize`, `dialog_body_texts` holding no prompt, and `pc5.selfcheck.result ok` appearing in a log
+under `PC5_HOME` — and all three came back as the fix predicted, on both runners:
+`process created=True pid=5324 exit=0 timedOut=False` (twin `pid=6436`), marker
+`2026-11-29T13:32:49.3394266+00:00 INFO  [selfcheck] pc5.selfcheck.result ok` (twin `13:32:48.8309264`), no
+Instruments D and G belong to the deadline, and a child that exits in milliseconds leaves none: the sweep that
+reads a box never ran on either host, so the prompt's absence is an inference from the arriving exit code and not
+a sighting, and the stacks are filed `not taken` because nothing was parked to sample. The
+deliverable changed in the way a fix changes an artifact: `152064` bytes at `sha256 8A6A49B25C2F8E21` grew to
+`280576` bytes at `D53A0E9BAA3722C1` (twin `326887DFDB578C76`) — the executable now carries the runtime it used to
+ask the host to install.
+
+**Three stages of `startup_sequence` moved to `proven`: `application initialization`, `a WinUI type resolved`,
+`clean shutdown`** — the first by PC5's own sentence in a log under the root the step set, the second by the fact
+that all fourteen self-check lines read the composed application, the third by two exit codes where nineteen runs
+printed none. `where the parked process waits` stops applying and the row stays in the table with that written on
+it. `the application's own window shown` is the one row this run could not touch.
+
+**The record refused a ceiling it had invited.** §59's own next-step list said the marker line would move the
+ceiling to `launch-observed (E2)`. It did not, because that rung is not this record's to name:
+`docs/PRODUCT_VISION.md` section 5 fixes `E2` as *a generic guest boots*, nothing booted, and PC5 declared its own
+ceiling on the run in which it first ran — `build ceiling ApplicationBuilds` — through
+`app/src/PC5.Core/Execution/Contracts.cs`, whose `AllowableClaim()` for that level reads *"the PC5 application
+exists; no guest has been started"*. `record.json` files the refusal as `ceiling_refused`, and
+`LaunchEvidenceTests::test_the_record_claims_no_hosted_measurement` now fails on a `level` other than
+`application-builds (E1)`, on the string `launch-observed` appearing anywhere in the record, and on the
+`ceiling_refused` field being absent or missing `PRODUCT_VISION`, `generic guest` or `ApplicationBuilds`. A gate
+that pins *under*-claiming and one that pins *over*-claiming are the same gate pointed both ways.
+
+**The step is still red, on this record's own instrument.** `record audit incomplete: the step measured no
+cpu_at_deadline` — a field sampled at the deadline, from a run that never reached one. `tools/app_evidence.py` now
+waives exactly that field, exactly when the child exited instead of timing out, and
+`test_a_run_that_answered_is_not_called_incomplete_for_a_park_only_field` pins all three cases: answered runs
+clean, a blank `child_modules_status` still incomplete, a parked run's blank still a defect. The launch step also
+prints `launch step state: started=… exit=… timedOut=… initialized=… marker-chars=… record=…` before its
+verdicts — a line that arrives on the re-run and not on these two, since a run whose only self-report is `Process completed with exit code 1` cannot be audited by a reader.
+And instrument G's states moved out of the parked-child branch: an answered run reported `the reader could not look
+(None)` when the truth was that the sweep had never been asked to look, which the recorder now prints as *"no dialog was open at the
+deadline, because the child answered instead of parking"*.
+
+**Counts.** `make check` on this tree: `Ran 1522 tests OK (skipped=148)` with
+`DOCS OK`, `CITATIONS OK`, `PRESENTATION OK` and `BRAND OK`; the launch gates are `LaunchEvidenceTests` 26 cases
+and the tool's `LaunchRecordTests` 31, both recomputed from the tree by the self-counting gate. Hosted: 54 of 54
+core tests on both runners, `launch step parses: 795 lines, 5086 tokens`, notices of 2,235 characters. A verified
+headless launch, a ceiling that did not move, no window, no guest.
+

@@ -584,6 +584,19 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **The launch is verified, and the ceiling says so anyway** (`M23`, `M24`). Runs `46267691162` and `46267684511`
+  executed `WindowsAppSDKSelfContained=true`: `process created=True pid=5324 exit=0 timedOut=False`, PC5's own
+  `pc5.selfcheck.result ok` written into a log under the `PC5_HOME` the step set; the deadline sweep that
+  reads a box never ran, so the prompt's absence is an inference from the exit code rather than a sighting, and
+  a `PC5.exe` that grew `152064` -> `280576` bytes because it now carries the runtime it used to ask for.
+  `startup_sequence` moves `application initialization`, `a WinUI type resolved` and `clean shutdown` to `proven`;
+  the level stays `application-builds (E1)` because `E2` is *a generic guest boots* and the application's own log
+  named its ceiling, so the record files a `ceiling_refused` block instead of a promotion. Two defects of this
+  branch's own came out of the run and are fixed here: the launch audit demanded `cpu_at_deadline` — a field only
+  a parked child can supply — and so called a verified launch incomplete, and instrument G's states sat inside the
+  parked-child branch, so an answered run read as a broken dialog reader. The launch step now prints
+  `launch step state: started=… exit=… timedOut=… initialized=… marker-chars=… record=…` before its verdicts.
+  No window, no guest, no package.
 - **The refusal had a cause, and it was a question**: nineteen waits were an install prompt (`M23`, `M24`). Run
   `46265659235` and twin `46265655032` read the dialog's controls and the parked stack in the same step:
   `This application requires the Windows App Runtime … (MSIX package version >= 6000.242.101.0) … Do you want to

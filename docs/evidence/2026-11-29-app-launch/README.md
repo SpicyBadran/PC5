@@ -954,29 +954,101 @@ on the run before). Non-zero is still the condition the retirement rule checks, 
 control that sees one frame is a reader close to seeing none, and if the next run returns `0` the frame evidence
 above has to be re-earned, not assumed.
 
-## Next — read the re-run in one order, and let it either move the ceiling or name the next blocker
+## Run `46267691162` at `6717b91` — the application answered, and the ceiling stayed where the ladder puts it
 
-1. **`the box's own words:` first.** If instrument G finds no dialog to read, the prompt is gone. If it finds the
-   same sentence, `WindowsAppSDKSelfContained` did not suppress the
-   auto-initializer and the correction is rewritten from that evidence.
-2. **`child top:` and `route top:` second.** Neither may name `Bootstrap.TryInitialize` any more. A *new* frame is
-   a new stage reached, and it is filed the same way as this one — the frame, the words, the run id — rather than
-   read as a failure of the fix.
-3. **Then the marker, and only then the ceiling.** `pc5.selfcheck.result ok` in a log under `PC5_HOME` is what
-   moves `startup_sequence`'s `application initialization` row; the ceiling moves to `launch-observed (E2)` on
-   that line and on nothing else. A green build with no prompt is *not* the milestone — self-contained
-   deployment can fail to copy the runtime and still compile.
-4. **And the window line stays a person's judgement.** `docs/engineering/WINDOWS_VALIDATION.md` section 1 has
-   carried "the runtime must be installed" as a prerequisite since before this record existed; the correction here
-   is expected to make that prerequisite unnecessary for `PC5.exe`, which is a claim for the *next* physical
-   Windows 11 validation to check, not one CI can make.
+The correction ran, and these are the four lines that decide what it proved:
 
-Eighteen PR runs, seventeen reported creations, one proven managed entry point, one stack read to the bottom frame
-by two processes on two machines, one dialog read by a tool built the run before it paid for itself, one cause
-named by the host in its own words, one correction shipped with its measurement already wired, and one ceiling
-that has not moved. No launch observed, no marker from PC5, no application window, no guest; the ceiling stays
-`application-builds (E1)`.
-Seventeen PR runs, fifteen reported creations, one proven managed entry point, one named frame, four observations
-of the same box, two route parks, one instrument retired by its own calibration, one channel cap learned, and one
-instrument shipped to read the words a person would act on. No launch observed, no marker from PC5, no application
-window, no guest; the ceiling stays `application-builds (E1)`.
+> `process created=True pid=5324 exit=0 timedOut=False`
+
+> `marker: 2026-11-29T13:32:49.3394266+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`
+
+> `the box's own words: the reader could not look (None)` — and, in the same notice,
+> `record audit incomplete: the step measured no cpu_at_deadline`
+
+**What changed, and how big the change is.** `WindowsAppSDKSelfContained` is `true`, so the executable carries the
+runtime it used to ask the host to install, and the artifact shows it: the `152064` bytes every earlier run
+reported became `280576`, at `sha256 D53A0E9BAA3722C1` on run `46267691162` and `326887DFDB578C76` on twin push run
+`46267684511`, which answered the same way at `13:32:48.8309264` with `pid=6436` and `control frame-lines=3`.
+Instruments D and G are the deadline's instruments, and a child that exits in milliseconds leaves no deadline to
+sample: the sweep never ran, so *no box was witnessed* rather than a box was seen to be empty, and the stack
+reader filed `not taken` instead of reporting an empty stack. The prompt's absence is therefore inferred from the
+exit — from `exit=0` arriving at all, where nineteen runs produced no exit code whatever — and not observed. That
+is the weaker claim and the true one, and it is still the finding this branch could not have made from any of the
+nineteen earlier runs: all nineteen were the question, and this one is not.
+
+**Three stages move, and they move on PC5's words rather than on inference.** `application initialization` is
+`proven` by the marker line itself, written by the application into
+`D:\a\PC5\PC5\build\pc5-home\logs\pc5.log` — the `PC5_HOME` the step set, which is the path the log
+instrument was rebuilt around and had never produced. `a WinUI type resolved` is `proven` by behaviour: all
+fourteen self-check lines read the composed application (settings store, engine claim, status ceiling), and none
+of that is reachable without the projection resolving; the `winui=no` flag fifteen runs reported was the
+bootstrapper's question, not a missing dependency. `clean shutdown` is `proven` by `exit=0` twice where nineteen
+earlier runs had `exit=` with nothing after it — the blank was always the wait, never the crash. `where the parked
+process waits` stops applying, and the row that says so is kept rather than deleted.
+
+**The claim this section made, and now corrects.** The `## Next` this file carried read: *"the ceiling moves to
+`launch-observed (E2)` on that line and on nothing else."* The line arrived, and the ceiling did not move, because
+the sentence was wrong about the ladder and not about the evidence: `docs/PRODUCT_VISION.md` section 5 fixes `E2`
+as *a generic guest boots*, no guest booted here, and PC5's own log printed
+`build ceiling ApplicationBuilds; version 1.0.0+d98256a409bfd3dcf0767868cb1cd5ed55065d54` on the run in which it
+first ran. `record.json` files that refusal as `ceiling_refused`, quoting the application as the authority and
+`Contracts.cs` as the code behind it, because a pre-registered claim that turns out to overreach is corrected in
+place — it is not quietly dropped and it is not honoured.
+
+**The step is still red, and the fault is the record's, not the application's.** The only failure left in
+`Launch PC5.exe headlessly and read its own verdict` is the audit clause above: `cpu_at_deadline` is sampled *at
+the deadline*, and a child that answers has no deadline, so the audit demanded a measurement only a park can give
+and called the first verified launch an incomplete record. Fixed in this commit, narrowly: the waiver covers that
+one field and only when the child exited rather than timed out, so `bytes`, `sha256`, `exe`, `log` and
+`child_modules_status` stay compulsory and a parked run's blank stays a defect — `LaunchRecordTests` pins the
+parked case as failing, which is the half that keeps this from being a way to make the error go away. The step also
+states how far its tail got — `launch step state: started=… exit=… timedOut=… initialized=… marker-chars=…
+record=…` — carried on the `record self-check:` notice it already writes rather than on one of its own, because
+the job's channel is 30 annotations deep and run `46240557562` lost the readings in the middle.
+
+**The `(None)` was instrument G's own gap, and it is the third time this branch has had to fix an instrument's
+silence.** The reader's states were initialised inside the branch only a parked child enters, so a run that
+answered reached the record as a JSON null and was reported as a reader that could not look. The states are hoisted
+into the step's unconditional prologue, every filed value is cast to a string, and the recorder now says *"no
+dialog was open at the deadline, because the child answered instead of parking"*. An absence is a finding only when
+the instrument is known to have been able to see it — the lesson instrument B was retired for teaching, applied
+one instrument later.
+
+**Measurements as reported.** Both runners: `launch step parses: 795 lines, 5086 tokens`, the same figures as run
+`46265659235` — the step's *parse* is unchanged while its *answer* is not, which is what a fix in `app/` looks like
+from this side; the `launch record:` notice is 453 characters on both hosts and arrived whole for the first time in
+this record (no `notice cut` clause, because there was no dialog body and no stack to print) over a log tail of
+2,235 characters carrying sixteen entries, fourteen of them `[selfcheck]`:
+`log-open`, `settings-valid`, `engine-is-the-shipped-backend`, `ceiling-declared-before-use: declared
+GenericGuest`, `status-carries-its-own-claim: state=NotInitialized level=ApplicationBuilds`, `no-guest-was-started`
+and `findings-answer: 8 finding(s), unestablished: 3`. The state line this section quotes next is not from these
+runs — it is added by the same correction and first appears on the re-run.
+`LaunchEvidenceTests` is 26 cases, the tool's `LaunchRecordTests` 31, both recomputed from the tree by the
+self-counting gate.
+
+Nineteen PR runs, nineteen reported creations, one verified headless launch, one cause named by the host and then
+removed by one property, one dialog absence, one audit that failed a run for a measurement only a park can give and
+was corrected without lowering its floor, and one ceiling that did not move because the ladder says it may not. No
+window observed, no guest of any kind, no shipped package; the ceiling stays `application-builds (E1)`.
+
+## Next — one re-run, then a person, then firmware
+
+1. **Read the state line and the step's colour, in that order.** `launch step state: started=True exit=0
+   timedOut=False initialized=True marker-chars=… record=True` is the whole of what is owed here; a green step
+   beside it closes §11's acceptance criterion and nothing else. If the audit complains again, the complaint names
+   the field, and the field is the defect.
+2. **Do not read the verified launch as the milestone.** M23's first acceptance line is *"starts to a navigable
+   window with no dialog and no crash"*. `no crash` is measured on hosted runners now — `exit=0` on two of them.
+   `no dialog` is *inferred*: the sweep that reads a box belongs to the deadline, and a child that exits in
+   milliseconds leaves no deadline, so no run ever witnessed an empty desktop. `navigable window` has never been
+   observed by anything in this repository, because no CI runner has a desktop to look at.
+3. **The physical validation has a new thing to check, and it is the cheapest claim in this file.**
+   `docs/engineering/WINDOWS_VALIDATION.md` section 1 lists installing the Windows App Runtime as a prerequisite; a
+   host that never installed one should now launch `PC5.exe`. That is a person's ten-minute experiment, and it is
+   the only way the self-contained build stops being an inference about deployment.
+4. **Everything above `E1` needs a guest, and the guest needs firmware this project does not have.** No property,
+   instrument or channel can move that line, and the ceiling vocabulary exists to make the attempt visible when
+   someone tries.
+
+Nineteen PR runs, nineteen reported creations, one verified headless launch, one ceiling that did not move on the
+application's own instruction. No window, no guest, no package; `application-builds (E1)`.
