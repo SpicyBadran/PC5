@@ -1504,6 +1504,36 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertEqual(body.count("$dialogBodyStatus = 'not attempted'"), 1,
                          "the state is initialised once, before the try, or a skipped block fakes an answer")
 
+    def test_the_application_carries_the_runtime_the_box_asked_to_install(self):
+        """§10's smallest justified correction, and the sentence that justifies it, in one gate.
+
+        Two runs read one park from two sides: the child's managed stack bottoms out in this assembly's own
+        module initializer calling `Bootstrap.TryInitialize`, and the dialog's controls say the Windows App
+        Runtime is not installed and ask a person to install it now. The correction that follows from those two
+        facts is a deployment mode, not a version bump: carry the runtime. The gate reads the property, the
+        evidence sentence and the pin, and refuses any change to the SDK version or the package identity in the
+        same file — because the fix is "no machine-wide package needed", and if that stops being true this test
+        has to be re-argued from a new run rather than quietly widened.
+        """
+        proj = (REPO / "app/src/PC5.App/PC5.App.csproj").read_text(encoding="utf-8")
+        self.assertIn("<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>", proj,
+                      "the run's own dialog asked to install the runtime; this is the property that makes that "
+                      "question not exist")
+        self.assertIn("Do you want to install a compatible Windows App Runtime now?", proj,
+                      "the correction has to quote the sentence it answers")
+        self.assertIn("46265659235", proj, "and name the run that read it")
+        self.assertIn("BootstrapCS.AutoInitialize", proj,
+                      "the module-initializer frame is why fifteen waits produced no stdout at all")
+        self.assertIn('<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.2" />', proj,
+                      "the verified pin is unchanged by this fix")
+        self.assertNotIn("PackageFamilyName", proj, "this correction is a deployment mode, not an identity")
+        self.assertLess(proj.index("<WindowsPackageType>None</WindowsPackageType>"),
+                        proj.index("<WindowsAppSDKSelfContained>"),
+                        "self-contained is only coherent for the unpackaged form declared above it")
+        body = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        for witness in ("child_stack_top", "dialog_body_texts"):
+            self.assertIn(witness, body, f"the re-run is measured by {witness}, which has to be filed")
+
     def test_the_record_understates_no_gate_of_its_own(self):
         """Every `gates_added` entry in the launch record claims a number of cases, and until now nothing
         counted them: a patcher that swallowed a method whole — which happened on this branch, when

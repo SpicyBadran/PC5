@@ -60,6 +60,45 @@
          docs/engineering/WINDOWS_VALIDATION.md section 1 as a prerequisite rather than left as a
          footnote here. -->
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- One property, one dialog, and the stack that produced it.
+
+         Two runs read the same park from two sides. The child's managed stack (run `46265659235`, twin of
+         `46263647769`, both runners, both processes) leads with:
+
+             Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.ApplicationModel.DynamicDependency
+               .Bootstrap.TryInitialize(uint32,string,PackageVersion,InitializeOptions,int32&)
+             PC5!Microsoft.Windows.ApplicationModel.DynamicDependency.BootstrapCS.AutoInitialize
+               .AccessWindowsAppSDK()
+             PC5!<Module>.cctor()
+
+         The bottom two frames are this assembly's own: the Windows App SDK's auto-initializer is compiled into
+         PC5.dll as a module initializer, so the call happens before `Main`, which is why fifteen 300 s waits
+         produced no stdout at all. The text of the box that window owns, read by instrument G in the same step
+         (`the box's own words:`, from 4 controls), is the other half:
+
+             This application requires the Windows App Runtime
+                 Version 1.6
+                 (MSIX package version >= 6000.242.101.0)
+
+             Do you want to install a compatible Windows App Runtime now?          [ &Yes | &No ]
+
+         That is not a crash and not a slow start: it is an interactive install prompt that a headless session
+         can never answer. `WindowsPackageType` above says unpackaged, and unpackaged framework-dependent
+         deployment requires the runtime package to be installed machine-wide — on this runner it is not, and the
+         bootstrapper's remedy is to ask a person.
+
+         `WindowsAppSDKSelfContained` is the deployment mode the SDK documents for exactly this: the application
+         carries the runtime it needs in its own directory instead of resolving a package that may not be
+         registered, and the auto-initializer is part of the framework-dependent path this mode replaces. No
+         version, package family or identity changes with it: `Microsoft.WindowsAppSDK 1.6.2` above is the same
+         pin the restore has verified since run `46110354254`, and `PC5.Core` is untouched.
+
+         This is not a "make the error go away" patch either, and the proof is already in place rather than
+         promised: the launch step now files `child_stack_top` and `dialog_body_texts`, so the next run either no
+         longer names `Bootstrap.TryInitialize` — the claim this property makes — or the record shows the same
+         frame again and this comment has to be rewritten against the new evidence.
+    -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <!-- One property, one error, no inference beyond the error's own sentence.
 
          Run `46208435112` (and its twin `46208430305`) at `691bdf8` were the first runs in which the

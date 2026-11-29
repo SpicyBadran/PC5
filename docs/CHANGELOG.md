@@ -584,6 +584,18 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **The refusal had a cause, and it was a question**: nineteen waits were an install prompt (`M23`, `M24`). Run
+  `46265659235` and twin `46265655032` read the dialog's controls and the parked stack in the same step:
+  `This application requires the Windows App Runtime … (MSIX package version >= 6000.242.101.0) … Do you want to
+  install a compatible Windows App Runtime now?` under `Bootstrap.TryInitialize` ← `PC5!…BootstrapCS.AutoInitialize
+  .AccessWindowsAppSDK()` ← `PC5!<Module>.cctor()`, identical for the apphost child and the apphostless route. So
+  the process was never slow or crashing: the SDK's auto-initializer, compiled into `PC5.dll`, asked a headless
+  session to click `&Yes`. The correction is one property — `<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>` in `app/src/PC5.App/PC5.App.csproj`, the framework-dependent path that prompt
+  belongs to replaced by a carried runtime, with no version, identity or manifest movement and the verified
+  `Microsoft.WindowsAppSDK 1.6.2` pin untouched — shipped with its measurement wired (`dialog_body_texts`,
+  `child_stack_top`, the self-check marker) and gated so the property cannot exist without the sentence that
+  justifies it. `Ran 1519 tests OK (skipped=148)` locally; no launch observed and the ceiling stays
+  `application-builds (E1)` until a marker line says otherwise.
 - `app/tests/PC5.Core.Tests/ServiceRegistryTests.cs` — the file's own compile error, reported by the
   runner: `Assert.StartsWith("FirstOwner", …, "…")` tried to bind to an overload xunit does not have
   (`CS1503: Argument 1: cannot convert from 'string' to 'System.Memory<char>'`), which turned the

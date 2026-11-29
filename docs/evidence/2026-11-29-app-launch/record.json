@@ -753,6 +753,78 @@
         "observed_at_run": 46263642577
       },
       "why_it_is_here": "a first observation of a new instrument is one process's opinion until a second machine agrees; both read the same three frame-lines and the same top frame, and both calibrated non-zero, so the frame is a property of the assembly"
+    },
+    {
+      "id": 46265659235,
+      "kind": "pull_request",
+      "job": 141354926581,
+      "at": "75b1eb8",
+      "outcome": "**failure** by design, and the run that ends the mystery of the silence: `the box's own words: '&Yes | &No | This application requires the Windows App Runtime\\n    Version 1.6\\n    (MSIX package version >= 6000.242.101.0)\\n\\nDo you want to install a compatible Windows App Runtime now?' (from 4 controls under that window)`, with the child's stack read to its bottom frame — `...Bootstrap.TryInitialize(...) ;; PC5!...BootstrapCS.AutoInitialize.AccessWindowsAppSDK() ;; PC5!<Module>.cctor()`. The process is parked on an interactive install prompt that no headless session can answer; it is not slow, not crashing, and not silent because a log was misplaced",
+      "measurements": {
+        "cpu_at_deadline_ms": 718.75,
+        "corehost_trace_bytes": 223313,
+        "coreclr_log_bytes": 0,
+        "coreclr_log_state": "absent",
+        "child_modules_status": "ok",
+        "child_modules_total": 42,
+        "child_modules_coreclr": "yes",
+        "child_modules_entry_assembly": "yes",
+        "child_modules_winui_mapped": "no",
+        "child_modules_entry_names": "PC5.dll",
+        "control_project_build": "ok",
+        "control_marker": "yes",
+        "control_log_instrument": "void",
+        "child_main_window_title": "PC5.exe - This application could not be started",
+        "host_window_status": "ok",
+        "host_window_count": 1,
+        "dotnet_route_status": "no answer in 120 s",
+        "dotnet_route_marker": "not looked",
+        "stack_tool_status": "installed",
+        "control_stack_status": "reported",
+        "control_stack_frames": 1,
+        "child_stack_status": "reported",
+        "child_stack_frames": 3,
+        "child_stack_top": "Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.ApplicationModel.DynamicDependency.Bootstrap.TryInitialize(unsigned int32,class System.String,value class Microsoft.Windows.ApplicationModel.DynamicDependency.PackageVersion,value class InitializeOptions,int32&) ;; PC5!Microsoft.Windows.ApplicationModel.DynamicDependency.BootstrapCS.AutoInitialize.AccessWindowsAppSDK() ;; PC5!<Module>.cctor()",
+        "route_stack_status": "reported",
+        "route_stack_frames": 3,
+        "route_stack_top": "Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.ApplicationModel.DynamicDependency.Bootstrap.TryInitialize(unsigned int32,class System.String,value class Microsoft.Windows.ApplicationModel.DynamicDependency.PackageVersion,value class InitializeOptions,int32&) ;; PC5!Microsoft.Windows.ApplicationModel.DynamicDependency.BootstrapCS.AutoInitialize.AccessWindowsAppSDK() ;; PC5!<Module>.cctor()",
+        "dialog_body_status": "ok",
+        "dialog_child_count": 4,
+        "dialog_body_texts": "&Yes | &No | This application requires the Windows App Runtime\\n    Version 1.6\\n    (MSIX package version >= 6000.242.101.0)\\n\\nDo you want to install a compatible Windows App Runtime now?",
+        "process_created_pid": 1492,
+        "exe_bytes": 152064,
+        "exe_sha256": "8A6A49B25C2F8E21EE7C787743CF328F4AC4FD61B6C09037BD0E8C5B9440B5C2",
+        "recorder_notice_chars": 3929,
+        "parse_gate": "launch step parses: 795 lines, 5086 tokens",
+        "observed_at_run": 46265659235
+      },
+      "why_it_is_decisive": "three things settle here. (1) The **cause** is named by the host's own text, not inferred: a framework-dependent unpackaged app needs the Windows App Runtime package registered, this runner has nothing at or above `6000.242.101.0`, and the bootstrapper responds by asking a person to install it — `&Yes | &No` — on a session with nobody to click. (2) The **bottom frame is this repository's own**: the two frames under the bootstrap call are `PC5!<Module>.cctor()` and `PC5!…BootstrapCS.AutoInitialize.AccessWindowsAppSDK()`, the SDK's auto-initializer compiled into PC5.dll, which is why the call happens before `Main` and why no application log could ever have existed. (3) The **route and the child agree frame for frame** — `route top:` is the same three lines — so the box is not the apphost's verdict either: the prompt belongs to the bootstrap path both processes enter, and the apphost is what turns it into a window"
+    },
+    {
+      "id": 46265655032,
+      "kind": "push",
+      "job": 141354913342,
+      "at": "75b1eb8",
+      "outcome": "**failure** again on the twin, with the same four controls and the same words: `process created=True pid=3400`, `child cpu at the deadline: 718.75 ms`, `launch step parses: 795 lines, 5086 tokens`, and `PC5.exe` at 152064 bytes with `sha256 44C0107F92D242A2`",
+      "measurements": {
+        "cpu_at_deadline_ms": 718.75,
+        "corehost_trace_bytes": 223313,
+        "child_modules_total": 42,
+        "child_main_window_title": "PC5.exe - This application could not be started",
+        "dotnet_route_status": "no answer in 120 s",
+        "stack_tool_status": "installed",
+        "child_stack_frames": 3,
+        "route_stack_frames": 3,
+        "dialog_body_status": "ok",
+        "dialog_child_count": 4,
+        "dialog_body_texts": "&Yes | &No | This application requires the Windows App Runtime\\n    Version 1.6\\n    (MSIX package version >= 6000.242.101.0)\\n\\nDo you want to install a compatible Windows App Runtime now?",
+        "process_created_pid": 3400,
+        "exe_bytes": 152064,
+        "exe_sha256": "44C0107F92D242A23977F22175D4572A470733740BCED127C1ED8178B68DA186",
+        "exe_sha256_prefix": "44C0107F92D242A2",
+        "observed_at_run": 46265655032
+      },
+      "why_it_is_here": "one runner's dialog is a curiosity until a second machine reads the same controls; both also cut their notices at the same budget and both kept the two clauses that mattered, which is the notice-ordering rule working as intended"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -953,7 +1025,7 @@
         "route_stack_frames",
         "route_stack_top"
       ],
-      "status": "executed twice, reproduced, and answered: the child's top frame is `Microsoft.WindowsAppRuntime.Bootstrap.Net!…DynamicDependency.Bootstrap.TryInitialize` on both runners, with a non-zero control both times",
+      "status": "executed twice, reproduced, and answered: the child's top frame is `Microsoft.WindowsAppRuntime.Bootstrap.Net!…DynamicDependency.Bootstrap.TryInitialize` on both runners, with a non-zero control both times; at run 46265659235 the full three-frame stack arrived, and `route top:` matched `child top:` line for line, which is what closed the apphost question",
       "calibration": "the control reading is the point of the design: PC5's numbers mean nothing unless `control_stack_frames` is non-zero, because a stack reader that cannot attach to a .NET process reports exactly the same zero as a process with nothing to report. The control's hold was raised from 4000 ms to 15000 ms in the same edit so an attach cannot outlive the target, and a gate names that number",
       "reading": {
         "child top frame in Microsoft.WindowsAppRuntime or Microsoft.UI.Xaml": "the first cause this branch is allowed to point at; the fix belongs to the SDK and bootstrapper wiring in `app/`",
@@ -974,20 +1046,24 @@
         "dialog_child_count",
         "dialog_body_texts"
       ],
-      "status": "installed, statically gated, unexecuted",
+      "status": "executed twice, reproduced, and answered: `ok` with 4 controls on both runners, and the text is an install prompt — the record's first cause",
       "reading": {
         "body text naming an HRESULT or a package id": "the host's own diagnosis; the fix is the smallest change in `app/`'s Windows App SDK deployment wiring that answers those words",
         "status=ok with no readable text": "the dialog holds no static text, which is itself a clue about whose dialog it is, and is filed as a finding about the controls rather than as an empty box",
         "no window handle": "the child had no main window at the deadline — a different failure than this one, and worth having on record",
         "access failure: …": "the reader could not be built on the runner (an `Add-Type` or compiler problem): filed as an instrument defect, with every body field left at its initialised state, so a blind reader is never read as an empty dialog"
-      }
+      },
+      "executed": "first execution at run 46265659235 and its twin 46265655032",
+      "answer": "&Yes | &No | This application requires the Windows App Runtime\\n    Version 1.6\\n    (MSIX package version >= 6000.242.101.0)\\n\\nDo you want to install a compatible Windows App Runtime now?",
+      "reading_that_came_true": "`body text naming an HRESULT or a package id` — it names a package version floor (`>= 6000.242.101.0`) and a Yes/No question, which is the second, worse half: the bootstrapper is not reporting a failure, it is *requesting consent* in a session that has no user"
     },
     "notice_channel": {
       "what_it_is": "the only path from a hosted run to this branch's reader: `Notice` annotations on the job, capped at 30 per job, each truncated by the channel at about 4,092 characters. The log body and artifacts are unreachable from this sandbox, so a clause that misses the cap is a clause nobody sees",
       "learned_at": 46263647769,
       "finding": "run 46263647769 printed 34 `Say` lines and 30 annotations arrived: the four newest — the instrument F readings — were dropped, while the tool's single composed notice survived but was cut mid-word inside the frame text. The instrument worked; the delivery did not",
       "rule": "new readings go into the tool's one composed notice, never into extra `Say` calls, and they go **first** — `tools/app_evidence.py` now leads with the stack and dialog sentences, spends its longest remaining budget on the host trace tail (earned by run 46242258185) and trims the clauses that have been read for ten runs, and says `notice cut at 4000 characters` out loud with a pointer to the payload instead of being truncated silently",
-      "gated_by": "`LaunchRecordTests::test_the_notice_fits_the_channel_that_carries_it`, which pads every long field past any sane budget and asserts the frame and body clauses are still present under the limit"
+      "gated_by": "`LaunchRecordTests::test_the_notice_fits_the_channel_that_carries_it`, which pads every long field past any sane budget and asserts the frame and body clauses are still present under the limit",
+      "ordering_proved": "at run 46265659235 the notice was cut again at the same budget, but the two clauses that lead it — `managed stacks:` with both tops, and `the box's own words:` — arrived intact on both runners, and the notice says `notice cut at 4000 characters` itself. The old material lost nothing that had not already been read ten times"
     }
   },
   "claims_kept_apart": [
@@ -1050,13 +1126,13 @@
   "deliverable_identification": {
     "name": "PC5.exe",
     "bytes": 152064,
-    "sha256": "AAD030BBCDDAD724F8D31A315886B8DB80524DE5B66A1774380CCA354A08C7C3",
-    "sha256_prefix_from_previous_record": "BB7370EB50CD5116",
+    "sha256": "8A6A49B25C2F8E21EE7C787743CF328F4AC4FD61B6C09037BD0E8C5B9440B5C2",
+    "sha256_prefix_from_previous_record": "AAD030BBCDDAD724",
     "why_full_digest": "the 16-hex prefix separates builds but cannot prove that a copy elsewhere is this build; twenty-three measured outputs of PC5.exe have come in at 152,064 bytes with twenty-three different digests, all 6 same-commit PR/push pairs whose digests are filed here (d96144e to f15adfe) produced two different files, and 13 of the 16 PR runs in this record changed no file under app/src at all — so size is not identity, a digest is not commit-identity, and neither is ever a claim about behaviour",
     "local_reproduction": "not possible from this sandbox: it has no dotnet, no MSBuild and no Windows, so the hosted runner is the only compiler and the only host here",
-    "sha256_prefix": "AAD030BBCDDAD724",
-    "observed_at_run": 46263647769,
-    "observed_at_commit": "b751999",
+    "sha256_prefix": "8A6A49B25C2F8E21",
+    "observed_at_run": 46265659235,
+    "observed_at_commit": "75b1eb8",
     "previous_full_digests": [
       {
         "commit": "f24f471",
@@ -1128,7 +1204,8 @@
       "2AACDB3AA43A6CCFA6BC47FD152C0473FAAFFBDBEE00DDC734E5BFD74F7A4646",
       "24B55575799991D4A79F176EFE6F88879D5A2BE4EA5D94C6FFF2D7434DD62CD6",
       "46AE82320657726300A657A49E3A2A5CCB6D0B66A9B47CEF351DD62312C490AE",
-      "BB7370EB50CD5116BE2F516F8AC75FD7DBF40F2183B5BF84F8378339FE77275D"
+      "BB7370EB50CD5116BE2F516F8AC75FD7DBF40F2183B5BF84F8378339FE77275D",
+      "AAD030BBCDDAD724F8D31A315886B8DB80524DE5B66A1774380CCA354A08C7C3"
     ],
     "same_commit_twice": {
       "commit": "1449566",
@@ -1227,7 +1304,7 @@
   "gates_added": [
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 24,
+      "cases": 25,
       "host": "python3, no .NET",
       "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory",
       "case_names": [
@@ -1235,6 +1312,7 @@
         "test_an_absent_log_is_a_consequence_and_not_a_mystery",
         "test_no_pwsh_message_interpolates_a_bare_variable_before_a_colon",
         "test_no_startup_stage_is_proven_on_a_field_no_run_filed",
+        "test_the_application_carries_the_runtime_the_box_asked_to_install",
         "test_the_control_is_written_so_this_host_can_check_it_at_all",
         "test_the_control_itself_touches_nothing_it_should_not",
         "test_the_deliverable_is_identified_by_its_full_digest",
@@ -1270,7 +1348,7 @@
     },
     {
       "gate": "tests/test_app_evidence.py::LaunchRecordTests",
-      "cases": 28,
+      "cases": 29,
       "host": "python3, no .NET",
       "verdict": "passed locally. Four clauses the last two runs made necessary: a control that failed with no `control_build_tail` on file is an incomplete record; a record written before `child_modules_entry_assembly` renders without it rather than as a `no`; a titled-window list prints its own collection status so `count=0` and `not attempted` stay different findings; and once the control reports `void` the startup log's retired reading may not keep printing, while an uncalibrated control must still print it",
       "case_names": [
@@ -1289,6 +1367,7 @@
         "test_a_started_and_initialized_process_is_the_only_verified_state",
         "test_a_timeout_is_never_a_pass",
         "test_absent_empty_and_populated_are_three_different_findings",
+        "test_an_install_prompt_is_named_as_the_stop_and_not_as_a_slow_start",
         "test_an_instrument_that_fails_silently_is_itself_a_defect",
         "test_an_open_window_list_reports_whether_it_was_read",
         "test_exit_zero_without_the_applications_own_marker_is_a_failure",
@@ -1320,20 +1399,19 @@
     }
   ],
   "not_proven": [
-    "that PC5.exe has been launched in the acceptance sense: 17 PR runs and 15 reported creations, and the child is still parked in its refusal box; the runtime *is* now proven to have entered managed code, which is a different claim",
-    "why `Microsoft.Windows.ApplicationModel.DynamicDependency.Bootstrap.TryInitialize` has not returned: the frame names the call, and nothing on this step says whether it is blocked, spinning, or waiting on a modal loop of its own",
-    "what the refusal box says and what code it carries: instrument G ships to read the dialog's controls and has not run, so this is a gap and not a negative",
-    "whether the box belongs to the bootstrapper, to the apphost, or to the runtime: the apphostless route parks in the same frame with no box observed, and the route's own top frame was cut from the notice by the channel cap",
-    "that the application's window appears, takes focus, accepts input, or closes: a titled box owned by the process is not that window, and physical Windows 11 validation stays a separate procedure"
+    "that PC5.exe has been launched in the acceptance sense — the cause is now named by the host's own words and the correction is shipped unexecuted, so a launch is still unobserved",
+    "that `WindowsAppSDKSelfContained` removes the prompt: that is what the next run measures, via `child_stack_top`, `dialog_body_texts` and the self-check marker — and self-contained deployment has its own requirements (the runtime assets must be present in the output), which a green build alone will not prove",
+    "whether the bootstrapper's module initializer is the SDK's auto-injection or a call this repository adds: the frame proves it is compiled into PC5.dll and runs before `Main`, not which target injected it",
+    "that the application's window appears, takes focus, accepts input, or closes: the box is not that window, and physical Windows 11 validation stays a separate procedure"
   ],
   "blockers": [
-    "read the two sentences that ship next run: `the box's own words:` (its body text and any HRESULT) and the route's `route top:` — the first names the failure in the host's own words, the second says whether a process with no apphost sits in the same call",
-    "then make the one correction those two sentences justify in `app/`'s Windows App SDK wiring (the framework-dependent dynamic-dependency model is what `TryInitialize` is resolving), with a regression test on the sentence, and re-run: no version, identity or manifest churn before that",
-    "the notice budget is now part of an instrument's definition: a reading that cannot reach a reader is not an instrument, and the 30-annotation cap dropped instrument F's four `Say` lines while everything about the readings themselves worked",
+    "re-run and read three fields: `child_stack_top` (does it still name `Bootstrap.TryInitialize`?), `dialog_body_texts` (is the prompt gone?), and the self-check marker under `PC5_HOME` — that is the whole acceptance test for this correction, and none of it is a build result",
+    "if the prompt survives, the property is wrong or insufficient and the comment in `PC5.App.csproj` is rewritten against the new evidence rather than quietly widened; if the *build* breaks instead, the record files the compiler's own sentence before anything is concluded",
+    "the notice still hits its 4,000-character budget on both runners, so the ordering rule is load-bearing for every future instrument and not a one-run fix",
     "M23's window line still needs a person with a screen (docs/engineering/WINDOWS_VALIDATION.md), and no CI run may mark it done",
     "no gate on this host can compile C#, so the fixture is checked by reading its source, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this session ate their own anchors"
   ],
-  "next": "read `the box's own words:` first and `route top:` second. If the body text names a missing or unregistered Windows App Runtime package, the smallest justified correction is this repository's deployment model for the SDK in `app/src/PC5.App` — measured by whether `pc5.selfcheck.result ok` appears in a log under `PC5_HOME` while `child_main_window_title` goes empty, with the bootstrapper frame gone from the stack. If the body text says something else, the frame is still the map and the fix follows the words, not the guess. Either way the ceiling does not move on a frame: `managed entry point reached` is now `proven`, `application initialization` is not, and `application-builds (E1)` stands until a launch is observed",
+  "next": "read the re-run in this order: `the box's own words:`, then `child top:`, then the marker. If the prompt and the bootstrap frame are both gone and `pc5.selfcheck.result ok` appears in a log under `PC5_HOME`, the first stage of the objective is met and the ceiling can move to `launch-observed` on the strength of the application's own line — not on the box disappearing. If a *new* frame names a new blocker, that is progress too, and it is filed the same way: the frame, the words, the run id. Acceptance for the window line is unchanged and is still a person with a screen",
   "hosted_attempt": {
     "at": "2026-11-29",
     "commit": "691bdf8",
@@ -1359,15 +1437,15 @@
     "process_created": "true on five runs, one per run and never inferred: `process created=True pid=3952`, `pid=2336`, `pid=3892`, `pid=4224` on PR runs and `pid=8232` on twin push run 46246190538, each with `start threw:` empty, so `Start-Process` did not throw. Earlier runs never reached the call",
     "application_initialized": "unknown. No marker, no log at PC5_HOME or any fallback root; and the absence of a CoreCLR startup log no longer supports a claim about loading, because the loader was demonstrably reached",
     "window_shown": false,
-    "cause_established": "no cause is established, but the shape of the failure changed: the process is not inside a startup step at all, it is *held in a modal box that says it could not be started* — which is why fifteen 300 s waits produced no exit code, no stdout, no stderr, no log and 450-940 ms of CPU. hostfxr, hostpolicy, coreclr and PC5.dll are all in the process, the SDK's bootstrap shims are mapped by hostpolicy from `deps.json`, and no WinUI assembly is. The one reading this evidence forbids is the branch's own previous one, that the stop sat after the runtime began executing PC5: a refusal to start is not a place inside an execution",
-    "fix": "the step now reads what is on screen at the deadline (`child_main_window_title`, `host_windows_at_deadline`, `host_window_status`) so a modal box can never again be mistaken for a hung initialization, and it starts the same assembly through `dotnet` without the apphost (`dotnet_route_*`) so the refusal arrives as text. Both are filed before any guard, both print their own collection status, and neither is allowed to promote itself: `window_shown` stays false while a window is proven, because the window is a box",
+    "cause_established": "the host's own dialog: a framework-dependent unpackaged PC5.exe asks for the Windows App Runtime package (>= 6000.242.101.0), the runner has none, and the bootstrapper's Yes/No install prompt is what the process is waiting on — read at runs 46265659235 and 46265655032, and named in the record rather than inferred",
+    "fix": "`<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>` in app/src/PC5.App/PC5.App.csproj, the SDK's documented mode for carrying the runtime instead of resolving a registered package, which also removes the framework-dependent auto-initializer that made the call happen before `Main`. No version, package family or identity change; `Microsoft.WindowsAppSDK 1.6.2` stays as the verified pin. Filed as a correction *with a measurement already in place*: the re-run is judged by `child_stack_top` no longer naming `TryInitialize` and by `the box's own words:` being unreadable because there is no box",
     "distinguishing_next_run": "three sentences, in order. `status=exited … stderr: '…'` is the host's own words about why the app could not be started, and it is the first candidate cause this repository can name and check. `status=exited` with `self-check marker=yes` and exit 0 instead means PC5 runs and the apphost is the defect, which would move the fix from PC5's startup path to its packaging. `status=no answer in 120 s` means the box is not the apphost's and the search moves on to the runtime's own error path. `no dotnet on PATH` is a defect of the instrument and is written as that",
     "runtime_loaded": "coreclr.dll is in PC5.exe's module list at the deadline on two runners — the first positive statement this record can make about the runtime, and it says *loaded*, not *initialised*, not *running*",
     "runtime_entered_managed_code": "proven at run 46263647769 by a managed frame in the child"
   },
   "startup_sequence": {
     "why": "the question this branch has been circling is not 'did PC5 fail' but 'how far did it get'; the stages are recorded with the key that decides each one, so a later run can only move a stage by filing the evidence, and 'proven' is never granted because a later-looking string appeared — and a stage may only be moved by a key that was actually read: run 46253068873 had 42 modules and still cannot say whether PC5.dll was opened, because nothing on that commit asked; and a retirement is recorded as a retirement — `coreclr initialisation` moved to proven on the strength of an opened assembly, not on the strength of the startup log that was supposed to show it",
-    "commit": "b751999",
+    "commit": "75b1eb8",
     "runs": [
       46251321443,
       46251317924,
@@ -1375,7 +1453,8 @@
       46256975019,
       46258872821,
       46260500831,
-      46263647769
+      46263647769,
+      46265659235
     ],
     "stages": [
       {
@@ -1446,12 +1525,17 @@
       {
         "stage": "where the parked process waits (the frame it is in): inside the Windows App SDK bootstrap",
         "verdict": "proven",
-        "evidence": "`child top: 'Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.ApplicationModel.DynamicDependency.Bootstrap.TryInitialize(unsigned int32,class System.String,value class Microsoft.Windows.ApplicationModel.DynamicDependency.PackageVersion,value class I…'` — identical on both runners, three frame-lines each, with the route's own top frame lost to the channel cap and re-queued by the notice-budget change; a *where*, not a *why*"
+        "evidence": "`Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.ApplicationModel.DynamicDependency.Bootstrap.TryInitialize(unsigned int32,class System.String,value class Microsoft.Windows.ApplicationModel.DynamicDependency.PackageVersion,value class InitializeOptions,int32&) ;; PC5!Microsoft.Windows.ApplicationModel.DynamicDependency.BootstrapCS.AutoInitialize.AccessWindowsAppSDK() ;; PC5!<Module>.cctor()` — read on both runners, and identical for the apphostless route. The wait is in `Bootstrap.TryInitialize`, entered from PC5.dll's own module initializer"
       },
       {
         "stage": "a titled window owned by PC5.exe open at the deadline",
         "verdict": "proven",
         "evidence": "child_main_window_title='PC5.exe - This application could not be started' with host_window_status=ok on runs 46258872821 and 46260500831 and their twins; `window_shown` remains false, because this row is a box and not a composed window; the `dotnet` route has no window to show, and it parks anyway"
+      },
+      {
+        "stage": "the Windows App Runtime package the bootstrapper requires, registered on the host",
+        "verdict": "no",
+        "evidence": "proven failed, and by the bootstrapper's own sentence rather than by inference from a missing module: `This application requires the Windows App Runtime Version 1.6 (MSIX package version >= 6000.242.101.0) … Do you want to install a compatible Windows App Runtime now?` — a request for consent, unanswered on a headless session"
       },
       {
         "stage": "clean shutdown",

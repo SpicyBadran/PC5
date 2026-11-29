@@ -736,6 +736,32 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertNotIn("the box's own words", absent["detail"],
                          "a record from before this instrument gets no sentence, not a negative one")
 
+    def test_an_install_prompt_is_named_as_the_stop_and_not_as_a_slow_start(self):
+        # Fifteen runs of "hit its timeout" invited a fix to the timeout. The dialog's own text says what the
+        # process is doing: asking a person whether to install the runtime. The tool has to print that, and keep
+        # the derived boolean false for every other shape of answer — including a record with no dialog reading.
+        base = {"exit_code": None, "timed_out": True, "marker": "",
+                "process_created": True, "log": "build/logs/pc5-launch.log", "cpu_at_deadline": "1 ms",
+                "log_elsewhere": [], "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                "child_main_window_title": "PC5.exe - This application could not be started",
+                "host_window_status": "ok", "host_window_count": 1}
+        prompt = self.record_for(dict(base, dialog_body_status="ok", dialog_child_count=4,
+                                       dialog_body_texts=("&Yes | &No | This application requires the Windows App "
+                                                          "Runtime\\n    Version 1.6\\n    (MSIX package version "
+                                                          ">= 6000.242.101.0)\\n\\nDo you want to install a "
+                                                          "compatible Windows App Runtime now?")))
+        self.assertIn("that is the stop", prompt["detail"])
+        self.assertIn("not a startup that is taking a long time", prompt["detail"])
+        self.assertTrue(prompt["install_prompt"])
+        other = self.record_for(dict(base, dialog_body_status="ok", dialog_child_count=2,
+                                     dialog_body_texts="Some other host message entirely"))
+        self.assertNotIn("that is the stop", other["detail"])
+        self.assertFalse(other["install_prompt"])
+        quiet = self.record_for(dict(base, dialog_body_status="access failure: no compiler"))
+        self.assertFalse(quiet["install_prompt"],
+                         "a reader that could not look never reports a prompt")
+
 class BuildLogTests(unittest.TestCase):
     """The record quotes the compiler, because an annotation's address can be lost and a log line's cannot.
 

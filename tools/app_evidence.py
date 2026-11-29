@@ -228,6 +228,7 @@ def read_launch(spec: str) -> dict | None:
     def skeleton(state: str, detail: str) -> dict:
         return {"state": state, "detail": detail, "exit_code": None, "timed_out": False,
                 "process_created": False, "initialized": False, "window_shown": False,
+                "install_prompt": False,
                 "arguments": [], "exe": "", "bytes": None, "sha256": "", "log": "", "marker": "",
                 "marker_log": "", "log_elsewhere": [], "cpu_at_deadline": "",
                 "record_audit": "no record, so nothing to audit"}
@@ -441,6 +442,11 @@ def read_launch(spec: str) -> dict | None:
         elif body_texts.strip():
             body_clause = (f"; the box's own words: {body_texts[:900]!r} "
                            f"(from {raw.get('dialog_child_count', 'unknown')} controls under that window)")
+            if "do you want to install" in body_texts.lower():
+                # The run is not slow and the app is not dead: the process is parked on a question that no
+                # headless session can answer. Say that, because "timed out" invites a fix to the timeout.
+                body_clause += ("; and that is the stop — an interactive install prompt with no console to "
+                                "answer it, not a startup that is taking a long time")
         else:
             body_clause = (f"; the box's own words: the dialog held no readable text in "
                            f"{raw.get('dialog_child_count', 'unknown')} controls, which is a finding about the "
@@ -486,6 +492,9 @@ def read_launch(spec: str) -> dict | None:
         "record_audit": audit,
         "initialized": initialized,
         "window_shown": False,
+        # True only when the dialog's own text asks to install something: a derived claim, never a guess, and
+        # it stays false on a record that predates instrument G.
+        "install_prompt": bool(body_status) and "do you want to install" in str(raw.get("dialog_body_texts", "")).lower(),
         "not_proven": [
             "that any window appeared, was focusable, or could be closed by a user",
             "that a guest of any kind ran: the self-check calls read-only members only",

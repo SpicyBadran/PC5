@@ -5293,3 +5293,42 @@ with no text.
 `BRAND OK`. Ceiling `application-builds (E1)`: no launch observed, no marker from PC5, no application window, no
 guest.
 
+## 59. the cause, in the host's own words, and the one property that answers it
+
+**The runs.** `windows app / packages on Windows (windows-latest)` at `75b1eb8`, jobs `141354926581` and
+`141354913342`; the launch step is **failure** by design; artifacts unreachable, so all figures are from the
+notices, and both notices were 3,929 / 3,930 characters with the tool's own `notice cut at 4000 characters`
+clause — the cut landing on the tail, exactly as the ordering rule intends.
+
+**What arrived.** `the box's own words: '&Yes | &No | This application requires the Windows App Runtime
+Version 1.6 (MSIX package version >= 6000.242.101.0) … Do you want to install a compatible Windows App Runtime
+now?' (from 4 controls under that window)`, on both runners, together with a full three-frame stack identical for
+the apphost child and the apphostless route: `Bootstrap.TryInitialize(uint32,string,PackageVersion,
+InitializeOptions,int32&)` over `PC5!…BootstrapCS.AutoInitialize.AccessWindowsAppSDK()` over `PC5!<Module>.cctor()`.
+`child cpu at the deadline: 718.75 ms` on both, `process created=True pid=1492` / `pid=3400`, `launch step parses:
+795 lines, 5086 tokens`, `control frame-lines=1`.
+
+**What it settles.** The stop is a **modal install prompt** raised by the Windows App SDK bootstrapper because the
+runtime package is not registered on the host — not a slow runtime, not a crash, not a logging failure. It explains
+every previously catalogued oddity at once, and `startup_sequence` gains its first host-declared `no` row. The two
+frames beneath the bootstrap call are in `PC5.dll` itself, which is why the call precedes `Main` and why no
+application log could exist: the SDK's auto-initializer, not this application's code, is what asked the question.
+
+**The correction.** `<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>` in
+`app/src/PC5.App/PC5.App.csproj` — carry the runtime instead of resolving a package, which is also the framework-
+dependent path the auto-initializer belongs to. One property, no version or identity movement, the project file's
+comment quoting the dialog and both run ids, and `test_the_application_carries_the_runtime_the_box_asked_to_install`
+refusing the property *without* that evidence. It is filed as a correction with its measurement already wired
+rather than as a fix: the re-run reads `dialog_body_texts`, `child_stack_top` and the self-check marker, in that
+order, and `application initialization` moves only on the marker.
+
+**What this run does not prove.** That the property works; that self-contained assets land in the output; whether
+a new blocker sits behind the bootstrap frame. And the calibration itself deserves the caution the record files:
+`control frame-lines=1` is one line above the retirement threshold, so the next run has to show a control that
+still sees frames before the frame evidence is treated as re-earned rather than inherited.
+
+**Counts and ceilings.** `Ran 104 tests OK` across the two launch modules; full local **`Ran 1519 tests OK
+(skipped=148)`**; `LaunchEvidenceTests` 25 cases and `LaunchRecordTests` 29 in the tool's tests, both recomputed
+from the tree by the self-counting gate (which fired twice on this commit before the record caught up). No launch
+observed, no marker from PC5, no application window, no guest; ceiling `application-builds (E1)`.
+

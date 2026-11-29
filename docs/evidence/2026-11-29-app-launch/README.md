@@ -889,30 +889,93 @@ the control `built=ok run-exit=0, managed-entry marker yes`, 223,313 trace bytes
 twin — twenty-five measured outputs of one input, twenty-five digests, and now two runs in which that differing
 output produced an identical stack.
 
-## Next — read the box and the route's frame, then make the one correction they justify
+## Run `46265659235` at `75b1eb8` — the box asks a question, and that is the cause
 
-`managed entry point reached` is proven and the wait has a place (`Bootstrap.TryInitialize`, in the Windows App
-SDK's dynamic-dependency bootstrap). What is *not* established is why that call has not returned, and no change to
-`app/`'s deployment wiring is justified before it is.
+Instrument G read the dialog's controls at the same deadline, and both runners printed the same four of them:
 
-1. **Read `the box's own words:` first.** Instrument G's body text is the host's own sentence for a human, and it
-   is where an error code lives: an `HRESULT` or a missing/unregistered runtime package names the fix without any
-   inference from this side. `no window handle`, `access failure:` and `ok` with no text are each their own
-   finding and are filed as such.
-2. **Read `route top:` second.** If the apphostless route names the same call, the bootstrapper is confirmed as
-   the *place* independent of the apphost, and the box's author becomes the only remaining suspect list; if it
-   names something else, the box and the park are separate events again and instrument D's caption is re-read as
-   apphost bookkeeping.
-3. **Then one correction, and only the one those two sentences justify.** The candidate this record is willing to
-   name in advance — because the frame is already known — is this repository's deployment model for
-   `Microsoft.WindowsAppSDK` in `app/src/PC5.App`: a framework-dependent dynamic-dependency resolution against a
-   runtime package that a CI image does not carry. The smallest justified change is whatever makes
-   `TryInitialize` return, with a regression test on the body sentence it answers, and no version, identity or
-   manifest churn beyond it.
-4. **Acceptance is unchanged and is not a frame line.** `pc5.selfcheck.result ok` in a log under `PC5_HOME`,
-   `child_main_window_title` empty, `child_stack_top` no longer naming the bootstrap — plus a person with a screen
-   for the window line, never a passing job.
+> the box's own words: '&Yes | &No | This application requires the Windows App Runtime\n    Version 1.6\n
+>     (MSIX package version >= 6000.242.101.0)\n\nDo you want to install a compatible Windows App Runtime now?'
+> (from 4 controls under that window)
 
+and the stack, now that the notice leads with it, came through whole — for the apphost child *and*, line for line,
+for the apphostless route:
+
+> managed stacks: control frame-lines=1, parked child status=reported frame-lines=3, parked route
+> status=reported frame-lines=3; child top: 'Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.
+> ApplicationModel.DynamicDependency.Bootstrap.TryInitialize(unsigned int32,class System.String,value class
+> Microsoft.Windows.ApplicationModel.DynamicDependency.PackageVersion,value class InitializeOptions,int32&) ;;
+> PC5!Microsoft.Windows.ApplicationModel.DynamicDependency.BootstrapCS.AutoInitialize.AccessWindowsAppSDK() ;;
+> PC5!<Module>.cctor()'
+
+**That is the answer to the question this record has been asking since its first line.** Nineteen 300-second waits
+were not a runtime proceeding slowly, not a crash, and not a log misplaced: a framework-dependent unpackaged
+`PC5.exe` needs the Windows App Runtime *package* registered on the machine, the hosted runner has nothing at or
+above `6000.242.101.0`, and the Windows App SDK bootstrapper's remedy is a Yes/No question addressed to a person.
+On a session with no desktop and nobody to click, the process simply waits — with no stdout, because the question
+is asked from a module initializer, before `Main`, and with no exit code, because nothing has failed yet. Every
+oddity this branch catalogued has a place in that sentence: the missing log, the 42 modules with no WinUI among
+them, the ~500–900 ms of CPU, the box titled `PC5.exe - This application could not be started`.
+
+**The two frames under the bootstrap call belong to this repository's own assembly.** `PC5!<Module>.cctor()` and
+`PC5!…BootstrapCS.AutoInitialize.AccessWindowsAppSDK()` are the SDK's *auto-initializer* compiled into `PC5.dll`:
+the application never calls `TryInitialize` itself, which is why the call happens earlier than any code PC5 owns
+and why no self-check line could ever have been written before it. `record.json`'s `startup_sequence` gains a
+seventeenth row — *the Windows App Runtime package the bootstrapper requires is registered on the host* — verdict
+`no`, and it is the first row in that list that the host itself declared.
+
+**What this commit changes, and why that is the smallest thing.** `WindowsAppSDKSelfContained`, set to `true`, in
+`app/src/PC5.App/PC5.App.csproj`: the SDK's documented deployment mode for an
+application that carries the runtime in its own output instead of resolving a registered package — and, because
+the auto-initializer is the framework-dependent path, the mode that makes the question stop being asked. No
+version moves (`Microsoft.WindowsAppSDK 1.6.2` is the pin restore has verified since run `46110354254`), no
+package family or identity is introduced, `PC5.Core` is untouched, and `WindowsPackageType=None` stays, so the
+deliverable is still the unpackaged `PC5.exe` this milestone names. The project file carries the dialog's sentence
+and both run ids in its comment, in this repository's house rule for a property change, and
+`LaunchEvidenceTests::test_the_application_carries_the_runtime_the_box_asked_to_install` refuses the property
+without that evidence and refuses any identity change beside it.
+
+**What is *not* claimed.** That the fix works. Self-contained deployment has its own requirements — the runtime
+assets have to land in the output — and this host cannot build or run `PC5.exe`, so the correction ships with its
+measurement already wired: the re-run is judged by `child_stack_top` no longer naming `Bootstrap.TryInitialize`,
+by `dialog_body_texts` having no prompt to hold, and by `pc5.selfcheck.result ok` appearing in a log under
+`PC5_HOME`. If the prompt survives, the property is wrong or insufficient and the comment gets rewritten against
+new evidence rather than widened; if the *build* breaks first, the record files the compiler's own sentence before
+anyone concludes anything.
+
+Measurements as reported: `process created=True pid=1492 exit= timedOut=True` (twin `pid=3400`), `child cpu at
+the deadline: 718.75 ms` on both, notices 3,929 and 3,930 characters each still carrying `notice cut at 4000
+characters` for their *tails* while the two leading clauses survived intact, `launch step parses: 795 lines, 5086
+tokens`, 223,313 trace bytes for a fifteenth run, and run `46265659235` measuring `152064` bytes of `PC5.exe` at
+`sha256 8A6A49B25C2F8E21` against `44C0107F92D242A2` on twin `46265655032` — twenty-seven measured outputs of one
+input, twenty-seven digests, and two of them now sharing a stack, a dialog and a frame count.
+
+One caution the record keeps on purpose: the calibration was thinner this run (`control frame-lines=1`, against 5
+on the run before). Non-zero is still the condition the retirement rule checks, so the readings stand — but a
+control that sees one frame is a reader close to seeing none, and if the next run returns `0` the frame evidence
+above has to be re-earned, not assumed.
+
+## Next — read the re-run in one order, and let it either move the ceiling or name the next blocker
+
+1. **`the box's own words:` first.** If instrument G finds no dialog to read, the prompt is gone. If it finds the
+   same sentence, `WindowsAppSDKSelfContained` did not suppress the
+   auto-initializer and the correction is rewritten from that evidence.
+2. **`child top:` and `route top:` second.** Neither may name `Bootstrap.TryInitialize` any more. A *new* frame is
+   a new stage reached, and it is filed the same way as this one — the frame, the words, the run id — rather than
+   read as a failure of the fix.
+3. **Then the marker, and only then the ceiling.** `pc5.selfcheck.result ok` in a log under `PC5_HOME` is what
+   moves `startup_sequence`'s `application initialization` row; the ceiling moves to `launch-observed (E2)` on
+   that line and on nothing else. A green build with no prompt is *not* the milestone — self-contained
+   deployment can fail to copy the runtime and still compile.
+4. **And the window line stays a person's judgement.** `docs/engineering/WINDOWS_VALIDATION.md` section 1 has
+   carried "the runtime must be installed" as a prerequisite since before this record existed; the correction here
+   is expected to make that prerequisite unnecessary for `PC5.exe`, which is a claim for the *next* physical
+   Windows 11 validation to check, not one CI can make.
+
+Eighteen PR runs, seventeen reported creations, one proven managed entry point, one stack read to the bottom frame
+by two processes on two machines, one dialog read by a tool built the run before it paid for itself, one cause
+named by the host in its own words, one correction shipped with its measurement already wired, and one ceiling
+that has not moved. No launch observed, no marker from PC5, no application window, no guest; the ceiling stays
+`application-builds (E1)`.
 Seventeen PR runs, fifteen reported creations, one proven managed entry point, one named frame, four observations
 of the same box, two route parks, one instrument retired by its own calibration, one channel cap learned, and one
 instrument shipped to read the words a person would act on. No launch observed, no marker from PC5, no application
