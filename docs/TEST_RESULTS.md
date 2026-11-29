@@ -5452,3 +5452,25 @@ that asserts a host capability at import time converts a machine's memory layout
 gated. `docs/research/PS5_FIRMWARE_AND_PUP.md` was re-verified with a second instrument (the LFS batch API, also
 with the repository-scoped token): `Object does not exist on the server` — the pointer in the tree is real, the
 payload it names was never in the store, and no firmware claim is available to anyone reading this checkout.
+
+## 64. Run 23 and §1b: a green that reproduces, and the window question given a procedure
+
+**Command:** `gh run view 46294340843 --json jobs`; annotations of job `141444789710`; `make check`; the
+read of `app/src/PC5.App/Diagnostics/StartupSelfCheck.cs` for the real headless switch — 2026-11-29.
+
+**Result:** step 12 `success` again at a second commit, on a second runner: 30 annotations, levels `notice` and
+`warning` only, `the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75
+record=True` inside `launch record: verified`, `process created=True pid=1964 exit=0 timedOut=False`, marker at
+`18:20:26.2789460`, `launch step parses: 827 lines, 5246 tokens`, `PC5.exe: 280576 bytes, sha256
+1B31DF1FF8213712`, `ceiling: application-builds (E1); no guest of any kind ran here`. Suite `Ran 1528 tests OK`.
+
+**Interpretation:** two heads with the same verdict is the difference between a fixed mechanism and one runner's
+mood, and the run also *prices* the reproducibility claim honestly: seven distinct digests at one stable size
+means the artifact is identified per run, never by content, and `tools/firmware.py`'s sibling logic in
+`deliverable_identification` stays the only identity statement available. The headless switch is
+`--diagnostics`, read from `StartupSelfCheck.Argument` rather than assumed — the doc that tells a person how to
+run the headless path had no business guessing, and §1b now names the constant. Finally, §1b exists because the
+one remaining headless-visible question is a deployment question: `WINDOWS_VALIDATION.md` §1 asserted the Windows
+App Runtime *must* be installed, which the self-contained build is supposed to make false; the correction is a
+procedure with a negative check first (`Get-AppxPackage -Name *WindowsAppRuntime*` prints nothing), and it ends
+by refusing, in writing, to accept a mock shell or a relabelled headless success as a window.

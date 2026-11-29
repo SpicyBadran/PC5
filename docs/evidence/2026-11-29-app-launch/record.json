@@ -1009,6 +1009,36 @@
         "observed_at_run": 46283211830
       },
       "why_it_is_decisive": "twenty-one runs of a red launch step ended at one line of shell. The step's colour had never been its verdict: `shell: pwsh` finishes a step with `$LASTEXITCODE`, and the last native command in this step is an instrument probe, so the colour was whatever that probe returned — run 46282286945 proved the mechanism by *filing* the state (`exit=0`, `record=True`) beside a red step. The fix was to make the step's last act its own conclusion and to gate it: `test_the_launch_step_exits_on_its_own_verdict_not_on_a_leftover_code` rejects a step whose penultimate statement is anything other than the `exit 0` branch and rejects any step that colours itself with a bare `$LASTEXITCODE`. Green is therefore a conclusion, and it is still the *only* verdict the ceiling allows: the same run's notice repeats `ceiling: application-builds (E1); no guest of any kind ran here`. Two facts this run does not change, filed plainly: the annotation set reports a 16-hex digest prefix (`6E320A254147EB11`) and no full 64-hex digest, so reproducibility is judged on the size that does reproduce and the digest that has never reproduced twice; and the *same commit's* paired `build` job was red on the push twin (46283207224) while green on the PR twin (46283211825), because `tests/test_tss64.py` demanded a host mmap at import time — a runner's memory map, not a PC5 fact, and the reason `tests/test_tss64.py` is fixed in the same commit as this filing."
+    },
+    {
+      "id": 46294340843,
+      "kind": "pull_request",
+      "job": 141444789710,
+      "at": "6d9ae3f",
+      "outcome": "green on a second commit, which is what turns run 22 into a measurement: steps 10 through 15 all `success`, 30 annotations at levels `notice` and `warning` and no failure among them, `launch record: verified` ending `the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`, marker `2026-11-29T18:20:26.2789460+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `process created=True pid=1964 exit=0 timedOut=False`, `launch step parses: 827 lines, 5246 tokens`, and the notice that keeps the ceiling in the reader's face: `ceiling: application-builds (E1); no guest of any kind ran here`. The red that *was* here — `build and verify` on the push twin of `00fecdf` — was a `tests/test_tss64.py` import demanding a host `mmap`, fixed in the commit this run tests; its own twins are read separately, not assumed.",
+      "measurements": {
+        "annotations_total": 30,
+        "failure_level_annotations": 0,
+        "step_state_filed": true,
+        "step_verdict": "passed — second commit, same verdict, produced the same way",
+        "parse_gate": "launch step parses: 827 lines, 5246 tokens",
+        "process_created_pid": 1964,
+        "exit_code": 0,
+        "timed_out": false,
+        "initialized": true,
+        "marker_chars": 75,
+        "exe_bytes": 280576,
+        "exe_sha256_prefix": "1B31DF1FF8213712",
+        "control_stack_frames": 4,
+        "child_stack_status": "not taken",
+        "route_stack_status": "not taken",
+        "dialog_body_status": "not attempted",
+        "install_prompt": false,
+        "launch_record_notice": "verified",
+        "green_at_commits": 2,
+        "observed_at_run": 46294340843
+      },
+      "why_it_is_decisive": "a second commit, a second runner, a second `pid`, a fourth digest at the same `280576` bytes: the launch step is green because of what the application did, and the build behind it is not reproducible — `D53A0E9B…`, `326887DF…`, `B6A6DA96…`, `AE0030F0…`, `AC11027A…`, `6E320A25…`, now `1B31DF1F…`. Both statements are filed together because they are both true. And the window row moved exactly one step: not closer to a window, but to a *procedure* — `docs/engineering/WINDOWS_VALIDATION.md` §1b now tells the person with a screen how to check the one claim CI cannot, that a host which never installed the Windows App Runtime still launches `PC5.exe`."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1628,7 +1658,7 @@
   ],
   "not_proven": [
     "that the application's window appears, takes focus, accepts input, or closes: the marker line proves the headless composition and nothing else, and the window line belongs to a person with a screen",
-    "that the launch step stays green from one host to the next and from one commit to the next: it is green now, on both twins of `00fecdf` (PR 46283211830 and push 46283207163), and the red branches are exercised only by the local gate that reads the step's terminal statement, so a future `exit 1` has never been seen on a runner with its clause filed",
+    "that the launch step stays green from one host to the next and from one commit to the next: it is green on the twins of `00fecdf` *and* again at `6d9ae3f` (46294340843), and the red branches are exercised only by the local gate that reads the step's terminal statement, so a future `exit 1` has never been seen on a runner with its clause filed",
     "that self-contained deployment is the right delivery model rather than the one that unblocks a headless runner: no installer, no MSIX, no signing and no store packaging is exercised by any run here, and M29's packaging line is untouched",
     "that a guest of any kind runs, or that genuine PS5 firmware could be loaded: PC5's own log says `no-guest-was-started: the lifecycle is still NotInitialized`, and this record repeats it instead of improving on it",
     "that the bootstrapper frame is gone forever: at the verified runs `child_stack_status` is `not taken`, which is consistent with no prompt ever being raised and is not a sampling that came back empty"

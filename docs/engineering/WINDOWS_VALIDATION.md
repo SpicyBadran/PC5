@@ -9,11 +9,16 @@
 
 ## 1. Prerequisites on the host
 
-- **The Windows App SDK runtime must be installed**, because `PC5.App` builds *unpackaged*
-  (`WindowsPackageType=None`, so `M23` ships `PC5.exe` without a manifest or a signature). A clean
-  machine with no runtime will fail to activate `Microsoft.WindowsAppSDK` types at launch, and
-  that is a host prerequisite rather than a defect — check it before filing one. The packaged
-  route, which removes it, is `M29`'s.
+- **The Windows App SDK runtime does *not* have to be installed, and proving that is this
+  document's cheapest experiment.** `PC5.App` builds unpackaged (`WindowsPackageType=None`, so `M23`
+  ships `PC5.exe` with no manifest and no signature) but *self-contained*
+  (`WindowsAppSDKSelfContained=true`, added after run `46265659235` proved that a host without the
+  runtime answers the missing dependency with a modal `This application requires the Windows App
+  Runtime … Do you want to install it now?`, raised from a module initializer before `Main`). A green
+  hosted launch step on a runner with no runtime is *evidence about the runner's ability to fail a
+  prompt*, not evidence that a person's laptop needs nothing. §1b is the procedure that closes that
+  gap. If §1b fails, the deployment model is the defect — `M29`'s packaging route is the fallback —
+  and the criterion is never relaxed to match the failure.
 
 | Item | Requirement | How to check |
 |---|---|---|
@@ -26,6 +31,70 @@
 Nothing here needs administrator rights for build and test. Installing an unsigned package
 locally is the one step that changes system state, and `Add-AppxPackage -Register` (step 6)
 avoids even that.
+
+
+## 1b. The clean-host check: does `PC5.exe` need a runtime it does not have?
+
+One machine, thirty minutes, no developer toolchain on it. This is the only test in the project that
+answers a *deployment* question, because CI has no desktop and no second machine. The artifact to
+carry over is named by `docs/evidence/2026-11-29-app-launch/record.json`: pick the run whose size and
+digest pair you can match on the target box, and write that run id on the sheet before you start.
+
+**What to prepare.** A Windows 11 x64 host (or a fresh VM of it) that has never installed the Windows
+App Runtime, never run `winget install Microsoft.WindowsAppRuntime*`, and has no PC5 on it. Take the
+`PC5.exe` from a specific workflow run — the run id, the commit and the digest are the record, and the
+record named above files the size and digest pairs for exactly this reason.
+Copy the whole published directory, not the `.exe` alone: self-contained means the runtime dlls sit
+beside it.
+
+**The three deployment models, and how to tell them apart on the machine itself.**
+
+| Model | What the host must already have | How to see it | Which PC5 this is |
+|---|---|---|---|
+| self-contained, unpackaged | nothing | `Get-ChildItem . -Filter Microsoft.WindowsAppRuntime*.dll` lists files next to `PC5.exe`; the `.exe` is `280576` bytes rather than `152064` | the build from `00fecdf` onward |
+| framework-dependent, unpackaged | the Windows App Runtime, machine-wide | the same `Get-ChildItem` finds nothing, and launching without the runtime shows the install prompt | the build before the fix; it is what run `46265659235` proved fails silently on a clean host |
+| packaged (`M29`) | the `.msix`/`.pfx` route, or a dependency framework the manifest names | `Get-AppxPackage *WindowsAppRuntime*` returns a package; `PC5.exe` is inside `WindowsApps` | not built yet; `M29` is untouched by this row |
+
+**The procedure, in order.**
+
+1. `winver` and `systeminfo | findstr /B /C:"OS Name" /C:"OS Version"` — record the exact build.
+2. `Get-AppxPackage -Name *WindowsAppRuntime*` must print **nothing**. If it prints anything, the
+   host is not clean and the run proves nothing; uninstall it or use another machine.
+3. `Get-ChildItem $PSScriptRoot\Microsoft.WindowsAppRuntime*.dll | Measure-Object | % Count` — record
+   the number, and `(Get-FileHash PC5.exe -Algorithm SHA256).Hash`. A digest that does not match the
+   run you copied from means you are testing a different artifact.
+4. Launch it the way a person does — double-click, or `Start-Process .\PC5.exe`. Record the PID:
+   `(Get-Process PC5 -ErrorAction SilentlyContinue).Id`.
+5. **The window is the verdict.** It must appear, take focus, paint the app's own content, accept a
+   click on a control, and survive being dragged and resized. Screenshot it; keep the raw
+   `%PC5_HOME%\logs\pc5.log` (or the default `%LOCALAPPDATA%\PC5\logs` if `PC5_HOME` is unset) and
+   the screenshot from the same minute. A log line `pc5.selfcheck.result ok` with no window is the
+   headless result CI already has — it is not this row's answer.
+6. Close it. `Get-Process PC5` must return nothing within a few seconds; a process that lingers after
+   the window is gone is a shutdown defect and gets filed as one.
+7. Repeat the launch five times, and once after a reboot. Record each PID and each `pc5.log` size. A
+   first-run-only failure that disappears on the second launch is still a failure.
+8. Then run the headless path on the same machine — `$env:PC5_HOME = "$PWD\pc5-home";
+   .\PC5.exe --diagnostics` — the switch `StartupSelfCheck.Argument` actually reads, and the one the
+   workflow passes. Both halves are then filed together: the window a person saw, and the marker line
+   `pc5.selfcheck.result ok` in `%PC5_HOME%\logs\pc5.log`.
+
+**What each outcome means.** A window on a host where step 2 printed nothing: self-contained deployment
+is real, `M23`'s first acceptance line loses its "no dialog" asterisk, and the packaged route stays
+`M29`'s convenience rather than a requirement. No window but a dialog asking to install a runtime: the
+build is framework-dependent after all — check `WindowsAppSDKSelfContained` in
+`app/src/PC5.App/PC5.App.csproj` and the presence of the runtime dlls from step 3, then rebuild. No
+window and no dialog: that is the interesting failure, and the apphost has already been ruled out as a
+witness: the apphost's own `--diag` redirection yields nothing on this build, and mini-dump capture was
+tried and abandoned. What the box can say instead: `Get-WinEvent -LogName Application -MaxEvents 40` filtered on
+`Application Error` and `.NET Runtime`, the last lines of `pc5.log` if it exists at all, and whether
+`%LOCALAPPDATA%\CrashDumps` gained a file. Record all three even when they are empty — an empty
+capture is a measurement, which is a lesson this project has already paid for.
+
+**What this must never become.** Not a screenshot of a mock shell, not a headless type-resolution
+success relabelled as a window, not a "PC5 opened" that means a console printed text. The row moves
+from *unknown* only when a person has clicked the thing, and the evidence is the screenshot, the log,
+the PID list and the host's `winver`, all four.
 
 ## 2. Build and test
 

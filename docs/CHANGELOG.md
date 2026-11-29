@@ -12,6 +12,18 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 
 ### Added
 
+- **A clean-host procedure for the one claim CI cannot make** (`M23`). `docs/engineering/WINDOWS_VALIDATION.md` §1
+  said the Windows App Runtime *must* be installed — true of the framework-dependent build, false of the
+  self-contained one, and either way a statement about deployment that no hosted run has tested. §1 corrected, and
+  **§1b** added: eight numbered steps for a Windows 11 host that has never installed a runtime (`Get-AppxPackage
+  -Name *WindowsAppRuntime*` must print nothing first), a table separating self-contained-unpackaged from
+  framework-dependent-unpackaged from the packaged `M29` route by what is *on the machine*, the launch `--diagnostics`
+  switch named as `StartupSelfCheck.Argument` rather than guessed, repeat launches and a reboot, clean shutdown
+  checked by `Get-Process PC5` returning nothing, and what to capture when there is neither window nor dialog (the
+  apphost's `--diag` redirection and mini-dumps are recorded as dead ends, not retried). The section states plainly
+  that a mock shell, a relabelled headless type-resolution, or a console that printed text is not a window — the row
+  moves only when a person has clicked the thing, with the screenshot, the log, the PID list and `winver` filed.
+
 - **Run 22 filed: the launch step's colour became its own verdict, and it is green** (`M23`, `M24`). Run
   `46283211830` at `00fecdf` — and its push twin `46283207163` — reports step 12 `Launch PC5.exe headlessly and
   read its own verdict` as `success` with **zero failure-level annotations** among its 30, `launch record:
