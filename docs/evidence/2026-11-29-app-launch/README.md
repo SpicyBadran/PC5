@@ -913,7 +913,7 @@ SDK's dynamic-dependency bootstrap). What is *not* established is why that call 
    `child_main_window_title` empty, `child_stack_top` no longer naming the bootstrap — plus a person with a screen
    for the window line, never a passing job.
 
-Seventeen PR runs, fourteen reported creations, one proven managed entry point, one named frame, four observations
+Seventeen PR runs, fifteen reported creations, one proven managed entry point, one named frame, four observations
 of the same box, two route parks, one instrument retired by its own calibration, one channel cap learned, and one
 instrument shipped to read the words a person would act on. No launch observed, no marker from PC5, no application
 window, no guest; the ceiling stays `application-builds (E1)`.
