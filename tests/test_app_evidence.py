@@ -27,6 +27,12 @@ def trx(outcomes):
         for n, o in enumerate(outcomes)))
 
 
+def write_trx(root, text):
+    path = Path(root) / "tests.trx"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 def run(*argv):
     return subprocess.run([sys.executable, str(TOOL), *argv], capture_output=True, text=True)
 
@@ -218,6 +224,74 @@ class LaunchRecordTests(unittest.TestCase):
             for forbidden in ("genuine PS5 operating system booted", "PS5 OS is running", "E5 evidence"):
                 self.assertNotIn(forbidden, joined)
             self.assertIn("that any window appeared", json.loads(joined)["launch"]["not_proven"][0])
+
+
+class BuildLogTests(unittest.TestCase):
+    """The record quotes the compiler, because an annotation's address can be lost and a log line's cannot.
+
+    `EXP-AD` is the reason for this class. Run `46207792409` produced nine `CS0227` failures and the
+    reporter filed all nine against the workflow file, because MSBuild's console logger wraps a long
+    diagnostic and the half carrying the address matched no pattern. The folding below recovers the
+    compiler's own sentence from either side of the wrap, and — just as important — refuses to invent a
+    defect when the log is merely absent.
+    """
+
+    def record(self, log_text=None, outcomes=("Passed",) * 2):
+        with tempfile.TemporaryDirectory() as root:
+            argv = ["--trx", str(write_trx(root, trx(list(outcomes)))), "--out", "-"]
+            if log_text is not None:
+                log = Path(root) / "build.log"
+                log.write_text(log_text, encoding="utf-8")
+                argv += ["--buildlog", str(log)]
+            result = run(*argv)
+            return json.loads(result.stdout), result
+
+    def test_a_diagnostic_wrapped_after_the_colon_is_rejoined(self):
+        record, _ = self.record("D:\\a\\PC5\\x.cs(14,36): error CS0227: Unsafe code may\n"
+                                "only appear if compiling with /unsafe [P.csproj]\n")
+        d = record["build_diagnostics"]
+        self.assertEqual(1, len(d))
+        self.assertEqual("CS0227", d[0]["id"])
+        self.assertEqual("Unsafe code may only appear if compiling with /unsafe", d[0]["message"])
+        self.assertEqual(14, d[0]["line"])
+        self.assertIn("x.cs", d[0]["file"])
+
+    def test_a_diagnostic_wrapped_before_the_colon_is_rejoined_the_other_way(self):
+        record, _ = self.record("D:\\a\\PC5\\x.cs(7,2):\nerror CS0227: Unsafe code may only appear\n")
+        d = record["build_diagnostics"]
+        self.assertEqual(1, len(d), "the orphan address on the previous line belongs to this diagnostic")
+        self.assertEqual(7, d[0]["line"])
+
+    def test_the_internal_marks_never_reach_the_record(self):
+        record, _ = self.record("D:\\a\\PC5\\x.cs(1,1): error CS1: a\nb c\n")
+        joined = json.dumps(record["build_diagnostics"])
+        for junk in ("\x00", "tail", "error\u0000"):
+            self.assertNotIn(junk, joined, f"{junk!r} leaked out of the folding")
+
+    def test_a_clean_log_is_not_an_error_and_an_absent_log_is_not_a_defect(self):
+        clean, _ = self.record("Build succeeded.\n    0 Warning(s)\n    0 Error(s)\n")
+        self.assertEqual([], clean["build_diagnostics"])
+        self.assertTrue(clean["build_log_found"])
+        self.assertEqual("passed", clean["status"])
+        absent, _ = self.record(None)
+        self.assertFalse(absent["build_log_found"],
+                         "no flag given is reported as 'nothing read', not as 'nothing wrong'")
+
+    def test_a_red_build_cannot_record_a_passed_dimension_on_green_tests(self):
+        # The exact shape of run `46207792409`: the build printed errors, the suite was 54 of 54, and a
+        # recorder reading only the TRX would have filed `passed`. The tally stays visible; the verdict moves.
+        record, result = self.record("C:\\p\\a.cs(2,3): error CS0227: Unsafe code may only appear\n",
+                                     outcomes=("Passed",) * 2)
+        self.assertEqual("failed", record["status"])
+        self.assertIn("2 of 2 tests passed", record["status_reason"], "the truth about the tests survives")
+        self.assertIn("CS0227", record["status_reason"])
+        self.assertEqual(1, result.returncode, "and the step is red, as the job was")
+
+    def test_the_compiler_output_cannot_upgrade_a_red_test_tally(self):
+        record, _ = self.record("Build succeeded.\n", outcomes=("Passed", "Failed"))
+        self.assertEqual("failed", record["status"])
+        self.assertIn("1 of 2 tests failed", record["status_reason"],
+                      "a clean build log must not launder a red test tally into anything softer")
 
 
 if __name__ == "__main__":

@@ -428,20 +428,13 @@ jobs:
           $status = $LASTEXITCODE
           Set-Location ..
           python tools/ci_annotations.py --in build/logs/pc5-app-build.log --limit 25 --status $status
-          # The reporter's `file=`/`line=` parameters are what GitHub maps onto a diff position, and a
-          # diagnostic whose path it cannot resolve is annotated on the *workflow* file instead — which
-          # is exactly what run `46207792409` did: nine `Unsafe code may only appear if compiling with
-          # /unsafe` failures, all shown against `.github`, none against the source that produced them,
-          # and the compiler's own words lost. The two lines below print the raw log lines verbatim, so
-          # the file, the line number and the code survive even when the position cannot be mapped.
-          $diags = @(Get-Content build/logs/pc5-app-build.log | Select-String -Pattern `: error ` -SimpleMatch)
-          if ($diags.Count -gt 0) {
-            $head = (($diags | Select-Object -First 4 | ForEach-Object { ($_.Line -replace '[\r\n]+', ' ' -replace '[|]', '/' ).Trim() }) -join ' ;; ')
-            "::error title=compiler errors ($($diags.Count))::$($head -replace '%', '%25')"
-          } elseif ($status -ne 0) {
-            $tail = ((Get-Content build/logs/pc5-app-build.log -Tail 6) -join ' | ')
-            "::error title=build failed with no diagnostic line::$($tail -replace '%', '%25')"
-          }
+          # The build log's *own* lines are the record's job, not this step's: the reporter above writes
+          # `file=`/`line=` from the log's path, and MSBuild's console logger wraps a long diagnostic so
+          # that the file and the error land on separate physical lines. Run `46207792409` is what found
+          # it — nine `CS0227` failures annotated against `.github`, at line numbers that are comments in
+          # the sources, because the wrapped half that carries the address matched no pattern. Re-joining
+          # them is `tools/app_evidence.py`'s `read_buildlog`, and it happens in the record step below,
+          # which runs on `always()` and so files them whether the build is green or red.
           exit $status
 
       - name: Test the core on Windows, where it is also expected to pass
@@ -645,6 +638,7 @@ jobs:
           python tools/app_evidence.py --trx build/app-trx/core-windows.trx `
             --out build/app-windows-evidence.json --subsystem app-windows --milestone M23 `
             --launch build/app-launch.json `
+            --buildlog build/logs/pc5-app-build.log `
             --artifact "sha256:$((Get-Content build/app-sha256.txt -Raw).Trim())"
           if (Test-Path build/app-windows-evidence.json) {
             Get-Content build/app-windows-evidence.json
@@ -664,6 +658,15 @@ jobs:
             # laundered into the test tally. `$rec.launch` exists because read_launch() put it there.
             $launchLine = & $Esc "$($rec.launch.state): $($rec.launch.detail)"
             "::notice::launch record: $launchLine"
+            # The compiler's own sentences, unwrapped, straight out of the record. This is the line a
+            # reader needs when the build is red, and it is filed from a step that runs on `always()`:
+            # the deliverable and launch steps skip in that case, so the record is the only place left
+            # where the failure can be described rather than counted.
+            $diagN = @($rec.build_diagnostics).Count
+            if ($diagN -gt 0) {
+              $first = & $Esc "$($rec.build_diagnostics[0].id) in $($rec.build_diagnostics[0].file):$($rec.build_diagnostics[0].line) — $($rec.build_diagnostics[0].message)"
+              "::error title=compiler diagnostics ($diagN, first of them)::$first"
+            }
           } else {
             "::error::app_evidence.py produced no record, so the Windows half of M24 has nothing to file"
             exit 1

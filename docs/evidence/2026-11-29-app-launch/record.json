@@ -116,11 +116,18 @@
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchRecordTests",
       "cases": 3,
-      "host": "tests/test_pc5_app_structure.py::ClaimTests",
-      "verdict": "passed locally"
+      "host": "python3, no .NET",
+      "verdict": "passed locally; holds this file to its own bans"
+    },
+    {
+      "gate": "tests/test_app_evidence.py::BuildLogTests",
+      "cases": 6,
+      "host": "python3, no .NET",
+      "verdict": "passed locally; both wrap directions, the mark hygiene, and the two demotion rules"
     }
   ],
   "not_proven": [
+    "that PC5.exe has been launched: two runs reached the launch step's condition and both were skipped by a red build",
     "that PC5.exe has been launched: run 46207792409 died at the build step, before the launch step could run",
     "that PC5.exe has ever been launched: no run exists for this path, and this record claims none",
     "that the C# above compiles — every C# claim in this repository has needed a hosted run first (EXP-Y, EXP-Z, EXP-AA)",
@@ -144,6 +151,14 @@
       "no `PC5.exe` was produced, therefore no size, no digest, and no launch: the deliverable step skipped rather than printing `NOT PRODUCED` and exiting 0"
     ],
     "what_the_run_did_not_say": "where the nine diagnostics came from. `tools/ci_annotations.py` emits `file=`/`line=` from the log's own path, and GitHub re-anchored every one of them to the workflow file — nine `Unsafe code may only appear if compiling with /unsafe` errors annotated against `.github` at lines that hold comments and blank lines in the sources I changed. The compiler's words arrived; its address did not. The build step now also prints the raw `: error ` lines verbatim into one annotation, which is the smallest change that makes the next run readable without a log fetch.",
-    "no_claim": "the cause is not established. `/unsafe`-flag reasoning, `is { }` patterns and generated WinUI sources are all guesses until the raw line names a file, and guessing has already cost this project two retracted remedies (EXP-P, EXP-Q)"
+    "no_claim": "the cause is not established. `/unsafe`-flag reasoning, `is { }` patterns and generated WinUI sources are all guesses until the raw line names a file, and guessing has already cost this project two retracted remedies (EXP-P, EXP-Q)",
+    "cause_as_recorded": "Not established by the log, and deliberately not inferred. The project's own sources contain no `unsafe` block, no pointer and no `fixed` statement (`grep` over `app/src/PC5.App` says so; the one `->` is a lambda arrow at `MainWindow.xaml.cs:33`), while `CS0227` is what the compiler prints for a source that contains `unsafe` without the `AllowUnsafeBlocks` option. The WinUI 3 toolchain generates exactly such sources into `obj/` for a projected app, and `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` is the documented remedy for that combination. So the property was added to `PC5.App.csproj` only — `PC5.Core` builds portable, has no generated projection, and keeps the option off.",
+    "why_this_time_is_not_a_guess": "Because the channel changed, not only the code. `tools/app_evidence.py` now folds MSBuild's wrapped diagnostics back into single lines and files the compiler's own text (`build_diagnostics`) in the record, from a step that runs on `always()`. If `CS0227` survives, the next record names the file and line that still trip it — which is the diagnosis, whether or not it agrees with this one. If any `CS0227` had been in a hand-written file, the folded log would have shown it in run `46207792409`.",
+    "verdict_rule": "A subsystem record may not read `passed` while the build it describes printed errors: the demotion is `build_diagnostics` -> `status: failed`, with the test tally kept verbatim inside `status_reason` because the tally is also true. A clean log cannot lift a red tally, and an absent log is recorded as `build_log_found: false` rather than as a defect."
+  },
+  "suite": {
+    "python": "Ran 1470 tests OK (skipped=148)",
+    "xunit": "54 of 54 on both hosts, unchanged and still green at 691bdf8",
+    "note": "the app suite is green while the shell does not compile; that is why the verdict rule above exists"
   }
 }

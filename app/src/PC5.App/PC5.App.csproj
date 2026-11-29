@@ -60,6 +60,23 @@
          docs/engineering/WINDOWS_VALIDATION.md section 1 as a prerequisite rather than left as a
          footnote here. -->
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- One property, one error, no inference beyond the error's own sentence.
+
+         Run `46208435112` (and its twin `46208430305`) at `691bdf8` were the first runs in which the
+         headless launch path reached a compiler. `Build PC5.exe` failed with nine
+         `error CS0227: Unsafe code may only appear if compiling with /unsafe`, and no hand-written
+         file in `app/` contains an `unsafe` block, a pointer or a `fixed` statement — `grep` says so,
+         and `MainWindow.xaml.cs:33`'s `->` is an arrow in a lambda, not a pointer. The sources that do
+         contain unsafe code are the ones the WinUI 3 toolchain generates into `obj/` for a projection
+         (`XamlTypeInfo` and its C#/WinRT friends), and the documented remedy for that combination is
+         this property. It is scoped to `PC5.App` and not to `app/Directory.Build.props`, so
+         `PC5.Core` — which builds portable and has no generated projection — stays without it.
+
+         This is not a "make the error go away" patch: the record step now files the compiler's own raw
+         lines (the `buildlog` input of `tools/app_evidence.py`), so if any CS0227 survives, the next run
+         file that still trips it instead of a re-anchored guess.
+    -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon />
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <AssemblyVersion>0.3.0.0</AssemblyVersion>

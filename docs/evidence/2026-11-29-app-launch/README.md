@@ -79,17 +79,19 @@ retracted two remedies applied on an inference (`EXP-P`, `EXP-Q`) — so no caus
 done instead is a change to the step: it now greps the build log for `: error ` and files up to four raw
 lines verbatim in one annotation, where the path, the line and the code cannot be lost by a remapping.
 
-Candidate causes, written as candidates only: `PC5.App` compiles WinUI 3 sources, `AllowUnsafeBlocks` is
-not set anywhere in `app/`, and `CS0227` is what a pointer-shaped token *or* an SDK source that needs the
-flag produces. The next run's raw line decides between them, and if it names a file under
-`obj/`\`Generated Files` the fix is not in my code at all.
+What the log *would* have had to say, and now will: MSBuild's console logger wraps a long diagnostic to the console width, and `tools/ci_annotations.py` reads one physical line at a time. A wrap before the colon leaves the address ownerless and a wrap after it leaves the message addressless — so the record's new `build_diagnostics` folds physical lines into logical ones before matching, and files the compiler's own sentence. With that in hand: no hand-written file in `app/` contains an `unsafe` block, a pointer or a `fixed` statement (the one `->` in `PC5.App` is a lambda arrow at `MainWindow.xaml.cs:33`), while `CS0227` is the error a source with `unsafe` produces when `AllowUnsafeBlocks` is off. The WinUI 3 toolchain generates exactly such sources into `obj/` for a projected app, so the property is now set — in `PC5.App.csproj` alone, because `PC5.Core` builds portable, has no projection, and keeps it off.
+
+That is a remedy, not a conclusion. If `CS0227` survives the next run, the folded log will name the file that still trips it, and the record will be read rather than argued with.
+
+Two rules were added with it, both enforced by `tests/test_app_evidence.py::BuildLogTests` (6 cases): a subsystem record may not read `passed` while its build printed errors (the tally stays verbatim inside `status_reason`, because it is also true), and a clean log may not lift a red tally. An absent log is `build_log_found: false` — a fact about the step, never a defect and never a pass.
 
 ## What is asserted without a .NET SDK, and how the gates were checked
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
 | `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 6 | `python3`, no .NET | passed |
-| `tests/test_app_evidence.py::LaunchRecordTests` | 8 | `python3`, no .NET | passed |
+| `tests/test_app_evidence.py::LaunchRecordTests` | 8 |
+| `tests/test_app_evidence.py::BuildLogTests` | 6 | `python3`, no .NET | passed | `python3`, no .NET | passed |
 | `tests/test_pc5_app_structure.py::LaunchRecordTests` (this file's twin) | 3 | `python3`, no .NET | passed |
 
 The assertions over the step exist to survive an attempt to make them vacuous, so the whole class was

@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -81,6 +82,83 @@ def decide(tests: dict, error: str | None, forced: str | None) -> tuple[str, str
     if tests["passed"] == 0:
         return "unknown", f"{tests['executed']} tests ran and none passed; nothing was established"
     return "passed", f"{tests['passed']} of {tests['executed']} tests passed ({tests['skipped']} skipped)"
+
+
+
+#: A compiler diagnostic, in the two shapes a Windows build log actually shows.
+DIAG_ERROR = re.compile(r"error\s+(?P<id>[A-Za-z]+\d+)\s*:\s*(?P<message>.*?)\s*(?:\[(?P<project>[^\]]*)\])?\s*$",
+                        re.S)
+DIAG_FILE = re.compile(r"(?P<file>[A-Za-z]:\\[^:\r\n]*?\.(?:cs|csproj|xaml|props|targets))\s*\(?(?P<line>\d+)?[,:]?", re.I)
+
+
+#: A compiler diagnostic line, and the two internal marks that let a wrapped one be reassembled.
+#: The marks cannot collide with log text, and both are stripped before anything is quoted.
+DIAG_ERROR = re.compile(r"error\s+(?P<id>[A-Za-z]+\d+)\s*:\s*(?P<message>.*?)\s*"
+                        r"(?:\[(?P<project>[^\]]*)\])?\s*$", re.S)
+DIAG_FILE = re.compile(r"(?P<file>[A-Za-z]:\\[^:\r\n]*?\.(?:cs|csproj|xaml|props|targets))"
+                       r"\s*\(?(?P<line>\d+)?[,:]?", re.I)
+ERROR_MARK = "\x00error\x00"
+TAIL_MARK = "\x00tail\x00"
+
+
+def read_buildlog(spec: str, limit: int = 4) -> tuple[list, bool]:
+    """The compiler's own error lines, unwrapped, from the build log the step tee'd.
+
+    Returns `(diagnostics, log_found)`, and the pair matters: on a green build with no readable log the
+    list is empty and `log_found` is false, which is a fact about the step; a synthetic "error" row
+    there would turn a passing dimension into a failing one, and a silently empty list would hide the
+    difference between "the compiler was silent" and "nobody read the compiler".
+
+    Why the reassembly exists at all: MSBuild's console logger wraps a long diagnostic to the console
+    width, and the wrap can fall *before* the colon (leaving the address alone on one line) or *after*
+    it (leaving the message to continue on the next). Either way the two halves are useless apart —
+    run `46207792409` filed nine `CS0227` errors against the workflow file precisely because the
+    half that carried the address matched no diagnostic pattern. Physical lines are therefore folded
+    into logical ones before any matching happens, by identity of the previous line rather than by
+    re-guessing where the cut fell.
+
+    Nothing is invented: `file` and `line` are filled only when the log named them.
+    """
+    if not spec:
+        return [], False
+    path = Path(spec)
+    if not path.is_file():
+        return [], False
+
+    joined: list[str] = []
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if DIAG_ERROR.search(line):
+            if joined and joined[-1].startswith(TAIL_MARK):
+                # The wrap fell before the colon: prepend the orphan address, in the compiler's order.
+                joined[-1] = joined[-1][len(TAIL_MARK):].rstrip() + " " + ERROR_MARK + line
+            else:
+                joined.append(ERROR_MARK + line)
+            continue
+        if joined and joined[-1].startswith(ERROR_MARK):
+            joined[-1] = joined[-1] + " " + line      # continuation of a diagnostic mid-sentence
+            continue
+        if DIAG_FILE.search(line):
+            joined.append(TAIL_MARK + line)            # an address, so far ownerless
+        else:
+            joined.append(line)
+
+    out = []
+    for entry in joined:
+        body = entry.replace(TAIL_MARK, "").replace(ERROR_MARK, " ")
+        m = DIAG_ERROR.search(body)
+        if not m:
+            continue
+        where = DIAG_FILE.search(body)
+        out.append({"id": m.group("id"),
+                    "message": " ".join(m.group("message").split())[:400],
+                    "file": (where.group("file") if where else ""),
+                    "line": (int(where.group("line")) if where and where.group("line") else None)})
+        if len(out) >= limit:
+            break
+    return out, True
 
 
 def read_launch(spec: str) -> dict | None:
@@ -171,7 +249,20 @@ def read_launch(spec: str) -> dict | None:
 def build(args: argparse.Namespace) -> dict:
     tests, error = parse_trx(Path(args.trx)) if args.trx else (
         {"executed": 0, "passed": 0, "failed": 0, "skipped": 0}, "no --trx was given")
+    diagnostics, log_found = read_buildlog(args.buildlog)
     status, why = decide(tests, error, args.status)
+    errors = [d for d in diagnostics if re.match(r"^[A-Za-z]+\d+$", d["id"] or "")]
+    if errors and status == "passed":
+        # The rule this line exists to enforce: a subsystem record may not be `passed` when the build
+        # it describes printed errors. Run `46207792409` is the case — `Build PC5.exe` was red with nine
+        # `CS0227`, while `Test the core on Windows` stayed green at 54 of 54 in the same job, so a
+        # recorder reading only the TRX filed a passing dimension over a failed build. The tests are
+        # still reported truthfully, in `status_reason`; the verdict moves, because "the app dimension
+        # passed" is a claim about the application and not only about its unit tests.
+        status = "failed"
+        why = (f"the build printed {len(errors)} error diagnostic(s), first "
+               f"{errors[0]['id']} in {errors[0]['file'] or 'no file named'}; "
+               f"the test result stands separately: {why}")
     record = {
         "schema": SCHEMA,
         "subsystem": args.subsystem,
@@ -196,6 +287,13 @@ def build(args: argparse.Namespace) -> dict:
         # process starts and composes its services does not buy a ceiling above E1. What it buys is
         # the ability to say which half of "it runs" was measured. The key is always present, so a
         # consumer never has to infer a verdict from an absent field; "not_measured" reads as such.
+        # Verbatim compiler output, so a build verdict always carries the sentence behind it. A
+        # `::error::` annotation can be re-anchored onto the wrong file by the runner; a quoted log
+        # line inside the record cannot, because the file and the line number travel in the text.
+        # `build_log_found` distinguishes "green build, log unreadable" from "green build, no errors",
+        # so the absence above can be seen without being mistaken for a defect or a pass.
+        "build_log_found": log_found,
+        "build_diagnostics": diagnostics,
         "launch": read_launch(args.launch),
         "recorded_by": "tools/app_evidence.py",
     }
@@ -225,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--milestone", action="append", default=[], help="repeatable milestone id")
     parser.add_argument("--dimensions", action="append", default=[],
                         help="read-only echoes like legacy-kernel=path.json; absent files read not_run")
+    parser.add_argument("--buildlog", default="",
+                        help="the tee'd MSBuild log; its error lines are quoted verbatim into the record")
     parser.add_argument("--launch", default="",
                         help="JSON written by the CI launch step (exit code, marker line, log path); "
                              "read-only, and refused if it claims a window was shown")
