@@ -900,8 +900,43 @@ jobs:
               $hostWindows = @()
               $hostWindowStatus = 'not attempted'
               $childWindow = 'unreadable'
+              $dialogBodyStatus = 'not attempted'
+              $dialogChildCount = 0
+              $dialogBodyTexts = @()
+              $dialogBodyJoined = ''
               try {
                 try { $childWindow = ('' + $proc.MainWindowTitle) } catch { $childWindow = 'unreadable: ' + $_.Exception.Message }
+                # Instrument G: the box's own words. A caption is a name; the controls under the window are the
+                # sentence the host wrote for a person to read, and that sentence is where an error code lives. No
+                # enumeration callback is used, because a delegate is the part that cannot be marshalled through
+                # this host's constraints: the child list is walked with GetWindow(GW_CHILD) and then
+                # GW_HWNDNEXT, and each control's text is read with GetWindowText. A failure here is filed as
+                # `access failure:`, so a blind reader is never read as an empty dialog.
+                try {
+                  if ($proc.MainWindowHandle -eq [IntPtr]::Zero) {
+                    $dialogBodyStatus = 'no window handle'
+                  } else {
+                    if (-not ('Pc5.Win32' -as [type])) {
+                      Add-Type -Namespace 'Pc5' -Name 'Win32' -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetWindow(System.IntPtr hWnd, uint uCmd); [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int GetWindowTextLength(System.IntPtr hWnd);'
+                    }
+                    $bodyH = [Pc5.Win32]::GetWindow($proc.MainWindowHandle, 5)
+                    $bodyGuard = 0
+                    while ($bodyH -ne [IntPtr]::Zero -and $bodyGuard -lt 12) {
+                      $bodyLen = [Pc5.Win32]::GetWindowTextLength($bodyH)
+                      if ($bodyLen -gt 0) {
+                        $bodySb = New-Object System.Text.StringBuilder ($bodyLen + 2)
+                        $null = [Pc5.Win32]::GetWindowText($bodyH, $bodySb, $bodySb.Capacity)
+                        $bodyText = '' + $bodySb.ToString()
+                        if ($bodyText) { $dialogBodyTexts += $bodyText }
+                      }
+                      $dialogChildCount++
+                      $bodyH = [Pc5.Win32]::GetWindow($bodyH, 2)
+                      $bodyGuard++
+                    }
+                    $dialogBodyStatus = 'ok'
+                  }
+                } catch { $dialogBodyStatus = 'access failure: ' + $_.Exception.Message }
+                $dialogBodyJoined = (@($dialogBodyTexts) -join ' | ')
                 foreach ($other in Get-Process) {
                   if ($other.Id -eq $procPid) { continue }
                   $title = ''
@@ -1138,6 +1173,8 @@ jobs:
           }
           $clrLastEsc = Esc $clrLast
           $stackToolEsc = Esc $stackToolStatus
+          $dialogBodyEsc = Esc $dialogBodyJoined
+          $dialogBodyStatusEsc = Esc $dialogBodyStatus
           $stackNoteEsc = Esc $stackToolNote
           $ctrlStackStatusEsc = Esc (StackText $ctrlStack 'status')
           $ctrlStackFrames = StackText $ctrlStack 'frames'
@@ -1159,6 +1196,7 @@ jobs:
           Say "coreclr log: exists=${clrSeen} state=${clrState} bytes=${clrBytes} readable=${clrReadable} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
           Say "modules opened: entry-assembly=${modEntry} winui=${modWinui} names=${modEntryEsc}"
           Say "dotnet route: status=${routeStatus} exit=${routeExit} marker=${routeMarker} stdout-chars=$($routeOutRaw.Length) stderr-chars=$($routeErrRaw.Length)"
+          Say "refusal box: handle-status=${dialogBodyStatusEsc} controls=${dialogChildCount} body=${dialogBodyEsc}"
           Say "stack reader: status=${stackToolEsc} note=${stackNoteEsc}"
           Say "calibration, same call on the control: status=${ctrlStackStatusEsc} frame-lines=${ctrlStackFrames} top=${ctrlStackTopEsc}"
           Say "stack of the parked child: status=${childStackStatusEsc} frame-lines=${childStackFrames} top=${childStackTopEsc}"
@@ -1227,6 +1265,9 @@ jobs:
             child_main_window_title = ('' + $childWindow)
             host_window_status = $hostWindowStatus
             host_window_count = @($hostWindows).Count
+            dialog_body_status = $dialogBodyStatus
+            dialog_child_count = $dialogChildCount
+            dialog_body_texts = $dialogBodyJoined
             host_windows_at_deadline = $hostWindowsJoined
             dotnet_route_status = $routeStatus
             dotnet_route_exit = ('' + $routeExit)

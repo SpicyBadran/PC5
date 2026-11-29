@@ -102,6 +102,8 @@ TAIL_MARK = "\x00tail\x00"
 #: The keys `read_launch` builds its verdict from, and therefore the keys a complete record must carry.
 #: Kept as one list so the audit cannot drift away from the reader — `LaunchEvidenceTests` asserts every
 #: name here is read by this function and written by the workflow step.
+NOTICE_LIMIT = 4000
+
 AUDITED_KEYS = ("exit_code", "timed_out", "marker", "process_created", "log",
                 "log_elsewhere", "cpu_at_deadline")
 
@@ -328,16 +330,16 @@ def read_launch(spec: str) -> dict | None:
                       + ("; no marker in the log at PC5_HOME or in the roots PC5 falls back to"
                          if elsewhere else "")
                       + (f"; the .NET host wrote {trace_bytes} bytes of COREHOST_TRACE"
-                         f" and its tail is {trace_tail[:1200]!r}" if trace_bytes else "")
-                      + (f"; the loader's own words about the SDK: {' ;; '.join(sdk_lines)[:1200]!r}"
+                         f" and its tail is {trace_tail[:800]!r}" if trace_bytes else "")
+                      + (f"; the loader's own words about the SDK: {' ;; '.join(sdk_lines)[:500]!r}"
                          if sdk_lines else "")
                       + (f"; host-trace lines mentioning 'managed': {managed_count} (a loose count — "
                          "it matches the host's assembly-list dump, so it cannot say whether managed code ran), "
                          f"and `Microsoft.WinUI.dll` was in the list the host handed the runtime: "
-                         f"{str(raw.get('corehost_tpa_winui', 'unknown'))}, last match: {managed_last[:200]!r}"
+                         f"{str(raw.get('corehost_tpa_winui', 'unknown'))}, last match: {managed_last[:80]!r}"
                          if managed_count is not None else "")
                       + (f"; CoreCLR's own startup log: state={clr_state or 'unknown'} bytes={clr_bytes}, "
-                         f"SDK/load-error lines: {clr_log_lines}, last: {clr_last[:600]!r}"
+                         f"SDK/load-error lines: {clr_log_lines}, last: {clr_last[:120]!r}"
                          # Run `46256975019` ran the positive control and it entered managed code with no startup
                          # log, which makes this variable a property of a retail coreclr rather than a witness
                          # about anything. Printing the old reading now would assert what the calibration refuted,
@@ -352,7 +354,7 @@ def read_launch(spec: str) -> dict | None:
                          # `built=failed exit=1` and `exit=not run` in one sentence read as two exit codes for
                          # one event; they are the build's and the process's, and the label says which.
                          + " run-exit=" + (ctrl_exit or "unknown")
-                         + (f"; the build's own words: {ctrl_build_tail[:600]!r}"
+                         + (f"; the build's own words: {ctrl_build_tail[:300]!r}"
                             if ctrl_build_tail and not ctrl_build.startswith("ok") else "")
                          + ", managed-entry marker " + (ctrl_marker or "not recorded")
                          + ", so DOTNET_LogFile on this runtime is " + (log_instrument or "unclassified")
@@ -381,13 +383,13 @@ def read_launch(spec: str) -> dict | None:
                             # has to say so in the same breath: `window_shown` stays whatever PC5 reported.
                             + (f" child-window={child_win[:120]!r} (a box, not the application's window)"
                                if child_win else "")
-                            + (f" windows={win_list[:300]!r}" if win_list else "")
+                            + (f" windows={win_list[:200]!r}" if win_list else "")
                             if win_status or win_count is not None else "")
                          + (f"; the same assembly through `dotnet` instead of the apphost: "
                             f"status={route_status} exit={route_exit or 'not run'} "
                             f"self-check marker={route_marker or 'not looked'}"
                             + (f", stderr: {route_err[:900]!r}" if route_err.strip() else "")
-                            + (f", stdout: {route_out[:600]!r}" if route_out.strip() else "")
+                            + (f", stdout: {route_out[:300]!r}" if route_out.strip() else "")
                             if route_status else "")
                          if mod_status or mod_coreclr else ""))
     elif exit_code == 0 and initialized:
@@ -403,6 +405,7 @@ def read_launch(spec: str) -> dict | None:
     # that cannot see the control's known frames cannot see anything, so its zeros describe the tool; the shape
     # of this block is the one instrument B never had, and it is why an absent reading is still filed as a state.
     stack_tool = str(raw.get("stack_tool_status", ""))
+    stack_clause = ""
     if stack_tool:
         ctrl_frames = str(raw.get("control_stack_frames", ""))
         ctrl_status = str(raw.get("control_stack_status", ""))
@@ -411,19 +414,45 @@ def read_launch(spec: str) -> dict | None:
         child_top = str(raw.get("child_stack_top", ""))
         route_frames = str(raw.get("route_stack_frames", ""))
         route_status = str(raw.get("route_stack_status", ""))
+        route_top = str(raw.get("route_stack_top", ""))
         if stack_tool != "installed":
-            detail += (f"; managed stacks: the reader was not available ({stack_tool}), so every frame count "
+            stack_clause = (f"; managed stacks: the reader was not available ({stack_tool}), so every frame count "
                        "below is a property of the instrument and not of the processes")
         elif ctrl_frames in ("", "0"):
-            detail += (f"; managed stacks: the reader ran but saw {ctrl_frames or 'nothing'} in the control, "
+            stack_clause = (f"; managed stacks: the reader ran but saw {ctrl_frames or 'nothing'} in the control, "
                        "a process known to hold managed frames, so the child and route counts here measure the "
                        "reader and not the run "
                        f"(control status={ctrl_status or 'not taken'})")
         else:
-            detail += (f"; managed stacks: control frame-lines={ctrl_frames}, parked child "
+            stack_clause = (f"; managed stacks: control frame-lines={ctrl_frames}, parked child "
                        f"status={child_status or 'not taken'} frame-lines={child_frames}, parked route "
                        f"status={route_status or 'not taken'} frame-lines={route_frames}"
-                       + (f"; child top: {child_top[:900]!r}" if child_top.strip() else ""))
+                       + (f"; child top: {child_top[:420]!r}" if child_top.strip() else "")
+                       + (f"; route top: {route_top[:420]!r}" if route_top.strip() else ""))
+    # The box's body, with the same privilege as the frames: both are answers to the question this branch is
+    # currently asking, and a clause that can be cut must not be last. An unreadable dialog is filed as a reader
+    # that failed, never as a dialog with nothing in it.
+    body_status = str(raw.get("dialog_body_status", ""))
+    body_texts = str(raw.get("dialog_body_texts", ""))
+    body_clause = ""
+    if body_status:
+        if body_status != "ok":
+            body_clause = f"; the box's own words: the reader could not look ({body_status[:160]})"
+        elif body_texts.strip():
+            body_clause = (f"; the box's own words: {body_texts[:900]!r} "
+                           f"(from {raw.get('dialog_child_count', 'unknown')} controls under that window)")
+        else:
+            body_clause = (f"; the box's own words: the dialog held no readable text in "
+                           f"{raw.get('dialog_child_count', 'unknown')} controls, which is a finding about the "
+                           "controls and not a claim that the box was empty")
+    if stack_clause or body_clause:
+        detail = (stack_clause + body_clause).lstrip("; ") + "; " + detail
+    if len(detail) > NOTICE_LIMIT:
+        # Truncating silently is what the channel was already doing to us. Say the word count out loud and
+        # point at the payload, so a reader knows a clause is missing instead of reading its absence as consent.
+        detail = (detail[:NOTICE_LIMIT - 130].rsplit("; ", 1)[0]
+                  + f"; notice cut at {NOTICE_LIMIT} characters for the annotation channel, so the clauses after "
+                    "this one are in the payload and not here")
     if "incomplete" in audit:
         # Appended to the sentence the recorder prints, because a field nobody reads is a field nobody
         # acts on, and run `46240557562` showed the step's own notices can be lost: this one arrives.

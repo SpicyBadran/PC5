@@ -1470,6 +1470,40 @@ class LaunchEvidenceTests(unittest.TestCase):
             self.assertNotIn(slot + "['frames']", body,
                              f"{slot} is read directly, so a null slot would throw instead of filing a state")
 
+    def test_the_step_reads_the_body_of_the_box_and_files_its_own_blindness(self):
+        """The caption is read by `MainWindowTitle`; the sentence is under it, in the dialog's controls.
+
+        Instrument G walks those controls at the same deadline, without a callback — a delegate is the part
+        this host cannot marshal — and every state it can end in is a filed value: no handle, a reader that
+        could not be built, a walk that found nothing. The last one matters most, because an empty list from a
+        working reader is evidence and an empty list from a broken one is the same shape of nothing.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        body = self.step_body(run, "Launch PC5.exe")
+        for needle in ("Add-Type -Namespace 'Pc5' -Name 'Win32' -MemberDefinition",
+                       "GetWindow($proc.MainWindowHandle, 5)",
+                       "[Pc5.Win32]::GetWindow($bodyH, 2)",
+                       "[Pc5.Win32]::GetWindowTextLength($bodyH)",
+                       "[Pc5.Win32]::GetWindowText($bodyH, $bodySb, $bodySb.Capacity)",
+                       "$dialogBodyStatus = 'no window handle'",
+                       "$dialogBodyStatus = 'access failure: '",
+                       "while ($bodyH -ne [IntPtr]::Zero -and $bodyGuard -lt 12)"):
+            self.assertIn(needle, body, f"instrument G is missing {needle!r}")
+        self.assertLess(body.index("$childWindow = ('' + $proc.MainWindowTitle)"),
+                        body.index("[Pc5.Win32]::GetWindow($proc.MainWindowHandle, 5)"),
+                        "the walk starts from the handle the caption was read from")
+        self.assertLess(body.index("$dialogBodyJoined = (@($dialogBodyTexts)"), body.index("$proc.Kill($true)"),
+                        "the dialog is destroyed by the kill, so a later read is a read of nothing")
+        for key in ("dialog_body_status", "dialog_child_count", "dialog_body_texts"):
+            self.assertIn(key + " =", body, f"{key} is not filed in the record")
+        for init in ("$dialogBodyStatus = 'not attempted'", "$dialogChildCount = 0", "$dialogBodyTexts = @()",
+                     "$dialogBodyJoined = ''"):
+            self.assertLess(body.index(init), body.index("$childWindow = ('' + $proc.MainWindowTitle)"),
+                            f"{init} has to be set before the block that can skip it")
+        self.assertIn('Say "refusal box: ', body, "the reading has to reach the notice, not only the payload")
+        self.assertEqual(body.count("$dialogBodyStatus = 'not attempted'"), 1,
+                         "the state is initialised once, before the try, or a skipped block fakes an answer")
+
     def test_the_record_understates_no_gate_of_its_own(self):
         """Every `gates_added` entry in the launch record claims a number of cases, and until now nothing
         counted them: a patcher that swallowed a method whole — which happened on this branch, when

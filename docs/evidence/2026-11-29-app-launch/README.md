@@ -823,43 +823,97 @@ is that every run since has produced a fresh digest while producing byte-identic
 parked? No field on this launch step can read a managed stack out of a live process. The next commit therefore ships
 one instrument and calibrates it in the same run it ships in, and the ceiling does not move before it reports.
 
-## Next — name the frame the parked process is waiting in, and nothing else
+## Run `46263647769` at `b751999` — the child's stack names the call, and `managed entry point reached` is proven
 
-The route closed the question the section before it asked — the apphost is cleared, so the refusal is inside the
-startup — and left exactly one: *where is that process waiting?* This commit ships the instrument that can answer
-it, and nothing else, so the difference between a parked process and a blind tool is settled before any reading is
-trusted.
+For the first time this branch has a sentence from inside the parked process rather than about it:
 
-What is installed, in one paragraph: `dotnet-stack` is fetched with
-`dotnet tool install --tool-path <a directory this step chose> dotnet-stack` **before any target exists**, the
-executable's path is then tested rather than assumed, and one function reads a pid into `status`, a count of
-frame-like lines and up to six of them. That function is called three times: on the control while it still holds
-(whose hold was raised from 4000 ms to 15000 ms so an attach cannot outlive its target — a gate names that number),
-on the apphost child at the same deadline as the module list and the window sweep, *before* it is killed, and on the
-route in the branch where its bounded wait expired, before its kill. Every reading is filed through a helper that
-writes `not taken` when the call never ran, so a slot can never decay into a zero.
+> managed stacks: control frame-lines=5, parked child status=reported frame-lines=3, parked route
+> status=reported frame-lines=3; child top: 'Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.
+> ApplicationModel.DynamicDependency.Bootstrap.TryInitialize(unsigned int32,class System.String,value class
+> Microsoft.Windows.ApplicationModel.DynamicDependency.PackageVersion,value class I…'
 
-Steps, in the order the notice must be read:
+and on twin `46263642577`, the same three frame-lines and the same top frame, with `control frame-lines=3`.
 
-1. **`stack reader: status=…`.** Anything other than `installed` makes the rest of this instrument a description of
-   the runner, and it is filed as such: no reading about PC5 may be taken from a tool that never attached.
-2. **`calibration, same call on the control: … frame-lines=…`.** A control that reports frames is what buys the
-   other two lines their meaning. A control that reports none retires the instrument the way the startup log was
-   retired — printed as a property of the reader, its keys still filed with their values — and the search moves to a
-   dump summary, which is a separate change with its own gates and is deliberately *not* implemented here.
-3. **`stack of the parked child: … top=…`, then the route line beside it.** A top frame in
-   `Microsoft.WindowsAppRuntime` or `Microsoft.UI.Xaml` is the first cause this branch is allowed to point at, and
-   the fix is the SDK or bootstrapper wiring in `app/`. A frame inside PC5's own composition startup puts the defect
-   in `app/src/PC5.App`. `status=reported frame-lines=0` *with* a calibrated control means the sampled threads hold
-   no managed frames, which moves the wait into native code and does not exonerate anything.
-4. **Acceptance stays what it always was, and no frame line satisfies it.** `pc5.selfcheck.result ok` in a log under
-   `PC5_HOME` with `child_main_window_title` empty, plus a person with a screen for the window line. A stack naming
-   a frame is a diagnosis, not a launch.
+**The calibration held, which is what makes the rest of it evidence.** The control's own managed stack was read by
+the same tool in the same step on both runners — 5 and 3 frame-lines — so when the child reports 3 and the route
+reports 3, those are measurements, not instrument silence. That is the whole reason instrument F shipped with its
+calibration in the same commit, and it is the difference between this reading and the nine runs of `absent` that
+instrument B produced.
 
-This section is a design record until a run executes it: the instrument is statically gated and tested here, where
-no PowerShell parser exists, so what the commit can claim is that the step still parses, that the numbers in the
-record match the tree, and that 99 tests across the two launch modules pass. Nothing about PC5 changed.
-Sixteen PR runs, thirteen reported process creations, thirteen parked CPU samples, thirteen identical trace sizes,
-ten reproduced module snapshots, four observations of the same box across two commits, two answers from a route that
-said nothing, and one suspect removed: the apphost. The blocker still has a name and no owner, and the next witness
-has to be able to name a line of code.
+**Two claims move on this one sentence.**
+
+* `managed entry point reached` goes from `unknown` to **proven** in `startup_sequence`. A managed frame belonging
+  to `Microsoft.WindowsAppRuntime.Bootstrap.Net.dll` can only be on the child's stack if coreclr executed managed
+  code in PC5's process. Phrased as the task asks it: *yes, the managed runtime is entered* — and it is entered
+  often enough to be sitting in PC5's own startup call when the deadline arrives.
+* The wait has a **place**: the Windows App SDK's *dynamic dependency bootstrap* — `Bootstrap.TryInitialize`, the
+  managed wrapper that asks the host to resolve and activate a `Microsoft.WindowsAppSDK` framework package for an
+  unpackaged process. §9 asked what `hostfxr` was attempting on the SDK's behalf; the answer is no longer inferred
+  from a module list (`WindowsAppRuntime=yes`, `winui=no`) but read off the thread, and it explains why stage 11 —
+  *a WinUI type resolved* — has never been reached: the process has not got past the call before it.
+
+**What it does not say, and is not allowed to say.** A frame is a *where*. `TryInitialize` could be blocked on a
+cross-process call, waiting on a modal loop of its own, or spinning; nothing in this run distinguishes those, and
+the error the call would have reported is still unread. The claim `the bootstrapper is the cause` is filed in
+`claims_kept_apart` as **insufficient for any fix**, which is why `blockers[1]` says no change to `app/`'s SDK
+wiring is justified until the two sentences below arrive. The apphostless route parks in the same frame count
+without a box, so the box's ownership — bootstrapper, apphost, or runtime — is still open too.
+
+**The channel cost this run, which is worth its own paragraph.** The step printed 34 `Say` lines and the job
+carried 30 annotations: instrument F's four readings were *dropped*, and the tool's single composed notice arrived
+cut at 4,092 characters, mid-word, inside the frame text — the newest reading was the one that almost did not
+land. Nothing was lost from the payload, so nothing was lost from the record; what was lost was the sentence a
+reader sees. So the notice is now part of an instrument's definition: `tools/app_evidence.py` leads with the stack
+and dialog sentences, spends its longest remaining budget on the host trace tail (a length earned by run
+`46242258185`, which lost a path to a 300-character cap) and trims the clauses that have been read for ten runs,
+and it prints `notice cut at 4000 characters` with a pointer to the payload instead of letting the channel do the
+cutting silently. `LaunchRecordTests::test_the_notice_fits_the_channel_that_carries_it` pads every long field past
+any sane budget and asserts both tops are still present under the limit — and `mechanism.notice_channel` files the
+caps themselves, so no future instrument is designed against an imagined transport.
+
+**What ships in the same commit as this filing, because the next question is already known.** *Instrument G* reads
+the box's body: at the same deadline, from the handle the caption was read from, `Add-Type` exposes `GetWindow`,
+`GetWindowText` and `GetWindowTextLength`, and the dialog's child controls are walked with `GW_CHILD` then
+`GW_HWNDNEXT` under a 12-step guard — no enumeration callback, because a delegate is the part this host cannot
+marshal. Filed as `dialog_body_status`, `dialog_child_count`, `dialog_body_texts`, and printed as
+`the box's own words:` immediately after the frame sentence. Its four readings are pre-registered in
+`mechanism.dialog_body`, including the one that matters most for not repeating instrument B: an
+`access failure:` from a reader that could not be built is filed as a broken instrument, and an
+`ok` with no readable text is filed as a finding about the controls — never as "the box said nothing".
+
+Measurements as reported: `process created=True pid=8256 exit= timedOut=True` (twin `pid=5920`), `child cpu at
+the deadline: 671.875 ms` on both, `launch step parses: 754 lines, 4830 tokens`, the module snapshot at 42 modules
+`coreclr=yes hostfxr=yes hostpolicy=yes WindowsAppRuntime=yes` with `entry-assembly=yes winui=no names=PC5.dll`,
+the control `built=ok run-exit=0, managed-entry marker yes`, 223,313 trace bytes for a fourteenth run, and run
+`46263647769` measuring `152064` bytes of `PC5.exe` at `sha256 AAD030BBCDDAD724` against `3B7BCB3D39D4DB4E` on its
+twin — twenty-five measured outputs of one input, twenty-five digests, and now two runs in which that differing
+output produced an identical stack.
+
+## Next — read the box and the route's frame, then make the one correction they justify
+
+`managed entry point reached` is proven and the wait has a place (`Bootstrap.TryInitialize`, in the Windows App
+SDK's dynamic-dependency bootstrap). What is *not* established is why that call has not returned, and no change to
+`app/`'s deployment wiring is justified before it is.
+
+1. **Read `the box's own words:` first.** Instrument G's body text is the host's own sentence for a human, and it
+   is where an error code lives: an `HRESULT` or a missing/unregistered runtime package names the fix without any
+   inference from this side. `no window handle`, `access failure:` and `ok` with no text are each their own
+   finding and are filed as such.
+2. **Read `route top:` second.** If the apphostless route names the same call, the bootstrapper is confirmed as
+   the *place* independent of the apphost, and the box's author becomes the only remaining suspect list; if it
+   names something else, the box and the park are separate events again and instrument D's caption is re-read as
+   apphost bookkeeping.
+3. **Then one correction, and only the one those two sentences justify.** The candidate this record is willing to
+   name in advance — because the frame is already known — is this repository's deployment model for
+   `Microsoft.WindowsAppSDK` in `app/src/PC5.App`: a framework-dependent dynamic-dependency resolution against a
+   runtime package that a CI image does not carry. The smallest justified change is whatever makes
+   `TryInitialize` return, with a regression test on the body sentence it answers, and no version, identity or
+   manifest churn beyond it.
+4. **Acceptance is unchanged and is not a frame line.** `pc5.selfcheck.result ok` in a log under `PC5_HOME`,
+   `child_main_window_title` empty, `child_stack_top` no longer naming the bootstrap — plus a person with a screen
+   for the window line, never a passing job.
+
+Seventeen PR runs, fourteen reported creations, one proven managed entry point, one named frame, four observations
+of the same box, two route parks, one instrument retired by its own calibration, one channel cap learned, and one
+instrument shipped to read the words a person would act on. No launch observed, no marker from PC5, no application
+window, no guest; the ceiling stays `application-builds (E1)`.

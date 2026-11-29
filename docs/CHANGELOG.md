@@ -11,6 +11,23 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **The child's stack names the call, and the managed entry point is proven** (`M23`, `M24`). Run
+  `46263647769` and twin `46263642577`: `control frame-lines=5` (twin `3`), `parked child status=reported
+  frame-lines=3`, `child top: 'Microsoft.WindowsAppRuntime.Bootstrap.Net!…DynamicDependency.Bootstrap
+  .TryInitialize(...)'` — identical on both runners, so `startup_sequence`'s `managed entry point reached` is
+  `proven` and the wait has a place: the Windows App SDK dynamic-dependency bootstrap, one call before any WinUI
+  type resolves. A frame is a *where*, so no fix is claimed: `claims_kept_apart` files "the bootstrapper is the
+  cause" as insufficient, and `blockers` bars any `app/` SDK-wiring change until the body text arrives.
+- **The notice is now part of an instrument's definition.** The same run printed 34 `Say` lines into a
+  30-annotation channel and its composed notice was cut at 4,092 characters mid-frame-text, so
+  `tools/app_evidence.py` leads with the stack and dialog clauses, rebalances the budgets that starved them
+  (trace tail 1200 -> 800, SDK lines 1200 -> 500, retired log clause 600 -> 120), prints
+  `notice cut at 4000 characters` instead of being silently truncated, and is gated by a padded worst-case
+  fixture that asserts both stack tops survive. `mechanism.notice_channel` files the caps.
+- **Instrument G ships against the known next question**: the refusal box's *body*, read at the same deadline by
+  walking its child controls with `GetWindow`/`GetWindowText` — no enumeration callback, which is the part this
+  host cannot marshal — filed as `dialog_body_status`/`dialog_child_count`/`dialog_body_texts` with four
+  pre-registered readings, including `access failure:` as a broken reader rather than an empty dialog.
 - **A witness that can name a frame, shipped with its own calibration** (`M23`, `M24`). The launch step now installs
   `dotnet-stack` into a step-chosen directory *before any target exists* and reads one pid into a status, a count of
   frame-like lines and six of their texts — for the control while it holds, for the apphost child at the deadline

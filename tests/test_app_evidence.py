@@ -542,10 +542,11 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertIn("sdk=Microsoft.WinUI.dll", named["detail"])
         self.assertNotIn("record audit incomplete", reported["detail"])
 
-    def test_the_loader_lines_about_the_sdk_are_quoted_in_full(self):
+    def test_the_loader_lines_about_the_sdk_survive_the_channel_cap(self):
         # The reader of a CI annotation cannot open the file, so the sentence has to carry the words
-        # themselves: 1200 characters of tail (not the 300 that truncated run `46242258185` mid-path) and the
-        # SDK probe lines the step pulled out of the trace.
+        # themselves: 800 characters of tail (not the 300 that truncated run `46242258185` mid-path) and the
+        # SDK probe lines joined beneath it at 500. Those are budgets, not infinities: the channel truncates the
+        # whole notice, and run `46263647769` is the run that proved the clause at the end is the one lost.
         launch = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
                                   "process_created": True, "log": "build/logs/pc5-launch.log",
                                   "cpu_at_deadline": "546.875 ms", "log_elsewhere": [],
@@ -652,6 +653,88 @@ class LaunchRecordTests(unittest.TestCase):
                                         route_stack_frames="2"))
         self.assertIn("Monitor.Wait", with_top["detail"])
         self.assertIn("child top:", with_top["detail"])
+
+    def test_the_notice_fits_the_channel_that_carries_it(self):
+        """The newest reading has to survive the cap, which is a claim about length, not about fields.
+
+        Run `46263647769` filled the instrument so well that its own notice overran the annotation channel at
+        4,092 characters and the last clause — the frame the parked route was in — arrived cut mid-word. The
+        payload kept everything, so the record lost nothing; what was lost was the sentence a reader actually
+        reads. This gate is the difference between a tool that files fields and a tool that delivers them: a
+        worst-case record, every long field padded past any sane budget, still fits, still carries both stack
+        tops, and still says out loud when it was cut instead of letting the channel do it silently.
+        """
+        worst = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                 "process_created": True, "log": "build/logs/pc5-launch.log",
+                                 "cpu_at_deadline": "671.875 ms", "log_elsewhere": [],
+                                 "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                 "coreclr_log_bytes": 0, "coreclr_log_state": "absent",
+                                 "coreclr_log_last": "no log" + (" pad" * 900),
+                                 "corehost_trace_bytes": 223313,
+                                 "corehost_trace_tail": "CoreCLR path = 'coreclr.dll'" + (" pad" * 900),
+                                 "corehost_managed_lines": 8,
+                                 "corehost_managed_last": "Property TRUSTED_PLATFORM_ASSEMBLIES = " + ("x" * 3000),
+                                 "corehost_tpa_winui": "yes",
+                                 "corehost_sdk_lines": ["Probe candidate " + str(n) for n in range(120)],
+                                 "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                                 "child_modules_key_names": "coreclr.dll," * 60,
+                                 "child_modules_appsdk_names": "Microsoft.WindowsAppRuntime.Bootstrap.dll," * 60,
+                                 "child_modules_entry_names": "PC5.dll",
+                                 "child_main_window_title": "PC5.exe - This application could not be started",
+                                 "host_window_status": "ok", "host_window_count": 9,
+                                 "host_windows_at_deadline": "notepad = untitled " * 90,
+                                 "dotnet_route_status": "no answer in 120 s",
+                                 "dotnet_route_stderr": "Framework " + ("y" * 2000),
+                                 "control_log_instrument": "void", "control_marker": "yes",
+                                 "control_project_build": "ok",
+                                 "stack_tool_status": "installed",
+                                 "control_stack_status": "reported", "control_stack_frames": "5",
+                                 "child_stack_status": "reported", "child_stack_frames": "3",
+                                 "child_stack_top": ("Microsoft.WindowsAppRuntime.Bootstrap.Net!"
+                                                     "Microsoft.Windows.ApplicationModel.DynamicDependency."
+                                                     "Bootstrap.TryInitialize(uint32,string,PackageVersion,ref "
+                                                     + ("z" * 900)),
+                                 "route_stack_status": "reported", "route_stack_frames": "3",
+                                 "route_stack_top": "Microsoft.WindowsAppRuntime.Bootstrap.Net!TryInitialize"
+                                                    + ("q" * 900)})
+        self.assertLessEqual(len(worst["detail"]), 4000,
+                             "the annotation channel truncates, so a longer notice is a notice without its end")
+        self.assertIn("managed stacks", worst["detail"][:600],
+                      "the reading the run was asked for leads, because a trailing clause is a cuttable clause")
+        self.assertIn("child top:", worst["detail"])
+        self.assertIn("Bootstrap.TryInitialize", worst["detail"])
+        self.assertIn("notice cut at 4000 characters", worst["detail"],
+                      "a cut has to be stated, not discovered by a reader who expected the rest")
+
+    def test_the_boxs_own_words_arrive_with_the_reader_that_read_them(self):
+        """A dialog that could not be read and a dialog that says nothing are different findings.
+
+        Instrument G exists because a caption is a name: `PC5.exe - This application could not be started` is
+        the title, and the sentence a person would act on — with its error code — is in the controls beneath
+        it. The tool's job is to keep the three states apart: text read, no text found, and no look taken.
+        """
+        base = {"exit_code": None, "timed_out": True, "marker": "",
+                "process_created": True, "log": "build/logs/pc5-launch.log", "cpu_at_deadline": "1 ms",
+                "log_elsewhere": [], "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                "child_modules_status": "ok", "child_modules_coreclr": "yes",
+                "child_main_window_title": "PC5.exe - This application could not be started",
+                "host_window_status": "ok", "host_window_count": 1}
+        read = self.record_for(dict(base, dialog_body_status="ok", dialog_child_count=3,
+                                    dialog_body_texts=("This application could not be started. "
+                                                       "HRESULT 0x80070490 :: not found")))
+        self.assertIn("the box's own words", read["detail"])
+        self.assertIn("0x80070490", read["detail"], "the code travels to the notice, not only to the payload")
+        self.assertIn("3 controls", read["detail"])
+        empty = self.record_for(dict(base, dialog_body_status="ok", dialog_child_count=2, dialog_body_texts=""))
+        self.assertIn("held no readable text", empty["detail"])
+        self.assertIn("not a claim that the box was empty", empty["detail"])
+        blind = self.record_for(dict(base, dialog_body_status="access failure: Add-Type is not supported"))
+        self.assertIn("the reader could not look", blind["detail"])
+        self.assertNotIn("held no readable text", blind["detail"],
+                         "a reader that failed must not be reported as an empty dialog")
+        absent = self.record_for(dict(base))
+        self.assertNotIn("the box's own words", absent["detail"],
+                         "a record from before this instrument gets no sentence, not a negative one")
 
 class BuildLogTests(unittest.TestCase):
     """The record quotes the compiler, because an annotation's address can be lost and a log line's cannot.

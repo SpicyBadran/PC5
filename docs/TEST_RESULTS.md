@@ -5245,3 +5245,51 @@ by the self-counting gate rather than remembered — with `DOCS OK: 102 Markdown
 launch observed, no marker from PC5, no application window, no guest; ceiling `application-builds (E1)`, and this
 section files an instrument, not a result.
 
+## 58. the frame the child is waiting in, and the channel that nearly lost it
+
+**The runs.** `windows app / packages on Windows (windows-latest)` at `b751999`, jobs `141348656487` and
+`141348640881`; the launch step is **failure** by design; no artifact reachable, so every figure is copied from the
+job's notices, and the truncation below is measured from them too.
+
+**What arrived.** `managed stacks: control frame-lines=5, parked child status=reported frame-lines=3, parked route
+status=reported frame-lines=3; child top: 'Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.Application
+Model.DynamicDependency.Bootstrap.TryInitialize(unsigned int32,class System.String,value class Microsoft.Windows.
+ApplicationModel.DynamicDependency.PackageVersion,value class I…'` — and the twin's identical frame with
+`control frame-lines=3`, `process created=True pid=8256` (twin `pid=5920`), `child cpu at the deadline:
+671.875 ms` on both, `launch step parses: 754 lines, 4830 tokens`.
+
+**What it settles.** `startup_sequence`'s `managed entry point reached` moves to **proven**: a managed frame in
+`Microsoft.WindowsAppRuntime.Bootstrap.Net.dll` on the child's stack means coreclr executed managed code in PC5's
+process — the task's Phase B question, answered yes. The wait also acquires a *place*: the Windows App SDK
+dynamic-dependency bootstrap, one call before any WinUI type resolves, which is why stage 11 has never been
+reached and why `winui=no` was never an accident. The calibration is what makes both claims safe: the control's
+stack was read by the same tool in the same step, so a frame count is a measurement of the process rather than a
+property of the reader — the failure instrument B carried for nine runs.
+
+**What it does not settle, and what the record refuses to infer.** Whether `TryInitialize` is blocked, spinning, or
+waiting on a modal loop; the box's body text and any error code; who composes the box, since the apphostless route
+parks in the same place with no box read. `claims_kept_apart` files *the bootstrapper is the cause* as insufficient
+for any fix, and `blockers` says explicitly that no `app/` SDK-wiring change is justified until the two sentences
+instrument G ships to read have arrived.
+
+**The transport, filed as an instrument constraint.** 34 `Say` lines were printed and 30 annotations arrived —
+instrument F's four readings were dropped — and the surviving notice was cut at 4,092 characters inside the frame
+text. Fixed in the same commit: `tools/app_evidence.py` leads with the stack and dialog clauses, moves length off
+the clauses that have been read for ten runs onto the trace tail that earned its budget, states `notice cut at 4000
+characters` rather than being silently truncated, and is gated by
+`LaunchRecordTests::test_the_notice_fits_the_channel_that_carries_it`, which pads every field and asserts both
+tops survive. `mechanism.notice_channel` files the caps so no future instrument is designed against an imagined
+transport.
+
+**Also shipped here, unexecuted.** Instrument G: the box's body read at the same deadline by walking the dialog's
+child controls with `GetWindow`/`GetWindowText` (no callback delegate — that is the part this host cannot marshal),
+filed as `dialog_body_status`/`dialog_child_count`/`dialog_body_texts`, with `access failure:` distinct from `ok`
+with no text.
+
+**Counts and ceilings.** `Ran 102 tests OK` across the two launch modules and full local
+**`Ran 1517 tests OK (skipped=148)`**; `LaunchEvidenceTests` 24 cases, `LaunchRecordTests` 28 in the tool's tests
+— both counts read out of the tree by the self-counting gate, which fired again on this commit (`23 recorded vs
+24 in the file`). `make check: suite and all gates passed`, `DOCS OK`, `CITATIONS OK`, `PRESENTATION OK`,
+`BRAND OK`. Ceiling `application-builds (E1)`: no launch observed, no marker from PC5, no application window, no
+guest.
+
