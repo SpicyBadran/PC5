@@ -1069,6 +1069,36 @@
         "observed_at_run": 46295617494
       },
       "why_it_is_decisive": "the last open question about the mechanism is now answered by repetition rather than by argument: three heads, three runners, three pids, and the same filed state each time. What it still does not buy is stated in the same run's notices — `evidence record: … ceiling: application-builds (E1); no guest of any kind ran here` — and the eighth distinct digest at the unchanged `280576` bytes keeps the reproducibility finding alive. The two CI facts this head was waiting on are outside this subsystem: `build and verify` at `bd2533e` is where the `tests/test_tss64.py` host-capability fix is actually seen green on a runner (its own twin pair at `6d9ae3f` and `7139b11` were both cancelled by this branch's push concurrency before they could report, which is recorded here as the reason those two heads have no build verdict on file)."
+    },
+    {
+      "id": 46298957359,
+      "kind": "pull_request",
+      "job": 141459213984,
+      "at": "de2973b",
+      "outcome": "green at the final head of the cycle, which is the head that had to be waited for: steps 10–15 all `success`, 30 annotations at levels `notice` and `warning` with none a failure, `launch record: verified` carrying `the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`, marker `2026-11-29T19:10:00.3561595+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `process created=True pid=5700 exit=0 timedOut=False`, `PC5.exe: 280576 bytes, sha256 B489A86FB9F9983C`, `control frame-lines=4`, `launch step parses: 827 lines, 5246 tokens`, and `evidence record: subsystem app-windows, status passed (54 of 54 tests passed (0 skipped)), milestones M23, … ceiling: application-builds (E1); no guest of any kind ran here`. This commit changed no code — research and evidence files only — so the step's verdict here is a control: the mechanism does not depend on the thing it is judging.",
+      "measurements": {
+        "annotations_total": 30,
+        "failure_level_annotations": 0,
+        "step_state_filed": true,
+        "step_verdict": "passed — fifth head, produced by the step's own terminal verdict",
+        "parse_gate": "launch step parses: 827 lines, 5246 tokens",
+        "process_created_pid": 5700,
+        "exit_code": 0,
+        "timed_out": false,
+        "initialized": true,
+        "marker_chars": 75,
+        "exe_bytes": 280576,
+        "exe_sha256_prefix": "B489A86FB9F9983C",
+        "control_stack_frames": 4,
+        "child_stack_status": "not taken",
+        "route_stack_status": "not taken",
+        "dialog_body_status": "not attempted",
+        "install_prompt": false,
+        "launch_record_notice": "verified",
+        "green_at_commits": 4,
+        "observed_at_run": 46298957359
+      },
+      "why_it_is_decisive": "two things were owed here and both arrived. First, the paired `build` job at the final head — the run that the previous head's filing had to leave as `in progress` because a push to this branch cancels the in-flight runs of the head before it: both twins of `de2973b` completed `success` with the identical pair `Ran 1550 tests in 485.192s` (push) / `Ran 1550 tests in 485.233s` (pull request) and `OK (skipped=13)` on both, which is what collection looks like when `tests/test_tss64.py` imports cleanly instead of raising at module scope. Second, the ceiling sentence in the same notice, unchanged. What remains deliberately unfilled: whether the five TSS batteries ran or skipped on those runners — the channel reports the job's totals, not a per-file verdict, and this record will not infer one. The ninth digest at the unchanged `280576` bytes keeps the reproducibility finding exactly where it was."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",

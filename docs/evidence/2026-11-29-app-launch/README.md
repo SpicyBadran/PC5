@@ -1141,6 +1141,21 @@ them, which is why the two `build` twins at `6d9ae3f` and `7139b11` ended `cance
 `tests/test_tss64.py` fix. The fix is therefore verified by the `build` pair at the *final* head, and this file
 says so instead of assuming it.
 
+## Run 26 — `46298957359` at `de2973b`: a head with no code change, and the CI cycle closed
+
+Steps 10–15 `success`, 30 annotations with none a failure, `pid=5700`, `exit=0`, marker `19:10:00.3561595`,
+`280576 bytes, sha256 B489A86FB9F9983C` (the ninth digest at that size), `launch step parses: 827 lines, 5246
+tokens`, state clause `started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`. This head
+touched only research and evidence files, so its green is a *control*: the step's verdict is not borrowed from the
+change it rides along with.
+
+The owed CI fact is also closed. Both `build` twins of `de2973b` completed `success`, each reporting the same
+totals — `Ran 1550 tests in 485.19s`/`485.23s`, `OK (skipped=13)` — which is what a collected suite looks like
+after the import-time host assertion in `tests/test_tss64.py` stopped being an import-time assertion. Two numbers
+are kept apart on purpose: the hosted `build` job's `1550` and this branch's `make check` `1528` are different
+scopes, not a discrepancy to reconcile, and the job's `skipped=13` says nothing about whether the five TSS
+batteries ran or skipped — so no per-battery verdict is filed.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1164,6 +1179,6 @@ says so instead of assuming it.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-Twenty-four PR runs, twenty-five reported creations, six commits with a verified headless launch, a launch step that
-colours itself and is green at four heads, one `build` job that stopped measuring its runner, and one ceiling that did not move on the
+Twenty-five PR runs, twenty-six reported creations, seven commits with a verified headless launch, a launch step that
+colours itself and is green at five heads, one `build` job that stopped measuring its runner, and one ceiling that did not move on the
 application's own instruction. No window, no guest, no package; `application-builds (E1)`.
