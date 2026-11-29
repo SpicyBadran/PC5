@@ -428,6 +428,20 @@ jobs:
           $status = $LASTEXITCODE
           Set-Location ..
           python tools/ci_annotations.py --in build/logs/pc5-app-build.log --limit 25 --status $status
+          # The reporter's `file=`/`line=` parameters are what GitHub maps onto a diff position, and a
+          # diagnostic whose path it cannot resolve is annotated on the *workflow* file instead — which
+          # is exactly what run `46207792409` did: nine `Unsafe code may only appear if compiling with
+          # /unsafe` failures, all shown against `.github`, none against the source that produced them,
+          # and the compiler's own words lost. The two lines below print the raw log lines verbatim, so
+          # the file, the line number and the code survive even when the position cannot be mapped.
+          $diags = @(Get-Content build/logs/pc5-app-build.log | Select-String -Pattern `: error ` -SimpleMatch)
+          if ($diags.Count -gt 0) {
+            $head = (($diags | Select-Object -First 4 | ForEach-Object { ($_.Line -replace '[\r\n]+', ' ' -replace '[|]', '/' ).Trim() }) -join ' ;; ')
+            "::error title=compiler errors ($($diags.Count))::$($head -replace '%', '%25')"
+          } elseif ($status -ne 0) {
+            $tail = ((Get-Content build/logs/pc5-app-build.log -Tail 6) -join ' | ')
+            "::error title=build failed with no diagnostic line::$($tail -replace '%', '%25')"
+          }
           exit $status
 
       - name: Test the core on Windows, where it is also expected to pass

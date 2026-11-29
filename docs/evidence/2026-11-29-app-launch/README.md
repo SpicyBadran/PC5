@@ -2,6 +2,8 @@
 
 **Milestones**: `M23` (its first acceptance line, which no run had yet touched) and the evidence half of `M24`.
 **Commit**: `a8ad260` on `arena/5e36f38b-pc5`, PR #55.
+**Hosted attempt**: run `46207792409` at `691bdf8` — **red at `Build PC5.exe`**, with nine `CS0227` annotations that named no source file. Nothing was launched. The section below records it.
+
 **Status of this record**: a **mechanism**, not a measurement. It is filed before the result it exists to
 produce, and every row that would need a hosted log says `no run` rather than borrowing the neighbouring
 record's green tick. [`record.json`](record.json) is its machine-readable twin.
@@ -56,6 +58,32 @@ for a desktop all answer a bare `exit 0` check the same way: with silence. So th
    machine is *this* build — and this project has already caught two builds sharing a byte count
    (`EXP-AB`), so equal sizes are not identity and local reproduction is not available from the sandbox.
 
+## The first hosted attempt: a red build, and an annotation that could not find its source
+
+`Build PC5.exe` failed; `Test the core on Windows` stayed green at **54 of 54**; the deliverable step and
+the launch step both reported `skipped`, which is the correct answer to a build that produced nothing — the
+steps were written so that a launch claim cannot be manufactured from a failed compile, and they held.
+
+The failure itself is **not yet diagnosable from the channel we have**, and that is worth recording as
+precisely as the defect:
+
+| What arrived | What it said | What it hid |
+|---|---|---|
+| nine `failure` annotations | `CS0227: Unsafe code may only appear if compiling with /unsafe` | the file and line the compiler meant |
+| their positions | `.github` at lines 14, 25, 43, 66, 88, 275, 286, 304, 327 | those lines in the two sources I changed are doc comments and blanks |
+
+So the position GitHub printed is not the position Roslyn reported: `tools/ci_annotations.py` passes the
+path out of the log verbatim, and an unresolvable path is re-anchored onto the workflow file. Reading the
+line numbers against the wrong file is how a diagnosis goes somewhere false — this project has already
+retracted two remedies applied on an inference (`EXP-P`, `EXP-Q`) — so no cause is claimed here. What is
+done instead is a change to the step: it now greps the build log for `: error ` and files up to four raw
+lines verbatim in one annotation, where the path, the line and the code cannot be lost by a remapping.
+
+Candidate causes, written as candidates only: `PC5.App` compiles WinUI 3 sources, `AllowUnsafeBlocks` is
+not set anywhere in `app/`, and `CS0227` is what a pointer-shaped token *or* an SDK source that needs the
+flag produces. The next run's raw line decides between them, and if it names a file under
+`obj/`\`Generated Files` the fix is not in my code at all.
+
 ## What is asserted without a .NET SDK, and how the gates were checked
 
 | Gate | Cases | Host | Verdict |
@@ -75,7 +103,7 @@ because **none of the C# in this change has been compiled yet**.
 
 ## What this record does not establish
 
-- that `PC5.exe` has been launched. No run exists for this path; this record claims none.
+- that `PC5.exe` has been launched. The one run that reached the launch step skipped it, because the build before it was red.
 - that the new C# compiles. `EXP-Y`, `EXP-Z` and `EXP-AA` are three separate payments for assuming otherwise.
 - that a window appears, takes focus, accepts input, or shuts down leaving no process. A headless runner
   cannot see any of it, and `docs/engineering/WINDOWS_VALIDATION.md` remains the procedure for a person with

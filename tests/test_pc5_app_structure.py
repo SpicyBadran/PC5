@@ -653,10 +653,25 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertEqual({"README.md", "record.json"}, names,
                          "a mechanism record carries exactly its prose and its JSON twin")
         data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
-        self.assertEqual([], data["runs"], "a run id in a record filed before the run is a fabricated result")
-        self.assertEqual("pending", data["outcome"])
         self.assertEqual("application-builds (E1)", data["level"],
                          "the launch mechanism must not raise its own ceiling in advance")
+        # A run may be named only to record what it refused to prove. This is the shape of every
+        # honest entry here today: `46207792409` is in the file because it was red at the build step,
+        # and that is exactly the kind of run a project is tempted to leave out.
+        for run in data["runs"]:
+            self.assertIn("outcome", run, f"run {run.get('id')} is listed without a verdict")
+            self.assertRegex(run["outcome"].lower(), r"fail|red|block",
+                             f"run {run.get('id')} is cited in a record whose launch never happened")
+        if not data["runs"]:
+            self.assertEqual("pending", data["outcome"])
+        self.assertIn(data["outcome"], ("pending", "blocked"),
+                      "no launch has been observed, so no better word is available")
+        attempt = data.get("hosted_attempt", {})
+        if attempt:
+            self.assertIn("not established", attempt.get("no_claim", "") + attempt.get("what_the_run_did_not_say", ""),
+                          "a red hosted run invites an instant cause; the record has to say which part is a guess")
+        joined = json.dumps(data) + (LAUNCH_RECORD_DIR / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("launched and initialized", joined)
         for entry in data["claims_kept_apart"]:
             if "will be measured" in entry["state"]:
                 self.assertNotIn("verified", json.dumps(entry),

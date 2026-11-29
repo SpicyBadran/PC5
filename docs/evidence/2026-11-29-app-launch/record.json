@@ -8,14 +8,37 @@
   ],
   "kind": "mechanism",
   "level": "application-builds (E1)",
-  "outcome": "pending",
+  "outcome": "blocked",
   "operator": "not yet run",
   "repository": "SpicyBadran/PC5",
-  "commit": "a8ad260",
+  "commit": "691bdf8",
   "branch": "arena/5e36f38b-pc5",
   "pull_request": 55,
-  "runs": [],
-  "runs_expected": "the next `windows app` run, which is where the C# in this change gets compiled for the first time",
+  "runs": [
+    {
+      "id": 46207792409,
+      "kind": "pull_request",
+      "job": 141174374605,
+      "outcome": "failed at `Build PC5.exe` (step 8); `Test the core on Windows` (step 9) succeeded at 54 of 54",
+      "steps": {
+        "Build PC5.exe": "failure",
+        "Test the core on Windows": "success",
+        "Confirm the deliverable": "skipped",
+        "Launch PC5.exe headlessly": "skipped",
+        "File the Windows evidence record": "failure",
+        "What this run did not prove": "success"
+      },
+      "annotations": [
+        "CS0227 Unsafe code may only appear if compiling with /unsafe (x9, annotated against `.github` with no source path)"
+      ]
+    },
+    {
+      "id": 46207787676,
+      "kind": "push",
+      "outcome": "failed, same build step"
+    }
+  ],
+  "runs_expected": "the next `windows app` run after the compiler's raw lines are surfaced; this one is the first attempt and it is red at the build step, so nothing was launched and no launch claim exists",
   "question": "Can PC5.exe be launched, and can its initialization be checked, on a host that cannot show a window?",
   "mechanism": {
     "argument": "--diagnostics",
@@ -98,6 +121,7 @@
     }
   ],
   "not_proven": [
+    "that PC5.exe has been launched: run 46207792409 died at the build step, before the launch step could run",
     "that PC5.exe has ever been launched: no run exists for this path, and this record claims none",
     "that the C# above compiles — every C# claim in this repository has needed a hosted run first (EXP-Y, EXP-Z, EXP-AA)",
     "that a window appears, takes focus, accepts input, or closes cleanly",
@@ -109,5 +133,17 @@
     "no hosted run has executed the launch step yet, so M23's first acceptance line stays unverified and the milestone stays in_progress",
     "the window half of M23 needs a person with a screen; it is documented as a procedure rather than fabricated as a result"
   ],
-  "next": "push, read `launch verdict:` and `launch record:` out of the run's annotations, then re-record this directory with the numbers instead of the plan"
+  "next": "push, read `launch verdict:` and `launch record:` out of the run's annotations, then re-record this directory with the numbers instead of the plan",
+  "hosted_attempt": {
+    "at": "2026-11-29",
+    "commit": "691bdf8",
+    "verdict": "the mechanism reached a compiler for the first time and did not survive it",
+    "what_the_run_proves": [
+      "the launch step exists in the job graph and is reached only after a green build: it reported `skipped` here, which is the correct answer to a build that failed",
+      "`Test the core on Windows` stayed green at 54 of 54 while `Build PC5.exe` was red, so the portable half and the shell half are still measured independently",
+      "no `PC5.exe` was produced, therefore no size, no digest, and no launch: the deliverable step skipped rather than printing `NOT PRODUCED` and exiting 0"
+    ],
+    "what_the_run_did_not_say": "where the nine diagnostics came from. `tools/ci_annotations.py` emits `file=`/`line=` from the log's own path, and GitHub re-anchored every one of them to the workflow file — nine `Unsafe code may only appear if compiling with /unsafe` errors annotated against `.github` at lines that hold comments and blank lines in the sources I changed. The compiler's words arrived; its address did not. The build step now also prints the raw `: error ` lines verbatim into one annotation, which is the smallest change that makes the next run readable without a log fetch.",
+    "no_claim": "the cause is not established. `/unsafe`-flag reasoning, `is { }` patterns and generated WinUI sources are all guesses until the raw line names a file, and guessing has already cost this project two retracted remedies (EXP-P, EXP-Q)"
+  }
 }
