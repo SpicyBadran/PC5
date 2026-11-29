@@ -167,6 +167,12 @@ while `M18`–`M21` stay blocked with their reason visible in the graph.
 * `ZigZagBoi1/PS5-14.10-Research`, [Issue #73](https://github.com/ZigZagBoi1/PS5-14.10-Research/issues/73) — the `SLB2` / `PS5UPDATE1.PUP` / `PS5UPDATE2.PUP` description and the authentication warning
 * Sony, *How to update the PS5 console system software* — <https://www.playstation.com/en-us/support/hardware/ps5/system-software/>
 
+See also [`PS5_SYSTEM_SOFTWARE_MAP.md`](PS5_SYSTEM_SOFTWARE_MAP.md): the pointer's `oid`/`size` are now
+*identified* against public metadata — `rec_42ea0e5a…`, a **recovery** PUP, long version
+`26.07-14.22.00.00-00.00.00.0.1` (short `14.22.00`), build date `2026_1027`, and superseded: a
+14.23 recovery `6d3a9525a68c349b…` was published 2026-11-17. Identification by hash needed no
+payload, and it moves no ceiling; the structure questions below still wait for the bytes.
+
 ## Second instrument, same answer (2026-11-29)
 
 The first answer above rested on a CI smudge failure. It was re-tested directly against the LFS protocol, with and

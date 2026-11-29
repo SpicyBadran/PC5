@@ -12,6 +12,24 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 
 ### Added
 
+- **The PUP entry is now *identified*, from metadata alone** (`M25`). `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md`
+  §1 registers the package-metadata model the official update flow uses — `updatelist.xml` as the authority on
+  currency, the download path's `<YYYY_MMDD>/<TYPE>_<SHA256>` where `TYPE` is `sys`/`rec`/`sys_ex`, the long
+  version format `YY.SS-MM.mm.nn.nn-UU.UU.UU.U.b` — and then looks our own pointer's `oid` and `size` up in that
+  registry: `rec_42ea0e5a…` is a **recovery** PUP, long version `26.07-14.22.00.00-00.00.00.0.1` (short
+  `14.22.00`), build date `2026_1027`, 1,423,697,408 B exactly as declared, and **not** the latest recovery — a
+  14.23 recovery (`6d3a9525a68c349b…`) was published 2026-11-17. Two independent public listings agree on the
+  hash→version mapping, so no payload, no download and no bypass was involved, and the pointer's bytes stay as
+  `bff449e` wrote them. Structure, entries and every firmware internal remain unmeasured: this is a research
+  milestone in dimension 4 and deliberately not one in dimension 5.
+- **The boot-chain requirement, written down instead of wished for** (`M25`). §4–§6 of the same file maps the five
+  layers (hypervisor → secure loader → kernel → filesystem/package → system services) against what PC5 has, and
+  the dependency graph names the earliest lawful milestone as *reading* `Secure_Loader`/`Safe_Mode`/`Kernel` plus
+  one SVM capability experiment on real hardware — because the PS5 hypervisor is where the architecture, not our
+  schedule, puts the wall: 17 hypercalls, AMD SVM nested paging, CR0/CR4 write filtering, and `xotext` enforced
+  through bit 58 of the nested PTEs. Pages not yet read are recorded as `not read`, and experiments EXP-BB…EXP-BF
+  are proposed with their pass criteria stated before any of them runs.
+
 - **A clean-host procedure for the one claim CI cannot make** (`M23`). `docs/engineering/WINDOWS_VALIDATION.md` §1
   said the Windows App Runtime *must* be installed — true of the framework-dependent build, false of the
   self-contained one, and either way a statement about deployment that no hosted run has tested. §1 corrected, and
