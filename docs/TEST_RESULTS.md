@@ -4935,3 +4935,43 @@ harmless to this record, which quotes only the recorder).
 **Counts.** `Ran 1497 tests OK (skipped=148)`; `LaunchEvidenceTests` 15 cases (one extended rather than added),
 `LaunchRecordTests` 17; `make check` green end to end. No launch observed, no marker, no window, no guest;
 ceiling `application-builds (E1)`.
+
+## 51. The first answer about the handover, and the control it still needs
+
+**The run.** `46249003046`, at `d96144e`, with twin push run `46248998558` and job `141302651965`. The step
+executed with the witness this branch built for it: `launch step parses: 336 lines, 2007 tokens`;
+`child cpu at the deadline: 734.375 ms` (the twin: `609.375 ms`); `process created=True pid=8364` (twin `pid=7376`);
+`PC5.exe: 152064 bytes, sha256 8689DB46EDDDD07D` (twin `B678463ECE8294D5`); core 54 of 54 on both hosts; the only
+red step in either job.
+
+**The sentence.** `CoreCLR's own startup log: 0 bytes, SDK/load-error lines: none, last: 'no log' — the runtime was
+never launched, so the wait is inside hostfxr`, printed from `build/app-launch.json` by the recorder, identically on
+the PR run and its twin. This is the first answer this project has had about the interval between hostfxr finishing
+and PC5 saying nothing, and it came from an instrument built to be unimprovable: a file CoreCLR is asked to write
+either was written or was not, so there is no wording to interpret, no case-insensitive word to hit the wrong line,
+and no dependency on how a host chooses to phrase itself. §50's replacement witness paid for itself on its first
+execution.
+
+**Why the answer is still not "the runtime was never loaded".** Two things are missing, and the record says so
+inside `mechanism.handover_witness.caveat` rather than in a footnote. There is **no positive control**: nothing has
+yet shown that a retail `coreclr.dll` honours `DOTNET_LogFile` at all, and a runtime that ignores the variable
+leaves no file whether or not it starts — the strong suspicion (its logging machinery is compiled out of release
+builds) is not a measurement. And the step's own `0 bytes` **conflates absent with empty**, because the record does
+not carry `coreclr_log_exists`, only the byte count. Both gaps point the same way: the measured fact is "nothing
+was written by the runtime", which is short of a loading claim and is already enough to keep PC5 unaccused, since
+neither reading involves PC5 doing anything.
+
+**What the pair reproduced.** The trace is 223,313 bytes on its sixth run; the quoted SDK clause is byte-identical
+at 1,157 characters across five notices from five processes and five different binaries; `HOST_RUNTIME_CONTRACT`
+differs in each. The relabelled clause from §50 executed as written — `a loose count — it matches the host's
+assembly-list dump, so it cannot say whether managed code ran` — with the TPA predicate answering yes on both runs
+and the `managed` count still 8, which is now a number about the file's shape rather than a claim about code.
+
+**The channel, unchanged and answered.** Four tail notices were lost again (`coreclr log:`, `corehost managed:`,
+`record self-check:`, `launch record written to …`) while the recorder's 2,742-character notice arrived whole — the
+fifth consecutive run pair on which short tail messages vanish and long recorder messages do not, so `EXP-AM` still
+has no mechanism, and the design that ignores the channel still delivered every number in this section.
+
+**Counts.** `Ran 1497 tests OK (skipped=148)`; no new test needed, because §50's pins already cover the witness's
+variables, its record keys and its reading; `make check` green end to end. No launch observed, no marker, no window,
+no guest; ceiling `application-builds (E1)`.

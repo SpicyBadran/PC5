@@ -480,20 +480,83 @@ conclusion from a size.
 **The build, as ever.** Tenth `PC5.exe` on the PR run: 152064 bytes, digest `8008AB01B2982506`, run 46246196080;
 its twin's eleventh: 152064 bytes, digest `5C616DD6165BFBB7`, run 46246190538; core 54 of 54 on both hosts.
 
+## Run `46249003046`: the runtime was asked to write a log, and did not
+
+Eleventh attempt, at `d96144e`, twin push run `46248998558`, PR job `141302651965`. The step grew to 336 lines and
+ran: `launch step parses: 336 lines, 2007 tokens`, and the recorder's notice — 2,742 characters, the longest this
+record has ever carried — arrived whole. Inside it is the first sentence any run has produced about the handover
+itself:
+
+> `CoreCLR's own startup log: 0 bytes, SDK/load-error lines: none, last: 'no log' — the runtime was never
+> launched, so the wait is inside hostfxr`
+
+and the twin said the same words. Two runners, two binaries, two processes, one answer, obtained the way the last run
+said an answer had to be obtained: not by counting words in somebody else's log but by asking the component in
+question to produce a file and checking whether it did.
+
+**What that does and does not establish.** It is measured that **CoreCLR wrote nothing**. The record stops there.
+Reading "wrote nothing" as "was never launched" needs the assumption that a retail `coreclr.dll` honours
+`DOTNET_LogFile` when it starts, and that has never been tested here — no positive control has been run, and the
+suspicion that release builds compile their logging machinery out is strong but is not a measurement. The second gap
+is smaller and is my own: `0 bytes` is what the step files both when the file is absent and when it exists and is
+empty, and the notice that distinguished them (`coreclr log: exists=…`) is one of the four tail notices this run lost
+— so the disambiguator exists in the step and not in the record. Both readings keep PC5 unaccused: an unwritten log
+and an empty one are equally far from a process that initialised, wrote nothing, and was parked for 300 s.
+
+**The reproduction, which is now the strongest line in this record.** The trace was 223,313 bytes for the sixth run
+running, and the SDK clause the step quotes from it is **byte-identical at 1,157 characters across five notices** —
+run `46244990459`, run `46246196080` and its twin, and both runs of this pair. Five processes, five different
+`PC5.exe` binaries, one unbroken self-description: `Probed deps dir and matched
+'…Microsoft.WindowsAppRuntime.Bootstrap.Net.dll'`, `Adding tpa entry: … 1.6.0.0`, `Processing native/culture for deps
+entry [Microsoft.WindowsAppSDK, 1.6.240829007, runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap .dll]`,
+`Local path query … (skipped file existence check)`, `Probed deps dir and matched '…
+Microsoft.WindowsAppRuntime.Bootstrap.dll'`, and the opening of `Property TRUSTED_PLATFORM_ASSEMBLIES`, cut where the
+recorder's own 1,200-character budget runs out. Meanwhile `Property HOST_RUNTIME_CONTRACT` carries a different address
+in each notice. So the loader's *account* is deterministic and its *addresses* are not, and the boundary this record
+keeps pointing at — hostfxr finished, PC5 never started — is now drawn by two witnesses that agree, one of them the
+absence of a file.
+
+**The relabelled clause worked.** `host-trace lines mentioning 'managed': 8 (a loose count — it matches the host's
+assembly-list dump, so it cannot say whether managed code ran), and `Microsoft.WinUI.dll` was in the list the host
+handed the runtime: yes, last match: '…'` is the wording installed in the previous commit, and it is what executed:
+the count is still printed, still 8, and is now printed as what it is. The TPA predicate, computed from the
+assembly-list line alone, answered yes on both runs.
+
+**The channel, and the design paying for itself.** Four notices from the end of the step were lost again — `coreclr
+log:`, `corehost managed:`, `record self-check:` and `launch record written to …` — while a 2,742-character notice
+from the next step arrived whole. That is `EXP-AM`'s pattern holding for a fifth pair of runs with no mechanism, and
+it is precisely why the four facts above were not lost: each one is read out of `build/app-launch.json` by
+`tools/app_evidence.py`, in a step that exits zero. A step that explains itself in annotations can be silenced; a step
+that files its measurements cannot.
+
+**The build, as ever.** Run `46249003046` measured `PC5.exe` at 152064 bytes, digest `8689DB46EDDDD07D`; its twin run
+`46248998558` at the same 152064 bytes with digest `B678463ECE8294D5` — thirteen measured outputs, thirteen digests,
+and nine of the eleven PR runs built from commits that touched no `app/src` file at all. Core suite 54 of 54 on both
+hosts.
+
+
 ## Next
 
-`CoreCLR's own startup log: N bytes` in the recorder's notice is the whole reading:
+Two measurements, in this order, and the second is the one that actually asks the question.
 
-1. `N = 0` — the runtime was never launched, the wait is inside hostfxr after its last recorded act, and PC5
-   stays unaccused; this would be the fourth consecutive run saying so, with the interval now closed on both
-   sides by the loader's own writing;
-2. `N > 0` with `Could not load` or `File not found` among its SDK lines — the first *named* refusal this
-   project has had, and the record should quote it verbatim rather than paraphrase it;
-3. `N > 0` with clean loader traffic — the runtime was launched and the wait is after the handover, which is
-   the first point at which `Microsoft.UI.Xaml` activation may be named instead of suspected.
+1. **Give the witness its control.** Set `DOTNET_LogFile` and `DOTNET_LogLevel=3` on a `dotnet` invocation on the
+   same runner that certainly starts, and look for the file. If it appears, `0 bytes` in the launch step means what
+   this record currently reads into it; if it does not, the instrument is void on a retail runtime and
+   `handover_witness.caveat` becomes the whole of what can be said — the finding would then be that the seam is
+   *unreachable by logging*, which is itself worth having. Either way the launch record gains a line and no
+   interpretation.
+2. **Ask the process instead of the log.** Enumerate the child's loaded modules at the deadline and file the
+   answer: `coreclr.dll` in that list is the runtime loaded into `PC5.exe`, whether or not it talks, and its
+   absence is hostfxr stopping before it got there. This is a direct measurement of the thing the whole M23 launch
+   line has been circling, it needs no cooperation from the runtime, and it survives the module list being
+   obtained through `Get-Process -Module` on a killed child.
+3. **Disambiguate the witness's own output.** File `coreclr_log_exists` as its own key so "absent" and "empty"
+   cannot share a value — the two readings differ for the next run's sentence, and the step already knows which one
+   it saw.
 
-`record audit incomplete` in the same notice means the step's file is not what the verdict assumes: re-read the
-run rather than re-running it. A marker line in any log the step names still outranks all of the above, and would
-be filed `initialized: true` beside `state: failed`. Ten attempts, five reported process creations, zero reports
-from PC5 — and one probe retired for saying more than its pattern could see, which is the kind of finding that
-keeps a mechanism like this worth having.
+A marker line in any log the step names still outranks every clause above and would be filed `initialized: true`
+beside `state: failed`. Eleven PR attempts, seven reported process creations, seven CPU samples all in the same
+parked category, six identical trace sizes, one identical loader sentence in five notices, zero reports from PC5 —
+and now one measurement that the runtime wrote nothing, held carefully short of the sentence "the runtime was
+never loaded" until the control says it can be said.
+

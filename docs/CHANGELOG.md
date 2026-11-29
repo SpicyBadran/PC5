@@ -11,6 +11,24 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **The runtime was asked for a log and wrote nothing, and the record refuses to over-read it**: eleventh run
+  (`M23`, `M24`). Run `46249003046` at `d96144e`, twin `46248998558`: `launch step parses: 336 lines, 2007 tokens`,
+  and the witness installed one commit earlier answered on both runners — `CoreCLR's own startup log: 0 bytes,
+  SDK/load-error lines: none, last: 'no log' — the runtime was never launched, so the wait is inside hostfxr`. That
+  is the first statement about the handover that does not rest on how a host phrases itself, and it is held to the
+  measured fact: no positive control has run, so a retail `coreclr.dll` that ignores `DOTNET_LogFile` would look
+  identical, and `0 bytes` cannot tell an absent file from an empty one because the step's `coreclr log: exists=…`
+  notice was one of four tail notices the annotation channel lost again (`EXP-AO`, `EXP-AM`). §50's relabelled
+  clause executed as written: the `managed` count is still 8 and is now printed as a loose count, and the TPA
+  predicate — computed from the assembly-list line alone — answered `yes` on both runs. The reproduction is the
+  strongest line in the record: 223,313 trace bytes for a sixth run, and the quoted SDK clause byte-identical at
+  1,157 characters across five notices from five processes and five different binaries, while
+  `Property HOST_RUNTIME_CONTRACT` differs in every one. `child cpu at the deadline: 734.375 ms` (twin `609.375`),
+  `process created=True pid=8364` (twin `pid=7376`), and `PC5.exe` at 152064 bytes with digest `8689DB46EDDDD07D`
+  against its twin's `B678463ECE8294D5` — thirteen measured outputs, thirteen digests. Next: the control,
+  `coreclr_log_exists`, and a module list taken from the child at the deadline, which measures the handover without
+  asking the runtime's permission. `Ran 1497 tests OK (skipped=148)`; core 54 of 54 on both hosts. No launch
+  observed, no marker, no window, no guest; ceiling `application-builds (E1)`.
 - **Hostfxr finished its own work for the fourth identical byte count, a probe was retired for saying more than its
   pattern could see, and one commit built two different binaries**: tenth run (`M23`, `M24`). Run `46246196080` at
   `1449566`, gate green (`launch step parses: 290 lines, 1717 tokens`): hostfxr processed `[Microsoft.WindowsAppSDK,
