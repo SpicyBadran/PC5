@@ -2,7 +2,7 @@
 
 **Milestones**: `M23` (its first acceptance line, which no run had yet touched) and the evidence half of `M24`.
 **Commit**: `a8ad260` on `arena/5e36f38b-pc5`, PR #55.
-**Hosted attempt**: run `46207792409` at `691bdf8` — **red at `Build PC5.exe`**, with nine `CS0227` annotations that named no source file. Nothing was launched. The section below records it.
+**Hosted attempts**: `46207792409` and `46208435112`, both red at `Build PC5.exe`; then `46209871954` at `867c0ca`, where the build was **green**, `PC5.exe` was hashed with its full digest, and the **launch step failed** while filing one line of explanation. Recorded below.
 
 **Status of this record**: a **mechanism**, not a measurement. It is filed before the result it exists to
 produce, and every row that would need a hosted log says `no run` rather than borrowing the neighbouring
@@ -89,24 +89,82 @@ Two rules were added with it, both enforced by `tests/test_app_evidence.py::Buil
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 6 | `python3`, no .NET | passed |
-| `tests/test_app_evidence.py::LaunchRecordTests` | 8 |
-| `tests/test_app_evidence.py::BuildLogTests` | 6 | `python3`, no .NET | passed | `python3`, no .NET | passed |
-| `tests/test_pc5_app_structure.py::LaunchRecordTests` (this file's twin) | 3 | `python3`, no .NET | passed |
+| `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 8 | `python3`, no .NET | passed; held against 27 mutations of the step and `App.xaml.cs`, 24 caught |
+| `tests/test_pc5_app_structure.py::LaunchRecordTests` (this file's twin) | 3 | `python3`, no .NET | passed; holds this record to its own bans, and its attribution rule was probed with three mutations, all caught |
+| `tests/test_app_evidence.py::LaunchRecordTests` | 8 | `python3`, no .NET | passed, including the refusal of a window claim at the tool boundary |
+| `tests/test_app_evidence.py::BuildLogTests` | 6 | `python3`, no .NET | passed; both wrap directions, mark hygiene, and the two demotion rules |
 
-The assertions over the step exist to survive an attempt to make them vacuous, so the whole class was
-run against eighteen deliberate mutations of the launch step: dropping the bounded wait while keeping the
-drain-wait, replacing `Kill($true)` with a no-op, treating a timeout as success, reading the marker with an
-unescaped regex instead of `-SimpleMatch`, setting `window_shown` true, merging the two columns into
-"it ran", removing the `::error::` half of either failure branch, launching a globbed path instead of the
-hashed one, and dropping the log copy. Every mutation reddened the gate; the file was restored afterwards.
-That is the whole value of these tests — none of them can tell a working self-check from a broken one,
-because **none of the C# in this change has been compiled yet**.
+The harness and its residue are described in the section at the end of this file, with the three mutations it
+did not catch named rather than smoothed over. What the harness cannot do is say whether the self-check works:
+`Build PC5.exe` was green at `867c0ca` with the headless path compiled in, and the synchronous rewrite that
+followed it has been compiled nowhere. A gate over a workflow is a gate over text.
+
+## Run `46209871954`: the build is green, the executable is hashed, and the launch is still unobserved
+
+| Fact | Verbatim annotation |
+|---|---|
+| the deliverable, as run `46209871954` filed it, with its full digest | `PC5.exe: 152064 bytes, sha256 1AD3B09245ADC2CB under …\win-x64` and `PC5.exe sha256 (full): 1AD3B09245ADC2CB96F16B964E3B7420968AFC8CAC5473E5FD54EA79E5DFD9E1` |
+| the test dimension | `evidence record: subsystem app-windows, status passed (54 of 54 tests passed (0 skipped)) … ceiling: application-builds (E1); no guest of any kind ran here` |
+| the launch step | `Process completed with exit code 1.` |
+| what the record made of it | `launch record: not_run: the launch step named build/app-launch.json and no such file exists` |
+
+`AllowUnsafeBlocks` was the right call: `Build PC5.exe` went green for the first time with the headless
+path compiled in, and the deliverable assertion passed on the same run. The digest is now on the record in
+full, and 152,064 bytes was also the size in two earlier records (`f24f471`, `9876f72`)
+while their digests differed — which is
+precisely why size is never treated as identity here, and why the prefix above is quoted next to all 64
+characters rather than instead of them.
+
+The launch step is the remaining red, and its one annotation is the second defect. Two explanations fit
+what the runner made readable, and they are not the same bug:
+
+1. **`PC5.exe` exited before PC5 opened its log.** The headless path was dispatched as an un-awaited task
+   from the constructor; with no window activated nothing holds the message loop, so the process could
+   finish its exit before the composition wrote a word. The path now runs synchronously — `RunSelfCheck()`
+   blocks on the check, then disposes the log, then calls `Environment.Exit` with the check's code — which
+   is safe on the UI thread only because every await the check reaches ends in `ConfigureAwait(false)`.
+2. **The step wrote its evidence after its guards.** `build/app-launch.json` was emitted just before the
+   two `exit 1` checks, so when a guard fired the record step correctly reported `not_run` — a *step*
+   defect reading like an *application* finding. The record is now written before any guard, its own path
+   is absolute in both directions, and the step reads the file back and annotates whether it exists.
+
+Both fixes go together because the honest verdict is that the run could not distinguish them. Every fact the
+step learns (`start threw`, `process created=… pid=… exit=… timedOut=…`, `application log … exists=…`, the
+log tail, the marker, the record-file check) now goes through one `Say` helper that both prints and files a
+notice, so the next run either shows the marker line or names where the process stopped — and the ceiling
+stays E1 either way, because neither outcome is a guest.
+
+## How the gates were tested against their own vacuity
+
+A gate that reads a workflow is only as good as the mutation it would catch, so 27 mutations were applied to
+the launch step and to `App.xaml.cs`, one at a time, and `LaunchEvidenceTests` had to redden. Among them: drop
+the bounded wait; drop the `Kill`; preset the timeout flag to false; never clear it once the wait returns;
+ignore the child's exit code; ignore the timeout in the verdict; widen the marker glob to `*pc5*`; drop
+`-SimpleMatch` when reading the marker; claim a window; launch a globbed binary instead of the hashed one; drop
+the log copy; delete the start guard; delete the initialization guard; merge `process created` and `application
+initialized` into one undifferentiated line; remove `-Bad`; drop `step_lines`; drop the read-back that says
+whether the record file exists; un-catch the record write; write the record after the guards; stop filing
+notices; re-introduce the fire-and-forget dispatch; run `InitializeComponent()` before the argument is read;
+skip the log's `Dispose`; lose the exit code; and three probes that reworded a guard's message instead of
+removing its teeth. 24 were caught. The three that were missed are the rewording ones: they change what a
+`-Bad` annotation *says* while keeping both the switch and the `exit 1`, so the step still fails and the reader
+still sees an error; a mutation that removes `-Bad` itself is caught. That residue is recorded here rather than
+hidden behind one more string match, because the honest limit of a textual gate is text.
+
+One caveat about the harness itself, because it produced two wrong verdicts before it was fixed: a mutation
+that preserves the source's byte length can leave a restored file matching its cached `.pyc` in both mtime
+and size, after which Python imports stale bytecode and the harness judges a file that no longer exists. The
+counts above were re-derived with every `__pycache__` cleared (`EXP-AG`, `docs/TEST_RESULTS.md` §44.5).
 
 ## What this record does not establish
 
-- that `PC5.exe` has been launched. The one run that reached the launch step skipped it, because the build before it was red.
-- that the new C# compiles. `EXP-Y`, `EXP-Z` and `EXP-AA` are three separate payments for assuming otherwise.
+- that `PC5.exe` has been launched. One run reached the launch step (`46209871954`); it failed and filed
+  one annotation, which is why the step was rebuilt around reporting. A launched-and-initialized record
+  does not exist yet, and the ceiling does not move until one does.
+- that the C# *as it now stands* compiles. `Build PC5.exe` was green at `867c0ca` with the headless path
+  in it — `AllowUnsafeBlocks` for `PC5.App` cleared the nine `CS0227` — but the synchronous rewrite of
+  `App.xaml.cs` came after that run and has been compiled nowhere. `EXP-Y`, `EXP-Z` and `EXP-AA` are three
+  separate payments for assuming a C# change is safe before a hosted build says so.
 - that a window appears, takes focus, accepts input, or shuts down leaving no process. A headless runner
   cannot see any of it, and `docs/engineering/WINDOWS_VALIDATION.md` remains the procedure for a person with
   a screen.
@@ -123,4 +181,5 @@ services is a step beyond compiling one, and it is still not `generic-guest (E2)
 
 Push, read `launch verdict:` and `launch record:` out of the run's annotations, then replace the `no run`
 rows above with the numbers — and if the marker never appears, record `started without initializing` as the
-finding it is. A red launch step is this mechanism working, not failing.
+finding it is. A red launch step that explains itself is the mechanism working; a red launch step that
+files one line is the step failing, which is what run `46209871954` showed.

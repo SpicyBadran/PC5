@@ -506,23 +506,24 @@ jobs:
           "$($exe.FullName)" | Out-File -FilePath build/app-exe-path.txt -Encoding ascii
           "::notice::hashed siblings: $($lines.Count) file(s), directory listing archived in build/app-hashes.txt"
 
-      # The step this repository was missing. Build says a compiler accepted the code; tests say the
-      # library's rules hold; neither had ever said the program *starts*. This one does, and it keeps
-      # two claims apart that a single "it ran" would blur:
+      # The step this repository was missing, and now the step that has to explain itself. Build says
+      # a compiler accepted the code; tests say the library's rules hold; neither had ever said the
+      # program *starts*. This one does, and it keeps two claims apart that a single "it ran" would
+      # blur:
       #
       #   process created  - the OS loaded PC5.exe and handed it to the .NET / WinUI bootstrap
       #   initialized      - PC5's own composition (log, settings, service graph, backend, probe) ran
       #                      to completion and said so, in PC5's own log file
       #
-      # The second claim needs the application's word rather than the runner's, so `PC5.exe
-      # --diagnostics` writes one marker line into `%PC5_HOME%\logs\pc5.log` and the step looks for
-      # that exact line. `started` and `initialized` are therefore different columns, and a binary that
-      # dies in the bootstrap is reported as "started without initializing", which is a finding rather
-      # than a pass.
+      # Every fact below goes through `Say`, which prints a line *and* files it as a notice. Run
+      # `46209871954` is why: the launch step knew the exit code, whether a log appeared, and what that
+      # log said, printed all three into the log body — and the log body is served from a blob host a
+      # reviewer cannot reach (EXP-T). The one annotation the step filed was `Process completed with
+      # exit code 1`, which is a verdict with no reason, and it left the next diagnosis blind.
       #
       # What no runner can see is the window: a CI host has a user session and no interactive desktop,
-      # so `window_shown` is written false by the step itself and `tools/app_evidence.py` refuses any
-      # record that sets it true. The window and input procedure is
+      # so `window_shown` is written false by the step, and `tools/app_evidence.py` refuses any record
+      # that sets it true. The window and input procedure is
       # `docs/engineering/WINDOWS_VALIDATION.md`, for a person with a screen.
       - name: Launch PC5.exe headlessly and read its own verdict
         # `success()`, like the deliverable step: launching is a claim about a build that succeeded.
@@ -531,15 +532,36 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          $exe = (Get-Content build/app-exe-path.txt -Raw).Trim()
+          $script:diags = @()
+          function Say($text, [switch]$Bad) {
+            $line = "$text"
+            $flat = ($line -replace '[\r\n]+', ' ' -replace '[|]', '/')
+            $flat = $flat -replace '%', '%25'
+            $line
+            if ($Bad) { "::error::$flat" } else { "::notice::$flat" }
+            if ($line) { $script:diags += $line }
+          }
+          function Esc($s) { ("$s" -replace '[\r\n]+', ' ' -replace '%', '%25') }
+          # Every path absolute, from the first line. `$PWD` is the workspace for a workflow step, but a
+          # step that writes a relative path and a later step that reads it are two chances to disagree,
+          # and the disagreement looks like "the application never launched".
+          $root = $env:GITHUB_WORKSPACE
+          $out = Join-Path $root 'build/app-launch.json'
+          $exePathFile = Join-Path $root 'build/app-exe-path.txt'
+          if (-not (Test-Path $exePathFile)) {
+            Say "no build/app-exe-path.txt at $exePathFile: the deliverable step writes it, so the launch step has no measured binary to start" -Bad
+            exit 1
+          }
+          $exe = (Get-Content $exePathFile -Raw).Trim()
+          Say "candidate: $exe (exists=$(Test-Path $exe))"
           if (-not (Test-Path $exe)) {
-            "::error::no PC5.exe path for the launch step, so nothing was launched and this run must not read as one"
+            Say "PC5.exe is not at the path the deliverable step recorded, so nothing was launched and this run must not read as one" -Bad
             exit 1
           }
           # A per-run PC5_HOME, because Pc5Paths.Root() honours it: the self-check then writes its log
-          # into the workspace instead of the runner's profile, which is what lets the next step read
-          # the marker, and keeps two runs from sharing state.
-          $home5 = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-home'
+          # into the workspace instead of the runner's profile, which is what lets this step read the
+          # marker, and keeps two runs from sharing state.
+          $home5 = Join-Path $root 'build/pc5-home'
           Remove-Item -Recurse -Force $home5 -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $home5 | Out-Null
           $env:PC5_HOME = $home5
@@ -553,14 +575,16 @@ jobs:
           $psi.RedirectStandardError = $true
           $stdout = ''
           $stderr = ''
+          $readThrew = ''
           $exit = $null
           $timedOut = $true
           $procPid = 0
+          $startThrew = ''
           try {
             $proc = [System.Diagnostics.Process]::Start($psi)
             $procPid = $proc.Id
-            # Read before waiting: a full pipe deadlocks the child, and a deadlocked child looks
-            # exactly like a hung application, which would be filed against the wrong component.
+            # Read before waiting: a full pipe deadlocks the child, and a deadlocked child looks exactly
+            # like a hung application, which would be filed against the wrong component.
             $outTask = $proc.StandardOutput.ReadToEndAsync()
             $errTask = $proc.StandardError.ReadToEndAsync()
             if ($proc.WaitForExit(300000)) {
@@ -573,33 +597,47 @@ jobs:
               # time has no verdict at all.
               try { $proc.Kill($true) } catch { try { $proc.Kill() } catch { } }
               try { $proc.WaitForExit(10000) | Out-Null } catch { }
+              Say "the wait expired at 300 s; the child was killed, so this is 'no answer', not 'a clean exit'"
             }
             $stdout = $outTask.GetAwaiter().GetResult()
             $stderr = $errTask.GetAwaiter().GetResult()
           } catch {
-            $stderr = "process start threw: $($_.Exception.Message)"
+            # Two failures wear one exception type. A start failure means the binary never ran;
+            # a read failure means it ran and the step lost the pipe. Filing the second as the first
+            # blames the wrong component, so the branch is on whether a pid was ever obtained.
+            $msg = "$($_.Exception.Message)"
+            if ($procPid -ne 0) {
+              $readThrew = $msg
+            } else {
+              $startThrew = $msg
+              $stderr = "process start threw: $startThrew"
+            }
           }
-          "exit=$exit timedout=$timedOut pid=$procPid"
-          if ($stdout) { "--- stdout ---"; $stdout }
-          if ($stderr) { "--- stderr ---"; $stderr }
+          Say "start threw: $(Esc $startThrew)"
+          Say "pipe read threw: $(Esc $readThrew)"
+          Say "process created=$($procPid -ne 0) pid=$procPid exit=$exit timedOut=$timedOut"
+          Say "child stderr: $(Esc $stderr)"
+          Say "child stdout chars: $($stdout.Length)"
           $marker = ''
-          if (Test-Path $log) {
-            # `-SimpleMatch`, not a regex: the marker contains dots, and a pattern that happens to
-            # match anything is how a launch test starts reporting success for a crash.
+          $logSeen = Test-Path $log
+          Say "application log at $log: exists=$logSeen"
+          if ($logSeen) {
+            # `-SimpleMatch`, not a regex: the marker contains dots, and a pattern that happens to match
+            # anything is how a launch test starts reporting success for a crash.
             $hit = (Select-String -Path $log -Pattern `pc5.selfcheck.result` -SimpleMatch | Select-Object -Last 1)
             if ($hit) { $marker = ([string]$hit.Line).Trim() }
-            Copy-Item $log build/logs/pc5-launch.log -Force
-            "=== tail of the application log this launch produced ==="
-            Get-Content $log -Tail 40
+            Copy-Item $log (Join-Path $root 'build/logs/pc5-launch.log') -Force
+            $tail = ((Get-Content $log -Tail 25) -join ' ;; ')
+            Say "log tail: $(Esc $tail)"
+            Say "marker: $(Esc $marker)"
           } else {
-            "no log file at $log - the process never reached the point where PC5 opens its log,"
-            "so there is no marker to read and this launch will be recorded as not initialized"
+            Say "no log file: PC5 never reached the line where it opens its log, so the failure is in the bootstrap or the runtime, not in the composition"
           }
           $bytes = (Get-Item $exe).Length
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
           $started = ($procPid -ne 0) -or ($null -ne $exit)
-          # Two conditions, both load-bearing: the application's own verdict line, and the absence of
-          # a timeout. An exit code alone cannot tell "exited 0" from "was killed after 300s", so
+          # Two conditions, both load-bearing: the application's own verdict line, and the absence of a
+          # timeout. An exit code alone cannot tell "exited 0" from "was killed after 300 s", so
           # `initialized` is only true when PC5 wrote the words `ok` itself.
           $initialized = ($marker -like `*pc5.selfcheck.result ok*`) -and (-not $timedOut)
           $record = [ordered]@{
@@ -614,23 +652,35 @@ jobs:
             initialized     = [bool]$initialized
             window_shown    = $false
             log             = 'build/logs/pc5-launch.log'
-            marker          = $marker
-            stdout_chars    = $stdout.Length
-            stderr_chars    = $stderr.Length
+            log_seen        = [bool]$logSeen
+            marker            = $marker
+            start_threw     = $startThrew
+            read_threw      = $readThrew
+            stdout_text     = ('' + $stdout).Substring(0, [Math]::Min(600, ('' + $stdout).Length))
+            stderr_text     = ('' + $stderr).Substring(0, [Math]::Min(600, ('' + $stderr).Length))
+            step_lines      = @($script:diags | ForEach-Object { $_ })
             runner_session  = 'windows-latest CI service account; no interactive desktop is claimed'
           }
-          ($record | ConvertTo-Json -Compress) | Out-File -FilePath build/app-launch.json -Encoding ascii
+          # Written *before* any guard, and re-read back: run `46209871954` had the record step report
+          # `not_run` for this very file, which is a step defect reported as an application finding. If
+          # the write fails, that is now visible, and the JSON's absence is no longer the only signal.
+          $writeErr = ''
+          try {
+            ($record | ConvertTo-Json -Depth 4 -Compress) | Out-File -FilePath $out -Encoding utf8
+          } catch {
+            $writeErr = "$($_.Exception.Message)"
+          }
+          Say "launch record written to $out: exists=$(Test-Path $out) bytes=$((if (Test-Path $out) { (Get-Item $out).Length } else { 0 })) error='$(Esc $writeErr)'"
           if (-not $started) {
-            "::error::PC5.exe could not be started at all ($stderr): this run has no launch evidence, which is a statement about the runner or the binary and never a pass"
+            Say "PC5.exe could not be started at all: this run has no launch evidence, which is a statement about the runner or the binary and never a pass" -Bad
             exit 1
           }
           if (-not $initialized) {
-            "::error::PC5.exe was created (exit $exit, marker '$marker') but PC5 never reported initialization - process creation and application initialization are separate claims and both are red here"
+            Say "PC5.exe was created (exit $exit) but PC5 never reported initialization - process creation and application initialization are separate claims, and both are red here" -Bad
             exit 1
           }
-          $Esc = { param($s) ("$s" -replace '[\r\n]+', ' ' -replace '%', '%25') }
-          "::notice::launch: PC5.exe --diagnostics started as pid $procPid and exited $exit after writing $log"
-          "::notice::launch verdict: process created=$started, application initialized=$initialized, window shown=false (no interactive desktop on a CI runner); marker '$(& $Esc $marker)'"
+          Say "launch verdict: process created=$started, application initialized=$initialized, window shown=false (no interactive desktop on a CI runner); marker '$(Esc $marker)'"
+
       - name: File the Windows evidence record from the result file
         if: always()
         shell: pwsh

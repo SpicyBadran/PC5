@@ -1,3 +1,4 @@
+using System;
 using Microsoft.UI.Xaml;
 using Pc5.App.Diagnostics;
 using Pc5.App.ViewModels;
@@ -45,11 +46,15 @@ public sealed partial class App : Application
         headless = StartupSelfCheck.Requested();
         if (headless)
         {
-            // Deliberately before InitializeComponent(): the argument exists so that a host with no
-            // interactive desktop can still exercise the composition, and the composition is exactly
-            // the part that does not need XAML. Initialising the XAML runtime first would put the
-            // failure back where the check was supposed to look.
-            _ = RunSelfCheckAsync();
+            // Deliberately before InitializeComponent(), and deliberately synchronous. The argument
+            // exists so that a host with no interactive desktop can still exercise the composition,
+            // which is the part of startup that does not need XAML; and the check must finish *inside*
+            // the constructor because nothing else keeps this process alive: with no window activated,
+            // the message loop is free to return at any moment, and a fire-and-forget `async void`
+            // would then exit 0 with no marker written. Run `46209871954` is what distinguished those
+            // two explanations — it recorded a launch step that could not tell whether the process
+            // died early or died before it had said anything, and only a blocking call removes the race.
+            RunSelfCheck();
             return;
         }
 
@@ -62,41 +67,42 @@ public sealed partial class App : Application
     }
 
     /// <summary>
-    /// The headless branch. It composes the same <see cref="HostComposition"/> the window gets, and
-    /// writes its result into the log PC5 already owns, because a <c>WinExe</c> attached to a CI step
-    /// has no console to write to.
+    /// The headless branch, executed to completion before the constructor returns. It composes the
+    /// same <see cref="HostComposition"/> the window gets and writes its result into the log PC5
+    /// already owns, because a <c>WinExe</c> attached to a CI step has no console to write to.
     ///
-    /// <see cref="Environment.Exit(int)"/> rather than returning to the message loop: with no window
-    /// activated there is nothing to keep the process alive and nothing to close it, so a graceful
-    /// return would leave the step hanging until the workflow timeout - and a timeout is not a pass.
-    /// The log is disposed on the way out so the marker line is on disk before the exit is observed.
+    /// <see cref="Environment.Exit(int)"/> rather than a return: with no window there is nothing to keep
+    /// the process alive and nothing to close it, so exiting is the only way for the *self-check's*
+    /// verdict, and not the message loop's mood, to become the process's exit code. The log is disposed
+    /// first so the marker line is on disk before the exit is observable. Every async member the check
+    /// uses ends its awaits with <c>ConfigureAwait(false)</c>, which is what makes blocking here safe
+    /// on the UI thread rather than a deadlock waiting to be filed as a Windows defect.
     /// </summary>
-    private async Task RunSelfCheckAsync()
+    private void RunSelfCheck()
     {
         var settingsPath = Pc5Paths.SettingsFile();
+        FileLog? log = null;
         try
         {
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Pc5Paths.LogFile())!);
-            var log = new FileLog(Pc5Paths.LogFile(), LogLevel.Debug);
-            try
-            {
-                var settings = new SettingsStore(System.IO.Path.GetDirectoryName(settingsPath)!, log).Load();
-                var host = new HostComposition(log, settings);
-                Host = host;
-                host.Log.Info("app.004", $"headless self-check requested; settings read from {settingsPath}");
-                headlessExit = await StartupSelfCheck.RunAsync(host).ConfigureAwait(false);
-            }
-            finally
-            {
-                log.Dispose();
-            }
+            log = new FileLog(Pc5Paths.LogFile(), LogLevel.Debug);
+            var settings = new SettingsStore(System.IO.Path.GetDirectoryName(settingsPath), log).Load();
+            var host = new HostComposition(log, settings);
+            Host = host;
+            host.Log.Info("app.004", $"headless self-check requested; settings read from {settingsPath}");
+            headlessExit = StartupSelfCheck.RunAsync(host).GetAwaiter().GetResult();
         }
         catch (Exception exception)
         {
-            // If composition itself throws, the exit code says crashed and the reason goes wherever
-            // it can still be written - the default sink, since the log file may be the failure.
+            // Composition itself failed. The log may be the failure, so the reason goes to the log if
+            // one is open and to the default sink as well; a non-zero exit is what the step reads.
+            log?.Error("app.005", $"headless initialization failed: {exception}");
             Console.Error.WriteLine($"pc5 self-check could not initialise: {exception}");
             headlessExit = StartupSelfCheck.ExitCrashed;
+        }
+        finally
+        {
+            log?.Dispose();
         }
 
         Environment.Exit(headlessExit);
@@ -111,7 +117,7 @@ public sealed partial class App : Application
         {
             // The window is the thing a headless host cannot prove, so the proof path declines to
             // ask for it. Returning here is not a pass and not a failure: it leaves the exit code to
-            // RunSelfCheckAsync, which is the only thing that measured anything.
+            // RunSelfCheck, which is the only thing that measured anything.
             return;
         }
 

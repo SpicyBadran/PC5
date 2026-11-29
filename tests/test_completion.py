@@ -288,6 +288,129 @@ class StampTests(unittest.TestCase):
         self.assertIn("no hosted record", hosted["text"])
 
 
+
+class AppRowTests(unittest.TestCase):
+    """The `Windows application` row, which had outlived the fact it described.
+
+    The row is generated, and the generator only ever read `docs/evidence/app/` — the channel the
+    `windows app` job writes into from a run that can commit. A pull-request run cannot commit, so that
+    directory stayed empty while hosted results were being filed by hand under `docs/evidence/`, and the
+    README went on printing "`app/` is source that has never been built on Windows" over a build that had
+    succeeded. These tests pin the fallback, the precedence, and the refusal to let a hand-read record
+    masquerade as a job result.
+    """
+
+    @staticmethod
+    def _app_record(**over):
+        rec = {"schema": C.APP_SCHEMA, "run_id": 424242, "status": "passed",
+               "generated_at": "2026-11-29T00:00:00Z", "tests": {"executed": 54, "passed": 54,
+                                                                  "failed": 0},
+               "maximum_claim": "application-builds (E1)", "milestone": "M23"}
+        rec.update(over)
+        return rec
+
+    def test_the_repository_row_reads_the_dated_record(self):
+        row = C.app_summary()
+        self.assertTrue(row["available"], "the repository files dated app records")
+        self.assertEqual("blocked", row["status"].split(" ")[0],
+                         "the newest dated record says blocked; the row must repeat that and nothing kinder")
+        self.assertIn("BLOCKED", row["text"])
+        self.assertEqual("amber", row["light"], "a blocked record is not grey (absent) and not green")
+        self.assertNotIn("never been built", row["text"],
+                         "the row may not assert an absence the evidence directory contradicts")
+
+    def test_a_hand_filed_record_is_never_printed_as_a_job_result(self):
+        row = C.app_summary()
+        # Not a keyword check: "hand" alone would survive deleting the sentence that matters, because
+        # "filed by hand" and "never a job result" are two halves of one claim and the second is the gate.
+        self.assertIn("docs/evidence/app/", row["text"], "the fallback has to name the channel it could not read")
+        self.assertIn("filed by hand", row["text"], "and say who filed what it did read")
+        self.assertIn("never a job result", row["text"],
+                      "and refuse to let a reading of a run be printed as though the run had certified it")
+
+    def test_precedence_is_the_machine_readable_channel(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "docs/evidence/app").mkdir(parents=True)
+        (tmp / "docs/evidence/app/424242.json").write_text(json.dumps(self._app_record()), encoding="utf-8")
+        dated = tmp / "docs/evidence/2026-11-30-app-thing"
+        dated.mkdir(parents=True)
+        (dated / "record.json").write_text(json.dumps({"level": "L", "outcome": "blocked"}), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertIn("PASSED", row["text"], "a record the job filed itself outranks a hand-filed one")
+        self.assertNotIn("dated record", row["status"])
+
+    def test_the_newest_ci_record_wins_by_generated_at_not_by_filename(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "docs/evidence/app").mkdir(parents=True)
+        old = self._app_record(run_id=111, status="failed", generated_at="2026-01-01T00:00:00Z")
+        new = self._app_record(run_id=222, status="passed", generated_at="2026-06-01T00:00:00Z")
+        # deliberately adversarial names: the newest content sits in the file that sorts first
+        # Adversarial on purpose: the *older* record sorts first by filename, so a generator that
+        # forgets to sort picks the stale one and prints a failure the repository has outgrown.
+        (tmp / "docs/evidence/app/aa.json").write_text(json.dumps(old), encoding="utf-8")
+        (tmp / "docs/evidence/app/zz.json").write_text(json.dumps(new), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertIn("PASSED", row["text"], "the newest record is the repository's claim, not the first name")
+        self.assertNotIn("FAILED", row["text"])
+
+    def test_a_dated_record_must_declare_both_fields_to_count(self):
+        tmp = Path(tempfile.mkdtemp())
+        half = tmp / "docs/evidence/2026-11-30-app-half"
+        half.mkdir(parents=True)
+        (half / "record.json").write_text(json.dumps({"level": "application-builds (E1)"}), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertFalse(row["available"], "a record with no outcome states nothing and must fill nothing")
+        self.assertIn("no record filed", row["text"])
+        self.assertNotIn("never been built", row["text"],
+                         "an empty channel is an absence of *records*, not proof that nothing was ever "
+                         "built on Windows; only a scoped sentence may claim the first")
+
+    def test_a_dated_directory_that_is_not_an_app_record_is_ignored(self):
+        tmp = Path(tempfile.mkdtemp())
+        other = tmp / "docs/evidence/2026-11-30-kernel-boot"
+        other.mkdir(parents=True)
+        (other / "record.json").write_text(json.dumps({"level": "L", "outcome": "passed"}), encoding="utf-8")
+        self.assertFalse(C.app_summary(tmp)["available"],
+                         "the fallback is scoped to app records; another subsystem's outcome is not this row")
+
+    def test_the_records_own_date_outranks_the_directory_it_was_filed_under(self):
+        tmp = Path(tempfile.mkdtemp())
+        late_but_named_early = tmp / "docs/evidence/2026-01-01-app-late"
+        early_but_named_late = tmp / "docs/evidence/2026-12-01-app-early"
+        for d, date, outcome in ((late_but_named_early, "2026-12-31", "failed"),
+                                 (early_but_named_late, "2026-01-02", "passed")):
+            d.mkdir(parents=True)
+            (d / "record.json").write_text(json.dumps({"date": date, "outcome": outcome,
+                                                       "level": "application-builds (E1)"}), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertIn("FAILED", row["text"],
+                      "the record dated 2026-12-31 is the newer claim even though its directory sorts "
+                      "first; sorting on filenames alone would print the older `passed` over it")
+        self.assertNotIn("PASSED", row["text"])
+
+    def test_the_newest_dated_record_is_the_row_not_the_first(self):
+        tmp = Path(tempfile.mkdtemp())
+        for name, outcome in (("2026-11-01-app-old", "passed"), ("2026-12-01-app-new", "failed")):
+            d = tmp / "docs/evidence" / name
+            d.mkdir(parents=True)
+            (d / "record.json").write_text(json.dumps({"level": "application-builds (E1)",
+                                                       "outcome": outcome}), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertIn("FAILED", row["text"], "a later record that got worse has to reach the README")
+
+    def test_the_readme_row_and_the_generator_agree(self):
+        # The defect this class exists for was a generated block that had stopped being regenerated.
+        block = (REPO / "README.md").read_text(encoding="utf-8")
+        i = block.index("<!-- pc5:completion:begin -->")
+        j = block.index("<!-- pc5:completion:end -->")
+        row = next(l for l in block[i:j].split("\n") if l.startswith("| **Windows application**"))
+        summary = C.app_summary()
+        self.assertIn("**" + summary["status"].split(" ")[0].upper() + "**", row,
+                      "the README's Windows application row no longer prints the status the generator "
+                      "derives; a stale generated block is how `never been built` survived a green build")
+        self.assertIn(summary["file"], row,
+                      "and it has to name the record it read, or the row is an unsourced assertion")
+
 class BlockTests(unittest.TestCase):
     def setUp(self):
         self.data = roadmap()

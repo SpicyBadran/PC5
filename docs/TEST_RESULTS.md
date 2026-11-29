@@ -4518,3 +4518,101 @@ eight modules that guard these documents (`docs_check`, `presentation`, `archite
 This section itself is a **documentation-only commit on the merged branch's head**, so it is not part
 of `main`'s history: folding it in requires either a new pull request or a direct push, and both are
 the owner's call. It is recorded here rather than silently rebased onto `main`.
+
+## 44. The headless launch path: what a hosted build proved, and what a red step refused to
+
+Recorded 2026-11-29 on branch `arena/5e36f38b-pc5` (PR #55), against `867c0ca` plus this turn's rewrite of
+the launch step and of `App.xaml.cs`. Two hosts are involved and only one of them can compile C#: the
+Windows application job on `windows-latest` is the *only* compiler and the *only* host in this milestone,
+because this sandbox has no `dotnet`, no MSBuild and no Windows. Every number below is therefore labelled
+with the host that produced it; nothing here is a local reproduction of a hosted result.
+
+### 44.1 The hosted job, step by step
+
+Run `46209871954` (pull_request) and `46209868257` (push), both at `867c0ca`, job `app-windows`:
+
+| Step | Verdict | What it measured |
+|---|---|---|
+| `Build PC5.exe` | **success** | the first green build with `Diagnostics/StartupSelfCheck.cs` compiled in; `AllowUnsafeBlocks` on `PC5.App` alone cleared the nine `CS0227` that made `46207792409` and `46208435112` red |
+| `Test the core on Windows` | **success** | `54 of 54` (0 failed, 0 skipped) |
+| `Confirm the deliverable is named PC5.exe and hash what was produced` | **success** | `PC5.exe: 152064 bytes, sha256 1AD3B09245ADC2CB` and the full digest `1AD3B09245ADC2CB96F16B964E3B7420968AFC8CAC5473E5FD54EA79E5DFD9E1` |
+| `Launch PC5.exe headlessly and read its own verdict` | **failure** | one annotation: `Process completed with exit code 1.` |
+| `File the Windows evidence record from the result file` | **success** | `status passed (54 of 54 tests passed (0 skipped))`, ceiling `application-builds (E1); no guest of any kind ran here`, and `launch record: not_run: the launch step named build/app-launch.json and no such file exists` |
+
+Two readings of the red step were possible and the run could not separate them — the process may have
+exited before PC5 opened its log, or the step may have destroyed its own evidence by writing the record
+after its guards. Both were changed, so the next run is a measurement rather than an inference. That this
+section records a failure as the interesting result is deliberate: `PC5.exe` has been built and identified,
+not launched.
+
+### 44.2 The identity question, answered once and for all in the negative
+
+Three builds of `PC5.exe` share 152,064 bytes and have three different digests — `0D5088735EFED696` at
+`f24f471`, `93702DE9C9606B79` at `9876f72`, `1AD3B09245ADC2CB…DFD9E1` at `867c0ca`. Equal size is therefore
+never treated as identity anywhere in this tree, and the record step now prints all 64 hex characters
+because the 16-hex prefix, while enough to separate these three, cannot prove that a copy elsewhere is the
+same file. Reproducibility from this sandbox is **not established**: no local build was possible, so the
+hosted artifact has no counterpart to compare against.
+
+### 44.3 The host suite, with its skips itemised
+
+`python3 -m unittest discover -s tests -q` on this sandbox (Debian 12, python 3.11.2, no `dotnet`, no
+`unicorn`, no `PyYAML`):
+
+```
+Ran 1481 tests in 109.631s
+OK (skipped=148)
+```
+
+The 148 skips and their reasons, counted from the `TestResult` rather than asserted:
+
+| Count | Reason |
+|---|---|
+| 96 | `unicorn is not installed (pip install -r requirements-harness.txt)` |
+| 22 | `unicorn is not installed (pip install unicorn)` |
+| 10 | `unicorn is not installed: No module named 'unicorn'` |
+| 10 | `PyYAML is not installed` (9 phrased one way, 1 another): these assertions need the workflow parsed, and a grep over YAML was ruled out as a gate |
+| 8 | missing built media: `no build/pc5.iso; run 'make iso' first` (4), `need both build/pc5.iso and build/efi.img`, `no build/pc5.iso and build/efi64-release.img to compare`, `build/efi.img is not built`, `build/pc5.iso not built` |
+| 1 | `pipeline is active` |
+| 1 | `OVMF ran on this machine; the ceiling no longer applies` |
+
+None of the 148 skips hides a Windows or application assertion: `tests/test_app_evidence.py` (22),
+`tests/test_ci_annotations.py` (31), `tests/test_completion.py` (106) and `tests/test_pc5_app_structure.py` (44) all run to completion here,
+because they assert over files and over the tool, not over a compiled binary.
+
+Gates run for this section: `make docs-check` → `DOCS OK: 102 Markdown files, 48 make targets, links,
+anchors, commands, cited paths and the About contract resolve`; `make citations-check` → `CITATIONS OK: 263
+commit reference(s) resolve across 11 documents`; `make roadmap` → `roadmap: OK - 43 milestones in 15
+workstreams, destination M19 reachable, document in sync`; `make completion-check` → `COMPLETION OK: 23.4%
+from 43 milestones, 158 acceptance criteria, 11 verification record(s)`.
+
+### 44.4 How the new gates were shown not to be vacuous
+
+`LaunchEvidenceTests` reads the launch step and `App.xaml.cs` as text, so each assertion was checked by
+mutation: 27 mutations were applied one at a time (drop the bounded wait, drop the `Kill`, preset the
+timeout flag false, never clear it, ignore the exit code, ignore the timeout in the verdict, widen the
+marker glob to `*pc5*`, drop `-SimpleMatch`, claim a window, launch a globbed binary, drop the log copy,
+delete either guard, merge the two columns, remove `-Bad`, drop `step_lines`, drop the record read-back,
+un-catch the write, write the record after the guards, stop filing notices, re-introduce the
+fire-and-forget dispatch, run `InitializeComponent()` before the argument, skip the log's `Dispose`, lose the
+exit code, and three rewordings of a guard's message). **24 reddened the gate; 3 did not** — the three
+rewordings keep `-Bad` and `exit 1`, so they change what a reader sees and not whether the step can fail.
+The attribution rule added to `LaunchRecordTests` in the same turn was probed with three mutations of its
+own (a byte count with no run and no commit beside it; a byte count attributed to a run the record does not
+list; a hosted size in prose with neither) and all three were caught.
+
+No test in this tree can distinguish a working self-check from a broken one, and none claims to: the C#
+rewritten after `867c0ca` has been compiled nowhere. That sentence is the honest boundary of §44.
+
+### 44.5 A mutation harness has to defeat the bytecode cache, or it measures the wrong file
+
+Twice in this turn a mutation appeared to be missed, and the gate was fine. The sandbox' ' "s clock and the
+source mtime can agree to the second, and a mutation that keeps the source the same length — replacing
+`"amber"` with `"green"` inside a `.get()` default is exactly that — leaves the restored file matching the
+cached `__pycache__/*.pyc` in both mtime and size. Python then imports the stale bytecode, the harness
+observes the behaviour of the *mutated* module, and the only honest reading is "this run measured nothing".
+Two rules follow, and both are cheap: a mutation harness clears `__pycache__` (or forces a size change), and
+a probe suite is re-run from a clean cache before any `MISSED` is believed. The 8 generator mutations and
+the 27 step mutations reported above were produced that way — after `find . -name __pycache__ -exec rm -rf`
+and a re-run, `Ran 106 OK` and `Ran 1481 OK` respectively. `EXP-AG` records it, because the failure mode is
+a green (or red) tick about a file that no longer exists in the form being judged.

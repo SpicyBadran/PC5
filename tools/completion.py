@@ -176,6 +176,13 @@ CI_SCHEMA = "pc5.ci/1"
 #: this table is where that separation has to be visible (ADR-029).
 APP_EVIDENCE = "docs/evidence/app"
 APP_SCHEMA = "pc5.app-evidence/1"
+#: Dated app records a reviewer filed by hand beside the job's own machine-readable channel. The job
+#: cannot commit into `docs/evidence/app/` from a pull request, so that directory is legitimately empty
+#: while real hosted results exist — and a row that printed “no record filed” over them would be the
+#: README asserting an absence its own evidence directory contradicts. The fallback never invents a
+#: status: it prints the dated record's outcome and says out loud that the job filed nothing.
+APP_DATED = "docs/evidence"
+APP_DATED_GLOB = "*-app-*"
 
 
 def hosted_runs(root: Path | None = None) -> list[dict]:
@@ -229,6 +236,39 @@ def hosted_summary(root: Path | None = None) -> dict:
             "skipped_note": str(newest.get("notes") or "")}
 
 
+def _dated_app_records(root: Path | None = None) -> list[dict]:
+    """Dated app records under `docs/evidence/`, oldest first.
+
+    A record counts here only if it declares both a `level` and an `outcome`, which is the shape
+    `docs/evidence/<date>-app-*/record.json` files have. Anything else in that directory is a
+    different subsystem's business and must not be able to fill the Windows application row.
+    """
+    base = (root or ROOT) / APP_DATED
+    out: list[dict] = []
+    if not base.is_dir():
+        return out
+    for d in base.glob(APP_DATED_GLOB):
+        f = d / "record.json"
+        if not f.is_file():
+            continue
+        try:
+            rec = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(rec, dict) or "level" not in rec or "outcome" not in rec:
+            continue
+        rec["_file"] = f"{APP_DATED}/{d.name}/record.json"
+        # The record's own date outranks the directory it was filed under: the name is a filing
+        # convention, the field is the claim. Sorting on the name alone would let a mis-filed or
+        # back-dated directory decide which hosted result the README prints.
+        rec["_date"] = str(rec.get("date") or (d.name[:10] if d.name[:4].isdigit() else ""))
+        out.append(rec)
+    # The only ordering step: the glob yields directory order, which is neither newest-first nor
+    # stable across checkouts, so the row would depend on how the filesystem happened to list things.
+    out.sort(key=lambda r: (str(r.get("_date")), str(r.get("_file"))))
+    return out
+
+
 def app_summary(root: Path | None = None) -> dict:
     """The Windows application dimension, read from its own filed record or declared absent.
 
@@ -249,13 +289,26 @@ def app_summary(root: Path | None = None) -> dict:
             if isinstance(record, dict) and record.get("schema") == APP_SCHEMA:
                 record["_file"] = f"{APP_EVIDENCE}/{path.name}"
                 found.append(record)
+    # Newest first, and *before* any emptiness test: sorting a list that is about to be
+    # abandoned is how a second filed record silently loses to the first by filename order.
+    found.sort(key=lambda r: str(r.get("generated_at") or ""), reverse=True)
     if not found:
-        found.sort(key=lambda r: str(r.get("generated_at") or ""), reverse=True)
-    if not found:
+        dated = _dated_app_records(root)
+        if dated:
+            latest = dated[-1]
+            outcome = str(latest.get("outcome") or "unrecorded")
+            level = str(latest.get("level") or "no level recorded")
+            return {"available": True, "light": {"passed": "green", "failed": "red"}.get(outcome, "amber"),
+                    "status": f"{outcome} (dated record)", "file": latest["_file"], "ceiling": level,
+                    "milestone": latest.get("milestone"),
+                    "text": (f"dated record `{latest['_file']}` **{outcome.upper()}**; claim ceiling: "
+                             f"{level} — filed by hand from run annotations, because the job has written "
+                             "nothing into `docs/evidence/app/`; a hand-filed record is a reading of what "
+                             "the job said, never a job result of its own")}
         return {"available": False, "light": "grey", "status": "no record",
                 "text": "**no record filed** — the `windows app` workflow has not filed an "
-                        "evidence record on this history, so `app/` is source that has never "
-                        "been built on Windows (ceiling: E1 unproven)"}
+                        "evidence record on this history, and no dated record beside it claims one "
+                        "either, so `app/` has no hosted result to point at (ceiling: E1 unproven)"}
     newest = found[0]
     status = str(newest.get("status") or "unknown")
     tests = newest.get("tests") or {}

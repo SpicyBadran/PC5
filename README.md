@@ -44,7 +44,7 @@ repository contains or has executed Sony's system software.
 | **By level of the hierarchy** | `L1` 59.1% · `L2` 50.0% · `L3` 0.0% · `L4` 0.0% · `L5` 0.0% · `L6` 0.0% — the low levels are the ones with evidence, the top levels have none yet |
 | **Release-gating milestones** | 10 of 23 complete; outstanding: `M1`, `M2`, `M2a`, `M2b`, `M2c`, `M2d`, `M3`, `M7`, `M8`, `M23`, `M24`, `M28`, `M29` |
 | **Partial credit** | excluded — no milestone declares `criteria_met`, so in-progress work counts 0 |
-| **Windows application** | **no record filed** — the `windows app` workflow has not filed an evidence record on this history, so `app/` is source that has never been built on Windows (ceiling: E1 unproven) |
+| **Windows application** | dated record `docs/evidence/2026-11-29-app-launch/record.json` **BLOCKED**; claim ceiling: application-builds (E1) — filed by hand from run annotations, because the job has written nothing into `docs/evidence/app/`; a hand-filed record is a reading of what the job said, never a job result of its own |
 | **Hosted CI** | run `46102447128` **SUCCESS** at `a79df48`, 1382 host tests OK (13 skipped) |
 | **Release readiness** | `M1b` **BLOCKED** — 2 acceptance criteria outstanding (nothing published: the `publish release assets` job in run `46102447128` was `skipped`; 1 tag(s) here: none on this history (pc5-0.1.0 at `09b885a`)) |
 | **Last verified** | 2026-11-23 — `verify` recorded **passed** at `86b862f` (10/11 committed gate records passed) |
