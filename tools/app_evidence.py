@@ -108,7 +108,8 @@ AUDITED_KEYS = ("exit_code", "timed_out", "marker", "process_created", "log",
 #: Fields the step measures about the binary and about itself, which must never arrive blank: a blank
 #: here is a broken measurement rather than an unfavourable one (run `46238536254` printed `bytes=` and
 #: nothing else, and the notice read as a fact about the build).
-MEASUREMENT_KEYS = ("cpu_at_deadline", "bytes", "sha256", "exe", "log")
+MEASUREMENT_KEYS = ("cpu_at_deadline", "bytes", "sha256", "exe", "log", "child_modules_status",
+                    "control_log_instrument")
 
 MARKER_LINE = "pc5.selfcheck.result"       # the line PC5 prints when it has composed itself
 
@@ -282,6 +283,16 @@ def read_launch(spec: str) -> dict | None:
             managed_count = raw.get("corehost_managed_count")
             winui = str(raw.get("corehost_winui_named", ""))
             managed_last = str(raw.get("corehost_managed_last", ""))
+            ctrl_marker = str(raw.get("control_marker", ""))
+            log_instrument = str(raw.get("control_log_instrument", ""))
+            mod_status = str(raw.get("child_modules_status", ""))
+            mod_coreclr = str(raw.get("child_modules_coreclr", ""))
+            mod_hostfxr = str(raw.get("child_modules_hostfxr", ""))
+            mod_hostpolicy = str(raw.get("child_modules_hostpolicy", ""))
+            mod_appsdk = str(raw.get("child_modules_appsdk", ""))
+            mod_total = raw.get("child_modules_total")
+            ctrl_parent_coreclr = str(raw.get("control_parent_coreclr", ""))
+            clr_state = str(raw.get("coreclr_log_state", ""))
             clr_bytes = raw.get("coreclr_log_bytes")
             clr_log_lines = str(raw.get("coreclr_sdk_lines", "unknown"))
             clr_last = str(raw.get("coreclr_last", ""))
@@ -299,12 +310,20 @@ def read_launch(spec: str) -> dict | None:
                          f"and `Microsoft.WinUI.dll` was in the list the host handed the runtime: "
                          f"{str(raw.get('corehost_tpa_winui', 'unknown'))}, last match: {managed_last[:200]!r}"
                          if managed_count is not None else "")
-                      + (f"; CoreCLR's own startup log: {clr_bytes} bytes, SDK/load-error lines: "
-                         f"{clr_log_lines}, last: {clr_last[:600]!r}"
-                         + (" — the runtime was never launched, so the wait is inside hostfxr"
+                      + (f"; CoreCLR's own startup log: state={clr_state or 'unknown'} bytes={clr_bytes}, "
+                         f"SDK/load-error lines: {clr_log_lines}, last: {clr_last[:600]!r}"
+                         + (" — which on the reading of this instrument means the runtime wrote nothing"
                             if not clr_bytes else
-                            " — the runtime was launched, so the wait is after the handover")
-                         if clr_bytes is not None else ""))
+                            " — the runtime wrote, so the wait is after the handover")
+                         if clr_bytes is not None else "")
+                      + ("; the positive control: managed-entry marker " + (ctrl_marker or "not recorded")
+                         + ", so DOTNET_LogFile on this runtime is " + (log_instrument or "unclassified")
+                         if ctrl_marker or log_instrument else "")
+                      + ("; the module snapshot taken from outside the child at its deadline: "
+                         f"coreclr={mod_coreclr or 'unknown'} hostfxr={mod_hostfxr or 'unknown'} "
+                         f"hostpolicy={mod_hostpolicy or 'unknown'} WindowsAppRuntime={mod_appsdk or 'unknown'} "
+                         f"total={mod_total if mod_total is not None else 'unknown'} status={mod_status or 'unknown'}"
+                         if mod_status or mod_coreclr else ""))
     elif exit_code == 0 and initialized:
         state = "verified"
         detail = f"exit 0 with the application's own marker: {marker}"

@@ -291,20 +291,88 @@ class LaunchRecordTests(unittest.TestCase):
                                   "cpu_at_deadline": "765.625 ms", "log_elsewhere": [],
                                   "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
                                   "corehost_trace_bytes": 223313, "coreclr_log_bytes": 0,
+                                  "coreclr_log_state": "absent", "child_modules_status": "ok",
+                                  "control_log_instrument": "void",
                                   "coreclr_sdk_lines": "none", "coreclr_last": "no log"})
-        self.assertIn("CoreCLR's own startup log: 0 bytes", absent["detail"])
-        self.assertIn("the runtime was never launched, so the wait is inside hostfxr", absent["detail"])
+        self.assertIn("CoreCLR's own startup log: state=absent bytes=0", absent["detail"])
+        self.assertIn("the runtime wrote nothing", absent["detail"],
+                      "an unwritten log is filed as what was observed, not as a verdict on loading")
         self.assertFalse(absent["initialized"])
         present = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
                                    "process_created": True, "log": "build/logs/pc5-launch.log",
                                    "cpu_at_deadline": "765.625 ms", "log_elsewhere": [],
                                    "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
                                    "corehost_trace_bytes": 223313, "coreclr_log_bytes": 40960,
+                                   "coreclr_log_state": "populated", "child_modules_status": "ok",
+                                   "control_log_instrument": "honoured",
                                    "coreclr_sdk_lines": "yes",
                                    "coreclr_last": "Attempting load of Microsoft.WinUI.dll"})
-        self.assertIn("40960 bytes", present["detail"])
+        self.assertIn("bytes=40960", present["detail"],
+                      "the size is filed as a measurement of the log, next to its state")
         self.assertIn("Attempting load of Microsoft.WinUI.dll", present["detail"])
         self.assertIn("the wait is after the handover", present["detail"])
+
+    def test_absent_empty_and_populated_are_three_different_findings(self):
+        # `0 bytes` used to stand for both "the file was never created" and "the file was created and left
+        # empty". The step now files a state, and the notice has to carry it, because the two readings point
+        # at different components.
+        seen = []
+        for state in ("absent", "empty", "unreadable"):
+            launch = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                      "process_created": True, "log": "build/logs/pc5-launch.log",
+                                      "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                      "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                      "coreclr_log_bytes": 0, "coreclr_log_state": state,
+                                      "child_modules_status": "ok", "control_log_instrument": "honoured"})
+            self.assertIn("state=" + state, launch["detail"])
+            seen.append(launch["detail"])
+        self.assertEqual(3, len(set(seen)), "the three states must not collapse into one sentence")
+
+    def test_the_control_decides_what_an_empty_runtime_log_means(self):
+        # The control is what turns "no log" from a finding about PC5 into a finding about the instrument.
+        # Both readings must be printable, and neither may be inferred from the other.
+        void = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                               "process_created": True, "log": "build/logs/pc5-launch.log",
+                               "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                               "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                               "coreclr_log_bytes": 0, "coreclr_log_state": "absent",
+                               "control_marker": "yes", "control_log_instrument": "void",
+                               "child_modules_status": "ok"})
+        self.assertIn("managed-entry marker yes", void["detail"])
+        self.assertIn("DOTNET_LogFile on this runtime is void", void["detail"])
+        honoured = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                    "process_created": True, "log": "build/logs/pc5-launch.log",
+                                    "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                    "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                    "coreclr_log_bytes": 0, "coreclr_log_state": "absent",
+                                    "control_marker": "yes", "control_log_instrument": "honoured",
+                                    "child_modules_status": "ok"})
+        self.assertIn("DOTNET_LogFile on this runtime is honoured", honoured["detail"])
+        self.assertNotIn("is void", honoured["detail"])
+
+    def test_a_collector_that_did_not_look_is_a_defect_and_not_an_empty_answer(self):
+        # An empty module list and a collector that could not read are different findings; the audit is what
+        # keeps them apart, so a blank `child_modules_status` has to be called a broken measurement.
+        blank = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                "process_created": True, "log": "build/logs/pc5-launch.log",
+                                "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                "child_modules_status": "", "control_log_instrument": "ok"})
+        self.assertIn("record audit incomplete", blank["detail"])
+        self.assertIn("no child_modules_status", blank["detail"])
+        reported = self.record_for({"exit_code": None, "timed_out": True, "marker": "",
+                                    "process_created": True, "log": "build/logs/pc5-launch.log",
+                                    "cpu_at_deadline": "1 ms", "log_elsewhere": [],
+                                    "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
+                                    "child_modules_status": "access failure: InvalidOperationException",
+                                    "child_modules_coreclr": "no", "child_modules_hostfxr": "yes",
+                                    "child_modules_hostpolicy": "yes", "child_modules_appsdk": "no",
+                                    "child_modules_total": 0, "control_log_instrument": "honoured",
+                                    "control_marker": "yes"})
+        self.assertIn("status=access failure: InvalidOperationException", reported["detail"],
+                      "the notice must say the collector failed, not that nothing was loaded")
+        self.assertIn("coreclr=no hostfxr=yes", reported["detail"])
+        self.assertNotIn("record audit incomplete", reported["detail"])
 
     def test_the_loader_lines_about_the_sdk_are_quoted_in_full(self):
         # The reader of a CI annotation cannot open the file, so the sentence has to carry the words
@@ -315,6 +383,8 @@ class LaunchRecordTests(unittest.TestCase):
                                   "cpu_at_deadline": "546.875 ms", "log_elsewhere": [],
                                   "bytes": 152064, "sha256": "A" * 64, "exe": "D:\\x\\PC5.exe",
                                   "corehost_trace_bytes": 223313,
+                                  "child_modules_status": "ok", "child_modules_coreclr": "no",
+                                  "control_log_instrument": "void", "control_marker": "yes",
                                   "corehost_trace_tail": "CoreCLR path = 'coreclr.dll'" + (" pad" * 400),
                                   "corehost_sdk_lines": ["Probe candidate assembly 'Microsoft.WinUI' ...",
                                                          "Proposed component [WindowsAppRuntime] not found"]})

@@ -1218,6 +1218,59 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertNotIn('Say "corehost trace: exists=$traceSeen', body,
                          "an unbraced `$traceSeen:` is the scope-colon defect that discarded this step twice")
 
+    def test_the_three_instruments_are_all_filed_and_gated(self):
+        """The step may not read a component's silence as that component's verdict unless it has shown the
+        instrument can speak. Run `46249003046` answered the handover question with `0 bytes` and nothing to
+        calibrate it against, so the launch step now carries three instruments and files all three: a
+        managed positive control (with a native process and a missing assembly as negatives), a CoreCLR log
+        observation that distinguishes absent from empty from unreadable, and a module list read from outside
+        the child before it is killed.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        body = self.step_body(run, "Launch PC5.exe")
+        # A: the control is built from a file in the tree, run with the same two variables, and its marker
+        # is searched for in its own stdout -- not in a log someone else wrote.
+        self.assertIn("tools/startup-control/PC5.StartupControl.csproj", body)
+        self.assertIn("dotnet build $ctrlProj", body)
+        for variable in ("DOTNET_LogFile'] = $ctrlClrLog", "DOTNET_LogLevel'] = '3'"):
+            self.assertIn(variable, body, "the control must be started under the variables being tested")
+        self.assertIn("--control-id ", body, "the control is invoked with an identity the step chose")
+        self.assertIn("--hold 4000", body,
+                      "the control has to still be running when the parent looks at its modules")
+        self.assertIn("control_log_instrument", body)
+        self.assertIn("$logInstrument = 'void'", body,
+                      "entry without a log must be classified as an instrument that cannot fire")
+        self.assertIn("cmd.exe /c 'exit 7'", body, "the native negative separates a process from a managed run")
+        self.assertIn("no-such-control.dll", body, "the missing-assembly negative separates a launch failure")
+        # B: existence, readability and digest are three facts, and the collector's own failure is a fourth.
+        for key in ("coreclr_log_exists", "coreclr_log_state", "coreclr_log_readable", "coreclr_log_sha256",
+                    "coreclr_log_observed_at", "coreclr_log_collection_status"):
+            self.assertIn(key + " =", body, f"{key} is not filed in the record")
+        self.assertIn("observation failed", body)
+        # C: the snapshot is taken before the kill, from outside, and an access failure is filed as such.
+        self.assertLess(body.index("foreach ($mod in $proc.Modules)"), body.index("$proc.Kill($true)"),
+                        "a module list taken after the child is dead describes nothing")
+        self.assertIn("access failure: ", body)
+        self.assertIn("child_modules_coreclr", body)
+        self.assertIn("child_modules_hostfxr", body)
+        self.assertIn("child_modules_appsdk", body)
+        self.assertIn("modules-at-deadline.json", body, "the full list needs a durable artifact")
+        self.assertIn("build/pc5-home", run.split("Upload the application artifacts")[1],
+                      "the traces, the control's record and the module snapshot have to leave the runner")
+
+    def test_the_control_itself_touches_nothing_it_should_not(self):
+        """The control is a fixture, not a product: no package, no Windows-only API, no reference to PC5."""
+        project = (REPO / "tools/startup-control/PC5.StartupControl.csproj").read_text(encoding="utf-8")
+        self.assertNotIn("PackageReference", project,
+                         "a control that needs a package restore can fail for a reason unrelated to the runtime")
+        self.assertNotIn("WindowsAppSDK", project)
+        self.assertIn("<TargetFramework>net8.0</TargetFramework>", project)
+        program = (REPO / "tools/startup-control/Program.cs").read_text(encoding="utf-8")
+        self.assertIn("pc5.control.entry", program)
+        self.assertIn("clr_log_state_at_entry", program,
+                      "the log is read from inside the child too, so the parent's timing cannot explain it away")
+        self.assertNotIn("Pc5.Core", program, "the control must not depend on the application it is calibrating")
+
     def test_the_launch_step_cannot_claim_a_window(self):
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
         m = re.search(r"  - name: Launch PC5\.exe[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)

@@ -612,6 +612,122 @@ jobs:
           New-Item -ItemType Directory -Force -Path $home5 | Out-Null
           $env:PC5_HOME = $home5
           $log = Join-Path $home5 'logs/pc5.log'
+
+          # ---- instrument A: the positive control, and the two negatives that frame it ------------------
+          # Every claim in this record rests on three instruments that had never been shown to fire: a
+          # marker printed from managed code, a CoreCLR startup log the runtime may or may not honour, and
+          # a module list read from outside the process. A step that cannot start a program it wrote
+          # itself has no business reporting what a program it did not write failed to do. So the step
+          # now builds and runs `tools/startup-control` — a known-good managed program — on the same
+          # runner with the same variables, and then two deliberate failures: a native process that can
+          # never print a managed marker, and a missing assembly that can never become a process. The
+          # instruments are told apart before they are trusted.
+          $ctrlDir = Join-Path $root 'build/startup-control'
+          $ctrlProj = Join-Path $root 'tools/startup-control/PC5.StartupControl.csproj'
+          $ctrlDll = Join-Path $ctrlDir 'PC5.StartupControl.dll'
+          $ctrlRecord = Join-Path $home5 'startup-control.json'
+          $ctrlClrLog = Join-Path $home5 'startup-control-coreclr.log'
+          $ctrlTrace = Join-Path $home5 'startup-control-corehost-trace.log'
+          $controlId = 'pc5-control-' + (Get-Date).ToString('yyyyMMddHHmmss')
+          $dotnetPath = 'unknown'
+          try { $dotnetPath = (Get-Command dotnet).Source } catch { }
+          $dotnetVersion = 'unknown'
+          try { $dotnetVersion = ((& dotnet --version) -join ' ').Trim() } catch { }
+          $ctrlBuild = 'not attempted'
+          $ctrlBuildTail = ''
+          try {
+            $built = & dotnet build $ctrlProj -c Release -o $ctrlDir --nologo 2>&1
+            $rows = @($built | ForEach-Object { ('' + $_).Trim() } | Where-Object { $_ })
+            if ($LASTEXITCODE -eq 0) { $ctrlBuild = 'ok' } else { $ctrlBuild = "failed exit=$LASTEXITCODE" }
+            $ctrlBuildTail = Esc ((($rows | Select-Object -Last 3) -join ' ;; '))
+          } catch {
+            $ctrlBuild = 'threw: ' + $_.Exception.Message
+          }
+          $ctrlExit = 'not run'
+          $ctrlPid = 0
+          $ctrlMarker = 'not looked'
+          $ctrlThrew = ''
+          $ctrlStderr = ''
+          $ctrlParentModules = 'not attempted'
+          $ctrlParentCoreclr = 'unknown'
+          if ($ctrlBuild -eq 'ok') {
+            $ctrlPsi = [System.Diagnostics.ProcessStartInfo]::new()
+            $ctrlPsi.FileName = $dotnetPath
+            $ctrlPsi.Arguments = '"' + $ctrlDll + '" --control-id ' + $controlId + ' --record "' + $ctrlRecord + '" --hold 4000'
+            $ctrlPsi.WorkingDirectory = $ctrlDir
+            $ctrlPsi.UseShellExecute = $false
+            $ctrlPsi.RedirectStandardOutput = $true
+            $ctrlPsi.RedirectStandardError = $true
+            $ctrlPsi.EnvironmentVariables['DOTNET_LogFile'] = $ctrlClrLog
+            $ctrlPsi.EnvironmentVariables['DOTNET_LogLevel'] = '3'
+            $ctrlPsi.EnvironmentVariables['COREHOST_TRACE'] = '1'
+            $ctrlPsi.EnvironmentVariables['COREHOST_TRACEFILE'] = $ctrlTrace
+            try {
+              $cp = [System.Diagnostics.Process]::Start($ctrlPsi)
+              $ctrlPid = $cp.Id
+              $ctrlOutTask = $cp.StandardOutput.ReadToEndAsync()
+              $ctrlErrTask = $cp.StandardError.ReadToEndAsync()
+              # While the control holds, take its module list from outside: the same call the deadline
+              # makes on PC5. If coreclr.dll shows up here, the collector can see a loaded runtime.
+              Start-Sleep -Milliseconds 1500
+              $ctrlList = @()
+              try {
+                $ctrlList = @($cp.Modules | ForEach-Object { ('' + $_.ModuleName) })
+                $ctrlParentModules = 'ok'
+              } catch { $ctrlParentModules = 'access failure: ' + $_.Exception.Message }
+              $ctrlParentCoreclr = 'no'
+              foreach ($cm in $ctrlList) { if ($cm -match 'coreclr\.dll') { $ctrlParentCoreclr = 'yes' } }
+              if ($cp.WaitForExit(30000)) { $ctrlExit = $cp.ExitCode } else {
+                $ctrlExit = -1
+                try { $cp.Kill($true) } catch { }
+              }
+              $ctrlText = $ctrlOutTask.GetAwaiter().GetResult()
+              if ($ctrlText -like ('*pc5.control.entry ' + $controlId + '*')) { $ctrlMarker = 'yes' }
+              $ctrlErrText = $ctrlErrTask.GetAwaiter().GetResult()
+              $ctrlStderr = Esc $ctrlErrText
+            } catch { $ctrlThrew = $_.Exception.Message }
+          }
+          $ctrlFile = $null
+          $ctrlRead = 'not read'
+          $ctrlFramework = 'unknown'
+          $ctrlChildCoreclr = 'unknown'
+          $ctrlChildClrState = 'unknown'
+          $ctrlTpa = 'unknown'
+          if (Test-Path $ctrlRecord) {
+            try { $ctrlFile = (Get-Content $ctrlRecord -Raw | ConvertFrom-Json); $ctrlRead = 'ok' } catch { $ctrlRead = 'threw: ' + $_.Exception.Message }
+          } else { $ctrlRead = 'absent' }
+          if ($null -ne $ctrlFile) {
+            $ctrlFramework = '' + $ctrlFile.framework_description
+            $ctrlChildCoreclr = '' + $ctrlFile.modules_coreclr
+            $ctrlChildClrState = '' + $ctrlFile.clr_log_state_at_entry
+            $ctrlTpa = '' + $ctrlFile.tpa_entries
+          }
+          $ctrlClrSeen = $false
+          $ctrlClrState = 'absent'
+          $ctrlClrBytes = 0
+          try { $ctrlClrSeen = [bool](Test-Path $ctrlClrLog) } catch { $ctrlClrState = 'unreadable' }
+          if ($ctrlClrSeen -and $ctrlClrState -ne 'unreadable') {
+            try { $ctrlClrBytes = (Get-Item $ctrlClrLog).Length } catch { $ctrlClrState = 'unreadable' }
+            if ($ctrlClrState -ne 'unreadable') {
+              if ($ctrlClrBytes -gt 0) { $ctrlClrState = 'populated' } else { $ctrlClrState = 'empty' }
+            }
+          }
+          # The classification the whole launch record has been waiting for. Entry without a log means the
+          # log is not an instrument on this runtime; a log means the absence of one in PC5's run is a fact
+          # about PC5 and not a fact about `DOTNET_LogFile`.
+          $logInstrument = 'unknown'
+          if ($ctrlMarker -eq 'yes' -and $ctrlChildClrState -eq 'populated') { $logInstrument = 'honoured' }
+          if ($ctrlMarker -eq 'yes' -and $ctrlChildClrState -ne 'populated') { $logInstrument = 'void' }
+          $nativeExit = 'not run'
+          try {
+            $null = & cmd.exe /c 'exit 7' 2>&1
+            $nativeExit = "$LASTEXITCODE"
+          } catch { $nativeExit = 'threw: ' + $_.Exception.Message }
+          $missingExit = 'not run'
+          try {
+            $null = & $dotnetPath (Join-Path $home5 'no-such-control.dll') 2>&1
+            $missingExit = "$LASTEXITCODE"
+          } catch { $missingExit = 'threw: ' + $_.Exception.Message }
           $psi = [System.Diagnostics.ProcessStartInfo]::new()
           $psi.FileName = $exe
           $psi.Arguments = '--diagnostics'
@@ -643,11 +759,20 @@ jobs:
           $cpu = ''
           $exit = $null
           $timedOut = $true
+          # ---- instrument C, part 1: the deadline and the snapshot's frame ------------------------------
+          # The snapshot has to say *when* it looked and whether there was still a process to look at;
+          # without those, an empty module list cannot be told apart from a collector that could not read.
+          $launchAt = 'unknown'
+          $deadlineAt = 'unknown'
+          $modStatus = 'not attempted'
+          $modNames = @()
+          $modRows = @()
           $procPid = 0
           $startThrew = ''
           try {
             $proc = [System.Diagnostics.Process]::Start($psi)
             $procPid = $proc.Id
+            $launchAt = (Get-Date).ToString('O')
             # Read before waiting: a full pipe deadlocks the child, and a deadlocked child looks exactly
             # like a hung application, which would be filed against the wrong component.
             $outTask = $proc.StandardOutput.ReadToEndAsync()
@@ -668,6 +793,41 @@ jobs:
               $cpu = 'unreadable'
               try { $cpu = "$($proc.TotalProcessorTime.TotalMilliseconds) ms" } catch { }
               Say "child cpu at the deadline: $cpu"
+              # ---- instrument C, part 2: the module list, read from outside the child --------------------
+              # This is the only witness in the step that does not ask the runtime's permission. A loaded
+              # `coreclr.dll` in this list is the runtime in the process, whatever it wrote or failed to
+              # write; its absence is hostfxr stopping before the load. An access failure is filed as an
+              # access failure, never as an empty list, because "cannot see" and "there is nothing" are
+              # different findings and the difference is the whole point of the measurement.
+              $deadlineAt = (Get-Date).ToString('O')
+              try {
+                foreach ($mod in $proc.Modules) {
+                  $name = ('' + $mod.ModuleName)
+                  $modNames += $name
+                  if ($modRows.Count -lt 40) {
+                    $modRows += [ordered]@{ name = $name; path = ('' + $mod.FileName) }
+                  }
+                }
+                $modStatus = 'ok'
+              } catch { $modStatus = 'access failure: ' + $_.Exception.Message }
+              $modCoreclr = 'no'
+              $modHostfxr = 'no'
+              $modHostpolicy = 'no'
+              $modAppsdk = 'no'
+              foreach ($mm in $modNames) {
+                if ($mm -match 'coreclr\.dll') { $modCoreclr = 'yes' }
+                if ($mm -match 'hostfxr\.dll') { $modHostfxr = 'yes' }
+                if ($mm -match 'hostpolicy\.dll') { $modHostpolicy = 'yes' }
+                if ($mm -match 'WindowsAppRuntime|WindowsAppSDK|Microsoft\.WinUI|Microsoft\.UI\.Xaml') { $modAppsdk = 'yes' }
+              }
+              $modFile = Join-Path $home5 'modules-at-deadline.json'
+              $modWrite = 'not attempted'
+              try {
+                [ordered]@{ pid = $procPid; launch_at = $launchAt; observed_at = $deadlineAt;
+                            status = $modStatus; total = @($modNames).Count; modules = @($modNames) } |
+                  ConvertTo-Json -Depth 4 | Out-File -FilePath $modFile -Encoding utf8
+                $modWrite = 'ok'
+              } catch { $modWrite = 'threw: ' + $_.Exception.Message }
               try { $proc.Kill($true) } catch { try { $proc.Kill() } catch { } }
               try { $proc.WaitForExit(10000) | Out-Null } catch { }
               Say "the wait expired at 300 s; the child was killed, so this is 'no answer', not 'a clean exit'"
@@ -686,6 +846,7 @@ jobs:
               $stderr = "process start threw: $startThrew"
             }
           }
+          if ($modStatus -eq 'not attempted') { $modStatus = 'no snapshot: the process exited before the deadline' }
           Say "start threw: $(Esc $startThrew)"
           Say "pipe read threw: $(Esc $readThrew)"
           Say "process created=$($procPid -ne 0) pid=$procPid exit=$exit timedOut=$timedOut"
@@ -791,13 +952,33 @@ jobs:
               $tpaWinui = 'yes'
             }
           }
-          $clrSeen = Test-Path $clrLog
+          # ---- instrument B: existence, size, readability and digest, as separate facts ----------------
+          # `0 bytes` used to be one value standing for two findings: the file was never created, and the
+          # file was created and left empty. They mean different things about the runtime, so they are
+          # recorded apart, and a failure of the collector is a third thing again.
+          $clrSeen = $false
+          $clrObserve = 'ok'
+          try { $clrSeen = [bool](Test-Path $clrLog) } catch { $clrObserve = 'observation failed: ' + $_.Exception.Message }
           $clrBytes = 0
+          $clrState = 'absent'
+          if ($clrObserve -ne 'ok') { $clrState = 'not_observed' }
+          elseif ($clrSeen) { $clrState = 'empty' }
+          $clrReadable = 'not attempted'
+          $clrSha = 'not attempted'
+          $clrCollection = 'not performed'
+          $clrObservedAt = (Get-Date).ToString('O')
           $clrLines = @()
           $clrWinui = 'none'
           $clrLast = 'no log'
           if ($clrSeen) {
-            try { $clrBytes = (Get-Item $clrLog).Length } catch { }
+            try { $clrBytes = (Get-Item $clrLog).Length } catch { $clrState = 'unreadable' }
+            if ($clrState -eq 'empty' -and $clrBytes -gt 0) { $clrState = 'populated' }
+            try { $null = (Get-Content $clrLog -TotalCount 1); $clrReadable = 'yes' } catch { $clrReadable = 'no' }
+            if ($clrReadable -eq 'no') { $clrState = 'unreadable' }
+            $clrCollection = 'ok'
+            if ($clrReadable -eq 'yes' -and $clrBytes -gt 0) {
+              try { $clrSha = (Get-FileHash $clrLog -Algorithm SHA256).Hash } catch { $clrSha = 'unavailable'; $clrCollection = 'hash failed: ' + $_.Exception.Message }
+            }
             try {
               $clrLines = @((Select-String -Path $clrLog -Pattern 'Microsoft\.WinUI', 'WindowsAppRuntime',
                              'Could not load', 'File not found' |
@@ -814,7 +995,8 @@ jobs:
           $clrLastEsc = Esc $clrLast
           $clrSays = 'CoreCLR wrote no startup log, so the runtime was never launched and the wait is inside hostfxr'
           if ($clrSeen -and $clrBytes -gt 0) { $clrSays = 'CoreCLR was launched and logged; the wait is after the handover' }
-          Say "coreclr log: exists=${clrSeen} bytes=${clrBytes} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
+          Say "coreclr log: exists=${clrSeen} state=${clrState} bytes=${clrBytes} readable=${clrReadable} sdk-lines=${clrWinui}; ${clrSays}; last=${clrLastEsc}"
+          Say "instrument control: build=${ctrlBuild} marker=${ctrlMarker} exit=${ctrlExit} log-instrument=${logInstrument} child-log=${ctrlChildClrState} parent-log=${ctrlClrState} modules-coreclr child=${ctrlChildCoreclr} parent=${ctrlParentCoreclr} modules-at-deadline=${modCoreclr}/${modStatus}; negatives native=${nativeExit} missing=${missingExit}"
           Say "corehost managed: lines=${managedCount} winui-in-tpa=${tpaWinui} last=${managedLastEsc}"
           $corehostHandover = 'no managed line in the trace at all'
           if ($managedCount) { $corehostHandover = $managedLast }
@@ -846,12 +1028,54 @@ jobs:
             corehost_managed_count = $managedCount
             corehost_tpa_winui = $tpaWinui
             coreclr_log = $clrLog
+            coreclr_log_exists = [bool]$clrSeen
+            coreclr_log_state = $clrState
+            coreclr_log_readable = $clrReadable
+            coreclr_log_sha256 = $clrSha
+            coreclr_log_observed_at = $clrObservedAt
+            coreclr_log_collection_status = $clrCollection
+            coreclr_log_observation = $clrObserve
             coreclr_log_bytes = $clrBytes
             coreclr_sdk_lines = $clrWinui
             coreclr_last = ('' + $clrLast).Substring(0, [Math]::Min(400, ('' + $clrLast).Length))
             corehost_winui_named = $winuiNamed
             corehost_managed_last = ('' + $managedLast).Substring(0, [Math]::Min(400, ('' + $managedLast).Length))
             corehost_sdk_lines = @($sdkLines | ForEach-Object { ('' + $_).Substring(0, [Math]::Min(240, ('' + $_).Length)) })
+            deadline_ms = 300000
+            launch_at = $launchAt
+            deadline_at = $deadlineAt
+            exited_before_deadline = (-not $timedOut)
+            child_modules_status = $modStatus
+            child_modules_total = @($modNames).Count
+            child_modules_coreclr = $modCoreclr
+            child_modules_hostfxr = $modHostfxr
+            child_modules_hostpolicy = $modHostpolicy
+            child_modules_appsdk = $modAppsdk
+            child_modules_snapshot = @($modRows)
+            child_modules_file = 'build/pc5-home/modules-at-deadline.json'
+            child_modules_write = $modWrite
+            control_project_build = $ctrlBuild
+            control_id = $controlId
+            control_exit = ('' + $ctrlExit)
+            control_marker = $ctrlMarker
+            control_pid = $ctrlPid
+            control_framework = $ctrlFramework
+            control_record_read = $ctrlRead
+            control_child_coreclr = $ctrlChildCoreclr
+            control_parent_coreclr = $ctrlParentCoreclr
+            control_parent_modules = $ctrlParentModules
+            control_child_clr_log = $ctrlChildClrState
+            control_parent_clr_log = $ctrlClrState
+            control_parent_clr_log_bytes = $ctrlClrBytes
+            control_log_instrument = $logInstrument
+            control_tpa_entries = $ctrlTpa
+            control_threw = ('' + $ctrlThrew)
+            control_stderr = ('' + $ctrlStderr)
+            control_build_tail = ('' + $ctrlBuildTail)
+            dotnet_path = $dotnetPath
+            dotnet_version = $dotnetVersion
+            negative_native_exit = ('' + $nativeExit)
+            negative_missing_exit = ('' + $missingExit)
             marker            = $marker
             start_threw     = $startThrew
             read_threw      = $readThrew
@@ -966,6 +1190,8 @@ jobs:
             app/src/PC5.App/bin
             build/app-trx/core-windows.trx
             build/app-windows-evidence.json
+            build/pc5-home
+            build/startup-control/PC5.StartupControl.dll
             build/logs
           if-no-files-found: warn
           retention-days: 30

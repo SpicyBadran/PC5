@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- PC5's positive control for the startup investigation, and deliberately NOT part of the
+       application. It exists so that one question can be answered without asking PC5 anything:
+       can this runner start a managed program, enter its entry point, and let the CI step observe
+       the result through the same three instruments the launch step uses on PC5.exe — a managed
+       marker, a CoreCLR startup log, and a module list read from outside the process?
+
+       It targets plain net8.0 and references no package, so a `dotnet build` of it needs nothing
+       the runner's SDK does not already have. It is not in PC5.sln and not built by `make app`;
+       only the Windows workflow's launch step builds it, and only to have something known-good to
+       measure. Placed under tools/ so the application's structural gates, which walk app/, do not
+       read a diagnostic fixture as product code. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Pc5.Tools.StartupControl</RootNamespace>
+    <AssemblyName>PC5.StartupControl</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>
