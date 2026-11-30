@@ -23,8 +23,10 @@ namespace Pc5.Core.RealGuest.Tests;
 /// <para>
 /// <b>There is no skip in this file.</b> A run without the emulator, without the image, or without
 /// <c>PC5_REAL_GUEST=1</c> fails, because a test that quietly skips on the one host built to execute it is
-/// how a pipeline ends up green over an experiment that never happened. The <c>RealGuest</c> trait keeps
-/// these cases out of the portable job, which has no emulator and claims nothing about one.
+/// how a pipeline ends up green over an experiment that never happened. Isolation is by project rather than
+/// by filter: this assembly is referenced by nothing and is built only by the <c>real-guest</c> job, so the
+/// portable and Windows jobs never see these cases and cannot be made red — or quietly skipped — by them.
+/// The <c>RealGuest</c> trait stays for a person who wants to run one case by hand.
 /// </para>
 /// </summary>
 public sealed class RealGuestBootTests
