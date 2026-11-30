@@ -6546,8 +6546,11 @@ wanted, so the refusal is the evidence.
 
 **What this section does not claim.** No ceiling moved, and no guest was started by `PC5.exe`: it ran headlessly on
 both twins, exited 0, opened no window, and its own run line says `no guest of any kind ran here`. `UEFI boot under genuine OVMF` passed on both twins
-(`141758806097`, `141758838980`); `build and verify` at `3e71258ab` was still running while this section was written
-and is recorded as unresolved, not green.
+(`141758806097`, `141758838980`), and `build and verify` at `3e71258ab` concluded **green** in 24 m 22 s
+(09:40:05 → 10:04:27) after this section was drafted — the first head in three with the whole `build`
+workflow green. Its PR twin's copy of the same job was **cancelled** at 10:06:10 by a later push to the
+branch, 118 s after the push run's finished, so one twin is a measurement and the other is a timing
+accident, and only the first is filed as a verdict.
 `E2` is the harness's at `c01ef9e`, re-derivable from four filed bundles; `E3` is unreached; the application stays
 `application-builds (E1)`. Both failures this section describes are about the record — a message argument and a path
 list — and neither touches what the product does.

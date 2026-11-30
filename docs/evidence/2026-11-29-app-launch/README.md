@@ -1940,8 +1940,10 @@ windows PR   46391801644  the same two causes on both hosts (42 s, 10 s, 205 s)
 build  push 46391793376   real-guest success 130 s, filing success 11 s → 8db62e2; build + UEFI cancelled at 337 s
 windows push 46392638598  all four jobs success at 3e71258ab: `88 of 88 tests passed (0 skipped)`
 windows PR   46392650082  the same, four jobs, 8 s / 38 s / 215 s / 7 s
-build  push 46392639067   real-guest success 123 s, UEFI success, filing success 8 s → 9da7f6e
-                           build and verify still running when Entry 54 was written
+build  push 46392639067   all four jobs success: real-guest 123 s, UEFI 14 m, build and verify 24 m 22 s,
+                           filing 8 s → 9da7f6e
+build  PR   46392650085   real-guest and UEFI success, filing skipped, and `build and verify` CANCELLED
+                           at 10:06:10 by a later push — 118 s after its twin's identical job finished
 build  PR   46392650085   real-guest success 120 s, filing SKIPPED (push-only)
 ```
 
@@ -2006,8 +2008,7 @@ bytes, `excluded` holds only the two empty `build.err` files, and `absent` holds
 **What did not move.** No ceiling, and no guest started by `PC5.exe`: it ran headlessly on both twins, exited 0,
 opened no window. `E2` remains the harness's at `c01ef9e`, re-derivable from four filed bundles; `E3` is
 unreached; `M23` and `M24` stay `in_progress`; this record's `level` stays `application-builds (E1)`; and
-`build and verify` at `3e71258ab` was still running while this entry was written, so it is filed as unresolved
-rather than as green. Both reds this entry describes are about the record — a message argument and a `git add`
+`build and verify` at `build and verify` at `3e71258ab` was still running when this entry was drafted, and it concluded green 24 m 22 s later — the first head in three with the whole `build` workflow green, and the PR twin's copy of the same job was cancelled 118 s after that, which is a race with a push and not a verdict. Both reds this entry describes are about the record — a message argument and a `git add`
 path list — and neither touches what the product does, which is the difference between a cycle that failed and a
 cycle that was wrong.
 
