@@ -1620,12 +1620,13 @@ jobs:
             foreach ($problem in @($errors)) {
               if ($null -eq $problem) { continue }
               $where = '{0}:{1}' -f $problem.Extent.StartLineNumber, $problem.Extent.StartColumnNumber
-              $problems += "step $index at $where -- $($problem.Message)"
+              $shown = ($script -split "`r?`n")[ $problem.Extent.StartLineNumber - 1 ]
+              $problems += "step $index at $where -- $($problem.Message) -- text: $shown"
             }
           }
           if ($problems.Count -gt 0) {
             foreach ($problem in $problems) {
-              "::error::parse failure in this job''s own script: $problem"
+              "::error::parse failure in this job's own script: $problem"
               $problem | Add-Content -Path $notes
             }
             "::error::this job ends here rather than running a script the host cannot parse, because the " +
@@ -1885,8 +1886,20 @@ jobs:
               "what the record says and no guest should be started from it"
             exit 1
           }
-          $record = Get-Content -Raw (Join-Path $root 'build/guest/guest-evidence.json')
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "record_sha256=$((Get-FileHash -Algorithm SHA256 (Join-Path $root 'build/guest/guest-evidence.json')).Hash.ToLowerInvariant())"
+          $recordPath = Join-Path $root 'build/guest/guest-evidence.json'
+          $record = Get-Content -Raw -LiteralPath $recordPath
+          # Computed once, in PowerShell, and then used twice. It used to be an interpolation of this step's
+          # own output inside the step's own notice. A step cannot read an output it has not written yet, and
+          # the platform does not fail a workflow over an expression it cannot resolve: it passes the
+          # un-substituted expression text through to the shell, where the leading dollar-brace opens a
+          # malformed variable reference and the whole script stops parsing. Run `46459142100` is that
+          # story, and this job's own parse gate is what turned it into a four-minute diagnosis with a line
+          # and a column. No example of the sequence is quoted here, including in this comment: comment lines
+          # inside a run block are script text, and the job's gates scan script text.
+          # Run `46459142100` is that story, and this job's own parse gate is what made it a four-minute
+          # diagnosis with a line and a column instead of a mystery.
+          $recordSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $recordPath).Hash.ToLowerInvariant()
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "record_sha256=$recordSha"
           # The record nests the marker, and `json.dumps(..., indent=2, sort_keys=True)` writes it as `"nonce": "…"`
           # inside a `"marker"` object -- there is no dotted key in the file, and a regex for one matches nothing.
           $nonce = ([regex]::Match($record, '"nonce":\s*"([0-9a-f]{32})"')).Groups[1].Value
@@ -1896,7 +1909,7 @@ jobs:
             exit 1
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "nonce=$nonce"
-          "::notice::image built and re-checked; record ${{ steps.image.outputs.record_sha256 }}"
+          "::notice::image built and re-checked; record sha256 $recordSha"
 
       - name: The three PC5 homes, written as data and not by clicking
         shell: pwsh

@@ -932,6 +932,22 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **A step read its own output, the platform handed the expression text to the shell, and the job's own new parse
+  gate caught it.** `46459142100` (push) and `46459155506` (PR) at `56f8556cb` failed in
+  `Parse every PowerShell step of this job…` — not with a provisioning complaint and not silently: the gate ran,
+  called the runner's parser over each of the job's scripts, and filed
+  `parse failure in this job's own script: step 7 at 31:50 — Use \`{\` instead of \`${\` in variable names`, which is
+  what a `::notice::` line in the image step became after it interpolated `steps.image.outputs.record_sha256`
+  inside its own step. An expression GitHub cannot resolve is not a workflow error: the raw text goes to the shell,
+  and a leading dollar-brace there is a malformed variable reference that stops the whole block from parsing. In an
+  `if:` the same mistake is quieter and worse, because empty evaluates false and the step just never runs. The
+  interpolation is gone — one PowerShell variable, computed once, used by both the `GITHUB_OUTPUT` line and the
+  notice — and `WiringTests` gained `test_no_run_block_reads_an_output_that_cannot_exist_yet`, which requires every
+  `steps.<id>.(outputs|conclusion|outcome)` a step reads, in its script or its condition, to name an id written by
+  an *earlier* step of the same job. It reports exactly one hit on `git show 56f8556:…` and none here; the class is
+  15 cases and `record.json` recomputed the list. The artifact step succeeded for the first time, because
+  `refusals.txt` was there to carry, which is the §82 fix doing its job.
+
 - **An apostrophe ended a PowerShell string, so the step never started, and the run reported a bare exit code.**
   The first provisioning step of `app-guest-boot` at `aacc214` (`46456886621` push, `46456903427` PR, both
   `failure`) printed no `::error::` and left no file behind, because its script contained

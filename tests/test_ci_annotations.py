@@ -345,6 +345,78 @@ class WiringTests(unittest.TestCase):
                       "hex digits, which distinguishes builds but cannot prove a copy is this build")
         self.assertIn("launch.sha256", body, "and it must read the field the record actually files")
 
+    def test_no_run_block_reads_an_output_that_cannot_exist_yet(self):
+        """Run `46459142100`: a step interpolated its own `outputs.*`, and an unresolved expression is not an error.
+
+        The platform passes the expression through as *text* when it cannot resolve it, which is how a notice line
+        in the middle of the guest job ended up handing the literal dollar-brace-brace to PowerShell: `${` opens a
+        variable reference, the block stops parsing, and no statement in the step runs. The rule is therefore not
+        "avoid a syntax you dislike" but a fact about the run order, and it generalises past the one bug: every
+        `steps.<id>.(outputs|conclusion|outcome)` a step reads — in its `run:` script or in its own `if:` — must
+        name an `id` that an *earlier* step of the same job set. A step reading its own output resolves to
+        nothing by construction, and so does a step reading a later one.
+
+        Line-based rather than YAML-parsed, for the same reason as the job-graph gate: `tests/` may not import
+        `yaml`, and this file's indentation is fixed by the gates over it.
+        """
+        text = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        # One walk, with the source line of every script line remembered, so a failure names a line a reader
+        # can open rather than a step name they have to go and search for.
+        steps2, job2, cur2 = [], None, None
+        for n, raw in enumerate(text.splitlines(), 1):
+            line = raw.rstrip("\r")
+            top = re.match(r"^  ([a-z][a-z0-9-]*):$", line)
+            if top:
+                job2, cur2 = top.group(1), None
+                continue
+            if job2 is None:
+                continue
+            named = re.match(r"^      - name: (.*)$", line)
+            if named:
+                cur2 = {"job": job2, "name": named.group(1).strip(), "id": None, "script": "", "cond": "",
+                        "where": {}}
+                steps2.append(cur2)
+                continue
+            if cur2 is None:
+                continue
+            ident = re.match(r"^        id:\s*([A-Za-z0-9_-]+)\s*$", line)
+            if ident:
+                cur2["id"] = ident.group(1)
+                continue
+            cond = re.match(r"^        if:\s*(.*)$", line)
+            if cond:
+                cur2["cond"] += cond.group(1) + "\n"
+                continue
+            if re.match(r"^        run: \|\s*$", line):
+                cur2["in_run"] = True
+                continue
+            if cur2.get("in_run"):
+                if line.strip() and (len(line) - len(line.lstrip())) < 10:
+                    cur2["in_run"] = False
+                else:
+                    cur2["script"] += line + "\n"
+                    cur2["where"][len(cur2["script"].splitlines())] = n
+
+        by_job: dict[str, list] = {}
+        for st in steps2:
+            by_job.setdefault(st["job"], []).append(st)
+        bad = []
+        for job_name, group in by_job.items():
+            for index, st in enumerate(group):
+                defined = {g["id"] for g in group[:index] if g["id"]}
+                for source, offset in (("script", st["script"]), ("if", st["cond"])):
+                    for m in re.finditer(r"steps\.([A-Za-z0-9_-]+)\.(?:outputs|conclusion|outcome)", offset):
+                        target = m.group(1)
+                        if target not in defined:
+                            own = "its own id" if target == st["id"] else "not written by any earlier step"
+                            bad.append(f"line {st['where'].get(offset.count(chr(10), 0, m.start()) + 1, '?')} "
+                                       f"of job `{job_name}` (step `{st['name'][:40]}`) reads "
+                                       f"`steps.{target}.…`, which is {own}")
+        self.assertEqual([], bad,
+                         "an expression that cannot resolve is not a workflow error: its text is passed to the "
+                         "shell (or to the `if:` evaluator, which is worse, because empty means `false` and the "
+                         "step simply does not run)")
+
     def test_the_deliverable_assertion_can_fail_and_is_readable(self):
         # M23's title is the deliverable, so the step that checks it must be able to fail the job and
         # must file the fact in the one channel a reviewer can always read. A 10 MB artifact is not

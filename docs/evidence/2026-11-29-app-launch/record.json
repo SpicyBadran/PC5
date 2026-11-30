@@ -2401,12 +2401,13 @@
     },
     {
       "gate": "tests/test_ci_annotations.py::WiringTests",
-      "cases": 14,
+      "cases": 15,
       "case_names": [
         "test_every_dotnet_build_step_is_annotated",
         "test_every_dotnet_step_runs_where_the_global_json_binds",
         "test_multiline_commands_are_continuations_not_new_statements",
         "test_no_host_path_is_baked_into_the_project",
+        "test_no_run_block_reads_an_output_that_cannot_exist_yet",
         "test_the_annotation_reads_only_keys_the_record_has",
         "test_the_app_builds_with_a_discovered_msbuild_not_a_hardcoded_one",
         "test_the_deliverable_assertion_can_fail_and_is_readable",
@@ -2419,7 +2420,7 @@
         "test_the_windows_job_cannot_be_erased_by_the_portable_one"
       ],
       "host": "python3, no .NET, no Windows runner — the workflow's text is the fixture",
-      "verdict": "the job graph and the annotation channels a reviewer can actually read, plus the width rule run `46416934222` was the evidence for: a consumer of `app-hashes.txt` may compare no more digits than the producer records, and must name `app-windows-evidence.json` as the source carrying the whole digest. The new case was checked against the pre-fix workflow text and fails it, which is the only reason a gate over YAML is worth having."
+      "verdict": "the job graph and the annotation channels a reviewer can actually read, plus two width/order rules that runs `46416934222` and `46459142100` were the evidence for: a consumer of `app-hashes.txt` may compare no more digits than the producer records and must name `app-windows-evidence.json` as the source of the whole digest; and no step may read a `steps.<id>.` context that no *earlier* step of the same job wrote, because an unresolved expression is not a workflow error -- its text reaches the shell, where it stops the script from parsing. Both cases were checked against the commits that carried the bugs and fail there, so neither is a caption for the current file."
     }
   ],
   "not_proven": [

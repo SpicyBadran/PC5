@@ -2186,4 +2186,27 @@ this file is true.
 application's own execution path was not exercised and nothing about it is disconfirmed either. `E2` stays the
 harness's at `c01ef9e` (now re-derivable from nine verify-clean bundles, newest `aacc21406` from run
 `46456886561`), `PC5.exe` stays `application-builds (E1)`, and `M23`/`M24` stay `in_progress`.
+## Entry 58 — the job's own parse gate caught the job's own next bug, which was a step reading its own output: `46459142100` / `46459155506` at `56f8556cb`
+
+**One paragraph, because the launch path is untouched and the finding is about a channel.** The third attempt at
+`app-guest-boot` failed in `Parse every PowerShell step of this job before letting any of them run`, and — unlike
+Entries 56 and 57 — failed with a sentence: `parse failure in this job's own script: step 7 at 31:50 -- Use \`{\`
+instead of \`${\` in variable names`. The offender was the image step's closing notice interpolating
+`steps.image.outputs.record_sha256`, an output of the step doing the interpolating; GitHub resolves nothing and
+passes the expression through as text, and PowerShell stops parsing on the leading dollar-brace. The gate that
+§83's entry added, written the cycle before, is what turned that into four minutes instead of another invisible red,
+and the refusal log the same cycle added is why the upload step succeeded for the first time.
+
+**What changed because of it.** The interpolation is gone (one PowerShell variable, computed once, feeding both
+`GITHUB_OUTPUT` and the notice), and the *class* is now gated: `WiringTests` (15 cases) refuses any step that reads
+a `steps.<id>.(outputs|conclusion|outcome)` no earlier step of the same job wrote — including inside `if:`, where
+the same mistake resolves to empty, which means `false`, which means a step that existed to collect evidence simply
+does not run. Verified against `git show 56f8556:…` (one hit, the line above) and against this tree (none).
+`record.json`'s entries for `WiringTests` and `LaunchEvidenceTests` were both recomputed by the gates' own regexes.
+
+**What this record still has no answer to.** The application-owned guest lifecycle: provisioning never began, so no
+emulator was named, no image was built, and neither the shipped-default control nor the PS5-material control ran.
+`PC5.exe` remains `application-builds (E1)`; `E2` remains the harness's at `c01ef9e`, re-derivable from the ten
+verify-clean bundles in `docs/evidence/real-guest/`; `M23`/`M24` stay `in_progress`; and the interactive-desktop
+procedure in `docs/engineering/WINDOWS_VALIDATION.md` is still the only way a window is ever certified.
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

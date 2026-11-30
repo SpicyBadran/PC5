@@ -6727,3 +6727,41 @@ metagate that has caught this class of thing three times now.
 still never reached the steps that could find out. The ceiling for the shipped application stays
 `application-builds (E1)`; `E2` is the harness's at `c01ef9e`, re-derivable from the nine verify-clean bundles in
 `docs/evidence/real-guest/`; `E3` is unreached; `M23`/`M24` stay `in_progress`; PR #55 stays open.
+
+## 84. The parse gate did its job on the commit that added it, and the bug it caught was a step reading its own output: `46459142100` / `46459155506` at `56f8556cb`
+
+**What the run said, in one line.** `app-guest-boot` failed at step 4 — the parse gate added in §83 — and this time
+the job *told* the reader why: `parse failure in this job's own script: step 7 at 31:50 -- Use \`{\` instead of
+\`${\` in variable names.`, followed by the job's own sentence about ending rather than running a script the host
+cannot parse, and by `Process completed with exit code 1`. Compare §83, where the same class of defect produced one
+bare exit code and a red herring about missing files. Both twins agree (`46459142100` push, `46459155506` PR;
+`app-windows` success on both), every step after the gate is `skipped`, and the upload step **succeeded** — because
+the gate wrote its refusal into `build/guest-boot/refusals.txt`, the file the previous cycle added for exactly this
+reason. A job that fails loudly about the right thing in four minutes is worth more than a job that fails quietly in
+four runs, and the difference is measurable in this file: three cycles, three different workflow defects, each one
+named by a channel that survives the log being unreachable (EXP-T).
+
+**The defect, generalized.** The image step's closing notice interpolated `steps.image.outputs.record_sha256` — a
+step reading the output of *itself*, which cannot exist yet. Nothing in Actions rejects that: an expression it
+cannot resolve is passed through as text, so PowerShell received a literal `${` and refused the block. The fix is
+three lines (`$recordSha`, computed once, feeding both `GITHUB_OUTPUT` and the notice); the *rule* is what went into
+`test_ci_annotations.py::WiringTests` as `test_no_run_block_reads_an_output_that_cannot_exist_yet`: every
+`steps.<id>.(outputs|conclusion|outcome)` a step reads — in its `run:` script **or in its own `if:`** — must name an
+id written by an earlier step of the same job. The `if:` half is the reason the gate is worth having beyond this
+bug: a condition that resolves to empty is not an error either, it is `false`, and a step whose job was to collect
+evidence would simply not run, which is the silence this repository has been paying to eliminate since `EXP-N`.
+Checked both ways: one hit on `git show 56f8556:.github/workflows/windows-app.yml` (line 1899, `which is its own
+id`), none on this tree, across both jobs and 13 steps.
+
+**Local totals.** `Ran 1628 tests in 131.229s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make
+targets`, `CITATIONS OK: 263 commit reference(s) across 11 documents`, `PRESENTATION OK`, `BRAND OK`,
+`PSM conformance: 261/261`. `WiringTests` is 15 cases and `LaunchEvidenceTests` 29, both recomputed into
+`record.json` by the gates' own regexes.
+
+**What this section does not claim, and what the next one must answer.** No step of the guest experiment has
+executed yet: no emulator was named, no kernel was fetched, no image was built, `PC5.exe` started no guest, and the
+shipped default and PS5-material controls never ran. Three consecutive failures, all in the job, all of a different
+kind — a consumer's assumption about a file format, a quote in a string, and a self-reference in an expression — and
+none of them is evidence about the application. The ceiling is unchanged: `application-builds (E1)` for `PC5.exe`,
+`E2` the harness's at `c01ef9e` (ten verify-clean bundles now re-derive it), `E3` unreached, `M23`/`M24`
+`in_progress`.
