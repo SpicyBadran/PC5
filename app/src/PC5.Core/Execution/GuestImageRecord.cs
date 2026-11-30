@@ -138,14 +138,18 @@ public static class GuestImageRecordReader
     /// truncated or hostile file is a refusal with a reason, because the caller is a user-facing application and
     /// "unparsable" and "unsupported" are different answers for the person reading the window.
     /// </summary>
+    /// <summary>The refusal for an unset `guestImageRecord`, hoisted because a constant array argument is what
+    /// CA1861 reports and because the sentence is the same on every call.</summary>
+    private static readonly string[] NoRecordNamed =
+    {
+        "no image record was named: set guestImageRecord to the guest-evidence.json a build wrote",
+    };
+
     public static GuestImageLoadResult TryLoad(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            return Refused(path, new[]
-            {
-                "no image record was named: set guestImageRecord to the guest-evidence.json a build wrote",
-            });
+            return Refused(path, NoRecordNamed);
         }
 
         if (!File.Exists(path))

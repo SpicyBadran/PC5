@@ -6294,7 +6294,9 @@ Every case in that number is a Python gate reading a tree; there is no `dotnet`,
 workspace, so the C# that moved and the C# that was added — `app/src/PC5.Core/Execution/{GuestSession,GuestEngineFactory,GuestImageRecord,UnsupportedBackend}.cs`,
 `app/src/PC5.Core/Diagnostics/GuestSessionRecord.cs`, `app/src/PC5.App/Diagnostics/GuestBootRun.cs` — has been read,
 brace-balanced and reasoned about, and never compiled. That is stated first because it is the difference between a
-record and a promise, and §76's `c01ef9e` stays the newest measurement of anything about a guest.
+record and a promise, and §76's `c01ef9e` stays the newest measurement of anything about a guest. *Superseded two
+hours later by §78, in the same cycle:* the moved Core and the rewired runner built on both hosted platforms, and
+the one thing that did not build was a three-argument `Assert.Equal` in `PC5.Core.Tests`.
 
 **The reason for the move, in the shape of the bug it removes.** `GuestSession` was written into `PC5.App` taking a
 `HostComposition`, and the consequence is worth spelling out: `PC5.Core.RealGuest.Tests` — the only project that
@@ -6342,10 +6344,11 @@ evidence-bundle: self-test OK: filing, binding, tamper refusal and the nothing-t
 and its tamper case is the one to read if the tool's purpose is unclear — `verify` fails with
 `files/extra.txt: present in the directory and not in the manifest` on a file the manifest does not list, because a
 bundle that cannot notice an addition cannot notice a substitution. `docs/evidence/real-guest/` does not exist in
-this tree: the new `file-guest-evidence` job (`needs: real-guest`, `contents: write`, `if: github.event_name ==
-'push'`) creates it from a hosted run's artifact, filing through `tools/progress_record.py commit --apply` so the
-evidence-marker guard sees it. Handwriting a bundle would be the substitution the tool refuses, so this cycle files
-the tool and stops.
+this tree as §77 was written: the new `file-guest-evidence` job (`needs: real-guest`, `contents: write`,
+`if: github.event_name == 'push'`) creates it from a hosted run's artifact, filing through
+`tools/progress_record.py commit --apply` so the evidence-marker guard sees it. Handwriting a bundle would be the
+substitution the tool refuses, so §77 files the tool and stops — and §78 files what the job then did, which is the
+directory existing at `704f3defc` with 19 members and verifying in this sandbox.
 
 **Two gates corrected while they were open.** `test_tools.py`'s writer check had re-searched the workflow for the
 literal `contents: write` and reported the first match's owner — the release grant, on both grants — so the new
@@ -6363,3 +6366,56 @@ harness at `c01ef9e` and to nothing else; `E3` is unreached; the application's r
 `application-builds (E1)`; and the 26 `EmulatedGuestBackendTests` cases the structure gate now enumerates are 26
 cases *written*, of which the ones that need an emulator still run only where one is provisioned.
 
+
+## 78. The bundle a hosted job filed, read back from the tree by the sandbox that could never read the artifact: `46380934160` / `46380942560` at `704f3defc`
+
+**The measurement this repository could not make until now: `19 member(s), verdict e2_earned=True (11/11 criteria met)`.**
+`python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/704f3defc` exits 0 in this workspace.
+Every one of those 19 files was written by the `real-guest` job at `704f3defc`, committed by `file-guest-evidence`
+as `0ea6b68`, and the verifier's work is a recompute: a sha256 per member against the manifest, and a refusal on
+anything in the directory the manifest does not list. What was missing before §76 is not that the verdict was wrong
+— it was right, and the step table said so — but that *nothing outside the runner could re-derive it*. Now the
+primary text of both boots is in the tree, in a directory `make check` covers.
+
+**What a compiler said about §77's code, which is the sentence §77 had to leave unwritten.** `PC5.Core` built on
+Linux (`Real emulator guest integration` and `build and verify` green on both twins) and `PC5.exe` built on Windows
+(step `Build PC5.exe` = success), so the moved `GuestSession`, `GuestEngineFactory`, `GuestImageRecord`,
+`UnsupportedBackend` and `GuestSessionRecord` compile, and the shared-session rewiring of `--guest-boot` compiles
+with them. The single error was in a test file and was mine: `app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs`
+`CS1503: Argument 3: cannot convert from 'string' to 'System.Func<int, int, bool>'`, produced by
+`Assert.Equal(1, machine.History.Count(…), "the failure is recorded once, …")` — this xunit's three-argument `Equal`
+takes a *comparer*, not a message. It reddened `Unit tests` on both `windows app` twins (`46380942342`,
+`46380934169`) and touched nothing else: `real-guest` compiles `PC5.Core.RealGuest.Tests`, reported
+`Passed! - Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 20 s`, and stayed green while a sibling project in
+the same repository did not build. Read that pair as the shape it is — a suite can be green because the job's
+projection is narrow — and note that what made the narrowness legible rather than reassuring is that each job names
+the project it compiles.
+
+**The three analyzer findings on new files are fixed here** (`CA1068`, `CA1869`, `CA1861`, quoted verbatim in
+`build/guest/boot-1/run.log`, which is one of the 19 members, so the warnings that shaped the fix are filed beside
+the fix), and the pre-existing ones stay: `app/Directory.Build.props` sets `TreatWarningsAsErrors` to `false`, and a
+tree that quiets a build by editing the setting instead of the code has stopped measuring something.
+
+**One rule §77 recorded as right and §78 corrects.** The bundler excluded empty members with the reason
+`empty (…)`, and `0ea6b68`'s manifest duly lists `emulator_after (qemu-after.txt)`. For `build.err` that reading is
+correct — an empty stderr is the absence of a refusal. For the post-stop process list it is backwards: an empty
+`qemu-after.txt` *is* the finding (`shutdown_classified_and_clean` → `leftover processes: 0`), and excluding it
+makes "nothing survived" indistinguishable from "nobody looked". `KEEP_IF_EMPTY = frozenset({"emulator_after"})` is
+the fix, with the tool's `self-test` and a thirteenth case holding the two empty files apart. The filed manifest is
+not amended: a bundle is bytes bound to the run that wrote them, and rewriting one to agree with a newer version of
+its own writer is the substitution the tool exists to refuse.
+
+**The skip that was the point: `test_every_filed_bundle_in_the_repository_verifies` ran, and passed.** §77's case list
+starts at `Ran 1618 tests … OK (skipped=142)`; after the filing commit the same command reports
+`Ran 1619 tests in 121.409 s` / `OK (skipped=141)` — one case added (the empty-witness rule) and one skip
+*removed*. The removed skip is the interesting half: that case globs `docs/evidence/real-guest/*/bundle.json` and
+re-runs `verify --bundle` on each, and it had been written to skip while the directory did not exist, with the
+reason in its own text — "the day it disappears the evidence is in the tree". It disappeared. The tree's checks now
+re-hash a real guest run's bytes on every host that runs `make check`, which is the property the artifact channel
+could never provide, because an artifact is only as available as the blob host that serves it.
+
+**What this section does not claim.** No guest ran because of anything here; the boot it describes is
+`46380934160`'s own, granted at §76 and now re-readable. `PC5.exe` has still never started one: the session compiles
+on both platforms and has been executed by neither, because no hosted job opens a window and `--guest-boot` was not
+a step in either twin. `E2` stays where `c01ef9e` put it, `E3` is unreached, and the application's ceiling stays
+`application-builds (E1)`.

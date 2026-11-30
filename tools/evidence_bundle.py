@@ -83,6 +83,13 @@ PER_BOOT_MEMBERS: tuple[tuple[str, str, str], ...] = (
 )
 
 
+#: Members whose emptiness *is* the measurement, filed even at zero bytes. `qemu-after.txt` is the process list
+#: taken after the stops, and an empty one is the orphan check answering "nothing was left running"; a manifest
+#: that reports it as *excluded* hides the only shape in which that question has a good answer. The run at
+#: `704f3defc` (job `46380934160`) filed it that way, which is how the rule was found wanting.
+KEEP_IF_EMPTY = frozenset({"emulator_after"})
+
+
 def log(message: str) -> None:
     print(f"evidence-bundle: {message}", flush=True)
 
@@ -128,9 +135,10 @@ def collect(run_dir: Path) -> tuple[dict[str, dict], list[str], list[dict]]:
             rel = path.relative_to(run_dir).as_posix()
             name = f"{key}/{path.name}" if rel.startswith("..") else rel
             size = path.stat().st_size
-            if size == 0:
+            if size == 0 and key not in KEEP_IF_EMPTY:
                 # An empty file is a fact about the run — `build.err` is empty on every successful boot — and
-                # filing an empty member says less than excluding it with the reason for its absence.
+                # filing an empty member says less than excluding it with the reason for its absence. The
+                # exception is `KEEP_IF_EMPTY`, where emptiness is the only answer the member exists to carry.
                 excluded.append({"member": name, "key": key, "reason": f"empty ({relative})"})
                 continue
             if size > MAX_MEMBER_BYTES:
@@ -301,6 +309,10 @@ def self_test() -> int:
         (run / "boot-1" / "guest-kernel").write_bytes(b"\x00" * 1024)
         (run / "boot-1" / "serial-huge.log").write_text("x" * (MAX_MEMBER_BYTES + 7), encoding="utf-8")
         (run / "boot-1" / "serial-binary.log").write_bytes(b"marker\n\x00\n")
+        # Two empties, on purpose: the orphan witness (which is the finding when it says nothing) and the builder's
+        # stderr (which is noise when it says nothing). The rule under test is which of the two gets filed.
+        (run / "qemu-after.txt").write_text("", encoding="utf-8")
+        (run / "boot-1" / "build.err").write_text("", encoding="utf-8")
         out = root / "bundle"
         code = build(argparse.Namespace(run_dir=str(run), out=str(out), run_id="1", job_id="2",
                                        commit="0" * 40, event="push", url="u"))
@@ -315,6 +327,10 @@ def self_test() -> int:
         assert "boot-1/serial-huge.log" in excluded, excluded
         assert "boot-1/serial-binary.log" in excluded, excluded
         assert "boot-1/guest-kernel" not in excluded, "a file no member names is not excluded, it is out of scope"
+        assert "boot-1/build.err" in excluded, excluded
+        after = manifest["members"].get("qemu-after.txt")
+        assert after is not None and after["bytes"] == 0, \
+            "an empty process list after the stops is the orphan check's answer, not an absence"
         assert sum(1 for m in manifest["members"].values() if m["path"] == "files/boot-1/backend.log") == 1
         assert any(a.startswith("boots") or "image_record" in a or "host_facts" in a for a in manifest["absent"]), \
             manifest["absent"]

@@ -16,6 +16,28 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Added
 
+- **A filed evidence bundle taught its own author a rule, and a compiler found the line this
+  workspace could not read.** Two changes came out of reading `docs/evidence/real-guest/704f3defc/`
+  after `file-guest-evidence` filed it. The first is `KEEP_IF_EMPTY = frozenset({"emulator_after"})`
+  in `tools/evidence_bundle.py`: the bundler excluded zero-byte members with the reason `empty (…)`,
+  which is right for a `build.err` that had nothing to refuse and backwards for the post-stop
+  process list, where `qemu-after.txt` being empty *is* the finding (`leftover processes: 0` in the
+  `shutdown_classified_and_clean` criterion). Empty witnesses are now filed and empty noise is
+  still excluded, `self-test` writes one of each and asserts they are treated differently, and
+  `test_an_empty_witness_is_filed_and_an_empty_noise_is_excluded` holds the same rule through the
+  public `build`/`verify` interface. The filed manifest at `704f3defc` is *not* amended to match the
+  newer tool — rewriting a bundle so it agrees with its writer's later version is the substitution
+  the tool exists to refuse. The second is `EmulatedGuestBackendTests.cs`: the three-argument
+  `Assert.Equal` message became a comment above the assertion, and the three analyzer findings the
+  run's own `boot-1/run.log` named on the new files were fixed rather than waved through
+  (`CA1068` — `RunAsyncCoreAsync` takes its `CancellationToken` last; `CA1869` — one cached
+  `JsonSerializerOptions` per process instead of one per record; `CA1861` — the constant refusal
+  array is a `static readonly` field). `TreatWarningsAsErrors` stays `false` in
+  `app/Directory.Build.props`, and the pre-existing warnings stay: silencing a build by editing the
+  setting would make the green tick mean less, not more. One sentence in this file's previous
+  entries also moved, because a documented command that does not parse is a documented command
+  nobody can use: `evidence_bundle.py verify` takes `--bundle`, and the prose now says so.
+
 - **The bytes behind a green guest run got a directory in the repository, and the tool that files
   them refuses to invent one.** Entry 50 filed `E2` from a step table and recorded that the 70 MB
   `pc5-real-guest-<sha>` artifact behind it was unreadable here — an artifact download redirects to
@@ -35,10 +57,14 @@ commit id is quoted for them because the commit that files them is the first thi
   (`needs: real-guest`, `contents: write`, `if: github.event_name == 'push'`, because a fork's
   pull-request token is read-only by GitHub's rule and must stay that way) downloads it and commits
   it through `tools/progress_record.py commit --apply`, so the evidence-marker guard sees every
-  commit that touches `docs/evidence/`. `tests/test_evidence_bundle.py` carries twelve cases, and
+  commit that touches `docs/evidence/`. `tests/test_evidence_bundle.py` carries thirteen cases, and
   the tool has a `self-test` that files, tampers with and refuses a bundle in a temporary
-  directory. The directory itself is still absent from this tree, and that is correct: it can only
-  be created by a hosted run of the job that files it.
+  directory. The directory could only be created by a hosted run of the job that files it, and that
+  is what happened the same cycle: run `46380934160` at `704f3defc` produced
+  `docs/evidence/real-guest/704f3defc/` and `file-guest-evidence` committed it as `0ea6b68`, so
+  `verify --bundle` on it now exits 0 here with `19 member(s), verdict e2_earned=True (11/11
+  criteria met)`. The PR twin's filing job is `skipped`, which is the `if: github.event_name ==
+  'push'` guard doing its job on a read-only fork token rather than a check that went missing.
 
 - **A guest lifecycle that needed a Windows GUI process to exist was a lifecycle no emulator could
   reach: `GuestSession`, `GuestLaunchPlan`, `GuestEngineFactory` and `GuestSessionRecord` moved from
@@ -57,9 +83,14 @@ commit id is quoted for them because the commit that files them is the first thi
   `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md` — because an application that hashed the file itself
   would turn `EmulatedGuestBackend`'s digest comparison into a tautology. Eight
   `GuestImageRecordTests` cases and two `EmulatedGuestBackendTests` cancellation cases arrived with
-  it. **None of this has been compiled or executed**: there is no `dotnet`, no `qemu` and no Windows
-  in this workspace, so the 26 cases in the latter file are a count of what is written, and the
-  ceiling for the application stays `application-builds (E1)`.
+  it. **None of this had been compiled or executed when the bullet was written** — there is no
+  `dotnet`, no `qemu` and no Windows in this workspace — and the hosted twins at the same commit
+  answered half of that: `PC5.Core` built on Linux with warnings only and `PC5.exe` built on
+  Windows, so the moved types compile; the one error was `CS1503` in a test file of mine
+  (`Assert.Equal` with a message in its third argument, which this xunit reads as a comparer), and
+  it reddened `Unit tests` on both `windows app` twins while `real-guest` stayed green at
+  `Failed: 0, Passed: 2`. The session has still never been *run*: no ceiling moved, and the
+  application stays `application-builds (E1)`.
 - **A guest booted for the first time, and what completed the boot was a progress line: the
   matcher, the payload, the builder, the decider and the reporter were all told what a completion
   is.** At `66bebb9` (jobs `141641674685` PR, `141641646091` push) §73's archive fix was confirmed

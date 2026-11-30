@@ -40,6 +40,19 @@ public static class GuestSessionRecord
     /// <summary>The marker line a reader (or a CI step) greps for, holding this record's own verdict.</summary>
     public const string ResultMarker = "pc5.guestsession.result";
 
+    /// <summary>
+    /// One options instance for the whole process, because building one per write is what CA1869 reports and
+    /// because a record written with different settings than its sibling is a record a diff has to read twice.
+    /// Nulls are dropped rather than printed as `null`: an absent `image_record` block and an
+    /// `"image_record": null` mean the same thing to a reader, and only one of them is honest about which keys
+    /// the writer had.
+    /// </summary>
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
     private static Dictionary<string, object?> Describe(ExecutionStatus status) => new()
     {
         ["state"] = status.State.ToString(),
@@ -173,11 +186,7 @@ public static class GuestSessionRecord
 
             await File.WriteAllTextAsync(
                 path,
-                JsonSerializer.Serialize(document, new JsonSerializerOptions
-                {
-                    WriteIndented = true,
-                    DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-                }) + "\n").ConfigureAwait(false);
+                JsonSerializer.Serialize(document, Options) + "\n").ConfigureAwait(false);
 
             log?.Info(
                 "ui.007",

@@ -140,6 +140,31 @@ class EvidenceBundleTests(unittest.TestCase):
         self.assertIn("empty", excluded["boot-1/build.err"])
         self.assertTrue(manifest["not_claimed"], "and the bundle says what it is not")
 
+    def test_an_empty_witness_is_filed_and_an_empty_noise_is_excluded(self) -> None:
+        """Two zero-byte files, two verdicts, and the difference is what the file is *for*.
+
+        `qemu-after.txt` is the process list taken after the emulator was stopped: empty means nothing survived,
+        which is the answer the orphan check exists to produce. `build.err` is empty whenever the builder was
+        content. Filing both as members would put noise beside the finding; excluding both would file a bundle in
+        which the good news is indistinguishable from a missed measurement — which is exactly what run
+        `46380934160` did before the rule existed, listing `emulator_after` under `excluded` with the reason
+        `empty (qemu-after.txt)` while the criterion it corroborated, `shutdown_classified_and_clean`, reported
+        `leftover processes: 0`.
+        """
+        run = make_run(self.root)
+        built = self.file(run)
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        out = self.root / "bundle"
+        manifest = json.loads((out / "bundle.json").read_text(encoding="utf-8"))
+        member = manifest["members"].get("qemu-after.txt")
+        self.assertIsNotNone(member, f"the orphan witness was not filed: {sorted(manifest['members'])}")
+        self.assertEqual(0, member["bytes"])
+        self.assertEqual(64, len(member["sha256"]), "an empty file still has a digest worth binding")
+        self.assertTrue((out / member["path"]).is_file(), "the zero-byte member has to exist on disk too")
+        excluded = {e["member"] for e in manifest["excluded"]}
+        self.assertIn("boot-1/build.err", excluded)
+        self.assertNotIn("qemu-after.txt", excluded)
+
     def test_the_verdict_is_copied_and_not_recomputed(self) -> None:
         run = make_run(self.root, verdict=False)
         built = self.file(run)

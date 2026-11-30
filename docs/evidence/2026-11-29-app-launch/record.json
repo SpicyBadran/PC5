@@ -1413,6 +1413,78 @@
         "whole_head_green": true
       },
       "why_it_is_decisive": "this is the rung, not a description of it. `EmulatedGuestBackend.MaximumEvidenceLevel` declared `GenericGuest` from the first commit and nothing had ever reached it; the declared ceiling and the earned level now agree, and they agree because a program with eleven named criteria and an exit code said so after a backend that cannot promote itself observed a completion line carrying a nonce compiled into the image. Every earlier contact in this ledger was red for a reason the apparatus named; this one is green for the same reason, which is the only way the distinction is worth having. The limits are as filed: E2 speaks about a *generic* guest, the app's own record still says E1, and the artifacts that would let a reader verify all eleven lines are in an archive this sandbox cannot open"
+    },
+    {
+      "id": 46380934160,
+      "kind": "push",
+      "job": 141720648477,
+      "at": "704f3defc",
+      "outcome": "the first run in this repository whose evidence a reader outside the runner can recompute. `File the guest evidence bundle in the repository` (job `141720648477`) completed success and committed `0ea6b68` — `evidence: file the real-guest bundle at 704f3defc from run 46380934160`, through `tools/progress_record.py commit --apply` — adding `docs/evidence/real-guest/704f3defc/`: the manifest plus 19 files. In this workspace, where a 70 MB artifact is still unreachable, `python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/704f3defc` exits 0 and prints `19 member(s), verdict e2_earned=True (11/11 criteria met), run 46380934160 at 704f3defc on push`. Same head: `Real emulator guest integration` (`141719592376`), `build and verify` (`141719592475`) and `UEFI boot under genuine OVMF` (`141719591980`) all completed success; `publish release assets` skipped as on any non-tag. What the same head was *not*: both `windows app` twins at `704f3defc` were red at `Unit tests` (`CS1503` in `app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs`, an `Assert.Equal` given a message where this xunit wants a comparer), filed as its own entries `46380942342` and `46380934169` rather than dropped from this one.",
+      "measurements": {
+        "bundle_filed_by_ci": true,
+        "bundle_commit": "0ea6b68",
+        "bundle_members": 19,
+        "bundle_verified_in_sandbox": true,
+        "verify_exit_code": 0,
+        "criteria_total": 11,
+        "criteria_met": 11,
+        "e2_earned_as_recorded_by_the_decider": true,
+        "real_guest_job": "completed success",
+        "filing_job": "completed success",
+        "harness_tally": "Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 20 s",
+        "release_assets": "completed skipped",
+        "ceiling_after_this_run": "application-builds (E1) for PC5.exe; GenericGuest for the harness"
+      },
+      "why_it_is_decisive": "it changes what a reader can check, not what was earned. §76 recorded E2 from a step table and said the artifact behind it could not be opened here; the bytes are now in the tree, bound to digests, and verifiable by recompute rather than by trust. The ceiling is deliberately unmoved: a bundle is a copy of a verdict, and this job re-decides nothing — `e2-record.json` is filed with `source: \"build/guest/e2-record.json, read and copied, never rewritten\"` in its own manifest."
+    },
+    {
+      "id": 46380942560,
+      "kind": "pull_request",
+      "job": 141719619110,
+      "at": "704f3defc",
+      "outcome": "the pull-request twin of the same head, green on the three work jobs and *deliberately* without a bundle commit: `Real emulator guest integration` (`141719619110`), `build and verify` (`141719619259`) and `UEFI boot under genuine OVMF` (`141719619554`) completed success, while `File the guest evidence bundle in the repository` (`141720617705`) completed skipped. The skip is the job's own `if: github.event_name == 'push'`, which exists because a fork's pull-request token is read-only by GitHub's rule; the bundle was still built and uploaded as an artifact, so a reviewer with the run can check it even though this run may not commit it. Nothing about this twin's green should be read as the head being green: the `windows app` PR run `46380942342` at the same commit was red at `Unit tests` with `CS1503`, and that is why this record cites the pair and not the winner.",
+      "measurements": {
+        "real_guest_job": "completed success",
+        "filing_job": "completed skipped",
+        "filing_skip_reason": "if: github.event_name == 'push'",
+        "bundle_uploaded_as_artifact": true,
+        "ceiling_after_this_run": "application-builds (E1)"
+      },
+      "why_it_is_decisive": "a `skipped` that is the permission model, visible in the step table rather than papered over. The alternative designs were worse in opposite directions: a filing job that ran on pull requests would have had a write token attached to unreviewed code, and one that ran everywhere and *committed* only on push would have failed its step on every PR. Splitting the produce and the commit steps across `always()` on the run and `push` on the event is what makes the red/green colour mean the thing it means."
+    },
+    {
+      "id": 46380942342,
+      "kind": "pull_request",
+      "job": 141719618601,
+      "at": "704f3defc",
+      "outcome": "`windows app` at the same head, red on one error of this repository's own making. `PC5.exe builds and packages on Windows` (`141719618601`): `Build PC5.exe` completed success and `Test the core on Windows, where it is also expected to pass` failed, then `File the Windows evidence record from the result file` failed on the missing result file. `PC5.Core builds and tests cross-platform` (`141719618585`): `Build` success, `Unit tests` failure. The annotation is one line: `app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs` — `CS1503: Argument 3: cannot convert from 'string' to 'System.Func<int, int, bool>'`, from an `Assert.Equal(1, count, \"…\")` written against an overload that takes a comparer. The launch step and the deliverable check were `skipped` because the tests before them failed, so this run filed no Windows launch evidence and none is claimed.",
+      "measurements": {
+        "app_build": "completed success",
+        "core_build": "completed success",
+        "unit_tests": "failed (compile)",
+        "compile_errors": 1,
+        "error_text": "CS1503: Argument 3: cannot convert from 'string' to 'System.Func<int, int, bool>'",
+        "launch_step": "skipped",
+        "guest_booted": false,
+        "ceiling_after_this_run": "application-builds (E1)"
+      },
+      "why_it_is_decisive": "it is the first head where the moved session's C# was compiled at all, and it separates the two answers cleanly: the shipped code built on both platforms, and a test file did not. It also bounds what `real-guest`'s green means on the same commit — that job compiles `PC5.Core` and `PC5.Core.RealGuest.Tests` and nothing else, so a project-wide compile error in `PC5.Core.Tests` leaves it untouched. A green job that is narrower than the tree is not a lie, but only if the record says which projects it compiles, which is why this entry is filed next to the success."
+    },
+    {
+      "id": 46380934169,
+      "kind": "push",
+      "job": 141719591218,
+      "at": "704f3defc",
+      "outcome": "the push twin of the red `windows app`, filed because it carries the one thing the PR run does not: the same two failures (`PC5.exe builds and packages on Windows` job `141719591218`, `PC5.Core builds and tests cross-platform` job `141719591533`), on the event that is allowed to commit evidence. So the branch carries a bundle filed from a head whose Windows test job was red, and that combination is not a contradiction to reconcile: the bundle is the `real-guest` job's artifact and the Windows failure is in another workflow, and both statements are true of one commit.",
+      "measurements": {
+        "app_build": "completed success",
+        "core_build": "completed success",
+        "unit_tests": "failed (compile)",
+        "compile_errors": 1,
+        "guest_booted": false,
+        "ceiling_after_this_run": "application-builds (E1)"
+      },
+      "why_it_is_decisive": "the pair is what a reader needs to hold together: the same head produced the first independently verifiable guest evidence in this repository and its own first test-compile failure since the guest backend existed. Filing only the green twin would make the record's newest entries read as a streak, which is a claim about momentum rather than about a run."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",

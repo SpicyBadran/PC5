@@ -177,7 +177,7 @@ public sealed class GuestSession : IDisposable
     public async Task<string> StartAsync(CancellationToken caller = default)
     {
         var outcome = await RunAsyncCoreAsync(
-            TimeSpan.Zero, caller, DateTimeOffset.UtcNow, stopWhenDone: false).ConfigureAwait(false);
+            TimeSpan.Zero, DateTimeOffset.UtcNow, stopWhenDone: false, caller).ConfigureAwait(false);
         return outcome.Claim;
     }
 
@@ -187,7 +187,7 @@ public sealed class GuestSession : IDisposable
     /// caller, and a record on disk in every ending.
     /// </summary>
     public Task<GuestSessionOutcome> RunAsync(TimeSpan hold, CancellationToken caller = default) =>
-        RunAsyncCoreAsync(hold, caller, DateTimeOffset.UtcNow, stopWhenDone: true);
+        RunAsyncCoreAsync(hold, DateTimeOffset.UtcNow, stopWhenDone: true, caller);
 
     /// <summary>Stop the guest this session started, and report the engine's status afterwards.</summary>
     public async Task<string> StopAsync(CancellationToken caller = default)
@@ -246,9 +246,9 @@ public sealed class GuestSession : IDisposable
 
     private async Task<GuestSessionOutcome> RunAsyncCoreAsync(
         TimeSpan hold,
-        CancellationToken caller,
         DateTimeOffset started,
-        bool stopWhenDone)
+        bool stopWhenDone,
+        CancellationToken caller)
     {
         GuestImageLoadResult? refusedLoad = null;
         ExecutionStatus? observed = null;

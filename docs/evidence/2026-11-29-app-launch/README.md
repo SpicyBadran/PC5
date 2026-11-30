@@ -1692,10 +1692,13 @@ downloads it and commits it to the branch that ran, through `tools/progress_reco
 evidence-marker guard still runs. Nothing about the 70 MB artifact changed: this is an addition, and the binaries
 stay out — a kernel image belongs to a run, its digest belongs to the repository.
 
-**`docs/evidence/real-guest/` does not exist in this tree, and no run is filed for it here.** The directory can only
-be created by a hosted run of the job that files it. Writing one by hand — a manifest assembled from an earlier
-run's numbers — would be the exact substitution the tool is built to refuse, so this cycle files the tool, the job
-and the twelve cases, and stops.
+**`docs/evidence/real-guest/` did not exist when this section was written, and nothing in this section created
+it.** The directory can only be produced by a hosted run of the job that files it, and writing one by hand — a
+manifest assembled from an earlier run's numbers — would be the exact substitution the tool is built to refuse.
+*Closed by Entry 52:* run `46380934160` at `704f3defc` ran `file-guest-evidence` to `completed success` and
+committed `docs/evidence/real-guest/704f3defc/` as `0ea6b68` — 19 members, and `verify --bundle` in this sandbox
+answers `verdict e2_earned=True (11/11 criteria met)`. `tests/test_evidence_bundle.py` is thirteen cases as of that
+entry, the thirteenth being a rule its own manifest taught.
 
 **Three rules, each with a case in `tests/test_evidence_bundle.py`.**
 
@@ -1709,8 +1712,12 @@ and the twelve cases, and stops.
    a rule with an exit code rather than by a convention.
 
 Exits: 0 filed or verified, 2 a usage or integrity refusal, 3 nothing to file. To check a filed bundle, once one
-exists: `python3 tools/evidence_bundle.py verify docs/evidence/real-guest/<short sha>`, or `make check`, which
-covers the same behaviour from the test suite. The tool never re-decides anything — the criteria belong to
+exists: `python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/<short sha>`, or `make check`,
+which covers the same behaviour from the test suite. (The `--bundle` flag is real and this line used to omit it:
+the first command ever run against a filed bundle was run by the author of the sentence, in the tree the job had
+just filed, and it answered `verify [-h] --bundle BUNDLE [--json] … required argument missing` — a documented
+command that does not parse is a documented command nobody can use, so the omission is fixed here rather than in
+a footnote.) The tool never re-decides anything — the criteria belong to
 `tools/real_guest_evidence.py`, and re-judging them here would put a second opinion where the record needs a copy.
 
 ## Entry 51 — the lifecycle moved out of the window so that a host with an emulator could drive it: no run, and nothing here compiled
@@ -1731,11 +1738,15 @@ covers the same behaviour from the test suite. The tool never re-decides anythin
   session object, so the semaphore that keeps a start and a stop from overlapping is one semaphore.
 - `tools/evidence_bundle.py` and the `file-guest-evidence` job are the section above.
 
-**What did not happen, in the same detail.** No `dotnet` in this sandbox: none of the moved or added C# has been
+**What did not happen, in the same detail.** No `dotnet` in this sandbox: none of the moved or added C# had been
 compiled, and the two new `EmulatedGuestBackendTests` cancellation cases plus the eight `GuestImageRecordTests`
-cases have never executed — `test_pc5_app_structure.py` now enumerates 26 cases for that file, and 26 is a count of
-what is written, not of what has run. No hosted run: `docs/evidence/real-guest/` is empty of everything, including
-existence. No ceiling moved: `E2` remains granted to the *harness* at `c01ef9e`, `E3` is unreached, and this
+cases had never executed — `test_pc5_app_structure.py` enumerates 26 cases for that file, and 26 was a count of
+what was written, not of what had run. No hosted run: `docs/evidence/real-guest/` was empty of everything,
+including existence. *All three clauses are annotated by Entry 52, which is the same cycle two hours later:* the
+moved Core and the rewired `--guest-boot` built on Linux and on Windows, one line of mine in
+`EmulatedGuestBackendTests.cs` did not (`CS1503`, quoted there, and fixed there), and the directory now exists —
+`0ea6b68` filed it from run `46380934160`. The 26 and the eight are still counts of what is *written*: no hosted job
+runs `PC5.Core.Tests` on a host with an emulator, and the cases that need one stay where §76 left them. No ceiling moved: `E2` remains granted to the *harness* at `c01ef9e`, `E3` is unreached, and this
 repository's application record stays `application-builds (E1)` — moving a type between projects cannot promote a
 claim, and a session that has never started a process is not evidence about a guest.
 
@@ -1749,6 +1760,100 @@ measurement: they say the gates agree with the tree, and they say nothing at all
 One sentence of this file's own prose was also corrected while adding to it: the closing paragraph had
 "No window, no guest, no package; `application-builds (E1)`." twice, an accident rather than an emphasis, and it
 now appears once.
+
+## Entry 52 — the bundler filed itself, the tree compiled on both platforms, and one line of mine did not: `46380934160` / `46380942560` at `704f3defc`
+
+**What ran.** The `build` twins at `704f3defc` (the commit that moved the session into `PC5.Core` and added the
+bundler), plus both `windows app` runs on the same head:
+
+```
+build  push 46380934160   Real emulator guest integration        completed success
+                          File the guest evidence bundle         completed success
+                          build and verify                       completed success
+                          UEFI boot under genuine OVMF           completed success
+                          publish release assets                 completed skipped
+build  PR   46380942560   the same four success; filing job      completed SKIPPED
+windows PR   46380942342  Unit tests failure — `CS1503`, mine    completed failure
+windows push 46380934169  the same single error                  completed failure
+```
+
+The skipped `file-guest-evidence` on the pull-request twin is the permission model rather than a gap: the job runs
+`if: github.event_name == 'push'` because a fork's pull-request token is read-only by GitHub's own rule, so a PR
+run produces and uploads a bundle and does not commit one. A `skipped` here is a decision visible in the step table,
+and it is recorded as that.
+
+**The bundle exists, and it reads.** `file-guest-evidence` authored `0ea6b68`
+(`evidence: file the real-guest bundle at 704f3defc from run 46380934160`, through
+`tools/progress_record.py commit --apply`, no `--force`), adding `docs/evidence/real-guest/704f3defc/`: the
+manifest plus 19 files — both boots' serial logs (383 lines for the positive case, 386 for the control), both
+`backend.log`s, both image records, both `qemu-during.txt` captures, the gate log, the host facts, and
+`e2-record.json`. From this sandbox, where the 70 MB artifact is still unreachable, the tool's own verifier answers:
+
+```
+evidence-bundle: verified docs/evidence/real-guest/704f3defc: 19 member(s), verdict e2_earned=True (11/11 criteria met), run 46380934160 at 704f3defc on push
+```
+
+That line is the whole purpose of the tool, restated as a fact: eleven criteria, re-checked here by recomputing
+digests over the bytes rather than by reading a step's colour.
+
+**And the skip that was designed as the signal has gone.** `tests/test_evidence_bundle.py` carries
+`test_every_filed_bundle_in_the_repository_verifies`, which globs `docs/evidence/real-guest/*/bundle.json` and runs
+the verifier over whatever it finds; it was written to `skipTest` while the directory did not exist, with its own
+reason reading "the day it disappears the evidence is in the tree". `make check` at this head reports
+`Ran 1619 tests in 121.409 s` / `OK (skipped=141)` against §77's `Ran 1618 tests … OK (skipped=142)` — one case
+added (the empty-witness rule) and one skip removed. The removed skip is the milestone inside the milestone: from
+here, every host that runs the checks re-hashes a real guest run's bytes, and no reader needs the blob host that
+this workspace cannot reach.
+
+And the bytes themselves, quoted rather than
+paraphrased — boot 1's `exec.012 emulator started pid=4551 marker=PC5-GUEST-BOOT-COMPLETE`, then
+`exec.014 completion observed: PC5-GUEST-BOOT-COMPLETE nonce=d5ca1b278a6b8dec bootid=af759c49-6095-4ae0-ae80-5c5e75e7fded`,
+then `exec.015 guest process 4551 ended=True graceful=True stillAlive=False`, with
+`[harness.claim] a generic guest ran under qemu-ovmf; this is not PS5 execution` between the last two. The record's
+`shutdown_classified_and_clean` reads `emulator honoured its monitor and exited; leftover processes: 0`, which is
+§75's `quit` line doing its work on a second head. The guest's boot ids (`af759c49-…`, `041a69e3-…`) differ from the
+runner's `e6924c15-…` in the same document — `marker_originated_in_the_guest` in one line — and both notice offsets
+precede their completion offsets (`26760 < 26784`, `26759 < 26783`), which is §74's whole-word lesson still
+enforced. The control is the part worth opening: its serial contains the *true* line
+`PC5-GUEST-BOOT-COMPLETE nonce=2c3740d11d485370 bootid=41067a07-2b4c-4517-9d3f-ecc9b750da1d`, the backend had been
+told to await `PC5-GUEST-BOOT-COMPLETE-NEVER-PRINTED`, and it refused anyway —
+`TheSameRealGuestWithAMarkerItNeverPrintsStaysBelowTheGuestLevel` passing, so on a real guest the marker string is
+load-bearing and not decorative.
+
+**What a compiler found that this workspace could not.** `PC5.Core` built on Linux with warnings and no errors, and
+the same sources built into `PC5.exe` on Windows: the moved `GuestSession`, `GuestEngineFactory`, `GuestImageRecord`,
+`UnsupportedBackend` and `GuestSessionRecord` compile, and the headless runner's rewiring compiles with them. One
+file did not build, and it is mine — `app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs` ended
+`CS1503: Argument 3: cannot convert from 'string' to 'System.Func<int, int, bool>'`, because I wrote
+`Assert.Equal(1, count, "the failure is recorded once, …")` and this xunit's three-argument `Equal` takes a
+*comparer*. It reddened both `windows app` twins at `Unit tests` while every job that does not compile that project —
+including `real-guest`, whose own `dotnet test` printed `Passed! - Failed: 0, Passed: 2 … Duration: 20 s` — stayed
+green. A red that is real, a green that is narrower than it looks: the same split §71 had to be read carefully. The
+explanation moved to a comment above the assertion and the assertion is unchanged. Three analyzer findings on the
+new files are fixed in this same commit — `CA1068` (`RunAsyncCoreAsync` takes its `CancellationToken` last),
+`CA1869` (one cached `JsonSerializerOptions` for the process rather than one per record), `CA1861` (the constant
+refusal array is a `static readonly` field) — and the pre-existing ones are left alone, because
+`TreatWarningsAsErrors` is `false` in `app/Directory.Build.props`: nothing here went green by ignoring a warning,
+and nothing went red for raising one.
+
+**One rule the filed manifest taught its own author.** `excluded` in `0ea6b68` names
+`emulator_after (qemu-after.txt) — empty (qemu-after.txt)`, and the criterion that file corroborates is
+`shutdown_classified_and_clean`, whose evidence line is `leftover processes: 0`. For that member, emptiness *is*
+the measurement: an empty process list after the stops is the orphan check answering, and excluding it makes a clean
+run indistinguishable from a missing witness. `tools/evidence_bundle.py` now has
+`KEEP_IF_EMPTY = frozenset({"emulator_after"})`; `self-test` writes an empty `qemu-after.txt` beside an empty
+`build.err` and asserts the two are treated differently; the thirteenth case in
+`tests/test_evidence_bundle.py` does the same against the public `build`/`verify` interface.
+`docs/evidence/real-guest/704f3defc/` is left exactly as filed — amending a filed manifest so it agrees with a later
+version of the tool that wrote it is the substitution the tool exists to refuse — and the sentence in §77 that
+described the exclusion as correct is annotated rather than deleted.
+
+**What did not move.** No ceiling, and no new boot: Entry 52 buys *readability* of evidence for a run that had
+already happened, plus a compiler's verdict on code this sandbox cannot compile. `E2` stays granted to the harness
+at `c01ef9e`, re-confirmable here from bytes; `E3` is unreached, needing lawful firmware this project does not have.
+`PC5.exe` has still never started a guest — the session that would let it now compiles on both platforms, and it has
+never been run, because no hosted job opens a window and `--guest-boot` was not a step in either twin. `M23` and
+`M24` stay `in_progress`, and this record's `level` stays `application-builds (E1)`.
 
 ## Next — a person, a clean host, a green `build`, then firmware
 
@@ -1773,4 +1878,4 @@ now appears once.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-34 PR runs and 16 push twins, 50 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`.
+36 PR runs and 18 push twins, 54 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles on both platforms and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does; the file is 26 cases now, and at `704f3defc` they ran nowhere, because `CS1503` in that project stopped it compiling — Entry 52) , and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`.

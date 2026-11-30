@@ -352,10 +352,12 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             async () => await backend.StartAsync(cancellation.Token));
         Assert.True(launcher.Started.Single().Killed, "a cancelled boot has to leave no emulator behind");
-        Assert.Equal(
-            1,
-            machine.History.Count(change => change.To == ExecutionState.Failed),
-            "the failure is recorded once, by whichever half of the cancellation notices it first");
+        // The explanation is a comment and not a third argument: this xunit's three-argument `Assert.Equal`
+        // takes a comparer, so `Assert.Equal(1, count, "…")` is `CS1503: Argument 3: cannot convert from
+        // 'string' to 'System.Func<int, int, bool>'` — which is exactly how hosted runs `46380934169` and
+        // `46380942342` found out, on both platforms, while `PC5.Core` itself built clean. What the assertion
+        // measures is that the failure is recorded once, by whichever half of the cancellation notices it first.
+        Assert.Equal(1, machine.History.Count(change => change.To == ExecutionState.Failed));
     }
 
     [Fact]
