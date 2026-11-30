@@ -109,7 +109,10 @@ public sealed class GuestImageRecordTests : IDisposable
         // and this comment keeps from coming back.
         var truncated = GuestImageRecordReader.TryLoad(WriteRecord(sha256: "\"abc123\""));
         Assert.False(truncated.Succeeded);
-        Assert.Null(truncated.Record, "a refusal hands back no image, so there is nothing to start by accident");
+        // A refusal hands back no image, so there is nothing a caller could start by accident. Spelled with the
+        // one-argument overload: `Assert.Null` has no message form, and a run that stopped at "Failure" with no
+        // line under it is what inventing one buys you.
+        Assert.Null(truncated.Record);
         Assert.Contains(truncated.Problems,
             problem => problem.Contains("`kernel.sha256`", StringComparison.Ordinal)
                        && problem.Contains("abc123", StringComparison.Ordinal));

@@ -1864,6 +1864,35 @@ class GuestEvidenceTests(unittest.TestCase):
                          "because the application can now cancel a boot of its own and a cancellation that "
                          "reaches the caller as a lifecycle error is a defect no user could describe")
 
+    def test_the_image_record_reader_has_its_own_cases_enumerated(self):
+        """The reader that refuses to invent an image is only as good as the cases that make it refuse.
+
+        The enumeration exists because of run `937d48b3d`, the first head on which this project compiled at all:
+        two of these eight cases failed, and both were the *tests* asserting sentences the reader had never
+        written — an origin string that named a filename instead of the builder's declaration, and a digest
+        fixture that was invalid JSON rather than an invalid digest. A case list pinned here is what makes the
+        next deletion or silent weakening cost somebody a red gate.
+        """
+        tests = (self.TEST_PROJECT / "GuestImageRecordTests.cs").read_text(encoding="utf-8")
+        for case in (
+            "ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine",
+            "TheArgumentsFollowTheRecordAndNotTheCdromShapeTheOptionsDefaultTo",
+            "ARecordMissingAnyHalfOfItsIdentityIsRefusedByName",
+            "ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired",
+            "AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance",
+            "ARecordNamingPs5MaterialIsRefusedBeforeAnEmulatorIsNamed",
+            "AnAbsentUnreadableOrUnparsableFileGivesThreeDifferentSentences",
+            "ARecordCarriesThePairTheBackendComparesAndEditsNeitherHalf",
+        ):
+            self.assertIn(case, tests, f"the reader lost its case `{case}`")
+        self.assertEqual(tests.count("[Fact]"), 8,
+                         "8 cases, all named above; the ninth would be a new rule about what this reader may "
+                         "not do, and it has to be written down to be kept")
+        for needle in ("\"the xunit fixture itself\"", "declared by the record at", "`kernel.sha256`",
+                       "`kernel.bytes`"):
+            self.assertIn(needle, tests, f"the case list no longer pins `{needle}`: the origin is the builder's "
+                                         "sentence and the refusals name the key and the value")
+
     def test_a_stop_names_which_kind_of_stop_it_was(self):
         backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
         for clause in (
