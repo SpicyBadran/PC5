@@ -1856,8 +1856,13 @@ jobs:
           $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $out = Join-Path $dir 'vmlinuz-provisioned'
+          # Sized on arrival, before any verdict: `bytes=0`, `bytes=1461` and `bytes=8388608` are three
+          # different blockers and the annotation should not make a reader guess which one this is.
           try {
             Invoke-WebRequest -Uri $env:KERNEL_URL -OutFile $out -UseBasicParsing -TimeoutSec 300
+            $fetched = [long](Get-Item -LiteralPath $out).Length
+            $fetchedSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $out).Hash.ToLowerInvariant()
+            "::notice::fetched $fetched bytes from the pinned URL, sha256 $fetchedSha, before any identity test"
           } catch {
             "::error::$($env:KERNEL_URL) could not be fetched ($($_.Exception.Message)); the guest needs a " +
               "kernel that is not PC5's and this host has none of its own, and a payload of PC5's would make " +
@@ -1882,13 +1887,32 @@ jobs:
           # over it -- the third continuation assumption this file has had to be told about twice.
           $identityPath = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/guest-kernel-identity.txt'
           $identify | Set-Content -Path $identityPath -Encoding utf8
+          # The refusal has to describe what it refused. Run `46489234210` filed `the PC5 builder cannot name
+          # D:\a\PC5\PC5\build\guest\vmlinuz-provisioned as a kernel` and left the file's own description -- how
+          # many bytes arrived, whether they begin with the ELF magic or the bzImage header, what their digest is
+          # -- inside an artifact that cannot be read from where this record is written (EXP-T). A reader is then
+          # left to wonder whether the mirror served an error page or whether a real kernel was fetched and this
+          # tool's reading rule does not reach it, and those are different blockers with different fixes. So the
+          # numbers go into the annotation.
           if ($identityExit -ne 0) {
-            $line = ($identify -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 1)
-            "::error::the PC5 builder cannot name $out as a kernel (its own exit $identityExit): $line -- " +
-              'refusing here rather than starting an emulator on a file nothing can describe, which is the ' +
-              'difference between a guest that booted and a process that ran'
-            "the builder refused to name the downloaded file as a kernel (exit $identityExit)" |
-              Add-Content -Path $notes
+            $head = ''
+            try {
+              $stream = [System.IO.File]::OpenRead($out)
+              $buffer = New-Object byte[] 16
+              $read = $stream.Read($buffer, 0, 16)
+              $stream.Close()
+              $head = (($buffer[0..([Math]::Max($read - 1, 0))]) | ForEach-Object { $_.ToString('x2') }) -join ''
+            } catch { $head = 'unreadable' }
+            $reported = ($identify -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') } |
+              Select-Object -First 1)
+            $said = 'the builder printed no JSON at all, so nothing about this file was learned'
+            if ($reported) { $said = $reported }
+            "::error::the PC5 builder cannot name $out as a kernel (its own exit $identityExit). What is on " +
+              "disk: $said -- and its first 16 bytes are $head. Refusing here rather than starting an emulator " +
+              "on a file nothing can describe, which is the difference between a guest that booted and a " +
+              "process that ran"
+            "the builder refused to name the downloaded file as a kernel (exit $identityExit): $said, " +
+              "leading bytes $head" | Add-Content -Path $notes
             exit 1
           }
           $identity = ($identify -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') } |

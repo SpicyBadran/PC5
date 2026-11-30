@@ -1034,7 +1034,15 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("Get-FileHash", body, "and read the file once more itself, so a change between the two "
                                             "readings is a red rather than a booted mystery")
         self.assertRegex(body, r"\$identityExit -ne 0", "the tool's refusal has to become the step's refusal")
-        self.assertIn("$line", body, "quoted into the error annotation, so the reason survives the log")
+        # Run `46489234210` is why the refusal must carry the file and not only the verdict: it said the builder
+        # could not name the path, and left the size, the digest and the leading bytes -- the three facts that tell
+        # an error page from a real kernel this tool's reading rule cannot name -- in an artifact nobody can read.
+        self.assertIn("$said", body, "the tool's own report is quoted into the error annotation, so the reason "
+                                     "survives the log")
+        self.assertIn("$head", body, "and the first bytes of the file are quoted with it, because kind and size "
+                                     "are the difference between a mirror that served HTML and a kernel that this "
+                                     "tool cannot name")
+        self.assertIn("::notice::fetched", body, "and the size is filed on arrival, before any verdict is reached")
         self.assertGreaterEqual(body.count("Add-Content -Path $notes"), 3,
                                 "every way this step can end writes into the log the upload carries")
         self.assertIn("exit 1", code, "and each refusal is fatal: an unreadable kernel is a red, never a skip")

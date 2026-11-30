@@ -957,6 +957,20 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **A refusal that does not describe what it refused cannot be audited.** `46489234210` (push, job
+  `142099614136`) reached step 8 and stopped with `the PC5 builder cannot name
+  D:\a\PC5\PC5\build\guest\vmlinuz-provisioned as a kernel (its own exit 3)` — a correct, tool-derived refusal,
+  and an unreadable one, because the file's own description (its size, its digest, the builder's JSON, its leading
+  bytes) was written only into `build/guest-boot/guest-kernel-identity.txt` inside an artifact whose blob host is
+  unreachable from where this repository's evidence is written (EXP-T). Whether the mirror served an error page or a
+  real kernel the tool cannot name is a question the next run can answer in one line, so the step now files that line
+  where annotations are read: a `::notice::fetched <n> bytes …, sha256 <digest>, before any identity test` on
+  arrival, and the builder's report plus the first sixteen bytes quoted into the error annotation and `refusals.txt`.
+  The case that owns this step requires all three. Same run, better news: `Provision QEMU` is green for the second
+  attempt running (QEMU 11.1.0 at `C:\Program Files\qemu\qemu-system-x86_64.exe`, choco returning 0, the Android
+  emulator's fork refused by the banner test), so the hosted runner's emulator answer is now a measured property
+  rather than a single observation.
+
 - **A PowerShell command argument does not continue across a line break, and the gate written to catch that had
   been reading a tenth of the file.** `46486413592` (push, job `142089955901`) and `46486422837` (PR, job
   `142094497621`) at `981a273` failed in the job's own parse gate, which named the line and quoted it:

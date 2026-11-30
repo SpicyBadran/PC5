@@ -2416,4 +2416,51 @@ no graceful stop, no orphan answer, no report, and neither negative control run.
 the initramfs digest and the exact nonce comparison — stays unstarted, because the job still cannot reach a guest
 whose evidence would be hardened by it.
 
+
+## Entry 63 — the emulator said the same thing twice, and the kernel answer became the application's own: `46489234210` / `46489242693` at `e8fac37`
+
+**Repetition is what turns a result into a fact.** `Provision QEMU` is green on a second consecutive attempt (push
+job `142099614136`): `QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) at
+C:\Program Files\qemu\qemu-system-x86_64.exe … 1 candidate(s) were refused for failing it, and choco returned 0`,
+with the binary named first (`2DAF27CC3D84DA5C0705EC5992368C21A5A7DBD00F3E949CD61B876224453AEB`, 280576 bytes, tied
+to the packaging job by one filed digest). So §87's answer is a property of the hosted `windows-2022` image and not
+one lucky afternoon: an emulator PC5's own probe will accept can be installed by the package manager the image
+documents, and the Android emulator's fork that fooled a filename search is refused by the banner test. Nothing was
+traded to get this — no Linux host, no emulator outside `PC5.exe`, no skip, no `continue-on-error`.
+
+**Step 8 refused, and refused with the application's rule rather than a shell's.** `the PC5 builder cannot name
+D:\a\PC5\PC5\build\guest\vmlinuz-provisioned as a kernel (its own exit 3)`, quoting `guest_image.py`: no version
+string in the 32-bit boot protocol header window, and no version in the saved name. The overreaching sentence from §87
+("is not a bzImage") is gone; what remains is what the tool can see, and it is enough to stop here, because the same
+reader is what `--build` uses to fill `kernel.version` — a build would have recorded `unread-from-bzImage-header`
+with source `none`, and E2's attribution criterion compares the recorded version against the guest's own serial
+banner. An unnameable kernel is a boot no one can attribute.
+
+**What this record refuses to conclude, and why that is the entry.** Two explanations fit: the pinned URL served
+something that is not a kernel, or it served a real kernel whose name and header this tool cannot reach. The
+annotation cannot distinguish them, because the file's own description — how many bytes arrived, its digest, its
+first sixteen bytes — went into `build/guest-boot/guest-kernel-identity.txt`, and the artifact blob host is
+unreachable from where this file is written (EXP-T). A refusal that hides the size of what it refused is a refusal
+that cannot be audited, so the step now puts those numbers where they can be read: `::notice::fetched <n> bytes from
+the pinned URL, sha256 <digest>, before any identity test` on arrival, and the builder's JSON plus the leading bytes
+inside the error annotation and `refusals.txt`. The gate case that owns this step was deepened to require all three
+(`LaunchEvidenceTests` stays 32 cases, `WiringTests` 16, and the understatement gate had nothing to correct for the
+second cycle running — silence it has earned, not silence by omission).
+
+**The ladder, from the run itself.** binary by digest; emulator; `STOPPED AT: no third-party kernel was fetched, so
+there was nothing to boot`; `STOPPED AT: no compiler able to emit a Linux ELF`; `STOPPED AT: no image was built by the
+PC5 builder and re-checked`; then the four standing limits. Eight attempts, eight distinct causes, and the guest chain
+below the kernel has never executed: no image, no record re-check, no verified handover, no backend selection, no
+launch, no guest init, no marker, no hold, no graceful stop, no orphan check, no report, neither negative control.
+
+**Ceiling.** `PC5.exe` stays `application-builds (E1)`. `E2` stays the harness's at `c01ef9e`, re-derivable from all
+fourteen bundles in `docs/evidence/real-guest/` — re-verified while writing this entry, 14 of 14 at exit 0, 20
+members each, `e2_earned=True (11/11 criteria met)`, newest `981a2733f`. `E3` unreached; `M23`/`M24` `in_progress`;
+the interactive desktop still belongs to `docs/engineering/WINDOWS_VALIDATION.md` and a person. The next question is
+about the *source* of a third-party kernel, not about the check: obtain one the builder can name — and if the answer
+is the `filename` fallback rather than a header read, the record will say `identity_source: filename`, which is
+weaker evidence labelled as weaker evidence rather than weaker evidence sold as strength. Phase 2 — hashing the
+initramfs the emulator is handed and comparing the marker's nonce exactly — remains deliberately unstarted while the
+job cannot reach a guest whose evidence would be hardened by it.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

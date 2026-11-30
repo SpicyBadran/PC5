@@ -7058,3 +7058,61 @@ the harness's at `c01ef9e`, re-derivable from all thirteen bundles in `docs/evid
 unreached; `M23`/`M24` `in_progress`. The emulator answer from §87 stands — it was measured on attempt 6, and
 attempt 7 never reached provisioning either to confirm or to contradict it — and nothing about the kernel, the
 compiler, the image, the launch, the marker, the hold, the stop, the orphan check or the report has been learned.
+---
+
+## 89. The emulator answer repeated, and the kernel blocker became the application's own: `46489234210` / `46489242693` at `e8fac37`
+
+**Attempt 8 is the first run in this series that says the same thing twice.** Steps 1 to 7 green on the push twin
+(job `142099614136`): the parse gate's `10 PowerShell steps of app-guest-boot parse cleanly under the runner
+parser`, the binary named by digest (`2DAF27CC3D84DA5C0705EC5992368C21A5A7DBD00F3E949CD61B876224453AEB`, 280576
+bytes, tied to the packaging job by one filed digest), and then `Provision QEMU` green again —
+`emulator: QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) at C:\Program Files\qemu\qemu-system-x86_64.exe
+-- accepted for naming itself, the same test PC5's probe applies; 1 candidate(s) were refused for failing it, and
+choco returned 0`. Two consecutive attempts, same executable, same banner, same refused Android fork: what §87
+measured once is now a property of the runner rather than a lucky afternoon. An emulator can be obtained on a hosted
+`windows-2022` runner by the package manager the image documents, and PC5's identity rule is satisfied by it.
+
+**Step 8 then refused, and this time the refusal is the application's, not a shell's.**
+`the PC5 builder cannot name D:\a\PC5\PC5\build\guest\vmlinuz-provisioned as a kernel (its own exit 3)`, quoting
+`guest_image.py` verbatim: *its 32-bit boot protocol header holds no version string and the name
+`vmlinuz-provisioned` carries none either*. The hand-typed signature test of §87 is gone, so the sentence no
+longer claims the file is not a bzImage — it claims what the tool can see: that `kernel_identity`, the same reader
+`--build` uses for `kernel.version`, cannot name this file. That is a correct refusal for this pipeline's purposes,
+because a build would have recorded `unread-from-bzImage-header` with source `none`, and E2's attribution criterion
+requires the recorded version to appear in the guest's own serial output; a guest booted from an unnameable kernel is
+a boot nobody can attribute.
+
+**What the run does not settle, said plainly because the temptation is to settle it.** Two explanations fit the
+annotation and they have different fixes: the pinned URL may have served something that is not a kernel at all (an
+error page, a redirect body), or it served a real Alpine kernel whose header this reading rule does not reach and
+whose saved name (`vmlinuz-provisioned`, chosen by this job) carries no version either. Nothing in the annotations
+distinguishes them, because the facts that would — how many bytes arrived, what their digest is, what the first
+sixteen of them look like — were written to `build/guest-boot/guest-kernel-identity.txt`, inside an artifact whose
+blob host is unreachable from here (EXP-T). A refusal that hides the size of the thing it refused is a refusal that
+cannot be audited, so the step now files those numbers where they can be read: a `::notice::fetched <n> bytes from
+the pinned URL, sha256 <digest>, before any identity test` on arrival, and the tool's own JSON plus the leading 16
+bytes quoted into the error annotation and into `refusals.txt`. `test_the_kernel_step_asks_the_builder_instead_of
+reading_bytes_itself` was deepened to require all three (the case count stays 32, so the understatement gate had
+nothing to report — the second cycle in a row it has been silent for a legitimate reason).
+
+**The ladder, in the run's own words, and what it costs.** `PC5.exe under test, chosen from the packaged artifact by
+SHA-256`; `an emulator was provisioned by this job and answered on its own`; then `STOPPED AT: no third-party kernel
+was fetched, so there was nothing to boot`, `STOPPED AT: no compiler able to emit a Linux ELF`, `STOPPED AT: no image
+was built by the PC5 builder and re-checked`, then `did not prove, whatever the lines above say:` with its four
+limits. Eight attempts, eight distinct causes; the depth reached has moved from "no step executed" to "the binary and
+the emulator are settled, the kernel is the open question", and every stage of the guest chain below the kernel —
+image build, record re-check, handover, backend selection, launch, guest init, marker observation, hold, graceful
+stop, orphan detection, report, and both negative controls — remains unexecuted.
+
+**Local totals, from the run that filed this section.** `Ran 1634 tests in 131.670s` → `OK (skipped=141)`,
+`DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) across 11 documents`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`,
+`make check` green.
+
+**What is unchanged and what is next.** No claim about a guest, a window, PS5 material or an evidence level moves:
+`PC5.exe` is `application-builds (E1)`; `E2` is the harness's at `c01ef9e`, re-derivable from all fourteen bundles in
+`docs/evidence/real-guest/` (14 of 14 verified at exit 0 while filing this, 20 members each,
+`e2_earned=True (11/11 criteria met)`, newest `981a2733f`); `E3` unreached; `M23`/`M24` `in_progress`. The next
+question is a source question, not a check question: obtain a third-party kernel that the builder can *name*, and if
+the answer ends up being the tool's `filename` fallback rather than its header read, the record will say
+`identity_source: filename` — weaker evidence, labelled as such, which is the only form of "weaker but honest" this
+repository accepts. Phase 2 stays unstarted until a guest exists to harden evidence for.
