@@ -73,6 +73,12 @@ public sealed class RealGuestBootTests
         // halves are in the evidence so a reader can see they are the same string and not a near miss.
         Assert.Equal(MarkerPrefix, completion!.Marker);
         Assert.Contains(nonce, completion.ObservedLine, StringComparison.Ordinal);
+        // And the observed line *is* the completion, not merely a line that mentions the marker. The fifth hosted
+        // contact logged `completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` — the payload's progress
+        // notice, which contained the awaited marker because it was built by appending to it — so the shape is
+        // asserted here as well as in the matcher: a level that can be earned by a substring is one the harness
+        // has no business refusing at one layer only.
+        Assert.StartsWith(MarkerPrefix + " nonce=", completion.ObservedLine, StringComparison.Ordinal);
         Assert.Equal("serial", completion.Source);
         // The guest's own identifier, and not the runner's — the property that makes the line the guest's.
         Assert.Matches(@"bootid=[0-9a-fA-F-]{8,}", completion.ObservedLine);

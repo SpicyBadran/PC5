@@ -172,6 +172,39 @@ def read_cpio_newc(raw: bytes) -> "list[tuple[str, int, bytes, int]]":
 
 
 # ---------------------------------------------------------------------------- the pieces of an image
+def marker_collisions(payload: bytes, marker: str) -> "list[str]":
+    """Printable strings in a compiled payload that the backend would read as a completion event.
+
+    `EmulatorGuestBackend.ScanForMarker` matches a line by *containment* of the awaited marker, so every string
+    the guest can print that contains the marker is a candidate completion — including a notice, a debug line or
+    an error message that someone built out of the marker prefix. The completion line is the one allowed
+    candidate, and it is recognised by the shape the record itself promises: `marker` + `" nonce="`.
+
+    Two strings are allowed to hold the marker. The completion line itself, recognised by the shape the record
+    promises (`marker` + `" nonce="`), and the *bare* marker — a payload that assembles its line at run time from
+    `printf("%s nonce=...", MARKER_PREFIX)` keeps the prefix alone in `.rodata`, and a bare marker with no nonce
+    cannot satisfy the decider's anchored pattern or the test that reads the nonce back, so it is not a false
+    completion. What cannot appear is a **longer** string that merely contains the marker: that is a printable
+    line, it matches the backend's containment rule, and it is what a notice derived from the prefix becomes.
+
+    Read from the artifact, not from the source: the point is what the guest can actually emit, and a check that
+    re-reads `guest_init.c` would only prove the two files agree with each other.
+    """
+    needle = marker.encode()
+    completion_shape = (marker + " nonce=").encode()
+    strings, current = [], bytearray()
+    for byte in payload:
+        if 0x20 <= byte < 0x7F:
+            current.append(byte)
+        elif len(current) >= len(needle):
+            strings.append(bytes(current))
+            current = bytearray()
+    if len(current) >= len(needle):
+        strings.append(bytes(current))
+    return [found.decode("ascii", "replace") for found in strings
+            if needle in found and found != needle and not found.startswith(completion_shape)]
+
+
 def build_init(nonce: str, out_dir: Path, compiler: str) -> Path:
     """Compile `tools/guest_init.c` with the nonce baked in, and record the exact command."""
     binary = out_dir / "init"
@@ -320,6 +353,11 @@ def read_lines(command: str, count: int, timeout: float = 8.0) -> "list[str]":
     if alive and len(collected) < count:
         # still-alive and only partially read: give the pump a moment to have filled in
         reader.join(1.0)
+    # Closed here rather than left to the garbage collector: the host-run controls call this on a payload that
+    # is *meant* to still be alive, and an unclosed pipe surfaces as a ResourceWarning inside the suite — noise
+    # that a reader has to diff against a real defect.
+    if process.stdout is not None:
+        process.stdout.close()
     return collected
 
 
@@ -362,6 +400,16 @@ def build(args: argparse.Namespace) -> int:
             fail(f"the initramfs this tool just wrote does not contain `{required}` (found {names})")
     if [entry[2] for entry in parsed if entry[0] == "init"][0] != init_binary.read_bytes():
         fail("the `/init` payload in the archive is not the binary that was compiled")
+
+    # A payload that can print a second marker-shaped string makes the *backend's* completion rule fire on
+    # something other than completion, and the run looks like a boot. Refusing here is the difference between a
+    # naming mistake caught in a build log and one caught by a green-ish test three layers away.
+    collisions = marker_collisions(init_binary.read_bytes(), MARKER)
+    if collisions:
+        fail("the compiled payload can print a string that the backend would read as the completion marker, "
+             "and the boot it produced would be a false one: " + "; ".join(repr(c) for c in collisions[:3])
+             + " — the completion line is the only string allowed to contain `" + MARKER + "`, and a running "
+             "notice must be spelled independently of it")
 
     archive = out / "guest-initramfs.cpio"
     archive.write_bytes(raw)
@@ -524,6 +572,9 @@ def self_test(args: argparse.Namespace) -> int:
                 failures.append(f"the compiled payload printed {len(lines)} line(s), expected 2: {lines}")
             elif not lines[1].startswith(f"{MARKER} nonce=selftest00000000 bootid="):
                 failures.append(f"the second line is not the marker the backend looks for: {lines[1]!r}")
+            elif MARKER in lines[0]:
+                failures.append(f"the first line contains the completion marker, so it would complete the "
+                                f"boot before the completion line exists: {lines[0]!r}")
     else:
         print("guest-image: self-test note: no compiler here, so the payload half was not exercised "
               "(recorded, not skipped silently)")

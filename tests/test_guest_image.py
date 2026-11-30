@@ -221,9 +221,15 @@ class GuestImageTests(unittest.TestCase):
         first = lines[0] + "\n" if len(lines) > 0 else ""
         second = lines[1] + "\n" if len(lines) > 1 else ""
         alive = False  # `read_lines` has already stopped it; the claim below is about the printed pair
-        self.assertEqual("PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING\n", first,
-                         "the notice must be its own line; the off-by-one that merged the two was the defect"
-                         " that would have hidden a correct marker in a real guest's log")
+        self.assertEqual("PC5-GUEST-INIT-RUNNING\n", first,
+                         "the notice must be its own line — the off-by-one that merged the two was the defect"
+                         " that would have hidden a correct marker in a real guest's log — and it must be"
+                         " spelled *independently* of the marker, because a notice that contains"
+                         " `PC5-GUEST-BOOT-COMPLETE` satisfies the backend's containment match and completes the"
+                         " boot before the completion line exists (run `141641674685`)")
+        self.assertNotIn("PC5-GUEST-BOOT-COMPLETE", first,
+                         "the first line the guest prints may not contain the completion marker, which is the"
+                         " rule the builder now enforces on the payload it wraps")
         self.assertTrue(second.startswith("PC5-GUEST-BOOT-COMPLETE nonce=" + nonce + " bootid="), second)
         self.assertEqual(2, len(lines), "the payload must print its two lines and stay alive: an init that "
                                         "exits panics the kernel, and a panicked guest is not a guest "
@@ -300,6 +306,74 @@ class GuestImageTests(unittest.TestCase):
             self.assertIn(name, out, f"busybox listed {out.count(chr(10))} members and not {name!r}")
 
 
+
+    # ------------------------------------------------ the notice must not be able to complete a boot
+    def test_a_payload_that_could_fake_completion_is_refused_before_the_archive_is_written(self) -> None:
+        """The builder refuses an image whose guest could print a second marker-shaped line.
+
+        `EmulatorGuestBackend.ScanForMarker` matches completion by *containment*, which is the rule that made
+        run `141641674685` complete on `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING`: a pre-completion notice built by
+        appending to the marker prefix contains the marker, so the boot was "observed" three seconds before the
+        completion line existed. A naming convention in a comment would not survive that; this does, because it
+        reads the compiled payload the archive is about to wrap. The compiler is swapped for a wrapper that
+        builds a deliberately colliding payload, so the refusal is exercised end to end rather than only at the
+        helper.
+        """
+        kernel = self.write_kernel()
+        collide = self.root / "collide.c"
+        collide.write_text(
+            "#include <unistd.h>\n"
+            "static const char notice[] = \"PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING\\n\";\n"
+            "int main(void) { (void)!write(1, notice, sizeof(notice) - 1); for (;;) { pause(); } return 0; }\n",
+            encoding="utf-8")
+        wrapper = self.root / "fake-cc"
+        wrapper.write_text("#!/bin/sh\n"
+                           "out=\"\"; prev=\"\"\n"
+                           "for arg in \"$@\"; do if [ \"$prev\" = -o ]; then out=\"$arg\"; fi; prev=\"$arg\"; done\n"
+                           "[ -n \"$out\" ] || exit 9\n"
+                           f"exec gcc -O2 -static -o \"$out\" \"{collide}\"\n", encoding="utf-8")
+        wrapper.chmod(0o755)
+
+        result = run_tool("--out", str(self.out), "--kernel", str(kernel), "--cc", str(wrapper))
+        self.assertNotEqual(0, result.returncode,
+                            "the builder wrote an image whose payload can fake its own completion: "
+                            + result.stdout + result.stderr)
+        self.assertIn("completion marker", result.stderr)
+        self.assertIn("PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING", result.stderr,
+                      "the refusal has to quote the string it objected to, or the reader has to guess which "
+                      "line of the payload collided")
+        self.assertNotIn("Traceback", result.stderr, "a refusal is an exit code and a sentence, not a frame")
+        self.assertFalse((self.out / "guest-initramfs.cpio.gz").exists(),
+                         "a refused build must not leave an initramfs for a later step to boot by accident")
+        self.assertFalse((self.out / "guest-evidence.json").exists(),
+                         "and no record, because `--check` on a record is how a refusal gets read as a build")
+
+    def test_the_collision_rule_judges_the_artifact_and_not_a_naming_style(self) -> None:
+        """What the guard ignores is as load-bearing as what it refuses.
+
+        The completion line and the bare `MARKER_PREFIX` both live in the payload's `.rodata` and both are fine —
+        the first is the event, the second is an argument to a `printf` that assembles the event at run time, and
+        a bare marker without a nonce cannot satisfy the decider's anchored pattern or the test that reads the
+        nonce back. A *longer* string holding the marker is the collision. Saying so explicitly is what keeps the
+        next person from "fixing" this by rejecting every occurrence, which would refuse the payload it exists to
+        protect.
+        """
+        sys.path.insert(0, str(ROOT / "tools"))
+        import guest_image
+
+        marker = "PC5-GUEST-BOOT-COMPLETE"
+        payload = (b"PC5-GUEST-BOOT-COMPLETE\x00"                      # the bare prefix, printed by printf
+                   b"PC5-GUEST-BOOT-COMPLETE nonce=abc0123456789 bootid=\x00"  # the completion line's shape
+                   b"PC5-GUEST-INIT-RUNNING\x00"                        # the notice, spelled independently
+                   b"Unpacking initramfs failed\x00")                  # unrelated output, no marker in it
+        self.assertEqual([], guest_image.marker_collisions(payload, marker),
+                          "a payload that prints only its completion line and an unrelated notice is the shape "
+                          "this tool is supposed to accept")
+        colliding = payload + b"PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING\x00"
+        self.assertEqual(["PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING"],
+                         guest_image.marker_collisions(colliding, marker))
+        # Short strings are not candidates: containment in a two-character fragment is not a printable line.
+        self.assertEqual([], guest_image.marker_collisions(b"ok\x00no\x00", "PC5-GUEST"))
 
 if __name__ == "__main__":
     unittest.main()

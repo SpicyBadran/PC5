@@ -1287,6 +1287,44 @@
         "real_guest_boots_at_this_head": 4
       },
       "why_it_is_decisive": "the experiment has been looking for one thing since its first hosted run — a kernel that will exec an init — and this is the run that says why it never could: the archive it was handed was not an archive the format describes. What makes it decisive is not the symptom but the fact that four independent agreements had already pronounced the bytes correct — the tool's own round-trip reader, `--check` re-reading the file from disk, `--self-test`, and a unit suite that asserted member names, modes and sizes — and every one of them was the same author's parser reading its own mistake, which is what `FIELD_COUNT = 12` on both sides of a round trip buys. The fix is therefore accompanied by a gate written against the *spec* rather than against the tool: the field names are spelled out a second time inside the test, the walk must consume the file to the byte, and busybox — present on this host and unrelated to either file — has to list `init`, `dev/console` and `dev/ttyS0` and exit 0. Reverting the writer to twelve fields turns that case red, which was checked by doing it in a scratch copy and restoring from a byte-identical backup, because a gate nobody has seen fail is a claim. Two secondary findings ride along and both are about diagnostics rather than guests: the job's `cpio --newc --list` witness conflated `EX_USAGE` (64) with a refusal of the archive, so the step now asks in a spelling both implementations take and reads cpio's own words before accusing anything; and the kernel's missing `Unpacking initramfs` line turned out to be more informative than the panic trace the previous cycle had been chasing, which is why the curated grep asks for it by name. E2 remains unearned: the fixed bytes have been read by two independent readers on one host and by no kernel yet, and `panic=-1` with `-no-reboot` still makes every guest death look like a courteous exit 0"
+    },
+    {
+      "id": 46356466719,
+      "kind": "pull_request",
+      "job": 141641674685,
+      "at": "66bebb9",
+      "outcome": "the fifth hosted `real-guest` contact and the first boot: §73's archive fix held — no `Kernel panic`, no `VFS: Unable to mount root fs`, no call trace in any of the four boots — and the backend logged its completion line on every boot. What it logged a completion *for* was `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING`, the guest's ordinary pre-completion notice, because that string was built by appending `-INIT-RUNNING` to the awaited marker and therefore contains it, which is what `ScanForMarker` matched. `Failed: 1, Passed: 1, Skipped: 0, Total: 2, Duration: 20 s` per twin: the negative control passed on real hardware for the first time anywhere, and the positive test refused the false completion on `Assert.Contains() Failure: Sub-string not found`. E2 not earned; the ceiling stays `application-builds (E1)`; the repair landed at five layers rather than one",
+      "measurements": {
+        "guest_of_any_kind_booted": true,
+        "userspace_reached_the_payload": true,
+        "boots_annotated": 4,
+        "kernel_panic_line": null,
+        "mount_root_refusal_line": null,
+        "boot_timestamps_pr_twin": [
+          "04:58:37.7133372",
+          "04:59:02.7552549"
+        ],
+        "boot_timestamps_push_twin": [
+          "04:58:47.7779085",
+          "04:59:12.9642182"
+        ],
+        "completion_line_as_logged": "INFO [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING",
+        "why_that_is_not_a_completion": "the awaited marker is a prefix of it; the notice carried no `nonce=`, so the line is a progress message that happens to contain the event's name, and the matcher was containment",
+        "positive_test_failure": "ARealGenericGuestBootsThroughTheProductionBackendAndEarnsTheGenericGuestLevel: `Assert.Contains() Failure: Sub-string not found` on `Assert.Contains(nonce, completion.ObservedLine)`",
+        "negative_control": "passed — a real guest, booted for real, asked for a marker it never prints",
+        "near_miss": "a harness that asserted only `Assert.NotNull(completion)` would have promoted E2 on the notice, and the decider's notice criterion tested presence rather than precedence; the gate held by one assertion written for a different reason, which is filed as the finding rather than smoothed",
+        "reporter_note": "`No gate log held a verdict (real-guest.log=22302B / 22288B)` — the decider's `[UNMET]` block is mirrored into that same file and `tools/ci_report.py` had no shape for it; `guest_verdict()` now has one, and a log with nothing in it still earns the silence note",
+        "fix_layers": "five layers: whole-word match in `EmulatorGuestBackend.CarriesMarker` (punctuation is not a word character, so the rule cannot refuse a marker inside backquotes); `RUNNING_NOTICE` renamed to `PC5-GUEST-INIT-RUNNING` in `tools/guest_init.c` and asserted non-substring in `tools/real_guest_evidence.py` at import; `tools/guest_image.py` gained `marker_collisions` and refuses to write an archive for a payload that can print any other marker-shaped string; the decider compares notice/completion byte offsets and requires the `exec.014` quote to carry this image's nonce; the job counts the two events apart and annotates a notice without a completion; and `PC5.Core.RealGuest.Tests` asserts `StartsWith(MarkerPrefix + \" nonce=\")` on the observed line, so the shape of a completion is refused at the caller as well as in the matcher",
+        "local_gate": "`Ran 1578 tests in 121.977 s`, the pass taken immediately before this filing so it measures the final code tree, `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`, `BRAND OK`, `make check: suite and all gates passed`. Nine python cases arrived with the fix and the counting gate caught the filing mid-flight (`GuestImageTests is recorded as 8 cases and the file holds 9` pattern repeating as `22 … 25`, `9 … 11`), which is that gate doing its job rather than a regression",
+        "mutation_check": "a stub `--cc` that builds the old colliding notice makes the builder exit 2, quoting the string it objected to, and leaves no `guest-initramfs.cpio.gz` and no `guest-evidence.json` behind; the real payload's only marker-bearing string is the bare `PC5-GUEST-BOOT-COMPLETE` prefix that `printf` assembles the event from, and `marker_collisions` returns `[]` for it",
+        "witness_shapes": "the job's counting block, run against five synthetic logs under `set -euo pipefail`: notice+completion → `notice=1 completion=1` and no annotation; notice only → the new refusal line plus the two lines that follow the notice; mount-root death → the kernel's own lines, `0 0`; empty log → `0 0`, exit 0; the old colliding spelling → `completion=0`, so the count cannot certify the false completion",
+        "csharp_executed_locally": false,
+        "csharp_case_count": "24 `[Fact]`s in `EmulatedGuestBackendTests.cs` (was 22); the two new cases have run nowhere but CI",
+        "ceiling_filed": "application-builds (E1)",
+        "observed_at_run": "2026-11-30, from the annotation endpoints of both twins (per_page=50, all pages)",
+        "real_guest_boots_at_this_head": 4
+      },
+      "why_it_is_decisive": "four runs of this job have been about whether a guest could be started, and this one answers it: it could, and the thing that went wrong was a *word*. A notice spelled `MARKER + suffix` satisfied a matcher looking for `MARKER`, and everything downstream — the backend's `INFO` line, the harness's `Running` state, the decider's presence test for the same notice — agreed with each other and disagreed with the event. That is the failure mode this repository's whole apparatus exists for: not a missing capability but a claim with a hole in its definition, caught by an assertion that was written for another reason. So the change is not 'rename the string'; it is that a completion is matched as a token in the production backend, that an image whose payload could print a second marker-shaped line cannot be built at all, that the decider checks precedence and the nonce rather than presence, and that the reporter reads the decider's verdict instead of announcing silence about a log that holds one. What the run does not buy: E2. The level still requires `tools/real_guest_evidence.py` exiting 0, and at this head it exited 1"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1934,15 +1972,17 @@
     },
     {
       "gate": "tests/test_real_guest_evidence.py::RealGuestEvidenceTests",
-      "cases": 22,
+      "cases": 25,
       "case_names": [
         "test_a_backend_log_without_a_logged_pid_is_refused",
         "test_a_boot_id_leaked_into_the_provisioning_log_is_refused",
         "test_a_boot_that_cannot_be_attributed_to_the_built_image_is_refused",
         "test_a_complete_two_boot_record_earns_e2_and_says_what_it_is_not",
+        "test_a_completion_line_that_quotes_the_notice_is_not_the_backend_observing_a_boot",
         "test_a_log_left_by_an_earlier_run_is_refused",
         "test_a_marker_that_appears_twice_in_one_boot_is_refused",
         "test_a_marker_the_host_could_have_written_is_refused",
+        "test_a_notice_that_arrives_after_the_marker_proves_no_ordering",
         "test_a_pc5_authored_workload_cannot_be_scored_as_a_generic_guest",
         "test_a_pid_the_runner_never_saw_running_is_refused",
         "test_a_process_list_that_was_never_captured_is_refused",
@@ -1956,6 +1996,7 @@
         "test_reusing_one_nonce_across_two_boots_is_refused",
         "test_the_deciders_marker_regex_matches_the_payloads_output",
         "test_the_e2_sentence_names_the_backend_that_ran",
+        "test_the_notice_and_the_completion_marker_cannot_match_one_another",
         "test_the_payload_run_on_this_host_is_refused_because_it_is_the_host",
         "test_with_no_artifacts_the_tool_reports_not_tested_rather_than_zero"
       ],
@@ -1964,15 +2005,17 @@
     },
     {
       "gate": "tests/test_guest_image.py::GuestImageTests",
-      "cases": 9,
+      "cases": 11,
       "case_names": [
         "test_a_build_end_to_end_records_the_bytes_it_actually_wrapped",
         "test_a_host_with_no_kernel_at_all_is_not_tested_rather_than_failed",
         "test_a_kernel_that_cannot_be_read_is_not_reported_as_absent",
         "test_a_kernel_whose_header_lacks_the_field_falls_back_to_a_named_source",
+        "test_a_payload_that_could_fake_completion_is_refused_before_the_archive_is_written",
         "test_check_notices_a_kernel_that_changed_after_the_record_was_written",
         "test_print_env_passes_a_digest_through_untouched_and_paths_as_absolute",
         "test_the_archive_is_read_by_an_implementation_this_file_did_not_write",
+        "test_the_collision_rule_judges_the_artifact_and_not_a_naming_style",
         "test_the_compiled_payload_carries_the_nonce_and_two_separate_lines",
         "test_the_tools_self_test_exercises_the_format_it_writes"
       ],

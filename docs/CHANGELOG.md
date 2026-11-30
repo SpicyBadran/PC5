@@ -11,6 +11,43 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **A guest booted for the first time, and what completed the boot was a progress line: the
+  matcher, the payload, the builder, the decider and the reporter were all told what a completion
+  is.** At `66bebb9` (jobs `141641674685` PR, `141641646091` push) §73's archive fix was confirmed
+  by absence — four boots, no `Kernel panic`, no `VFS: Unable to mount root fs`, no call trace —
+  and the backend logged `exec.014 completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` on
+  every one of them. The string it logged is the guest's *pre-completion notice*, which had been
+  spelled `MARKER_PREFIX "-INIT-RUNNING"`: a superstring of the awaited marker, and the await was
+  a containment test. `Failed: 1, Passed: 1, Skipped: 0, Total: 2, Duration: 20 s` per twin, with
+  the negative control passing on real hardware for the first time and the positive test refusing
+  the false completion on `Assert.Contains(nonce, completion.ObservedLine)` — a check written to
+  tie a marker to an image, which is the only reason the level was not promoted on a progress
+  message. Five changes across four tools and the harness, because one layer is how this happened:
+  `EmulatorGuestBackend.CarriesMarker` requires the marker as a whole word (letters, digits, `-`
+  and `_` extend a token, punctuation does not, so a quoted marker still matches) and the rule is
+  stated on `ExecutionConfiguration.BootMarker`; `tools/guest_init.c` prints
+  `PC5-GUEST-INIT-RUNNING`, spelled independently, with `tools/real_guest_evidence.py` asserting
+  the non-substring relation at import; `tools/guest_image.py` gained `marker_collisions` and
+  refuses to write an archive whose payload can print any other marker-shaped string (the bare
+  `PC5-GUEST-BOOT-COMPLETE` that `printf` assembles the event from is allowed, a longer one is
+  not), proved by a mutation that swaps in a stub compiler building the old notice — exit 2, the
+  string quoted, no archive and no record left; the decider judges the notice by byte precedence
+  and requires the `exec.014` quote to carry this image's nonce, so a backend that logs a notice
+  refuses itself by name; and `tools/ci_report.py` learned the `real-guest: [UNMET] <criterion>`
+  shape it mirrors, replacing `No gate log held a verdict (real-guest.log=22302B)` with the
+  refusals themselves while still calling a truly empty log empty. The job counts the two guest
+  events apart (`guest lines notice=N completion=M`, completion matched by the same whole-word
+  rule) and says so when a guest printed its notice and never its completion; five synthetic logs
+  drove that block under `set -euo pipefail`, including the old colliding spelling, which reads
+  `completion=0`. `PC5.Core.RealGuest.Tests` asserts `StartsWith(MarkerPrefix + " nonce=")` on
+  the observed line, so the shape of a completion is refused at the caller as well as in the
+  matcher. Nine python cases arrived (3 decider, 2 builder, 4 reporter) and two C# cases with them
+  — `EmulatedGuestBackendTests.cs` moves 22 → 24, and those two have executed only on CI, because
+  no host here has `dotnet`: the local check is a line-for-line transcription of the matcher over
+  eleven inputs plus a brace balance, and it is filed as that. `docs/TEST_RESULTS.md` §74, entry
+  47 of the launch record; no evidence level moves, because `tools/real_guest_evidence.py` exited
+  1.
+
 - **EXP-BG's third contact locates the guest's death, and the job gains two witnesses it can actually be read
   through.** At `57a36f1` (jobs `141630230102` PR, `141630202783` push) the mirrored serial tail showed the panic
   trace in both twins with independent timestamps: `PID: 1 Comm: swapper/0 Not tainted 7.0.0-1018-aws`,

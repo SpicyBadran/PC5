@@ -5981,3 +5981,109 @@ implementations on this host and has never been placed in front of the kernel th
 is the next run's job, and `E2` stays unearned until eleven `met` lines say otherwise. `panic=-1` with
 `-no-reboot` still makes every guest panic look like a polite exit 0, so "the emulator returned 0" remains a
 fact about this job's arguments and not about the guest's mood.
+
+## 74. The guest reached `/init`, and its own progress line completed the boot: `46356466719` / `46356457878` at `66bebb9`
+
+**Commands:** the curated annotations of both `real-guest` twins at `66bebb9` (PR job `141641674685`, push job
+`141641646091`), read over every page with `gh api "repos/SpicyBadran/pc5/check-runs/141641674685/annotations?per_page=50"`,
+because a 12 KB log we wrote is unreadable from here and anything worth knowing has to arrive as an annotation.
+Then locally: `python3 tools/guest_image.py --self-test`, the three touched gate modules under `unittest`, and the
+job's counting block extracted verbatim and run against five synthetic serial logs with the real `bash` under
+`set -euo pipefail`.
+
+**Result, from the runner: §73's archive fix worked, and this is the first boot in the experiment's history that
+reached userspace.** Four boots, two per twin, and not one `boot N kernel says:` line among them — no
+`VFS: Unable to mount root fs`, no `Kernel panic`, no `Call Trace:`. In their place, the backend's own completion
+line, four times:
+
+```
+boot 1 backend: 2026-11-30T04:58:37.7133372+00:00 INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING
+boot 2 backend: 2026-11-30T04:59:02.7552549+00:00 INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING
+boot 1 backend: 2026-11-30T04:58:47.7779085+00:00 INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING   (twin)
+boot 2 backend: 2026-11-30T04:59:12.9642182+00:00 INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING   (twin)
+```
+
+Each twin reported `Failed!  - Failed: 1, Passed: 1, Skipped: 0, Total: 2, Duration: 20 s -
+PC5.Core.RealGuest.Tests.dll (net8.0)`, `EXP-BG did not earn E2 (exit 1)`, and
+`No gate log held a verdict (real-guest.log=22302B / 22288B)`. The passing test is the negative control — the same
+real guest, booted for real, asked to complete on a marker it never prints — which is the first time that refusal
+has been demonstrated on hardware rather than in a fixture. The failing one is
+`ARealGenericGuestBootsThroughTheProductionBackendAndEarnsTheGenericGuestLevel`, on
+`Assert.Contains() Failure: Sub-string not found`.
+
+**What that assertion was refusing.** The awaited marker is `PC5-GUEST-BOOT-COMPLETE`, and the guest had printed
+`PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` — a string that *contains* the awaited marker, which is exactly what
+`EmulatorGuestBackend.ScanForMarker` matched on. The completion the backend recorded was therefore the guest's
+ordinary "userspace is alive" notice, three seconds before the completion line existed, and the harness refused to
+call that line a boot because it carries no nonce. So the run is red for a reason that has nothing to do with the
+emulator, the kernel, the archive or the guest: **the notice was built by appending to the marker prefix**,
+`MARKER_PREFIX "-INIT-RUNNING"`, and every layer that was supposed to be a gate agreed with that string.
+
+**The near miss, filed as the near miss.** One assertion stood between this run and a green one:
+`Assert.Contains(nonce, completion.ObservedLine)`, written to tie a marker to an image rather than to catch this.
+A harness that had stopped at `Assert.NotNull(completion)` would have promoted the level on a progress line, and
+the decider's notice criterion — which tested presence, not precedence — would have agreed with it. The gate held
+by an accident of purpose, and that is the finding of this contact, not the boot.
+
+**The fix, at five layers, because one layer is how this happened.**
+
+1. **The matcher.** `EmulatorGuestBackend` now requires the marker as a whole word: `CarriesMarker` accepts a
+   match only when neither neighbour is a letter, digit, `-` or `_`, so `…-COMPLETE-INIT-RUNNING` extends the
+   token and is refused while `…-COMPLETE nonce=… bootid=…` matches. Punctuation is deliberately not a word
+   character, so a marker inside backquotes or at the end of a sentence still counts; only an identifier
+   continuation does not. The rule is stated on `ExecutionConfiguration.BootMarker`, where a caller reads it.
+2. **The payload and its builder.** `tools/guest_init.c` prints `PC5-GUEST-INIT-RUNNING`, spelled independently of
+   the marker instead of derived from it, and `tools/guest_image.py` gained `marker_collisions`: it reads the
+   *compiled* payload and refuses to write an archive when any printable string in it contains the marker without
+   being the completion line itself (`marker nonce=…`). A bare `PC5-GUEST-BOOT-COMPLETE` — the format string
+   `printf` assembles the event from — is allowed, because with no nonce it satisfies neither the decider's
+   anchored pattern nor the harness's nonce assertion; a *longer* string is not, because a longer string is a line.
+3. **The decider.** `guest_userspace_reached_the_payload` compares byte offsets, so the notice has to arrive
+   *before* the completion line and not merely somewhere in the file, and `production_backend_observed_it` requires
+   the text quoted after `completion observed:` to be a completion line carrying one of the boots' nonces. A
+   backend that logged a notice now refuses itself by name — *"quoted the running notice (…), which is ordinary
+   output and not a completion event"* — and the two strings' non-substring relation is asserted at import in both
+   directions, so the literal cannot be tidied back into a derived one.
+4. **The reader.** `tools/ci_report.py` recognises the decider's own verdict shape — `real-guest: [UNMET]
+   <criterion>: <evidence>`, and the `E2 not earned` sentence — and quotes it as annotations and a summary
+   section, because that block is already mirrored into `build/logs/real-guest.log` and the reporter had been
+   reduced to announcing that a log holding a verdict held none. A log with *nothing* recognised in it still gets
+   the silence note, which remains the true sentence about that log.
+5. **The harness, and the job.** `ARealGenericGuestBootsThroughTheProductionBackendAndEarnsTheGenericGuestLevel`
+   asserts `Assert.StartsWith(MarkerPrefix + " nonce=", completion.ObservedLine)` beside the nonce check it
+   already made, so the shape of a completion is refused at the caller as well as in the matcher; and the job now
+   counts the two guest events apart — `guest lines notice=N completion=M`, the completion matched by the same
+   whole-word rule — and says so when a guest printed its notice and never its completion line, which is the
+   diagnosis `Failed: 1, Passed: 1` left a reader to reconstruct.
+
+**Measured locally, on the fixed tree.** `guest-image: self-test OK: cpio round-trip 528 B, gzip round-trip
+132 B, nonce-in-binary=yes`; `marker_collisions` on the payload this tree actually builds returns `[]`, and the
+only marker-bearing string in it is the bare prefix; a stub `--cc` that compiles the *old* colliding notice
+instead makes `tools/guest_image.py` exit 2 with that string quoted and leaves no `guest-initramfs.cpio.gz` and no
+`guest-evidence.json` behind, which is the mutation that proves the builder's half. The counting block was run
+against five logs: notice plus completion (`notice=1 completion=1`, no annotation, exit 0), notice only (the new
+refusal plus the two lines that follow the notice), a mount-root death (the kernel's own lines, `0 0`), an *empty*
+log (`0 0`, exit 0), and the old colliding spelling — which the whole-word counter reads as `completion=0`, so the
+count cannot certify the false completion it was written to detect. `Ran 1578 tests in 121.977 s`,
+`OK (skipped=141)`, with `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`, `BRAND OK`,
+`make check: suite and all gates passed` — that pass measured the final code with the documents still unwritten,
+and the same gate over the filed tree measured `Ran 1578 tests in 122.983 s` and then, once the
+`CHANGELOG.md`, `EXPERIMENTS.md`, `PROGRESS.md` and `record.json` edits had all landed, `Ran 1578 tests in
+120.068 s` — `OK (skipped=141)` and every gate green on each pass.
+The count is what the gate is read for: nine python cases arrived with this fix (3 decider, 2 builder, 4
+reporter), and the tallies in `docs/evidence/2026-11-29-app-launch/record.json` moved to 25 and 11 to match them —
+`test_the_record_understates_no_gate_of_its_own` caught this filing mid-flight exactly as it did §73's, and its
+neighbour pinned `EmulatedGuestBackendTests.cs` at 22 cases, which is now 24 with the boundary case and the
+ordering case.
+
+**What is not claimed.** That the two new C# cases pass: `dotnet` is absent from this sandbox, so
+`ALongerWordThatBeginsWithTheMarkerIsNotTheCompletionEvent` and
+`TheCompletionItQuotesIsTheMarkerLineAndNotTheNoticeThatGotThereFirst` are held by reading, by a brace, paren and
+bracket balance over the three touched C# files, and by a line-for-line Python transcription of `CarriesMarker`
+against eleven inputs — a check of the rule as written, not of the compiled backend. That anything has earned E2:
+`EXP-BG` is still refused, the ceiling stays `application-builds (E1)`, and no promotion happens before
+`tools/real_guest_evidence.py` exits 0. That a guest *finishes*: what is measured is that `/init` was reached and
+that the payload printed, which is a boot minus the line that was read in the wrong place. And nothing here is
+PS5 material — the kernel is the runner's distribution package, and the only PC5-authored part of the guest is one
+file that prints a notice, prints a line carrying its compiled-in nonce and the boot id it read from `/proc`, and
+then `pause()`s.

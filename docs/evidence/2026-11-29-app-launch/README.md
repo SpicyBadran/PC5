@@ -1469,6 +1469,63 @@ independent walk, and by no kernel yet — that is the next run's evidence, not 
 that `exit 0` from QEMU ever meant the guest was fine: `panic=-1` plus `-no-reboot` is this job's own
 construction, and a located cause is not a booted guest.
 
+## Entry 47 — the guest booted, and what completed the boot was a progress line: `46356466719` / `46356457878` at `66bebb9`
+
+**What ran, and what it proved.** §73's archive fix is confirmed by absence: four boots across the two twins, and
+not one `boot N kernel says:` annotation among them — no `Kernel panic`, no `VFS: Unable to mount root fs`, no
+`Call Trace:`. The backend printed its completion line on every boot, at `04:58:37.7133372` and `04:59:02.7552549`
+(PR) and `04:58:47.7779085` and `04:59:12.9642182` (push). A real distribution kernel unpacked the initramfs this
+repository wrote, executed `/init`, and ran a PC5-authored payload. That is the first time in five contacts.
+
+**What the completion was, which is the finding.** The line the backend recorded reads, verbatim:
+
+```
+INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING
+```
+
+which is the guest's *pre-completion notice*, not its completion marker. It had been spelled
+`MARKER_PREFIX "-INIT-RUNNING"`, so it contains the marker the backend awaits, and the await was a containment
+test. `Failed: 1, Passed: 1, Skipped: 0, Total: 2, Duration: 20 s` on each twin: the **passing** test is the
+negative control — a real guest, booted for real, asked to complete on a marker it never prints, which is now
+demonstrated on real hardware instead of in a fixture — and the **failing** one is the positive test, refusing
+the false completion because `Assert.Contains(nonce, completion.ObservedLine)` cannot be satisfied by a line with
+no nonce in it. `EXP-BG did not earn E2 (exit 1)` and `No gate log held a verdict (real-guest.log=22302B)`.
+
+**Why one assertion is not a gate.** The promotion was refused by a check written for a different purpose (the
+nonce exists to tie a marker to an image). A harness that had stopped at `Assert.NotNull(completion)` would have
+reached `Running` and spoken the E2 sentence about a progress message, and the decider's notice criterion —
+which tested presence, not precedence — would have agreed with it. That is recorded here as the state of the
+apparatus, not as a near miss to be glad about.
+
+**What changed, at five layers.** `EmulatorGuestBackend` matches the marker as a whole word
+(`CarriesMarker`: letters, digits, `-` and `_` extend a token, punctuation does not);
+`tools/guest_init.c` prints `PC5-GUEST-INIT-RUNNING` , spelled independently, with the non-substring
+relation asserted at import in `tools/real_guest_evidence.py` ; `tools/guest_image.py` gained
+`marker_collisions` and refuses to write an archive for a payload that could print any other
+marker-shaped string — a bare `PC5-GUEST-BOOT-COMPLETE` format string is allowed, a longer one is
+not; the decider compares the notice's and the completion's byte offsets and requires the `exec.014`
+quote to carry this image's nonce; and `tools/ci_report.py` learned the decider's verdict shape, so
+the next refusal is quoted as `real-guest criterion … unmet` instead of being answered with silence.
+`PC5.Core.RealGuest.Tests` asserts `StartsWith(MarkerPrefix + " nonce=")` on the line the backend
+recorded, so the shape of a completion is refused at the caller as well as in the matcher; and the
+job counts the two guest events apart — `guest lines notice=N completion=M` , the completion matched
+by the same whole-word rule.
+
+**What was measured here, and what was not.** Locally: `guest-image: self-test OK: cpio round-trip 528 B,
+gzip round-trip 132 B, nonce-in-binary=yes`; the mutation (a stub compiler building the old colliding notice)
+exits 2 with the offending string quoted and leaves no archive and no record; `Ran 1578 tests in 121.135 s`,
+`OK (skipped=141)` with every gate green. Not measured: the two new C# cases — `dotnet` is absent from this
+sandbox, so `ALongerWordThatBeginsWithTheMarkerIsNotTheCompletionEvent` and
+`TheCompletionItQuotesIsTheMarkerLineAndNotTheNoticeThatGotThereFirst` have run only on CI, and the file's case
+count moved 22 → 24 on the strength of a Python transcription of the matcher and a brace balance, which is what
+this repository has always had to settle for. `docs/TEST_RESULTS.md` §74 is the long form.
+
+**A correction to an earlier entry, filed rather than deleted.** Entry 43 describes this payload as printing
+`PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING`, and at `d14e098` that is exactly what it did; the string is
+`PC5-GUEST-INIT-RUNNING` since `66bebb9`'s successor. Nothing in that entry's measurements is undone by the
+renaming — it is the *naming* that was the defect, and the entry that recorded it is the evidence that the
+defect was real.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1492,4 +1549,4 @@ construction, and a located cause is not a booted guest.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-30 PR runs and 16 push twins, 46 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+31 PR runs and 16 push twins, 47 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.

@@ -476,7 +476,7 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             }
 
             last = line;
-            if (found is null && line.Contains(marker, StringComparison.Ordinal))
+            if (found is null && CarriesMarker(line, marker))
             {
                 found = line;
             }
@@ -485,6 +485,36 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
         guestTail = last;
         return found;
     }
+
+    /// <summary>Does this guest line carry the awaited marker as a word of its own?</summary>
+    /// <remarks>
+    /// Containment was the first rule, and hosted run <c>141641674685</c> measured what it permits: the guest's
+    /// pre-completion notice was spelled out of the marker prefix plus "-INIT-RUNNING", so the notice contained
+    /// the marker, and the backend logged <c>completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING</c> — a
+    /// completion three seconds before the completion line existed, and an <c>E2</c> within a hair of being
+    /// granted on ordinary output. A completion is an event, so the token has to be whole: a longer word with the
+    /// marker at its front is some other message, and the tool that builds this guest now refuses an image whose
+    /// payload could print one. Punctuation is not a word character, so a marker inside backquotes or at the end
+    /// of a sentence still matches; only letters, digits, <c>-</c> and <c>_</c> extend a token.
+    /// </remarks>
+    private static bool CarriesMarker(string line, string marker)
+    {
+        for (var at = line.IndexOf(marker, StringComparison.Ordinal); at >= 0;
+             at = line.IndexOf(marker, at + 1, StringComparison.Ordinal))
+        {
+            var extendsBefore = at > 0 && IsWordCharacter(line[at - 1]);
+            var after = at + marker.Length;
+            var extendsAfter = after < line.Length && IsWordCharacter(line[after]);
+            if (!extendsBefore && !extendsAfter)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsWordCharacter(char value) => char.IsLetterOrDigit(value) || value is '-' or '_';
 
     private string ReadSerial()
     {

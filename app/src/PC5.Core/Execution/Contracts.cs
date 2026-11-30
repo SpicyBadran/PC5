@@ -66,7 +66,11 @@ public sealed record ExecutionConfiguration
     public GuestImageEvidence? GuestImage { get; init; }
 
     /// <summary>The line the guest must write for the lifecycle to be called a boot. It is a caller
-    /// input because only the guest knows its own completion; nothing in PC5 invents a default.</summary>
+    /// input because only the guest knows its own completion; nothing in PC5 invents a default.
+    ///
+    /// It is matched as a whole word, so a guest line bearing it with more letters attached — a progress notice
+    /// spelled out of the same prefix — is not taken for the completion event. See
+    /// <see cref="EmulatorGuestBackend"/>, and run 141641674685 for what containment cost.</summary>
     public string? BootMarker { get; init; }
 
     /// <summary>How long the backend waits for that line before it calls the attempt a failure. A

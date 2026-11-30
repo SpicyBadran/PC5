@@ -36,6 +36,22 @@
 #endif
 
 #define MARKER_PREFIX "PC5-GUEST-BOOT-COMPLETE"
+
+/* The pre-completion notice, spelled independently of the marker on purpose.
+ *
+ * It used to be `MARKER_PREFIX "-INIT-RUNNING"`, which looks like a tidy way to say "the same event, not yet
+ * finished" and is a defect. The completion rule in `EmulatorGuestBackend.ScanForMarker` was then *a line of the
+ * guest's output that contains the awaited marker*, so a notice built by appending to the marker contained the
+ * marker, and run `141641674685` proved the consequence: the backend logged
+ * `completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` and completed on ordinary output, three seconds
+ * before the real completion line existed.
+ *
+ * Two things changed, and both hold this line in place. The matcher now requires the marker as a whole word, so
+ * no suffixed spelling can satisfy it; and this notice shares no substring with the marker, so it would not
+ * satisfy a containment rule either. The second is the one a reader of this file can check without opening the
+ * backend, and `tools/guest_image.py` refuses to build an image whose payload contains any other printable
+ * string with the marker in it — so neither half can regress quietly. */
+#define RUNNING_NOTICE "PC5-GUEST-INIT-RUNNING\n"
 #define BOOT_ID_PATH "/proc/sys/kernel/random/boot_id"
 #define SERIAL_PATH "/dev/ttyS0"
 
@@ -97,11 +113,13 @@ int main(void)
      * instruction output the host can see, and it arrives before the completion marker. A guest that died
      * between exec and this line is therefore distinguishable from one that never started.
      *
+     * It is *not* a completion event and must never be able to read as one — see RUNNING_NOTICE above.
+     *
      * The length comes from the array itself, minus its NUL. The first version of this line wrote
      * `sizeof(MARKER_PREFIX) + 12`, which is one byte short of the notice, and the tool's own self-test
      * caught it by finding the two lines glued together — an off-by-one that would have made the *marker*
      * line unfindable in the serial log while the guest printed it correctly. */
-    static const char running_notice[] = MARKER_PREFIX "-INIT-RUNNING\n";
+    static const char running_notice[] = RUNNING_NOTICE;
     fd = open_console();
     (void)write(fd, running_notice, sizeof(running_notice) - 1);
 

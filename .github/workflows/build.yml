@@ -662,7 +662,14 @@ jobs:
             if [ -f "$PC5_GUEST_SERIAL" ]; then
               {
                 echo "boot $boot: serial bytes=$(wc -c < "$PC5_GUEST_SERIAL")"
-                echo "boot $boot: marker lines=$(grep -c 'PC5-GUEST-BOOT-COMPLETE' "$PC5_GUEST_SERIAL" || true)"
+                # Counted apart, not as one figure. A single count of lines containing `PC5-GUEST-BOOT-COMPLETE`
+                # was satisfied by the pre-completion notice while that notice was spelled out of the marker
+                # prefix, so this line reported `marker lines=1` for a guest that had announced itself and not
+                # finished (run `141641674685`). The notice and the completion are different events, and the
+                # completion is matched here the way the backend matches it: as a whole word, not as a prefix.
+                notice_lines=$(grep -c 'PC5-GUEST-INIT-RUNNING' "$PC5_GUEST_SERIAL" || true)
+                completion_lines=$(grep -cE '(^|[^A-Za-z0-9_-])PC5-GUEST-BOOT-COMPLETE([^A-Za-z0-9_-]|$)' "$PC5_GUEST_SERIAL" || true)
+                echo "boot $boot: guest lines notice=${notice_lines:-0} completion=${completion_lines:-0}"
                 echo "boot $boot: serial, first 40 lines"
                 sed -n '1,40p' "$PC5_GUEST_SERIAL"
                 echo "boot $boot: serial, last 40 lines"
@@ -680,6 +687,17 @@ jobs:
                 # in total, and the file itself stays in build/logs/real-guest.log for a reader with a browser.
                 grep -E "Failed to execute|No working init|Unable to mount root|Unpacking initramfs|Run /init|Kernel panic|not syncing|Command line:" \
                   "$PC5_GUEST_SERIAL" | sed "s|^|::error::boot $boot kernel says: |" | head -3 || true
+              fi
+              if [ "${completion_lines:-0}" -eq 0 ] && [ "${notice_lines:-0}" -ge 1 ]; then
+                # The one failure mode that is not a boot failure: the guest reached its payload, printed the
+                # notice, and never wrote the completion line. It says so because the two counts above are the
+                # whole of the difference between "the emulator never ran my code" and "it ran, and stopped one
+                # line short", and the second is a much shorter walk to the cause.
+                echo "::error::boot $boot: the payload printed its notice $notice_lines time(s) and no completion" \
+                  " line, so userspace was reached and the level is still not earned: the awaited marker needs" \
+                  " its own line with nonce= and a boot id, and the backend will not read a notice as that event."
+                grep -E "Attempted to kill init|Freeing unused kernel|No working init|Run /init|Kernel panic|not syncing" \
+                  "$PC5_GUEST_SERIAL" | sed "s|^|::error::boot $boot after the notice: |" | head -2 || true
               fi
             else
               echo "boot $boot: no serial file at $PC5_GUEST_SERIAL" | tee -a build/logs/real-guest.log

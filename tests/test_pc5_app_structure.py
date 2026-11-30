@@ -1819,6 +1819,8 @@ class GuestEvidenceTests(unittest.TestCase):
             "ABackendNeverStartsAGuestBeforeItHasBeenConfigured",
             "AGuestThatExitsEarlyReportsItsCodeAndItsLastLine",
             "AGuestThatHangsIsKilledAndFiledAsATimeout",
+            "ALongerWordThatBeginsWithTheMarkerIsNotTheCompletionEvent",
+            "TheCompletionItQuotesIsTheMarkerLineAndNotTheNoticeThatGotThereFirst",
             "ACancellationKillsTheEmulatorAndFailsTheLifecycle",
             "PAUSEAndResumeAreRefusedRatherThanSimulated",
             "AStopWithAMonitorIsReportedAsGracefulAndLeavesNothing",
@@ -1832,9 +1834,12 @@ class GuestEvidenceTests(unittest.TestCase):
             "TheRealLauncherIsHonestAboutAHostWithNoEmulator",
         ):
             self.assertIn(case, tests, f"the guest contract lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 22,
-                         "22 cases, all of them in the list above; a case that disappears is a rule that "
-                         "stopped being enforced, and this file has already eaten two edits by ignoring that")
+        self.assertEqual(tests.count("[Fact]"), 24,
+                         "24 cases, all of them in the list above; a case that disappears is a rule that "
+                         "stopped being enforced, and this file has already eaten two edits by ignoring that. "
+                         "The two that arrived with the whole-word completion match are the boundary case and "
+                         "the ordering case, which is what the collision in run `141641674685` needed and did "
+                         "not have")
 
     def test_a_stop_names_which_kind_of_stop_it_was(self):
         backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")

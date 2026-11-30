@@ -53,7 +53,18 @@ MARKER = "PC5-GUEST-BOOT-COMPLETE"
 MARKER_LINE = re.compile(
     rb"^" + MARKER.encode() + rb" nonce=([0-9a-f]{8,64}) bootid=([0-9a-fA-F-]{8,64})\s*$", re.M
 )
-RUNNING_NOTICE = MARKER + "-INIT-RUNNING"
+#: The payload's ordinary "userspace is running" line, spelled *independently* of the marker.
+#:
+#: It used to be `MARKER + "-INIT-RUNNING"`, which is a substring-collision with the completion event the
+#: backend matches by containment, so the notice completed the boot (`141641674685`:
+#: `completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING`). A notice may neither contain the marker nor be
+#: contained by it — asserted at startup below rather than trusted, because the day someone "tidies" this
+#: literal back into a derived one, the tool that exists to refuse a false completion would be its source.
+RUNNING_NOTICE = "PC5-GUEST-INIT-RUNNING"
+
+assert MARKER not in RUNNING_NOTICE and RUNNING_NOTICE not in MARKER, (
+    "the running notice and the completion marker must not be substrings of one another: the backend matches a "
+    "completion by containment, so a derived notice completes the boot")
 E2_SENTENCE = f"a generic guest ran under {{backend}}; this is not PS5 execution"
 # The words a record may not use whatever the verdict is: the ladder's own guard rails, repeated here so a
 # tool cannot be the thing that overstates.
@@ -178,7 +189,11 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
             "boot_ids": [b for _, b in decoded],
             "guest_kernel_version_seen": (str(boot["guest"].get("kernel", {}).get("version", kernel_version))
                                           .encode() in raw),
-            "init_running_notice_seen": RUNNING_NOTICE.encode() in raw,
+            # Ordering, not presence: the notice has to arrive *before* the completion line it is supposed to
+            # distinguish, or "userspace ran" and "the guest finished" collapse into whichever byte order the
+            # emulator happened to produce.
+            "notice_at": raw.find(RUNNING_NOTICE.encode()),
+            "completion_at": (lambda m: m.start() if m else -1)(MARKER_LINE.search(raw)),
         })
 
     # 2 — this image, not merely some image
@@ -225,11 +240,21 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     ))
 
     # and the pre-marker notice, which separates "userspace ran" from "the file had the word in it"
-    notices = all(boot["init_running_notice_seen"] for boot in observed) if observed else False
+    def reached(boot: dict) -> bool:
+        # Presence is what the criterion's name claims, so presence is what it requires: a guest that printed the
+        # notice and died before its completion line *did* reach userspace, and the run is refused by the
+        # completion criteria, which is where that belongs. What is added here is precedence — a notice that
+        # appears only *after* the completion line is not evidence of anything before it, and a log assembled in
+        # that order is the shape this criterion was written to catch.
+        return boot["notice_at"] != -1 and (boot["completion_at"] == -1 or boot["notice_at"] < boot["completion_at"])
+
+    notices = bool(observed) and all(reached(boot) for boot in observed)
     out.append(Criteria(
         "guest_userspace_reached_the_payload",
         notices,
-        f"`{RUNNING_NOTICE}` precedes the marker in every log" if notices else "not seen in the serial logs",
+        (f"`{RUNNING_NOTICE}` precedes the marker in every log" if notices else
+         ("; ".join(f"log {boot['index']}: notice at byte {boot['notice_at']}, completion at byte "
+                    f"{boot['completion_at']}" for boot in observed) or "no serial log to read")),
         "the payload prints a notice before the completion line; without it a marker could have arrived from "
         "anywhere in the stream",
     ))
@@ -241,7 +266,16 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     # and the evidence text says so, because a record that hides which line came from where is the thing
     # this whole experiment exists to stop.
     started = re.search(rb"emulator started pid=(\d+)", backend_log)
-    observed_line = b"exec.014" in backend_log or b"completion observed" in backend_log
+    # The line has to quote the guest's *completion*, not any line the backend chose to log: `exec.014` is
+    # emitted whenever the serial stream matches the awaited marker, and the notice used to match it. Requiring
+    # the quoted text to carry this image's nonce is what makes the criterion about the event rather than about
+    # the log format.
+    quote_match = re.search(rb"exec\.014[^\n]*completion observed: ?([^\n]*)", backend_log) or \
+        re.search(rb"completion observed: ?([^\n]*)", backend_log)
+    quote = quote_match.group(1).decode(errors="replace").strip() if quote_match else ""
+    quoted = re.match(r"^" + re.escape(MARKER) + r" nonce=([0-9a-fA-F-]{8,64})\b", quote)
+    nonces = {str(boot["nonce"]) for boot in observed}
+    observed_line = bool(quoted) and (not nonces or quoted.group(1) in nonces)
     claim = ""
     match = re.search(rb"a generic guest ran under [^\n;]*", backend_log)
     if match:
@@ -249,7 +283,16 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     pid = started.group(1).decode() if started else ""
     during = read(Path(args.pgrep_during)) if args.pgrep_during else b""
     corroborated = bool(pid) and bool(during) and pid.encode() in during
-    detail = (f"pid {pid or 'not logged'}, completion line {'seen' if observed_line else 'missing'}, "
+    if observed_line:
+        completion_says = f"quoted nonce {quoted.group(1)}"
+    elif quote and RUNNING_NOTICE in quote:
+        completion_says = (f"quoted the running notice ({quote!r}), which is ordinary output and not a "
+                           f"completion event")
+    elif quote:
+        completion_says = f"quoted {quote!r}, which is not a completion line for any image built here"
+    else:
+        completion_says = "no completion line was logged at all"
+    detail = (f"pid {pid or 'not logged'}, completion line {completion_says}, "
               f"claim line {claim or 'missing'}")
     if pid and during:
         detail += f"; the runner's own process list {'did' if corroborated else 'did not'} see pid {pid}"

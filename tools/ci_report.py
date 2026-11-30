@@ -122,6 +122,42 @@ def extract(text):
     return blocks, tally, marks
 
 
+GUEST_CRITERION_RE = re.compile(r"^real-guest: \[(?P<state>UNMET|met +)\] (?P<name>[a-z0-9_]+): (?P<detail>.*)$")
+GUEST_OUTCOME_RE = re.compile(r"^real-guest: (?P<outcome>E2 not earned;.*|every criterion met.*)$")
+GUEST_NOT_TESTED_RE = re.compile(r"^real-guest: .*(?:does not exist|nothing to judge|NOT TESTED).*$")
+
+
+def guest_verdict(text):
+    """(unmet criteria, outcome sentence, nothing-to-judge lines) from a guest-evidence log.
+
+    `tools/real_guest_evidence.py` prints one `real-guest: [UNMET] <criterion>: <evidence>` line per criterion
+    it refused to believe, closes with `real-guest: E2 not earned; N of M criteria unmet, first: …`, and exits 3
+    with a single "there is nothing to judge" line when no artifact was passed at all. The `real-guest` job
+    mirrors that whole block into `build/logs/real-guest.log`, next to the serial text it mirrors there — so the
+    refusal is in a log this reporter reads, in the job that failed, and used to be invisible to it.
+
+    It was invisible for a specific reason worth naming: `BLOCK_RE` wants a unittest `FAIL:` block, `TALLY_RE`
+    wants `Ran N tests`, and `[UNMET]` is not in `MARK_PREFIXES`. Run `141641674685` therefore annotated
+    `No gate log held a verdict (real-guest.log=22302B)` — a reader was told the gate was silent while the
+    reason sat in the same file, one `grep` away, which is the failure mode this tool exists to prevent.
+
+    Only a *refusal* is returned. A met criterion is not a failure and a green job does not run this reporter,
+    so reporting `every criterion met` as an `::error::` would be exactly the noise the existing rule forbids.
+    """
+    unmet, lines = [], text.splitlines()
+    for line in lines:
+        match = GUEST_CRITERION_RE.match(line)
+        if match and match.group("state").strip() == "UNMET":
+            unmet.append((match.group("name"), match.group("detail").strip()))
+    outcome = ""
+    for line in lines:
+        match = GUEST_OUTCOME_RE.match(line)
+        if match:
+            outcome = match.group("outcome").strip()
+    not_tested = [m.group(0).strip() for m in (GUEST_NOT_TESTED_RE.match(l) for l in lines) if m]
+    return unmet, outcome, not_tested
+
+
 def tracebacks(text):
     """Every `Traceback (most recent call last):` block, as (exception, raising frame).
 
@@ -232,6 +268,7 @@ def annotations_for(path, text):
     and the assertion underneath it was unreachable from any endpoint.
     """
     blocks, tally, marks = extract(text)
+    unmet, outcome, not_tested = guest_verdict(text)
     # A `FAILED (...)` tally *is* a verdict: a gate whose own output ended there, with
     # no block and no marker line, still earns an annotation.  A bare `OK` does not.
     failed = any(l.startswith("FAILED") for l in tally)
@@ -240,6 +277,22 @@ def annotations_for(path, text):
     # exception line is the cause, so it leads -- and it is emitted *in addition to* the
     # block and marker output below, never instead of it, so nothing already reported is
     # concealed by the new line.
+    if not blocks and not marks and not failed and (unmet or not_tested):
+        # The EXP-BG case: no unittest block, because the thing that refused is the evidence
+        # tool and not the test runner.  Quote its refusals in its own words — the criterion
+        # names and the sentence it gave for each — rather than falling through to the
+        # "no gate log held a verdict" note, which is what this reporter says when a log
+        # genuinely is empty and is a lie about a log that is full.
+        bits = [tb] if tb else []
+        for name, detail in unmet[:MAX_BLOCKS_PER_LOG]:
+            bits.append("::error title=%s::real-guest criterion `%s` unmet: %s"
+                        % (os.path.basename(path), name, detail[:ANNOTATION_LIMIT]))
+        if not unmet and not_tested:
+            bits.append("::error title=%s::%s"
+                        % (os.path.basename(path), not_tested[0][:ANNOTATION_LIMIT]))
+        if outcome:
+            bits.append("::error title=%s::%s" % (os.path.basename(path), outcome[:ANNOTATION_LIMIT]))
+        return bits
     if not blocks and not marks and not failed:
         # A green gate's tally is not a failure.  This step runs after a *failed job*, and
         # the failing thing is usually a step that writes no log at all, so silence here is
@@ -269,6 +322,14 @@ def report_for(path, text):
     # reads like evidence, which is the one thing this step must not produce.
     failed = any(l.startswith("FAILED") for l in tally)
     found = unquoted_tracebacks(text, blocks)
+    unmet, outcome, not_tested = guest_verdict(text)
+    if (unmet or not_tested) and not blocks and not marks and not failed:
+        # Its own section, because it is not a gate that ran tests: the block is the decider's
+        # criterion list, which a reader has to be able to tell from a unittest failure block.
+        body = "\n".join([f"[UNMET] {name}: {detail}" for name, detail in unmet] or not_tested)
+        if outcome:
+            body += "\n" + outcome
+        return "### refused to believe: %s\n```\n%s\n```\n%s" % (path, body[:SUMMARY_LIMIT], outcome)
     if not (blocks or marks or failed or found):
         return ""
     body = "\n".join(blocks)[:SUMMARY_LIMIT] or "\n".join(marks)[-2000:] or "(no failure block)"

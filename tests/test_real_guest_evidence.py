@@ -38,6 +38,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 import real_guest_evidence as evidence  # noqa: E402
 
 MARKER = "PC5-GUEST-BOOT-COMPLETE"
+#: Spelled here rather than imported, so that a change to one side has to be made twice and is caught by the
+#: case that compares them (`test_the_notice_and_the_completion_marker_...`). The fixture below uses this value.
+NOTICE = "PC5-GUEST-INIT-RUNNING"
 KERNEL_VERSION = "6.8.0-1003-guest"
 HOST_BOOT_ID = "11111111-2222-3333-4444-555555555555"
 
@@ -46,7 +49,7 @@ def serial_text(nonce: str, boot_id: str, *, with_kernel_version: bool = True) -
     lines = []
     if with_kernel_version:
         lines.append(f"Linux version {KERNEL_VERSION} (builder@runner) #1 SMP")
-    lines.append(f"{MARKER}-INIT-RUNNING")
+    lines.append(NOTICE)
     lines.append(f"{MARKER} nonce={nonce} bootid={boot_id}")
     return "\r\n".join(lines) + "\r\n"
 
@@ -97,7 +100,8 @@ class Fixture:
         self.backend_log = self.guest / "backend.log"
         self.backend_log.write_text(
             "exec.012 emulator started pid=4242 marker=PC5-GUEST-BOOT-COMPLETE\n"
-            "exec.014 completion observed: PC5-GUEST-BOOT-COMPLETE nonce=… \n"
+            f"exec.014 completion observed: {MARKER} nonce={self.nonces[0]} "
+            f"bootid={self.boot_ids[0]}\n"
             "claim: a generic guest ran under qemu-ovmf; this is not PS5 execution\n",
             encoding="utf-8",
         )
@@ -215,6 +219,75 @@ class RealGuestEvidenceTests(unittest.TestCase):
         self.assertIn("emulator_ran_this_guest", unmet)
         self.assertIn("guest_userspace_reached_the_payload", unmet)
 
+
+    # ------------------------------------------------- ordinary output must not be able to complete a boot
+    def test_the_notice_and_the_completion_marker_cannot_match_one_another(self) -> None:
+        """The relation the whole completion rule rests on, asserted rather than trusted.
+
+        `EmulatorGuestBackend.ScanForMarker` matches a line by *containment*, so a notice that contains the
+        marker completes the boot: run `141641674685` logged
+        `completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` and earned a completion from ordinary output.
+        Both spellings are hard-coded on either side of this assertion — the literal above and the string in
+        `tools/guest_init.c` — so the case fails if either is renamed to touch the other, which is the only
+        guard that survives someone editing the constant and the fixture in the same breath.
+        """
+        source = (ROOT / "tools" / "guest_init.c").read_text(encoding="utf-8")
+        literal = re.search(r'#define RUNNING_NOTICE "([^"]+)\\n"', source)
+        self.assertIsNotNone(literal, "guest_init.c no longer defines its notice as one literal, so the "
+                                      "completion rule's guard has nothing to compare it with")
+        printed = literal.group(1)
+        self.assertEqual(NOTICE, printed, f"the payload prints {printed!r} and the decider looks for "
+                                          f"{NOTICE!r}; one of them is stale, and a stale notice string is how a "
+                                          f"collision comes back")
+        self.assertNotIn(MARKER, printed, "the notice contains the completion marker, so it satisfies the "
+                                          "backend's containment match")
+        self.assertNotIn(printed, MARKER, "the marker contains the notice, which is the same collision read "
+                                          "from the other direction")
+
+    def test_a_completion_line_that_quotes_the_notice_is_not_the_backend_observing_a_boot(self) -> None:
+        """`exec.014` is emitted for *any* serial line that matches the awaited marker.
+
+        Before the collision was fixed it was emitted for the notice, and the criterion that asks whether the
+        production backend observed the boot was satisfied by the emulator's own log format. The decider now
+        requires the quoted text to be a completion line carrying this image's nonce, so this fixture — a
+        backend log whose `exec.014` quotes the notice, everything else intact — must refuse, and must say
+        *which* line it refused to believe.
+        """
+        fixture = Fixture(self.root)
+        fixture.backend_log.write_text(
+            f"exec.012 emulator started pid=4242 marker={MARKER}\n"
+            f"exec.014 completion observed: {NOTICE}\n"
+            "claim: a generic guest ran under qemu-ovmf; this is not PS5 execution\n",
+            encoding="utf-8",
+        )
+        code, record = fixture.verdict(fixture.argv())
+        self.assertEqual(1, code)
+        unmet = {c["name"]: c for c in record["criteria"] if not c["met"]}
+        self.assertIn("production_backend_observed_it", unmet)
+        self.assertIn("running notice", unmet["production_backend_observed_it"]["evidence"],
+                      f"the refusal has to name what the backend actually quoted: "
+                      f"{unmet['production_backend_observed_it']['evidence']}")
+
+    def test_a_notice_that_arrives_after_the_marker_proves_no_ordering(self) -> None:
+        """The criterion's claim is precedence, so precedence is what it has to check.
+
+        Presence would be satisfied by a log that printed the completion first and mentioned the notice
+        afterwards — which is what a payload that buffers, or a log copied from an earlier boot, looks like. The
+        decider compares byte offsets, and this fixture swaps the two lines to prove it.
+        """
+        fixture = Fixture(self.root)
+        for path in fixture.serials:
+            lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line]
+            notice_at = next(i for i, line in enumerate(lines) if line.startswith(NOTICE))
+            completion_at = next(i for i, line in enumerate(lines) if line.startswith(MARKER + " nonce="))
+            lines[notice_at], lines[completion_at] = lines[completion_at], lines[notice_at]
+            path.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+        code, record = fixture.verdict(fixture.argv())
+        self.assertEqual(1, code)
+        unmet = {c["name"]: c for c in record["criteria"] if not c["met"]}
+        self.assertIn("guest_userspace_reached_the_payload", unmet,
+                      "a notice that follows the completion line must not count as userspace proving itself "
+                      "before the claim")
     def test_a_single_boot_is_not_a_mechanism(self) -> None:
         fixture = Fixture(self.root, boots=1)
         code, record = fixture.verdict(fixture.argv())

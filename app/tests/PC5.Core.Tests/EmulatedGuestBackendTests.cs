@@ -254,6 +254,60 @@ public sealed class EmulatedGuestBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task ALongerWordThatBeginsWithTheMarkerIsNotTheCompletionEvent()
+    {
+        // The awaited marker is matched as a whole word, and this is the case that says why. Hosted run
+        // `141641674685` booted a real guest whose pre-completion notice was spelled
+        // `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` — the marker with a suffix appended — and the containment match
+        // called that ordinary output a completion: `exec.014 completion observed:
+        // PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING`, logged three seconds before the completion line existed, with
+        // the generic-guest level one substring collision away from being granted to a guest that had only
+        // announced it was running. The notice has since been renamed and `tools/guest_image.py` refuses a payload
+        // that could print a second marker-shaped string; this case pins the rule at the matcher, so the
+        // collision cannot return from either end.
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher { GuestLine = Marker + "-INIT-RUNNING" };
+        var backend = new EmulatorGuestBackend(
+            Options() with { GracefulShutdownTimeout = TimeSpan.FromMilliseconds(20), KillWaitTimeout = TimeSpan.FromMilliseconds(20) },
+            launcher);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromMilliseconds(120)));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Null(backend.Completion);
+        Assert.Equal(ExecutionState.Failed, (await backend.GetStatusAsync()).State);
+        Assert.Contains($"no `{Marker}` from the guest", failure.Message, StringComparison.Ordinal);
+        // The refusal quotes the line the guest really printed, so a reader sees the notice and the event it was
+        // not, in the same sentence.
+        Assert.Contains(Marker + "-INIT-RUNNING", failure.Message, StringComparison.Ordinal);
+        Assert.True(launcher.Started.Single().Killed, "a guest that never completed is still a process on a "
+            + "shared runner, so the refusal takes it down");
+    }
+
+    [Fact]
+    public async Task TheCompletionItQuotesIsTheMarkerLineAndNotTheNoticeThatGotThereFirst()
+    {
+        // Order matters as much as the word boundary: the completion is the *first* line that carries the marker as
+        // a word, and a guest that announces itself before finishing has to be read in that order. The prefill is
+        // the notice, which lands in the serial log first — under the old containment match with the old spelling,
+        // this is the fixture whose `ObservedLine` was the notice rather than the completion.
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var backend = Backend(out _, guestWrites: Marker + " nonce=0123456789abcdef bootid=11111111-2222-3333-4444-555555555555",
+            prefill: "PC5-GUEST-INIT-RUNNING");
+        await backend.InitializeAsync(Config(image));
+        await backend.StartAsync();
+
+        var completion = backend.Completion;
+        Assert.NotNull(completion);
+        Assert.Contains("nonce=0123456789abcdef", completion!.ObservedLine, StringComparison.Ordinal);
+        // `completion!` on both lines, as the real-guest harness does: `Assert.NotNull` is not annotated
+        // `[NotNull]` here, so the flow analysis still considers the local nullable and CS8602 would be filed
+        // against the *test* rather than the code under test.
+        Assert.DoesNotContain("INIT-RUNNING", completion!.ObservedLine, StringComparison.Ordinal);
+        Assert.Equal(Marker, completion.Marker);
+    }
+
+    [Fact]
     public async Task ACancellationKillsTheEmulatorAndFailsTheLifecycle()
     {
         var image = await WriteImageAsync(GuestKind.GenericGuest);
