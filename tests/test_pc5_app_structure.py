@@ -1004,6 +1004,53 @@ class LaunchEvidenceTests(unittest.TestCase):
                                "argument ends at the literal and the parser rejects the block -- parenthesise it")
         self.assertEqual([], bad, "; ".join(bad[:8]) if bad else "clean")
 
+    def test_the_kernel_step_asks_the_builder_instead_of_reading_bytes_itself(self):
+        """Run `46483729943` provisioned a QEMU, downloaded a third-party kernel, and refused the kernel on a
+        three-byte test the step had typed for itself: bytes at 0x202 compared against `HDR`, where the boot
+        protocol writes `HdrS`. The file was almost certainly fine -- and the step that invented the test also
+        wrote that the builder reads the same header, which is a claim about another program's code that turned
+        out to be false: `kernel_version` looks for a version string in a window, not for a signature. Two
+        implementations of one rule is not redundancy, it is a disagreement waiting to be filed as a red run, so
+        the question goes to `--identify-kernel`, and this case keeps it there: the step must ask, must carry the
+        answer into its outputs, must refuse on the tool's exit code and on its own digest disagreeing with the
+        tool's, and must not read header bytes at an offset anywhere in its own script.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        m = re.search(r"  - name: Provision a third-party Linux kernel[^\n]*\n(.*?)(?=\n      - name: )",
+                      run, re.S)
+        self.assertIsNotNone(m, "no kernel provisioning step")
+        body = m.group(1)
+        self.assertIn("--identify-kernel", body, "the identity question is asked of the tool that builds")
+        # Comments stay: the sentence "this step used to compare bytes at 0x202 against `HDR`" is the reason
+        # the rule exists, and a gate that deletes the record of a mistake is how the mistake comes back. The
+        # code is what must not read offsets.
+        code = "\n".join(l for l in body.splitlines() if not l.strip().startswith("#"))
+        for offset in ("0x202", "0x201", "0x1f1", "0x236", "0x1FF"):
+            self.assertNotIn(offset, code,
+                             f"the step reads bytes at {offset} itself, which is a second rule about the same "
+                             "header and the exact shape that refused a good kernel on run `46483729943`")
+        for field in ("version=", "identity_source=", "sha256=", "bytes=", "path="):
+            self.assertIn(field, body, f"the step must file the {field[:-1]} it was given, not display it")
+        self.assertIn("Get-FileHash", body, "and read the file once more itself, so a change between the two "
+                                            "readings is a red rather than a booted mystery")
+        self.assertRegex(body, r"\$identityExit -ne 0", "the tool's refusal has to become the step's refusal")
+        self.assertIn("$line", body, "quoted into the error annotation, so the reason survives the log")
+        self.assertGreaterEqual(body.count("Add-Content -Path $notes"), 3,
+                                "every way this step can end writes into the log the upload carries")
+        self.assertIn("exit 1", code, "and each refusal is fatal: an unreadable kernel is a red, never a skip")
+        tool = (REPO / "tools/guest_image.py").read_text(encoding="utf-8")
+        self.assertIn("def identify_kernel(", tool, "the mode the step calls has to exist")
+        self.assertIn('"--identify-kernel"', tool, "and be reachable by name, not by an accident of argparse")
+        tests = (REPO / "tests" / "test_guest_image.py").read_text(encoding="utf-8")
+        self.assertIn("test_identify_kernel_names_the_same_file_the_builder_names", tests,
+                      "the agreement between the mode and the build is a claim, and a claim without a test is "
+                      "the mistake this case exists to stop repeating")
+        image = re.search(r"  - name: Build the guest image[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(image)
+        self.assertIn("steps.kernel.outputs.version", image.group(1),
+                      "and the version reaches the image record as the builder's reading, not as a sentence "
+                      "about the mirror it came from")
+
     def test_an_emulator_is_accepted_on_its_banner_and_never_on_its_name(self):
         """Run `46480709648` reached `Provision QEMU` for the first time and came back with a finding about how
         the step asks the question: it searched for a file called `qemu-system-x86_64.exe`, took the first one the

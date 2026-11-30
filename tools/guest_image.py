@@ -327,6 +327,55 @@ def version_from_module_directory(path: Path, modules_root: Path) -> "str | None
     return None
 
 
+def identify_kernel(args) -> int:
+    """Say what this file *is*, in one JSON line, for a caller that must not re-type the rule.
+
+    The Windows guest job used to answer this question itself, in PowerShell, comparing three bytes at 0x202
+    against the literal `HDR` -- and the boot protocol writes `HdrS` there, so run `46483729943` refused a
+    downloaded kernel that the builder would have been glad of, and filed a red that said the runner had no
+    kernel rather than that the check was wrong. Two implementations of one rule is not two checks: it is one
+    check and one chance to disagree with it. So the question goes to the code that has to live with the
+    answer -- `kernel_identity`, the same reader `build` uses to fill `kernel.version` and
+    `kernel.version_source` -- and this mode reports its verdict and nothing else. The correspondence is exact
+    and narrow: this mode refuses on precisely the condition under which a build would record the placeholder
+    `unread-from-bzImage-header` with source `none`, and it *accepts* the two weaker cases the builder accepts
+    (a version in the file name, a version from a module directory holding byte-identical bytes), because a
+    file the builder can name is a file worth booting. It builds nothing, compiles nothing and boots nothing:
+    it is the sentence the record would have carried, said two steps earlier, where a refusal can still name
+    the URL that produced the bytes. `tests/test_guest_image.py` pins that correspondence, in both directions,
+    against the same file.
+    """
+    if not args.kernel:
+        fail("--identify-kernel needs --kernel: the point is to name one file, not to look for it")
+    path = Path(args.kernel)
+    if not path.exists():
+        fail(f"{path} does not exist; there is no identity to report for a file that is not there", EXIT_USAGE)
+    if not path.is_file():
+        fail(f"{path} is not a regular file", EXIT_USAGE)
+    try:
+        size = path.stat().st_size
+        digest = sha256_file(path)
+    except OSError as exc:
+        # present and unreadable is a different fact from absent, and it needs a different fix -- the same
+        # distinction `find_kernel` draws for `/boot/vmlinuz-*` on a runner that keeps them at mode 0600
+        fail(f"{path} exists and could not be read ({exc.__class__.__name__}: {exc}); a file this "
+             "process cannot open cannot be handed to an emulator either", EXIT_UNREADABLE)
+    version, source = kernel_identity(path, path)
+    head = path.open("rb").read(4) if size >= 4 else b""
+    payload = {"kind": "bzImage" if source == "bzImage-header@0x236"
+               else ("elf" if head.startswith(b"\x7fELF") else "unknown"),
+               "path": str(path), "bytes": size, "sha256": digest,
+               "version": None if source == "none" else version, "identity_source": source}
+    print(json.dumps(payload, sort_keys=True), flush=True)
+    if source == "none":
+        # `unread-from-bzImage-header` with no filename to fall back on is the tool saying it cannot name this
+        # file, which is the refusal the step wants -- and it is now the *builder's* refusal, not a newer one.
+        print(f"guest-image: {path} cannot be named as a kernel: its 32-bit boot protocol header holds no "
+              f"version string and the name {path.name!r} carries none either", file=sys.stderr, flush=True)
+        return EXIT_NOT_TESTED
+    return EXIT_OK
+
+
 def find_kernel(explicit: str | None) -> Path | None:
     """The kernel to boot, or None when this host has none *the caller can use*.
 
@@ -751,11 +800,16 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--build", action="store_true", help="the default action")
     mode.add_argument("--check", action="store_true", help="verify a previously built image against its record")
     mode.add_argument("--self-test", action="store_true", help="exercise this file's logic without a kernel")
+    mode.add_argument("--identify-kernel", action="store_true",
+                        help="print one JSON line naming the file given to --kernel, and exit 3 when "
+                             "the builder itself could not name it")
     mode.add_argument("--print-env", action="store_true", help="print shell assignments for a built image")
     args = parser.parse_args(argv)
 
     if args.print_env:
         return print_env(args)
+    if args.identify_kernel:
+        return identify_kernel(args)
     if args.self_test:
         return self_test(args)
     if args.check:

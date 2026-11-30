@@ -227,8 +227,6 @@ double-quoted string, on any non-comment line of a `pwsh` block. It deliberately
 and the `::notice title=$label::$escaped` idiom alone, because those parse and hosted runs prove it; the lint
 was checked in both directions, three ways, before it was trusted.
 
-
-
 - that `PC5.exe` has been launched and heard from. The step has now executed once (run `46238536254`): it
   created the process, waited its bound, killed the child and read a log that was not there. That is a started
   binary with no word from the application, which is narrower than the five runs before it and is not a launch.
@@ -2317,5 +2315,59 @@ commit, the size agreeing and the digests not, which is the record's own argumen
 tie itself; `E2` remains the harness's at `c01ef9e`, re-derivable from eleven verify-clean bundles; `M23`/`M24` stay
 `in_progress`; and Phase 2 — the initramfs digest and the exact nonce comparison — stays unstarted until the job
 can reach a guest to verify.
+
+
+## Entry 61 — the emulator came back green, and the next red was a header test this job had typed for itself: `46483729943` / `46483741171` at `5f27245`
+
+**What arrived.** `Provision QEMU` succeeded on both twins (push job `142079879574`, PR job `142080685592`), the
+first green provisioning step this job has ever had, and it arrived with the reason it was allowed to be green:
+`QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) at C:\Program Files\qemu\qemu-system-x86_64.exe …
+1 candidate(s) were refused for failing it, and choco returned 0`. So the environment question Entries 56 to 60
+kept deferring now has a measured answer, and it is the optimistic one that was never assumed: the hosted
+`windows-2022` runner can be given an emulator by the package manager its image documents, that emulator
+identifies itself in the words `EmulatorGuestBackend.ProbeAsync` requires, and the Android emulator's fork — the
+candidate that fooled a filename search one cycle ago — is refused by the banner test. Nothing was traded away to
+get it: no Linux host, no emulator run outside `PC5.exe`, no skipped step, no `continue-on-error`.
+
+**What the ladder looked like from outside.** Because the verdict step now writes annotations instead of log
+output, this entry is the first one in this file that copies the run's own stage list rather than reconstructing it
+from step conclusions: the binary, chosen by digest (`FAE36EA6…` on the push, `7F86A617…` on the PR, 280576 bytes
+on both, tied to the packaging job by one filed digest each time); the emulator; then `STOPPED AT: no third-party
+kernel was fetched`, `STOPPED AT: no compiler able to emit a Linux ELF`, `STOPPED AT: no image was built by the PC5
+builder and re-checked`; then the standing limits. `docs/TEST_RESULTS.md` §86's list of what had not been reached is
+therefore still the list, with one item removed: the emulator.
+
+**The red, and why it is a worse kind of mistake than the last five.**
+`D:\a\PC5\PC5\build\guest\vmlinuz-provisioned is not a bzImage (no 'HDR' signature at 0x202)`. The step had
+written its own identity check — three bytes at 0x202 against `H`, `D`, `R` — where the boot protocol says `HdrS`
+(`0x48 0x64 0x52 0x53`), so it could not pass for any kernel from any mirror; and its comment claimed the builder
+tests the same signature, which is not what `kernel_version` does (it searches a version string in the 0x200–0x280
+window). The consequence for the record is the uncomfortable part: this run does **not** say the fetch produced a
+bad file. The fetch worked; the step refused the file before the program that had to use it ever looked at it, and
+filed a red that a reader could have taken as a fact about Alpine's mirror. Five previous defects passed things that
+should have been refused; this one refused a thing that might have been passed. Both are the same error — a rule
+kept somewhere other than where it is enforced — and only one of them shows up as a green.
+
+**What changed, in the vocabulary this file uses.** A capability, not a patch: `tools/guest_image.py` gained
+`--identify-kernel`, which answers with the builder's own `kernel_identity` and prints path, size, SHA-256, version
+and identity source as one JSON line, exiting 3 where a build would have had to record `unread-from-bzImage-header`,
+4 for a file present and unreadable, 2 for a file that is not there. The kernel step asks it and does nothing else
+to decide: it files `version` and `identity_source`, refuses with the tool's exit code and last line quoted into the
+annotation, and then re-reads the bytes with `Get-FileHash` and refuses if the digest or the size disagrees with
+what it was just told. The image step's origin sentence quotes that version rather than the mirror's name. The
+harness's own numbers moved because the tool did: `GuestImageTests` 16 → 18 (one case comparing the mode's fields
+against a real `--build` of the same fixture, with the digest and size recomputed in the test rather than quoted;
+one keeping the three refusal states distinct), and `LaunchEvidenceTests` 31 → 32 with the case that requires the
+step to ask, to file what it was told, and to read no offset literal in its code — comments excepted, since the
+sentence describing a mistake is what stops it being repeated. `record.json` was recomputed by the understatement
+gate, which reported `31 != 32` first; that is the seventh time this file has been corrected from the tree.
+
+**What this record still has no answer to.** Whether the netboot file this job downloads is a kernel the builder can
+name is the next run's question, and this entry does not pre-empt it. No image, no verified record, no handover, no
+backend selection, no launch, no guest init, no marker, no hold, no graceful stop, no orphan answer, no report; both
+negative controls unrun. `PC5.exe` stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`,
+re-derivable from twelve verify-clean bundles (newest `d24dca671`); `E3` unreached; `M23`/`M24` `in_progress`; and
+Phase 2 — hashing the initramfs that the emulator is handed, and comparing the marker's nonce exactly rather than by
+prefix — remains unstarted until the job can reach a guest whose evidence would be worth hardening.
 
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

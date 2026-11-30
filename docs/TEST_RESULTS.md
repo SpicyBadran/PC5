@@ -6921,3 +6921,77 @@ is the open question, and only the next run can answer it now that the step is c
 unchanged: `application-builds (E1)` for `PC5.exe`; `E2` the harness's at `c01ef9e`, re-derivable from the eleven
 verify-clean bundles in `docs/evidence/real-guest/`; `E3` unreached; `M23`/`M24` `in_progress`. Phase 2 stays
 unstarted: the product's evidence will not be improved while the job that would test it stops before the emulator.
+---
+
+## 87. The emulator arrived, and the next red was a header test the step had invented for itself: `46483729943` / `46483741171` at `5f27245`
+
+**The first green provisioning step in seven attempts.** `Provision QEMU` succeeded, on both twins (push
+`46483729943`, job `142079879574`; PR `46483741171`, job `142080685592`), and the annotation says exactly what it
+did and how it decided:
+
+> `emulator: QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) at C:\Program Files\qemu\qemu-system-x86_64.exe`
+> — accepted for naming itself, the same test PC5's probe applies; 1 candidate(s) were refused for failing it, and
+> choco returned 0
+
+That is the answer to the question §85 left open and §86 restated. On a hosted `windows-2022` runner: an emulator
+**can be obtained** by the documented package manager, Chocolatey installs it to `C:\Program Files\qemu\`, the
+installed binary identifies itself as QEMU 11.1.0, and the one candidate that was already on the host — the Android
+emulator's fork, which §86 is about — was *rejected* by the banner test rather than accepted by its filename. No
+Linux runner was substituted, no emulator was run outside `PC5.exe`, nothing was skipped, and `continue-on-error`
+appears nowhere. The runner is not the blocker anyone was about to conclude it was; §86's caution that "the image
+documents no QEMU" would have been read as a limitation was right to be cautious.
+
+**The stage ladder, readable for the first time from the run itself.** The rewritten verdict step printed its lines
+as annotations, and they arrived: `PC5.exe under test, chosen from the packaged artifact by SHA-256:
+FAE36EA63DEDE268923F0784B718757D83EE47DE8F521B905E143B4163C30AE4` (the PR twin read `7F86A61740F3DC4C1A2A8D056F20177C51B50CB0772CF834145A6D6952C0C6F7`,
+280576 bytes again — one commit, two files, the third time that has been demonstrated rather than explained);
+then `an emulator was provisioned by this job and answered on its own`; then `STOPPED AT: no third-party kernel
+was fetched`, `STOPPED AT: no compiler able to emit a Linux ELF`, `STOPPED AT: no image was built by the PC5
+builder and re-checked`; then the four standing limits under `did not prove, whatever the lines above say:`. So the
+answer to "how far did it get" is now: binary identity, then emulator, then nothing — no kernel, no compiler, no
+image, no record re-check, no handover, no backend selection, no launch, no guest init, no marker, no hold, no
+graceful stop, no orphan check, no report, and neither negative control ran.
+
+**The new red is mine, and it is the mirror image of the last five.** `D:\a\PC5\PC5\build\guest\vmlinuz-provisioned
+is not a bzImage (no 'HDR' signature at 0x202)`. The step had typed its own identity test: bytes 0x202 to 0x204
+compared against 0x48, 0x44, 0x52 — `H`, `D`, `R`. The boot protocol writes `HdrS` at 0x202 (0x48 0x64 0x52 0x53):
+the second byte is a lowercase `d`. The check could therefore never pass, for any kernel, from any mirror. Its
+comment compounded the error by claiming the builder reads the same signature so the pre-check could not disagree
+with it; `kernel_version` searches for a version string inside `data[0x200:0x280]` and never looks at the
+signature at all. So this run does not even establish that the download was bad — the fetch succeeded, and the
+step refused the file before the thing that had to use it ever saw it. The previous five defects let things pass
+that should not have; this one refused something that might well have passed. Same root cause: a rule re-typed
+somewhere other than where it is enforced.
+
+**The fix, which is a capability rather than a patch.** `tools/guest_image.py` gained `--identify-kernel`: it calls
+`kernel_identity` — the same reader `--build` uses to fill `kernel.version` and `kernel.version_source` — and prints
+one JSON line with the path, size, SHA-256, version and where the version came from, exiting 3 when the identity is
+`none`, 4 when the file is present and unreadable, and 2 when it does not exist. The workflow step asks it and
+nothing else: it files `version` and `identity_source` as outputs, refuses with the tool's exit code and last line,
+then re-reads the file with `Get-FileHash` and refuses if the two digests or the two sizes disagree — a file that
+changed between the naming and the handing-on is a red, not a booted mystery. The image step's `--kernel-origin`
+sentence no longer recites the mirror's name either: it quotes the version the builder read and the source it came
+from, because a netboot directory keeps its name while the kernel inside it changes. The mode accepts the two weaker
+identities the builder accepts (a version in the file name, a version from a module directory holding
+byte-identical bytes) and refuses on exactly the condition under which a build would file
+`unread-from-bzImage-header`, so the two cannot drift; `test_identify_kernel_names_the_same_file_the_builder_names`
+asserts that by building the same fixture and comparing the fields, recomputing the digest and size in the test.
+
+**Counts, all recomputed rather than typed.** `GuestImageTests` 16 → 18 (the mode's naming, and its three refusal
+states staying distinct); `LaunchEvidenceTests` 31 → 32, the new case requiring the step to call
+`--identify-kernel`, to file what it was told, to cross-check both digest and size, and to read **no offset literal
+in its code** — comments excepted, because the sentence describing the mistake is what keeps the mistake described,
+and a gate that deletes that sentence is how the mistake returns. `record.json`'s entries for both classes were
+rewritten by the understatement gate's own regexes, which reported `31 != 32` before anything was committed: the
+seventh time.
+
+**Local totals, from the run that filed this section.** `Ran 1634 tests in 131.434s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) across 11 documents`,
+`PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.
+
+**What is still not claimed.** Whether the Alpine netboot file this job fetches is a kernel the builder can name is
+the *next* run's answer, not this one's; no image has been built, no guest has been started by `PC5.exe` on any
+host, and no marker, hold, stop or orphan question has been asked. `PC5.exe` stays `application-builds (E1)`;
+`E2` stays the harness's at `c01ef9e`, re-derivable from the twelve verify-clean bundles in
+`docs/evidence/real-guest/` (newest `d24dca671`: 20 members, `e2_earned=True (11/11 criteria met)`); `E3` is
+unreached; `M23`/`M24` stay `in_progress`; and Phase 2 — the initramfs digest and the exact nonce comparison —
+remains deliberately unstarted while the job cannot reach a guest to verify.

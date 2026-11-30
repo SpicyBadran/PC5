@@ -144,6 +144,68 @@ class GuestImageTests(unittest.TestCase):
                          "no header string and no version in the name is reported as `none`, which is a "
                          "fact about the input rather than a guess dressed as one")
 
+    def test_identify_kernel_names_the_same_file_the_builder_names(self) -> None:
+        """`--identify-kernel` exists so a CI step can ask *this tool* whether a file is a kernel, and run
+        `46483729943` is the price of the alternative: the Windows guest job tested three bytes at 0x202 against
+        the literal `HDR`, the boot protocol writes `HdrS` there, and a valid downloaded kernel was refused by a
+        check the builder does not make. The mode must therefore report exactly what `build` would record -- which
+        is only worth asserting because the digest and size come out of the file's own bytes and are recomputed
+        here independently, rather than being quoted from the tool.
+        """
+        kernel = self.write_kernel()
+        data = kernel_bytes()
+        result = run_tool("--identify-kernel", "--kernel", str(kernel))
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual("6.8.0-1003-generic", report["version"])
+        self.assertEqual("bzImage-header@0x236", report["identity_source"])
+        self.assertEqual("bzImage", report["kind"])
+        self.assertEqual(len(data), report["bytes"], "the size a reader can stat, not a size someone typed")
+        self.assertEqual(hashlib.sha256(data).hexdigest(), report["sha256"],
+                         "and the digest of these bytes, so a caller can tie the sentence to a file")
+        built = run_tool("--out", str(self.out), "--kernel", str(kernel))
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+        for field in ("version", "sha256"):
+            self.assertEqual(record["kernel"][field], report[field],
+                              f"the two readers must not disagree about {field}: a step that refused what the "
+                              "builder would have filed is how this job lost a kernel it had already fetched")
+        self.assertEqual(record["kernel"]["version_source"], report["identity_source"])
+
+    def test_identify_kernel_refuses_only_where_a_build_would_record_nothing(self) -> None:
+        """Three states, and the mode has to tell them apart, because the step's refusal is the only message a
+        reviewer can read: no file at all is a usage error, a file present and unreadable is the fourth exit, and
+        a file readable and unnameable is NOT TESTED -- the same answer `build` gives by recording `none` as the
+        source, reached here without compiling a payload to find out.
+        """
+        missing = run_tool("--identify-kernel", "--kernel", str(self.root / "nope" / "vmlinuz-absent"))
+        self.assertEqual(2, missing.returncode, missing.stdout + missing.stderr)
+        self.assertIn("does not exist", missing.stderr)
+
+        hopeless = self.root / "guest-kernel-image"
+        hopeless.write_bytes(b"\x00" * 0x400)
+        refused = run_tool("--identify-kernel", "--kernel", str(hopeless))
+        self.assertEqual(3, refused.returncode, refused.stdout + refused.stderr)
+        report = json.loads(refused.stdout.strip().splitlines()[-1])
+        self.assertIsNone(report["version"], "a refusal says nothing was learned, not that something was learned")
+        self.assertEqual("none", report["identity_source"])
+        self.assertEqual(hashlib.sha256(hopeless.read_bytes()).hexdigest(), report["sha256"],
+                         "and the file is still identified by digest, because the reader has to be able to "
+                         "prove which bytes the refusal was about")
+        self.assertIn("boot protocol header", refused.stderr)
+
+        unreadable = self.write_kernel("vmlinuz-locked")
+        os.chmod(unreadable, 0o000)
+        try:
+            locked = run_tool("--identify-kernel", "--kernel", str(unreadable))
+        finally:
+            os.chmod(unreadable, 0o644)
+        self.assertEqual(4, locked.returncode, locked.stdout + locked.stderr)
+        self.assertIn("could not be read", locked.stderr,
+                      "present-and-unreadable is the distinction `find_kernel` already draws, and a mode that "
+                      "flattened it would send a reader to install a kernel they already have")
+        self.assertNotIn("Traceback", locked.stderr, "a refusal is a message; a traceback is the tool failing")
+
     def test_a_flavour_kernel_name_is_named_by_the_module_tree_holding_the_same_bytes(self) -> None:
         """The case neither the header nor the file name answers, and the hosted job kept running into it.
 

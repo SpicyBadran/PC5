@@ -16,6 +16,14 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Added
 
+- **A kernel identity mode, so that "is this file a kernel?" has exactly one answerer.** `--identify-kernel` in
+  `tools/guest_image.py` prints one JSON line naming the file handed to `--kernel`: the version and source
+  `kernel_identity` produces, the size a reader can stat, and the SHA-256 of the bytes as they are now. It accepts
+  the weaker identities a build accepts (a version in the file name, a version from a module directory holding
+  byte-identical bytes) and refuses where a build would have to record a placeholder -- so a CI step can stop two
+  stages earlier with the URL still in the message, without inventing a stricter rule of its own. It builds,
+  compiles and boots nothing, and it is not evidence about a guest.
+
 - **A verdict step that cannot be read is a verdict that was not filed.** `Say what this job proved, and what it
   did not` now writes each of its lines as a `::notice::` annotation instead of log output, with `%` escaped for
   the annotation grammar. Run `46480709648` proved the difference: the derived stage ladder Entry 59 introduced was
@@ -948,6 +956,25 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+
+- **A step invented a header test, mistyped the signature, and refused a kernel the builder would have taken.**
+  `46483729943` (push, job `142079879574`) and `46483741171` (PR, job `142080685592`) at `5f27245` are the first
+  runs in which `Provision QEMU` came back green -- `QEMU emulator version 11.1.0
+  (v11.1.0-12130-ge470268ff4) at C:\Program Files\qemu\qemu-system-x86_64.exe`, choco returning 0, with the
+  Android emulator's fork refused because it would not name itself -- and the run then died one step later on a
+  sentence of mine: `D:\a\PC5\PC5\build\guest\vmlinuz-provisioned is not a bzImage (no 'HDR' signature at
+  0x202)`. The step compared bytes 0x202 to 0x204 against `H`,`D`,`R` while the boot protocol writes `HdrS`
+  (`0x48 0x64 0x52 0x53`), so no kernel from any mirror could have passed it, and its comment asserted the builder
+  performs the same test, which it does not: `kernel_version` searches a version string in the 0x200-0x280 window
+  and ignores the signature. A rule kept twice, one of them wrong, is how a fetch that worked became a red about
+  the file's identity. The decision now belongs to the tool that has to live with it:
+  `tools/guest_image.py --identify-kernel` answers from `kernel_identity` -- path, bytes, SHA-256, version and
+  identity source in one JSON line, exit 3 where a build would have recorded `unread-from-bzImage-header`, 4 for a
+  present-but-unreadable file, 2 for an absent one -- and the step only asks, files what it was told, and
+  cross-checks the digest and the size against its own second reading of the same path. Held by
+  `GuestImageTests` 16 to 18 (one case builds the same fixture and compares the fields, recomputing digest and size
+  in the test) and `LaunchEvidenceTests` 31 to 32 (the step must call the mode and must read no offset literal in
+  its code, comments excepted).
 
 - **A provisioning step accepted an emulator on its filename, which let the runner's only QEMU-shaped file shadow
   the install route.** `46480709648` (push, job `142069288727`) and `46480728559` (PR, job `142069332067`) at

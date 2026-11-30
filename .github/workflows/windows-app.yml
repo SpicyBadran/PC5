@@ -1849,7 +1849,7 @@ jobs:
         id: kernel
         shell: pwsh
         run: |
-          # The job's own refusal log, so a provisioning failure leaves a sentence in the artifact and 
+          # The job's own refusal log, so a provisioning failure leaves a sentence in the artifact and
           # not only an absent upload. Written by the step because each step is a separate process.
           $notes = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/refusals.txt'
           New-Item -ItemType Directory -Force -Path (Split-Path -Parent $notes) | Out-Null
@@ -1865,23 +1865,57 @@ jobs:
             'the third-party guest kernel could not be fetched from the URL this workflow pins' | Add-Content -Path $notes
             exit 1
           }
-          $bytes = [System.IO.File]::ReadAllBytes($out)
-          # The bzImage `HDR` signature, asked for rather than assumed. The builder reads the kernel version
-          # out of the same header, so a file that fails here would fail there too -- but here the message can
-          # say which URL produced which bytes, which is the fact a reader needs when a mirror changes.
-          if ($bytes.Length -lt 0x236 -or $bytes[0x202] -ne 0x48 -or $bytes[0x203] -ne 0x44 -or
-              $bytes[0x204] -ne 0x52) {
-            "::error::$out is not a bzImage (no 'HDR' signature at 0x202): refusing to hand the guest a file " +
-              "this job cannot name as a kernel"
-            'the fetched kernel file is not a bzImage: no HDR signature at 0x202' | Add-Content -Path $notes
+          # Whether this file is a kernel is not this step's question to answer, and run `46483729943` is the
+          # proof: the step used to test the bytes at 0x202 itself, against the literal `HDR`, while the boot
+          # protocol writes `HdrS` there -- so a valid third-party kernel was refused by a check the builder
+          # never makes, and the annotation blamed the file. Identity is asked of `tools/guest_image.py`, the
+          # same `kernel_identity` that `--build` uses to fill `kernel.version` and `kernel.version_source`. A
+          # red here is therefore the file the builder would have had to call `unread-from-bzImage-header`, said
+          # two steps earlier where the message can still name the URL that produced the bytes -- and not a
+          # second, stricter opinion invented in a shell, which is what this step used to be.
+          $identify = ((python tools/guest_image.py --identify-kernel --kernel "$out" 2>&1) | Out-String).Trim()
+          $identityExit = $LASTEXITCODE
+          $identify | Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE
+            'build/guest-boot/guest-kernel-identity.txt') -Encoding utf8
+          if ($identityExit -ne 0) {
+            $line = ($identify -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 1)
+            "::error::the PC5 builder cannot name $out as a kernel (its own exit $identityExit): $line -- " +
+              'refusing here rather than starting an emulator on a file nothing can describe, which is the ' +
+              'difference between a guest that booted and a process that ran'
+            "the builder refused to name the downloaded file as a kernel (exit $identityExit)" |
+              Add-Content -Path $notes
             exit 1
           }
-          $sha = (Get-FileHash -Algorithm SHA256 -Path $out).Hash.ToLowerInvariant()
+          $identity = ($identify -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') } |
+            Select-Object -First 1) | ConvertFrom-Json
+          # Two readers, one file: the digest the builder computed while identifying the file, and the digest
+          # this step computes now, over the bytes that are about to be copied into the image. They must agree,
+          # because if they do not, the file this job named is not the file this job is handing on.
+          $own = (Get-FileHash -Algorithm SHA256 -LiteralPath $out).Hash.ToLowerInvariant()
+          if ($own -ne $identity.sha256) {
+            "::error::this step reads $own and the builder read $($identity.sha256) for the same path, so " +
+              "the file moved under the job; no kernel is handed to anything until one digest survives a " +
+              "second reading"
+            'the fetched kernel did not keep its digest between the builder read and the step read' |
+              Add-Content -Path $notes
+            exit 1
+          }
+          $size = [long](Get-Item -LiteralPath $out).Length
+          if ([long]$identity.bytes -ne $size) {
+            "::error::the identity says $($identity.bytes) bytes and the directory says $size for the same " +
+              "file, which is a disagreement about a count in a job that has to be able to say how much it " +
+              "booted"
+            'the fetched kernel disagreed with itself about its size' | Add-Content -Path $notes
+            exit 1
+          }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$out"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "sha256=$sha"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "bytes=$($bytes.Length)"
-          "::notice::guest kernel: $($env:KERNEL_URL) — $sha, $($bytes.Length) bytes, signature verified"
-
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "sha256=$own"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "bytes=$($identity.bytes)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$($identity.version)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "identity_source=$($identity.identity_source)"
+          "::notice::guest kernel: $($env:KERNEL_URL) - $own, $($identity.bytes) bytes, version " +
+            "$($identity.version) read by the builder out of $($identity.identity_source), and re-read here " +
+            "to the same digest"
       - name: Provision a compiler that can build a Linux payload (fail, never skip, when it cannot)
         id: cc
         shell: pwsh
@@ -1932,9 +1966,13 @@ jobs:
         run: |
           $root = $env:GITHUB_WORKSPACE
           $kernel = '${{ steps.kernel.outputs.path }}'
-          $origin = 'Alpine Linux 3.20 netboot kernel vmlinuz-virt, downloaded from dl-cdn.alpinelinux.org by ' +
-            'this job (sha256 ${{ steps.kernel.outputs.sha256 }}); a third-party Linux kernel, not committed, ' +
-            'not built by PC5, and not PS5 material'
+          # The version is quoted from the builder's own reading of the file and not from the URL: a netboot
+          # directory keeps its name while the kernel inside it changes, so a sentence repeating the name would
+          # be a claim about a mirror rather than about what this job booted.
+          $origin = 'Alpine Linux netboot vmlinuz-virt, downloaded from dl-cdn.alpinelinux.org by this job ' +
+            '(sha256 ${{ steps.kernel.outputs.sha256 }}, version ${{ steps.kernel.outputs.version }} read by ' +
+            'tools/guest_image.py out of ${{ steps.kernel.outputs.identity_source }}); a third-party Linux ' +
+            'kernel, not committed, not built by PC5, and not PS5 material'
           python tools/guest_image.py --out build/guest --kernel "$kernel" --cc '${{ steps.cc.outputs.spec }}' `
             --kernel-origin "$origin" 2>&1 | Tee-Object -FilePath build/guest-boot/guest-image.log
           if ($LASTEXITCODE -ne 0) {
