@@ -12,6 +12,30 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 
 ### Added
 
+- **EXP-BG's guest, and a program that decides whether it booted** — `tools/guest_init.c`,
+  `tools/guest_image.py`, `tools/real_guest_evidence.py`, `tests/test_real_guest_evidence.py`,
+  `app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs`
+  — a gated suite in its own assembly, referenced by nothing and built only by the job that provisions an emulator, so
+  the portable job's `76 of 76` cannot be tempted into a skip — and a fifth CI job, `real-guest`. The guest is
+  deliberately unremarkable — the runner's distribution kernel plus a 100-line static C payload — because the
+  rung under test is *a generic guest boots*, and nothing about a PlayStation is involved or implied. The
+  payload's marker carries two identifiers with different sources: a nonce compiled in with
+  `-DPC5_GUEST_NONCE`, which makes the line a property of the image, and `/proc/sys/kernel/random/boot_id`
+  read after mounting procfs, which makes it a property of the running kernel and therefore not producible on
+  the host that built the image. `tools/guest_image.py` writes the newc cpio and gzip itself (no `cpio` binary
+  exists here), copies the kernel, records both digests, and offers `--check`, `--self-test` and `--print-env`
+  so a CI step reads its environment out of the image's own record instead of restating it.
+  `tools/real_guest_evidence.py` holds the verdict: eleven criteria over the artifacts, its exit code becoming
+  the step's, refusing a marker whose `bootid` is the building host's, a log that cannot be attributed to the
+  built kernel, a stale or repeated marker, a missing backend `exec.012`/`exec.014` pair, a pid the runner's
+  process list never saw, a drifted image, an unclassified stop, a surviving emulator, one boot instead of two,
+  a `TestWorkload` image described as a guest, and any string from `FORBIDDEN_CLAIMS`. The `real-guest` job
+  provisions through `tools/ovmf_setup.sh` and **fails rather than skipping** when `qemu-system-x86_64` or a
+  kernel is missing, boots twice, and pipes `IExecutionEngine` → `EmulatorGuestBackend` only. 22 gate cases
+  drive the decider over fixtures with no emulator; the strongest of them compiles the payload, runs it on
+  this host, and requires a refusal. **Nothing booted and no ceiling moved**: the sandbox's apt index has no
+  QEMU at all (`apt-get install -s qemu-system-x86` → `E: Unable to locate package qemu-system-x86`), so the
+  boot belongs to the first `real-guest` run, and `E2` is retained as unmet — see `docs/TEST_RESULTS.md` §69.
 - **EXP-BF's instrument: an emulated-guest execution backend that cannot promote itself** — compiled and
   tested green at `9f83fda` (runs `46310451956` / `46310447018`: `76 of 76 tests passed (0 skipped)`,
   `ceiling: application-builds (E1); no guest of any kind ran here`), written on a host that has no compiler. `app/src/PC5.Core/Execution/GuestProcess.cs` puts exactly one seam between PC5 and an

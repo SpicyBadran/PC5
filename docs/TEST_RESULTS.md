@@ -5598,3 +5598,101 @@ guest backend in this repository's history is also the job that printed `no gues
 sentence is why `E2` is still empty and why the record's ceiling line reads `application-builds (E1)`; the next
 rung needs an image with a marker line and a host that has `qemu-system-x86_64` and OVMF, which
 `tools/ovmf_setup.sh` provisions and this sandbox cannot.
+
+## 69. EXP-BG, first half: what a provisioning probe says, and what a self-test caught in its own author's code
+
+**Command:** `apt-get install -s qemu-system-x86`; `pip download unicorn -d /tmp/uk`; `ls /boot`;
+`python3 tools/guest_image.py --self-test`; `gcc -O2 -static -DPC5_GUEST_NONCE=… -o /tmp/init
+tools/guest_init.c`; `timeout 2 /tmp/init`; `stat -c '%F %t:%T %n' /dev/ttyS0 /dev/console`;
+`python3 -m unittest tests.test_real_guest_evidence`; `bash -n` over every `run:` body of the new CI job —
+2026-11-29.
+
+**Result — the environment, measured rather than remembered.** `apt-get install -s qemu-system-x86` answers
+`E: Unable to locate package qemu-system-x86`: this sandbox's apt index carries no QEMU at all, so the
+absence recorded in §66 now has a cause instead of being an observation. `pip download unicorn` succeeded and
+fetched `unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl`, which is the same
+QEMU-derived TCG engine `tests/kernel64_machine.py`, `tests/uefi_stub_firmware.py` and
+`tests/boot64_stub.py` already drive — so an emulator core is obtainable here through PyPI even though a
+system emulator is not through apt. `/boot` is empty and `cpio` is absent, which is why
+`tools/guest_image.py` writes its own newc archive and why building an image *here* returns exit 3 rather
+than inventing a kernel. Host facts recorded for the comparison a boot has to survive: `Linux 6.1.158+
+#1 SMP PREEMPT_DYNAMIC Mon May 11 18:48:24 UTC 2026 x86_64`, host boot id
+`7b0855bc-f0a8-4d24-b70a-1151226e8045`, `/dev/ttyS0` = `character special file 4:64`, `/dev/console` =
+`5:1`, Python 3.11.2, `gcc` present with `/usr/lib/x86_64-linux-gnu/libc.a` so `-static` links.
+
+**Result — the guest, and the two defects its own tool found.** `tools/guest_init.c` prints
+`PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` and then `PC5-GUEST-BOOT-COMPLETE nonce=<compile-time constant>
+bootid=<the boot id of whatever kernel is running>`, then `pause()`s, because an init that exits makes the
+kernel panic and a panic is not a guest that is observable as *Running*. `tools/guest_image.py --self-test`
+round-trips the cpio and gzip archives, compiles the payload, and asserts the nonce is inside the binary
+bytes; it then failed twice, and both failures were real. First: the archive reader hard-coded 110-byte
+headers and read twelve fields from the wrong offset, so a round trip parsed to zero entries — replaced with
+`FIELD_COUNT`/`HEADER_BYTES` constants shared by writer and reader. Second: the compiled payload printed its
+two lines as *one* line, because the notice's length was written as `sizeof(MARKER_PREFIX) + 12`, one byte
+short of its newline — the marker would have been unfindable in a real guest's serial log while the guest
+printed it correctly, and the fix is to take the length from the array itself. It then reported
+`guest-image: self-test OK: cpio round-trip 496 B, gzip round-trip 131 B, nonce-in-binary=yes`, and running
+the payload here under `timeout 2` printed both lines with this host's boot id and exited 124 (still alive,
+by design).
+
+**Result — the CI job, and what it refuses.** `.github/workflows/build.yml` gained a fifth job,
+`real-guest` (*Real emulator guest integration*), shaped like `ovmf` and deliberately stricter: it provisions
+through `tools/ovmf_setup.sh`, `exit 1`s when `qemu-system-x86_64` is not on PATH afterwards, records
+`--version` and a host-facts block (including the runner's own boot id, which the guest's must differ from),
+installs `linux-image-generic` if `/boot/vmlinuz-*` is empty and fails rather than skipping when it cannot,
+builds a fresh image per boot with `tools/guest_image.py --out build/guest/boot-N`, `eval`s the environment
+back out of the image's own record via `--print-env`, boots twice through `dotnet test` on
+`app/tests/PC5.Core.RealGuest.Tests/` — its own assembly, not `PC5.Core.Tests`, so the ordinary job's
+`76 of 76` is untouched — while a `pgrep` watcher records which emulator processes the *operating system* sees, and
+finishes with `tools/real_guest_evidence.py` whose exit code becomes the step's. `tests/test_tools.py` caught
+the job's first defect before it cost a run: the new `actions/setup-dotnet@v4` reference is unpinned and this
+workflow forbids that, so it is now `67a3573c9a986a3f9c594539f4ab511d57bb3ce9` (`v4.3.1`, verified against
+`gh api repos/actions/setup-dotnet/commits/v4.3.1` and the refs endpoint, which agree). Locally the file
+parses as YAML, all four `run:` bodies pass `bash -n`, and the job list reads `build, ovmf, real-guest,
+release`.
+
+**Result — the decider, and the twenty-two ways it says no.** `tools/real_guest_evidence.py` decides E2 from
+artifacts alone, against eleven criteria: the emulator executed and named its version; the boot is
+attributable to *this* image (its recorded kernel version appears in the guest's own serial output); the
+marker line carries the nonce compiled into that boot's image, exactly once; the `bootid` differs from the
+building host's and appears nowhere in the provisioning log; the pre-marker `INIT-RUNNING` notice precedes
+it; the production backend logged the pid it started *and* the completion it observed *and* the E2 sentence,
+with the runner's process-list capture agreeing on that pid; the kernel and initramfs re-hash to their records
+now; the shutdown is classified and no emulator survived; two boots with two distinct nonces; the image kind
+recorded is `GenericGuest`; and no artifact asserts anything from `FORBIDDEN_CLAIMS`.
+`tests/test_real_guest_evidence.py` runs it as a subprocess over fixtures — 22 cases, green in 0.75 s, no
+emulator needed — and includes the strongest control available on a host with no emulator: compile the real
+payload, **run it here**, feed its real output to the decider, and require a refusal, because the boot id it
+prints is this machine's. A line the host's own kernel produced is not evidence another kernel ran. The
+fixtures earned their keep too: one of them refused to pass while the decider compared the *expected* nonces
+rather than the *printed* ones, which is the difference between two experiments and one experiment run twice.
+
+**Result — the local gates, and one number that collides with a hosted one.** `make check` at this tree:
+`Ran 1560 tests in 124.714 s`, `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
+`CITATIONS OK: 263 commit reference(s) resolve across 11 documents`, `PRESENTATION OK`, `BRAND OK: 11 assets`.
+The total deserves a note rather than a comparison: the hosted `build` job reported `Ran 1560 tests in
+486.664s OK (skipped=13)` at `f6f3b91`, and that 1560 is this repository's local 1538 plus 22 hosted-only
+cases, while this 1560 is 1538 plus EXP-BG's 22. Same figure, different trees — the hosted suite is expected at
+1582 on the next run, and filing the coincidence is cheaper than letting a reader reconcile it wrongly. The
+README/JSON agreement gate also did its job once: it refused until `RealGuestEvidenceTests` was named in the
+prose half of the launch record, which is the pair of files disagreeing about a gate being made red rather than
+noted.
+
+**Interpretation — the E2 decision, made against the definition and not against the effort.**
+`docs/PRODUCT_VISION.md` §5 defines `E2` as *a generic guest boots*; `app/src/PC5.Core/Execution/Contracts.cs`
+makes that speakable as `a generic guest ran under {BackendId}; this is not PS5 execution`. As of this commit
+no generic guest has booted through `EmulatorGuestBackend` anywhere, so **E1 is retained** and the exact
+missing requirement is: *an execution of `app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs` on a host where
+`qemu-system-x86_64` and a distribution kernel exist, with `tools/real_guest_evidence.py` exiting 0*. Every
+one of the eleven criteria is currently satisfied by tooling and by fixtures, and none by a boot. The
+repository ceiling stays `application-builds (E1)`, `M23` stays `in_progress`, and no line of this filing
+promotes anything because the tooling arrived.
+
+**What is not claimed:** that any guest ran; that the new job has executed anywhere (it is written to run on
+`ubuntu-24.04` and its first verdict is the next CI fact to read); that the two `RealGuest` cases compile —
+`dotnet` is absent here, so `RealGuestBootTests.cs` is source until a hosted run says otherwise (it lives in
+an assembly the other jobs do not build, which is the point of giving it one), and it names
+no `Label` on `ExecutionConfiguration` precisely because that field does not exist; that v86's earlier boot of
+`build/pc5.iso` counts for anything here, since no `IExecutionEngine` started it; and that anything in this
+guest is Sony's — it is the runner's distribution kernel plus one PC5-authored line of C, and the record says
+so in the same file that says the marker matched.

@@ -1191,6 +1191,69 @@ started nothing. The remaining `E2` step is a host with `qemu-system-x86_64` and
 self-describing, non-PS5 image with a declared marker, driven through `EmulatedGuestBackend`; the window line
 still belongs to a person with a screen.
 
+## Between runs — EXP-BG, on a host that cannot provision QEMU (no run filed, and none invented)
+
+This cycle produced tooling and one measurement, and it files neither as a run. There is no entry 43, because
+an entry in this file's ledger is a hosted run and this cycle has not had one: the work happened on a host
+whose apt index returns `E: Unable to locate package qemu-system-x86` for the package the experiment needs.
+
+**The measurement first, because it changes what "untested" means here.** `apt-get install -s qemu-system-x86`
+does not find the package — so the absence recorded in `docs/TEST_RESULTS.md` §66 was not a missing binary
+among installed ones, it is a repository with no QEMU in it. In the same minute, `pip download unicorn` fetched
+`unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.whl`, and `unicorn` is the QEMU-derived TCG engine this
+repository already drives from `tests/kernel64_machine.py`, `tests/uefi_stub_firmware.py` and
+`tests/boot64_stub.py`. `/boot` is empty and `cpio` does not exist, so a guest kernel cannot be copied from
+this host and the initramfs has to be written by hand. Net effect: the guest *image* can be built here, and
+the guest cannot be *booted* through the production C# backend here. That half is therefore a CI-only
+experiment, and the gap is filed as the gap rather than filled with a substitute.
+
+**The guest.** `tools/guest_init.c` is 100 lines of PC5-authored C that opens `/dev/ttyS0`, then
+`/dev/console`, then falls back to stdout; prints `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING`; prints
+`PC5-GUEST-BOOT-COMPLETE nonce=<compile-time constant> bootid=<the running kernel's boot id>`; and `pause()`s.
+The nonce being compiled in (`-DPC5_GUEST_NONCE`) is what makes the marker a property *of the image*, and the
+boot id being read from a mounted `/proc` is what makes it a property *of the guest* — the two together are
+the difference between "a file contains this string" and "this kernel executed that binary". It is not a PS5
+guest: it is a distribution kernel with one line to print, and `tools/guest_image.py` records exactly that in
+its `not_claimed` field.
+
+**The two defects, both caught before any of it could be filed as a boot.** `tools/guest_image.py --self-test`
+round-trips the archive it wrote against an independent reader, and the first version of that reader parsed
+zero entries (110-byte headers assumed, twelve fields read from the wrong offset). Fixing the reader then made
+the second failure appear: the compiled payload's first `write` length was written as `sizeof(MARKER_PREFIX) +
+12`, one byte short of its newline, so the notice and the marker arrived as a single line — in a real guest's
+serial log, a marker that had printed correctly would have been unfindable, and the boot would have been
+called a failure. A hand-written binary format needs a second implementation of the same format to be checked
+against, not a second look at the writer. The self-test now ends `cpio round-trip 496 B, gzip round-trip 131
+B, nonce-in-binary=yes`.
+
+**The verdict is a program.** `tools/real_guest_evidence.py` decides E2 from artifacts against eleven criteria
+and its exit code is the CI step's. It requires the emulator's own version banner, the recorded kernel version
+inside the guest's serial output, one marker per boot carrying that boot's nonce, a `bootid` that differs from
+the building host's and appears in no build log, the pre-marker notice, the backend's `exec.012 emulator
+started pid=…` and `exec.014 completion observed` lines with a `pgrep` capture agreeing on the pid, image
+digests re-hashed at verdict time, a classified shutdown with no surviving emulator, two boots with two
+distinct nonces, `GuestKind.GenericGuest` recorded in the image, and no string from `FORBIDDEN_CLAIMS` anywhere
+in the material. `tests/test_real_guest_evidence.py` (`RealGuestEvidenceTests`, 22 cases) runs it as a
+subprocess over fixtures — no emulator needed, green — and its strongest case is the one this host can actually run: compile the payload,
+execute it **here**, feed the real output to the decider, and require `exit 1`, because the boot id it prints
+is this machine's. A line the host's own kernel printed is not evidence another kernel ran.
+
+**What the next run has to say.** `.github/workflows/build.yml` gained `real-guest` (*Real emulator guest
+integration*), and it is written to fail rather than skip: `exit 1` if `qemu-system-x86_64` is absent after
+provisioning, `exit 1` if `linux-image-generic` will not install, and a `dotnet test` that runs
+`app/tests/PC5.Core.RealGuest.Tests/` — an assembly only this job builds, with no `--filter`, because a filter
+that matches nothing would silently test nothing. Two boots, and the decider's status as the step's. `tests/test_tools.py` caught
+its one unpinned action (`actions/setup-dotnet@v4`) before it could cost a run; the pin is
+`67a3573c9a986a3f9c594539f4ab511d57bb3ce9` (`v4.3.1`). If that job comes back with a criterion unmet, the
+ceiling in this file stays `application-builds (E1)` and the unmet line is what gets filed.
+
+**What this section does not say.** That a guest booted — none did; that the two `RealGuest` cases compile —
+`dotnet` is absent here, so `app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs` is source, and it deliberately
+names no `Label` field because `ExecutionConfiguration` does not have one; that v86's earlier boot of
+`build/pc5.iso` belongs to this rung — no `IExecutionEngine` started it, which is the §6a distinction; or that
+anything Sony-specific participated. It is a Linux kernel from the runner's own distribution, one C file from
+this repository, and a tool whose job is to say no.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The

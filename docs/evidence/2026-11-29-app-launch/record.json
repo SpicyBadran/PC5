@@ -1134,7 +1134,7 @@
         "guest_of_any_kind_booted": false,
         "observed_at_run": 46310451956
       },
-      "why_it_is_decisive": "three things were owed and all three arrived. First, a compile: EXP-BF's backend had been written, gated in source and committed, but no host in this sandbox has a `dotnet` (measured: `curl -sSI https://dot.net/v1/dotnet-install.sh` → `SSL_ERROR_SYCALL` — see `docs/TEST_RESULTS.md` §66 for the verbatim form), so until this run every line of that C# was unverified; `Build PC5.exe` `success` ends that state. Second, an execution of the 22 cases on two hosts, which is the only way a contract test about a guest can mean anything: the same six names failed at `ae9bdcc` and none fails here, and three of those six failed *because* the backend refused to call an empty serial log a boot — the promotion rule catching a mis-written test rather than a claim. Third, the ceiling sentence in the same notice, unchanged and un-improved: `no guest of any kind ran here` printed next to a green build of the first guest backend this repository has shipped is the whole point of having the sentence in the record at all. What stays unfilled, and is not fillable by any run: the window, and a guest actually booted through `EmulatedGuestBackend` on a host with an emulator (`E2` needs both a `BackendId` and a guest that wrote its own completion line, and this run started neither). The paired `build` twins at this same head finished after this entry was written and are filed with it rather than around it: `46310451962` (pull request) and `46310446954` (push), both `success`, `build and verify` job `141495503019` carrying `Ran 1560 tests in 486.664s` and `OK (skipped=13)` — against `Ran 1538 tests OK (skipped=141)` locally, the same 22-test spread between the two channels this record has reported since the tss64 host gates, and neither number is the other\u2019s substitute"
+      "why_it_is_decisive": "three things were owed and all three arrived. First, a compile: EXP-BF's backend had been written, gated in source and committed, but no host in this sandbox has a `dotnet` (measured: `curl -sSI https://dot.net/v1/dotnet-install.sh` → `SSL_ERROR_SYCALL` — see `docs/TEST_RESULTS.md` §66 for the verbatim form), so until this run every line of that C# was unverified; `Build PC5.exe` `success` ends that state. Second, an execution of the 22 cases on two hosts, which is the only way a contract test about a guest can mean anything: the same six names failed at `ae9bdcc` and none fails here, and three of those six failed *because* the backend refused to call an empty serial log a boot — the promotion rule catching a mis-written test rather than a claim. Third, the ceiling sentence in the same notice, unchanged and un-improved: `no guest of any kind ran here` printed next to a green build of the first guest backend this repository has shipped is the whole point of having the sentence in the record at all. What stays unfilled, and is not fillable by any run: the window, and a guest actually booted through `EmulatedGuestBackend` on a host with an emulator (`E2` needs both a `BackendId` and a guest that wrote its own completion line, and this run started neither). The paired `build` twins at this same head finished after this entry was written and are filed with it rather than around it: `46310451962` (pull request) and `46310446954` (push), both `success`, `build and verify` job `141495503019` carrying `Ran 1560 tests in 486.664s` and `OK (skipped=13)` — against `Ran 1538 tests OK (skipped=141)` locally, the same 22-test spread between the two channels this record has reported since the tss64 host gates, and neither number is the other’s substitute"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1762,40 +1762,72 @@
         "test_the_internal_marks_never_reach_the_record"
       ]
     },
-      {
-        "gate": "tests/test_pc5_app_structure.py::GuestEvidenceTests",
-        "cases": 10,
-        "case_names": [
-          "test_a_ps5_image_through_this_backend_is_refused_not_promoted",
-          "test_a_stop_names_which_kind_of_stop_it_was",
-          "test_no_backend_can_volunteer_a_boot",
-          "test_the_completion_is_an_observation_and_not_a_flag",
-          "test_the_emulator_version_is_read_or_left_null",
-          "test_the_guest_tests_exist_and_name_their_own_cases",
-          "test_the_ladder_words_and_the_code_sentence_still_match",
-          "test_the_promotion_rule_lives_in_exactly_one_place",
-          "test_the_shipped_app_checks_the_ceiling_and_the_earned_level",
-          "test_the_test_backend_earns_less_than_it_is_capped_at"
-        ],
-        "host": "python3, no .NET — the same constraint that made the hosted run the only compiler",
-        "verdict": "10 gates, counted from the file rather than remembered, and the count is the same invariant that caught this record's own bookkeeping three times before. They pin *shape*, because shape is what can be checked where no compiler exists: the promotion conjunction in one place, the old `? EvidenceLevel.GenericGuest :` conditional asserted *absent* from the test backend, no `booted = true` anywhere under `PC5.Core/Execution`, the version banner read from `--version` or left `null`, the self-check demanding the ceiling *and* the earned level, the three-way shutdown clause, the two claim sentences quoted verbatim, and the 22 named xunit cases. The `run 46310451956` entry supplies the behaviour these gates cannot reach"
-      }
+    {
+      "gate": "tests/test_pc5_app_structure.py::GuestEvidenceTests",
+      "cases": 10,
+      "case_names": [
+        "test_a_ps5_image_through_this_backend_is_refused_not_promoted",
+        "test_a_stop_names_which_kind_of_stop_it_was",
+        "test_no_backend_can_volunteer_a_boot",
+        "test_the_completion_is_an_observation_and_not_a_flag",
+        "test_the_emulator_version_is_read_or_left_null",
+        "test_the_guest_tests_exist_and_name_their_own_cases",
+        "test_the_ladder_words_and_the_code_sentence_still_match",
+        "test_the_promotion_rule_lives_in_exactly_one_place",
+        "test_the_shipped_app_checks_the_ceiling_and_the_earned_level",
+        "test_the_test_backend_earns_less_than_it_is_capped_at"
+      ],
+      "host": "python3, no .NET — the same constraint that made the hosted run the only compiler",
+      "verdict": "10 gates, counted from the file rather than remembered, and the count is the same invariant that caught this record's own bookkeeping three times before. They pin *shape*, because shape is what can be checked where no compiler exists: the promotion conjunction in one place, the old `? EvidenceLevel.GenericGuest :` conditional asserted *absent* from the test backend, no `booted = true` anywhere under `PC5.Core/Execution`, the version banner read from `--version` or left `null`, the self-check demanding the ceiling *and* the earned level, the three-way shutdown clause, the two claim sentences quoted verbatim, and the 22 named xunit cases. The `run 46310451956` entry supplies the behaviour these gates cannot reach"
+    },
+    {
+      "gate": "tests/test_real_guest_evidence.py::RealGuestEvidenceTests",
+      "cases": 22,
+      "case_names": [
+        "test_a_backend_log_without_a_logged_pid_is_refused",
+        "test_a_boot_id_leaked_into_the_provisioning_log_is_refused",
+        "test_a_boot_that_cannot_be_attributed_to_the_built_image_is_refused",
+        "test_a_complete_two_boot_record_earns_e2_and_says_what_it_is_not",
+        "test_a_log_left_by_an_earlier_run_is_refused",
+        "test_a_marker_that_appears_twice_in_one_boot_is_refused",
+        "test_a_marker_the_host_could_have_written_is_refused",
+        "test_a_pc5_authored_workload_cannot_be_scored_as_a_generic_guest",
+        "test_a_pid_the_runner_never_saw_running_is_refused",
+        "test_a_process_list_that_was_never_captured_is_refused",
+        "test_a_record_that_claims_a_ps5_os_is_refused_however_clean_the_rest_is",
+        "test_a_single_boot_is_not_a_mechanism",
+        "test_a_stop_that_was_not_classified_is_refused",
+        "test_a_surviving_emulator_is_refused",
+        "test_an_emulator_started_by_a_shell_step_instead_of_the_backend_is_refused",
+        "test_an_image_that_no_longer_matches_its_record_is_refused",
+        "test_mismatched_serial_and_nonce_counts_is_a_usage_error",
+        "test_reusing_one_nonce_across_two_boots_is_refused",
+        "test_the_deciders_marker_regex_matches_the_payloads_output",
+        "test_the_e2_sentence_names_the_backend_that_ran",
+        "test_the_payload_run_on_this_host_is_refused_because_it_is_the_host",
+        "test_with_no_artifacts_the_tool_reports_not_tested_rather_than_zero"
+      ],
+      "host": "python3, no emulator, no .NET — the decider is run as a subprocess over fixtures",
+      "verdict": "the gate that makes the CI job's verdict checkable on a host that cannot host the experiment. Each case is a way a run could *look* like a guest booted — a marker whose boot id is the building host's, a boot id already present in the provisioning log, a serial log without the built kernel's version, a stale log, a marker printed twice, one nonce reused across two boots, a shell step that started QEMU instead of the backend, an image that no longer hashes to its record, an emulator that survived its stop, an unclassified stop, a TestWorkload scored as a generic guest, and a record asserting a PlayStation — and the positive fixture is refused if any single criterion breaks. The strongest case needs no fixture at all: it compiles tools/guest_init.c, runs the payload on this host, and requires exit 1, because the boot id in the output is this machine's. Two of the twenty-two found live defects in the tool under test while being written (a cpio reader that parsed zero entries; a comparison against expected rather than printed nonces), which is the only reason a fixture suite is worth its lines"
+    }
   ],
   "not_proven": [
     "that the application's window appears, takes focus, accepts input, or closes: the marker line proves the headless composition and nothing else, and the window line belongs to a person with a screen",
     "that the launch step stays green from one host to the next and from one commit to the next: it is green on the twins of `00fecdf`, at `6d9ae3f` (`46294340843`), at `7139b11` (`46295167126`) and at `bd2533e` (`46295617494`), and the red branches are exercised only by the local gate that reads the step's terminal statement, so a future `exit 1` has never been seen on a runner with its clause filed",
     "that self-contained deployment is the right delivery model rather than the one that unblocks a headless runner: no installer, no MSIX, no signing and no store packaging is exercised by any run here, and M29's packaging line is untouched",
     "that a guest of any kind runs, or that genuine PS5 firmware could be loaded: PC5's own log says `no-guest-was-started: the lifecycle is still NotInitialized`, and this record repeats it instead of improving on it",
-    "that the bootstrapper frame is gone forever: at the verified runs `child_stack_status` is `not taken`, which is consistent with no prompt ever being raised and is not a sampling that came back empty"
+    "that the bootstrapper frame is gone forever: at the verified runs `child_stack_status` is `not taken`, which is consistent with no prompt ever being raised and is not a sampling that came back empty",
+    "that a generic guest has booted under a named backend: EXP-BG built the image tooling, the payload and an eleven-criterion decider, and the CI job that runs them, and every one of those artifacts is evidence about *how* a boot would be judged. The v86 boot of `build/pc5.iso` is not E2 either — no `IExecutionEngine` started it, which is the §6a distinction. The 22 gate cases pass without an emulator, and that is exactly their limitation as much as their strength"
   ],
   "blockers": [
     "read and closed 2026-11-29: at `bd2533e` both `build and verify` twins passed (`46295617449` on the pull request, `46295609125` on the push), the PR twin's job carrying 3 annotations at levels `notice` and `warning` and its summary line `OK (skipped=13)` — the run-level evidence that the `tests/test_tss64.py` host-capability fix stopped the runner-dependent import failure. One limit, kept visible: the annotation set does not say whether the five TSS batteries *ran* or *skipped* on that host, so this record files the job as green and refuses to file a per-battery verdict it cannot read. The cancelled twins at `6d9ae3f` and `7139b11` are why the answer had to wait for the final head",
     "M23's window line: a person with a screen, per docs/engineering/WINDOWS_VALIDATION.md section 1, whose 'install the Windows App Runtime' prerequisite is exactly what the self-contained build was meant to remove — the validation should confirm PC5.exe launches on a host that never installed a runtime",
     "M29's packaging and signing line, which is untouched by this change and remains the only path from an executable that runs to a product that ships",
     "any rung above `application-builds (E1)`: `E2` needs a generic guest to boot, and a guest needs the firmware the feasibility record keeps blocked — no CI run can move it, and this record will not print it early",
-    "no gate on this host can compile C#, so the fixture is checked by reading its source — and the compilation that half owed is now filed: run 46310451956 at `9f83fda` reported `Build PC5.exe` success and 76 of 76 cases, so the source-reading gates are the local half of a pair rather than the whole of it, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this session ate their own anchors"
+    "no gate on this host can compile C#, so the fixture is checked by reading its source — and the compilation that half owed is now filed: run 46310451956 at `9f83fda` reported `Build PC5.exe` success and 76 of 76 cases, so the source-reading gates are the local half of a pair rather than the whole of it, and the case-name invariant in `LaunchEvidenceTests` exists because two edits this session ate their own anchors",
+    "EXP-BG's remaining requirement, stated exactly: `docs/PRODUCT_VISION.md` §5 defines `E2` as *a generic guest boots*, and it is not met — no guest has booted through `EmulatorGuestBackend` anywhere. The single execution that would settle it is `app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs` — a dedicated assembly, so no ordinary job can turn these two cases into a skip — run by the new `real-guest` job, with `tools/real_guest_evidence.py` exiting 0. What blocked it locally is now measured rather than assumed: `apt-get install -s qemu-system-x86` returns `E: Unable to locate package qemu-system-x86` (the image's apt index has no QEMU at all), `/boot` is empty so no kernel can be copied, and `cpio` is absent. `pip download unicorn` succeeding (`unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.whl`) shows the package channels are reachable and that this is a *content* limit, not a network one; QEMU-system for the production C# backend is a runner dependency, provisioned in CI by `tools/ovmf_setup.sh`"
   ],
-  "next": "the launch step settled it: `00fecdf` is green on its own verdict with that exact state line filed inside `launch record:`. What a re-run can settle next is the paired `build` job at the tss64 host-capability fix; what no re-run can settle is the window, which needs a person with a screen. Everything past it — the window, the guest, the ceiling — stays with a person with a screen and with firmware this project does not have",
+  "next": "the launch step settled it: `00fecdf` is green on its own verdict with that exact state line filed inside `launch record:`. What a re-run can settle next is the paired `build` job at the tss64 host-capability fix; what no re-run can settle is the window, which needs a person with a screen. Everything past it — the window, the guest, the ceiling — stays with a person with a screen and with firmware this project does not have. EXP-BG's half of the next read is one job: `Real emulator guest integration` on `ubuntu-24.04`, whose `build/guest/e2-record.json` either says `met` eleven times or the ceiling stays where it is. Nothing in this record moves a level because the tooling for measuring it arrived",
   "hosted_attempt": {
     "at": "2026-11-29",
     "commit": "691bdf8",
@@ -1812,7 +1844,7 @@
     "verdict_rule": "A subsystem record may not read `passed` while the build it describes printed errors: the demotion is `build_diagnostics` -> `status: failed`, with the test tally kept verbatim inside `status_reason` because the tally is also true. A clean log cannot lift a red tally, and an absent log is recorded as `build_log_found: false` rather than as a defect."
   },
   "suite": {
-    "python": "Ran 1502 tests OK (skipped=148) at the design commit `7fc3cdb`; the suite reached 1528 at the tss64 host-capability fix and 1538 (`OK (skipped=141)`) with the guest-evidence gates, and the instruments' own cases are counted in gates_added",
+    "python": "Ran 1502 tests OK (skipped=148) at the design commit `7fc3cdb`; the suite reached 1528 at the tss64 host-capability fix and 1538 (`OK (skipped=141)`) with the guest-evidence gates, and the instruments' own cases are counted in gates_added; 1560 tests, `OK (skipped=141)`, in 124.714 s at the EXP-BG tooling head, the 22 added cases being `tests/test_real_guest_evidence.py`. The arithmetic is worth writing down because it collides with a hosted number: the hosted `build` job reported `Ran 1560 tests in 486.664s OK (skipped=13)` at `f6f3b91`, which is 1538 local + 22 hosted-only, while 1560 here is 1538 local + 22 EXP-BG. Two different trees reaching the same total is a coincidence, not a reconciliation, and the next hosted run is expected at 1582",
     "xunit": "54 of 54 on both hosts, and green on run 46209871954 — the first run in which Build PC5.exe also succeeded; **76 of 76 (0 skipped) on both hosts at run 46310451956**, the count after the 22 EmulatedGuestBackendTests cases were added and the guest backend compiled for the first time. The 22 are in the 76: `dotnet test` counts cases, not files, and this is the number the job printed, not a sum",
     "note": "the core suite passed on a run whose build step was red (46207792409, 46208435112), which is why tools/app_evidence.py demotes a passed tally when the build log printed error diagnostics (EXP-AE); a green tally is a measurement of one dimension, never of the job"
   },
