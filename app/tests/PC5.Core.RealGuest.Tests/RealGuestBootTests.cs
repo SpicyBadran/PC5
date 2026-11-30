@@ -238,10 +238,11 @@ public sealed class RealGuestBootTests
         var info = new FileInfo(kernel);
         return new ExecutionConfiguration
         {
-            // No `Label`: `ExecutionConfiguration` does not carry one, and this file is compiled by a job
-            // that has never had a compiler in it before now, so every member name here is a guess until the
-            // first real run says otherwise. `nonce` identifies the run in the log instead.
             BackendId = "qemu-ovmf",
+            // `Label` is the field the backend puts in its own state-change line — `initializing for '<label>'`
+            // — so it carries the nonce: after two boots into one directory, the label is what says which one
+            // a given history entry belongs to.
+            Label = $"EXP-BG real guest {nonce}",
             GuestMemoryMiB = 512,
             GuestProcessors = 1,
             BootMarker = MarkerPrefix,

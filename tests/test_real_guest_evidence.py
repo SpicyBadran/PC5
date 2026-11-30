@@ -363,14 +363,12 @@ class RealGuestEvidenceTests(unittest.TestCase):
             binary = Path(tmp) / "init"
             subprocess.run([compiler, "-O2", "-static", f'-DPC5_GUEST_NONCE="{nonce}"', "-o", str(binary),
                             str(ROOT / "tools" / "guest_init.c")], check=True, capture_output=True)
-            process = subprocess.Popen([str(binary)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       text=True)
-            assert process.stdout is not None
-            lines = [process.stdout.readline() for _ in range(2)]
-            process.stdout.close()
-            process.kill()
-            process.wait(timeout=5)
-            printed = "".join(line for line in lines if line)
+            import guest_image
+
+            # Bounded, because the payload prefers `/dev/ttyS0` and a host that has one would otherwise leave
+            # this read waiting for a stdout that never comes: a gate that hangs is worse than a gate that
+            # fails, and it is indistinguishable from one that passed at a glance at the runner.
+            printed = "\n".join(guest_image.read_lines(str(binary), 2, timeout=8.0))
 
         self.assertIn(f"{MARKER} nonce={nonce} bootid=", printed, printed)
         host_id = Path("/proc/sys/kernel/random/boot_id")

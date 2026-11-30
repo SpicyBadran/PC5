@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""EXP-BG: the guest image builder, tested at the boundary where its first hosted run died.
+
+`tools/guest_image.py` is the thing that decides whether a kernel and an initramfs exist and are what the
+record says they are, so its refusals matter more than its successes: a builder that builds the wrong image is
+worse than one that refuses to build. The cases below are the ones the first `real-guest` run taught —
+job `141610878696` provisioned a kernel, passed the job's own `ls /boot/vmlinuz-*` check, and died inside
+`shutil.copyfile` because Ubuntu runners keep `/boot/vmlinuz-*` at mode 0600 root. `Path.is_file()` answers
+*yes* about a file the caller cannot open, and a tool that reports "no kernel" for a kernel it cannot read
+sends the reader to the wrong step.
+
+Run: python3 -m unittest tests.test_guest_image
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOL = ROOT / "tools" / "guest_image.py"
+
+
+def run_tool(*argv: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(TOOL), *argv], capture_output=True, text=True,
+                          cwd=str(cwd or ROOT))
+
+
+def kernel_bytes(tag: str = "6.8.0-1003-generic") -> bytes:
+    """A file shaped like a bzImage enough for the version reader: the version string lives near 0x236.
+
+    It is not a kernel and boots nothing, which is the point — the builder's job is packaging and identity,
+    and a test of it must not depend on a real kernel being present, because the absence of one is the state
+    this repository's sandbox is actually in.
+    """
+    body = bytearray(b"\x00" * 0x400)
+    version = tag.encode()
+    body[0x236:0x236 + len(version) + 1] = version + b"\x00"
+    return bytes(body)
+
+
+class GuestImageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.out = self.root / "guest"
+
+    def write_kernel(self, name: str = "vmlinuz-6.8.0-test") -> Path:
+        path = self.root / name
+        path.write_bytes(kernel_bytes())
+        return path
+
+    # ------------------------------------------------------------------ the three answers about a kernel
+    def test_a_kernel_that_cannot_be_read_is_not_reported_as_absent(self) -> None:
+        kernel = self.write_kernel()
+        os.chmod(kernel, 0o000)
+        try:
+            result = run_tool("--out", str(self.out), "--kernel", str(kernel))
+        finally:
+            os.chmod(kernel, 0o644)
+        self.assertEqual(4, result.returncode, result.stdout + result.stderr)
+        self.assertIn("cannot read it", result.stderr)
+        self.assertIn("mode 000", result.stderr,
+                      "the refusal must carry the mode the file actually had, or the reader has to go look")
+        self.assertIn("--kernel", result.stderr, "and the way out, which is a privileged copy, not a chmod")
+        self.assertNotIn("Traceback", result.stderr, "a refusal is a message; a traceback is the tool failing")
+
+    def test_a_host_with_no_kernel_at_all_is_not_tested_rather_than_failed(self) -> None:
+        empty = self.root / "empty-boot"
+        empty.mkdir()
+        # The tool globs /boot absolutely, so this case runs the explicit-absent path instead: a named file
+        # that does not exist is the same answer for the same reason, and it is the path a caller can hit.
+        result = run_tool("--out", str(self.out), "--kernel", str(empty / "vmlinuz-nothing"))
+        self.assertEqual(3, result.returncode, result.stdout + result.stderr)
+        self.assertIn("no guest kernel available", result.stderr + result.stdout)
+        self.assertFalse(self.out.exists(),
+                         "a refusal must not leave an output directory for `--check` to mistake for a build")
+
+    def test_a_build_end_to_end_records_the_bytes_it_actually_wrapped(self) -> None:
+        kernel = self.write_kernel()
+        built = run_tool("--out", str(self.out), "--kernel", str(kernel))
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(hashlib.sha256((self.out / "guest-kernel").read_bytes()).hexdigest(),
+                         record["kernel"]["sha256"], "the record must describe the copy that is booted")
+        self.assertEqual((self.out / "guest-initramfs.cpio.gz").stat().st_size, record["initramfs"]["bytes"])
+        self.assertEqual("6.8.0-1003-generic", record["kernel"]["version"],
+                         "the version is read from the bzImage header, so a fake with the string at 0x236 "
+                         "proves the reader is really looking there and not at `uname` — and equality, not "
+                         "containment, is the assertion: the field is NUL-terminated, and a reader that "
+                         "swallowed the padding recorded a string the guest's serial log can never contain")
+        self.assertNotIn("\x00", record["kernel"]["version"])
+        self.assertEqual("bzImage-header@0x236", record["kernel"]["version_source"],
+                         "and the record says where the number came from, because the fallback is weaker")
+        self.assertNotIn(str(self.root), json.dumps(record["qemu"]["append"]),
+                         "the nonce is compiled into the payload and must not also ride in on the command"
+                         " line, where it would have a second possible source")
+        names = [entry["name"] for entry in record["initramfs"]["entries"]]
+        for required in ("init", "dev/ttyS0", "dev/console", "proc"):
+            self.assertIn(required, names,
+                          f"{required} missing: /proc has to exist as a directory or the payload's mount of"
+                          " it fails, which is the difference between a guest that prints a boot id and one"
+                          " that prints `missing`")
+        self.assertTrue(record["not_claimed"], "and the record says what the image is not")
+
+    def test_a_kernel_whose_header_lacks_the_field_falls_back_to_a_named_source(self) -> None:
+        """A distribution kernel built without the version in its boot protocol header is not a build failure.
+
+        It is the case the attribution criterion would have died on: the placeholder string is not in the
+        guest's serial output, so a boot that happened would be called unattributable. Deriving the version
+        from the file name is weaker evidence, so the record labels it `filename` and names the file, and a
+        name that carries no version at all records `none` rather than inventing one.
+        """
+        plain = self.root / "vmlinuz-7.1.4-200-generic"
+        plain.write_bytes(b"\x00" * 0x400)
+        built = run_tool("--out", str(self.out), "--kernel", str(plain))
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual("7.1.4-200-generic", record["kernel"]["version"])
+        self.assertEqual("filename", record["kernel"]["version_source"])
+        self.assertEqual(str(plain), record["kernel"]["version_from"],
+                         "the name is read from the file a reviewer can go and look at, not from the copy")
+
+        hopeless = self.root / "guest-kernel-image"
+        hopeless.write_bytes(b"\x00" * 0x400)
+        second = run_tool("--out", str(self.root / "g2"), "--kernel", str(hopeless))
+        self.assertEqual(0, second.returncode, second.stdout + second.stderr)
+        other = json.loads((self.root / "g2" / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual("none", other["kernel"]["version_source"],
+                         "no header string and no version in the name is reported as `none`, which is a "
+                         "fact about the input rather than a guess dressed as one")
+
+    def test_check_notices_a_kernel_that_changed_after_the_record_was_written(self) -> None:
+        kernel = self.write_kernel()
+        self.assertEqual(0, run_tool("--out", str(self.out), "--kernel", str(kernel)).returncode)
+        self.assertEqual(0, run_tool("--out", str(self.out), "--check").returncode,
+                         "a fresh build must verify against its own record before anything is blamed on drift")
+        (self.out / "guest-kernel").write_bytes((self.out / "guest-kernel").read_bytes() + b"appended")
+        drift = run_tool("--out", str(self.out), "--check")
+        self.assertNotEqual(0, drift.returncode)
+        printed = drift.stderr + drift.stdout
+        # named by field and by both numbers, not by a generic "mismatch": a reader of the CI log has to be
+        # able to tell which of the two measurements moved without re-running anything.
+        self.assertIn("kernel.bytes: record says 1024, file is 1032", printed, printed)
+        self.assertIn("kernel.sha256: the file no longer matches its record", printed, printed)
+
+    def test_print_env_passes_a_digest_through_untouched_and_paths_as_absolute(self) -> None:
+        """The first version absolutized *every* value, which quietly rewrote the nonce and the sha256 into
+        nonexistent filenames. A builder whose environment printer corrupts the identifiers it is printing is
+        a builder whose CI step cannot be attributed to an image, so both halves are asserted here.
+        """
+        kernel = self.write_kernel()
+        self.assertEqual(0, run_tool("--out", str(self.out), "--kernel", str(kernel)).returncode)
+        printed = run_tool("--out", str(self.out), "--print-env")
+        self.assertEqual(0, printed.returncode, printed.stdout + printed.stderr)
+        values = dict(re.findall(r"^export (PC5_\w+)='([^']*)'$", printed.stdout, re.M))
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(record["kernel"]["sha256"], values["PC5_GUEST_SHA256"])
+        self.assertEqual(record["marker"]["nonce"], values["PC5_GUEST_NONCE"])
+        self.assertEqual(record["qemu"]["append"], values["PC5_GUEST_APPEND"])
+        for key in ("PC5_GUEST_KERNEL", "PC5_GUEST_INITRD", "PC5_GUEST_SERIAL", "PC5_GUEST_BACKEND_LOG"):
+            self.assertTrue(values[key].startswith("/"), f"{key} must be absolute: `dotnet test` runs from"
+                                                         " the test project's output directory, not the root")
+        self.assertEqual("1", values["PC5_REAL_GUEST"], "and the gate the tests require is set here, by the"
+                                                         " same tool that names the image they will boot")
+
+    def test_the_tools_self_test_exercises_the_format_it_writes(self) -> None:
+        """`--self-test` is what caught the reader bug and the missing newline, so it has to keep running on a
+        host with no kernel — that is its whole purpose — and it has to fail loudly if either check stops.
+        """
+        result = run_tool("--self-test")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("self-test OK", result.stdout)
+        self.assertIn("nonce-in-binary=yes", result.stdout)
+
+    def test_the_compiled_payload_carries_the_nonce_and_two_separate_lines(self) -> None:
+        """The two properties the marker's provenance rests on, checked on the host that builds them: the
+        nonce is inside the binary (so it came from the image), and the notice ends in a newline (so the
+        marker is a line the decider's anchored regex can find, not a suffix of something else).
+        """
+        kernel = self.write_kernel()
+        self.assertEqual(0, run_tool("--out", str(self.out), "--kernel", str(kernel)).returncode)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+        nonce = record["marker"]["nonce"]
+        init = Path(record["initramfs"]["path"]).parent / "init"
+        if not init.is_file():
+            init = next(self.out.glob("init"))
+        binary = init.read_bytes()
+        self.assertIn(nonce.encode(), binary, "the nonce is compiled in; if it is not, the marker proves"
+                                             " nothing about this image")
+        self.assertLess(len(binary), 8 * 1024 * 1024, "a static init should be small; megabytes of it would"
+                                                     " mean something other than the payload got packed in")
+
+        gcc = os.environ.get("CC", "gcc")
+        compiled = subprocess.run([gcc, "-O2", "-static", f'-DPC5_GUEST_NONCE="{nonce}"', "-o",
+                                   str(self.root / "probe"), str(ROOT / "tools" / "guest_init.c")],
+                                  capture_output=True, text=True)
+        if compiled.returncode != 0:  # pragma: no cover - recorded, not silently skipped
+            self.skipTest(f"no usable C compiler here: {compiled.stderr[:200]}")
+        # A bounded read, not `readline()` twice: the payload prefers `/dev/ttyS0`, and on a host where that
+        # device exists and accepts the write, stdout would never arrive and the gate would hang rather than
+        # fail. `tools/guest_image.py` already owns the read-with-a-deadline-and-kill helper for exactly this.
+        import guest_image
+
+        lines = guest_image.read_lines(str(self.root / "probe"), 2, timeout=8.0)
+        first = lines[0] + "\n" if len(lines) > 0 else ""
+        second = lines[1] + "\n" if len(lines) > 1 else ""
+        alive = False  # `read_lines` has already stopped it; the claim below is about the printed pair
+        self.assertEqual("PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING\n", first,
+                         "the notice must be its own line; the off-by-one that merged the two was the defect"
+                         " that would have hidden a correct marker in a real guest's log")
+        self.assertTrue(second.startswith("PC5-GUEST-BOOT-COMPLETE nonce=" + nonce + " bootid="), second)
+        self.assertEqual(2, len(lines), "the payload must print its two lines and stay alive: an init that "
+                                        "exits panics the kernel, and a panicked guest is not a guest "
+                                        "observable as Running. Fewer than two lines is either failure mode")
+
+
+if __name__ == "__main__":
+    unittest.main()

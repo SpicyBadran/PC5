@@ -192,3 +192,40 @@ simply not there, so **no size, hash, `SLB2` header, package type or firmware ve
 checkout**, and this document's expectation list above (magic `53 4c 42 32` at `0x00`) stays an instruction for
 wherever the payload lives, not a result. Nothing here was decrypted, and no original byte was touched: the
 pointer file in the tree is exactly as commit `bff449e` wrote it.
+
+
+## Third instrument, different answer (2026-11-30)
+
+The sentence above was filed on the strength of one day's answers, and it has since stopped being true. The same
+POST, run again on 2026-11-30 against
+`https://github.com/SpicyBadran/pc5.git/info/lfs/objects/batch` with the pointer's own `oid` and `size`,
+unauthenticated:
+
+```
+HTTP 200
+{"objects":[{"oid":"42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb",
+             "size":1423697408,
+             "actions":{"download":{"href":"https://github-cloud.githubusercontent.com/alambic/media/…",
+                                    "expires_at":"2026-11-30T04:47:19Z"}}}]}
+```
+
+No `error` member, and an `actions.download` is offered — so **the store holds the object now**, whether because
+it was uploaded between the two probes or because the earlier answer described a state that has since changed.
+The pointer in the tree is unchanged and was re-read in the same minute: 135 bytes,
+`oid sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb`, `size 1423697408`, identical to
+what `bff449e` wrote.
+
+**No byte was fetched, and that is a decision rather than a limitation.** `curl -sI` against the presigned href
+returns nothing at all from this environment — `http=000`, the blob host being outside this sandbox's egress
+list — so a fetch is not possible here even in principle, and free space is not the constraint (`19G` free on
+`/`). What is a choice is the next part: this file's own rule, and the standing constraint on this branch, is
+that proprietary Sony code is not extracted, committed or redistributed, and reading a 1.42 GB recovery package
+into a working tree is a step the firmware-analysis track takes deliberately, with the authorization question
+answered first — not a side effect of a probe that happened to start succeeding.
+
+**What the change moves, and what it does not.** It retires the claim "the pointer is dangling" wherever this
+repository asserts it, and it converts the blocker from *missing input* to *input available and unread*. It
+moves no ceiling: no `SLB2` magic at `0x00`, no header, no package type and no version is now knowable from
+this checkout, because knowing them needs bytes this cycle did not fetch. The identification already on file
+above — `26.07-14.22.00.00-00.00.00.0.1`, superseded by a `14.23` recovery at `6d3a9525a68c349b…` — rests on
+third-party package metadata and is unaffected in either direction.

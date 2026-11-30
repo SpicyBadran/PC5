@@ -5679,6 +5679,50 @@ README/JSON agreement gate also did its job once: it refused until `RealGuestEvi
 prose half of the launch record, which is the pair of files disagreeing about a gate being made red rather than
 noted.
 
+**Result — the first hosted contact, and what it was able to say.** The head that files this cycle pushed four
+runs: `46346799555` / `46346793038` (`build`) and `46346799545` / `46346793063` (`windows app`). The new job
+appeared in the graph on both `build` twins and reached step 7 of nine: on job `141610878696`, `Provision the
+emulator (fail, never skip, when it cannot)`, `Record the host facts a boot has to be distinguished from`,
+`Provision a guest kernel (fail, never skip, when there is none)` and `Install the .NET SDK that builds the
+backend under test` all completed `success`, while `UEFI boot under genuine OVMF` stayed green on both twins —
+so the *provisioning* half of EXP-BG is measured on a runner rather than inferred from a script, the fail-not-
+skip construction did not fire falsely, and nothing else in the pipeline moved. `Build and boot the guest, twice,
+and judge it from the artifacts` then failed, and the annotations carried the reason as a traceback rather than
+as a refusal: `File "/home/runner/work/PC5/PC5/tools/guest_image.py", line 260, in build` /
+`shutil.copyfile(kernel, copied)`. The reporter's own line, quoted exactly:
+`No gate log held a verdict (none found). The failure came from a step that writes no log, died before flushing
+one, or ran before the first recorded gate. Interpreter: cpython 3.12.3.`
+
+**Diagnosis, and the four fixes it earned.** Ubuntu's runners keep `/boot/vmlinuz-*` at mode 0600 root, and
+`Path.is_file()` answers *yes* about a file the caller cannot open — so the job's `ls` check, the tool's
+candidate search and the runner's permissions were each truthful while the one operation that mattered was
+refused. First, `tools/guest_image.py` now separates the two states it was conflating: a new exit 4
+(`EXIT_UNREADABLE`) carries the mode and uid it found and names the remedy, and `find_kernel` tests readability
+instead of existence, so "no kernel" and "a kernel you cannot read" are different sentences with different
+repairs. Second, the job does the privileged copy itself — `sudo install -m 0644 -o $(id -u) -g $(id -g)` —
+records `ls -l` of the source in `kernel-source.txt`, passes the copy to `--kernel`, and echoes the tool's exit
+code as `guest-image exit $rc` instead of leaving it to be inferred. Third, the job mirrors every load-bearing
+fact into `build/logs/real-guest.log`, because `tools/ci_report.py` reads exactly that directory and because the
+artifact zip is unreachable from here: `actions/artifacts/15344596183/zip` redirects to a blob host that answers
+`SSL_ERROR_SYSCALL in connection to productionresultssa11.blob.core.windows.net:443`. Evidence only a browser
+can read is not evidence this project can file. Fourth — and this is the one that would have failed a *successful*
+boot — the bzImage version reader is hardened: the version field is NUL-terminated and the bytes after it are
+builder padding, so `[^ ]{0,32}` recorded a string ending in NUL bytes, and the CI criterion that asks
+whether the recorded version appears in the guest's serial output could never find it. A reader that swallows
+the padding does not look broken in a unit test that uses `assertIn`, which is why `tests/test_guest_image.py`
+now asserts equality and the absence of `\x00`, and why a kernel with nothing in its header falls back to the
+file name with `version_source: "filename"` and `version_from` recorded, rather than to a placeholder.
+
+`tests/test_guest_image.py` (8 cases) is the gate that keeps all of it honest, including the
+refusal-without-a-traceback rule and the `--print-env` identity rule (digest, nonce and append string pass
+through byte-for-byte; only the four path keys are absolutised).
+
+A fifth `make check`, run twice over the tree this commit files (so it covers the hardening described above
+and not only the prose that reports it): `Ran 1568 tests in 117.994 s`, then `Ran 1568 tests in 118.865 s`, each
+`OK (skipped=141)`, `OK (skipped=141)` — 1538 as the suite stood before EXP-BG, plus this cycle's 22 decider cases
+and 8 image-builder cases. The earlier figures in this section are kept beside it rather than corrected, because
+each was true of a tree that no longer exists.
+
 **Interpretation — the E2 decision, made against the definition and not against the effort.**
 `docs/PRODUCT_VISION.md` §5 defines `E2` as *a generic guest boots*; `app/src/PC5.Core/Execution/Contracts.cs`
 makes that speakable as `a generic guest ran under {BackendId}; this is not PS5 execution`. As of this commit
@@ -5689,11 +5733,55 @@ one of the eleven criteria is currently satisfied by tooling and by fixtures, an
 repository ceiling stays `application-builds (E1)`, `M23` stays `in_progress`, and no line of this filing
 promotes anything because the tooling arrived.
 
-**What is not claimed:** that any guest ran; that the new job has executed anywhere (it is written to run on
-`ubuntu-24.04` and its first verdict is the next CI fact to read); that the two `RealGuest` cases compile —
+**What is not claimed:** that any guest ran; that the new job has executed anywhere — it has now executed
+twice, and failed before a boot, which is the state the sentence below files; that the two `RealGuest` cases compile —
 `dotnet` is absent here, so `RealGuestBootTests.cs` is source until a hosted run says otherwise (it lives in
-an assembly the other jobs do not build, which is the point of giving it one), and it names
-no `Label` on `ExecutionConfiguration` precisely because that field does not exist; that v86's earlier boot of
+an assembly the other jobs do not build, which is the point of giving it one); that v86's earlier boot of
 `build/pc5.iso` counts for anything here, since no `IExecutionEngine` started it; and that anything in this
 guest is Sony's — it is the runner's distribution kernel plus one PC5-authored line of C, and the record says
 so in the same file that says the marker matched.
+
+**A correction, filed because it was wrong before it was checked.** An earlier draft of this section, and of
+the launch record's prose half, asserted that `ExecutionConfiguration` has no `Label` field and that the test
+therefore identified its run by nonce alone. It does have one — `app/src/PC5.Core/Execution/Contracts.cs`,
+`public string Label { get; init; } = "unlabelled";`, and `EmulatorGuestBackend.InitializeAsync` puts it in the
+state-change line `guest backend {Id} initializing for '<label>'`. The claim was written from a note about an
+earlier state of the record instead of from the file, and the two documents now carry the run's nonce in the
+`Label` the backend logs. Nothing about the experiment's verdict changes, which is the useful part of making a
+mistake this small in a cycle whose subject is how claims get evidenced: the rule that a string in a finding must
+come from the file it names is the one that would have caught it, and it applies to a sentence about a C# record
+exactly as loudly as it applies to a claim about a boot.
+
+## 70. A probe filed for one track corrects another: the PUP object is in the store, and was not fetched
+
+**Command:** `gh api "repos/SpicyBadran/pc5/contents/PS5UPDATE.PUP?ref=main" --jq .content | base64 -d`;
+`curl -s -X POST https://github.com/SpicyBadran/pc5.git/info/lfs/objects/batch -H "Accept:
+application/vnd.git-lfs+json" -d '{"operation":"download","objects":[{"oid":"42ea0e5a…063fb","size":1423697408}]}'`;
+`curl -sI <the presigned href>`; `df -h /home/user` — 2026-11-30, run while re-checking a recorded fact before
+filing this cycle.
+
+**Result.** The pointer in `main` is byte-for-byte what it was: 135 bytes,
+`oid sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb`, `size 1423697408`. The batch API's
+answer is different from the one filed on 2026-11-29: `HTTP 200` with `objects[0].actions.download` present, an
+`expires_at` of `2026-11-30T04:47:19Z`, and no `error` member — where the 2026-11-29 probe, both unauthenticated
+and authenticated, received `{"code": 404, "message": "Object does not exist on the server"}`. The presigned blob
+host answers nothing from here: `curl -sI` reports `http=000`. Free space is `19G` on `/`, so capacity is not the
+reason.
+
+**Interpretation.** One claim in this repository was about the world and has stopped being true, and the fix is a
+dated correction rather than a silent edit: `docs/research/PS5_FIRMWARE_AND_PUP.md` gained a §Third instrument
+quoting both answers, `docs/PS5_SYSTEM_SOFTWARE_TARGET.md`'s verification row is re-measured rather than
+overwritten, `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md`'s dependency row reads *available and unread*, and
+`docs/PROGRESS.md`'s B-1 changed category from *missing input* to *missing input, then a decision*. The reason the
+blocker does not simply close is the second half of the measurement: the store offering an object is not the same
+fact as this workspace being able to read it, and reading it is not a step to be taken by a probe that happened to
+start succeeding. Fetching a 1,423,697,408-byte proprietary Sony recovery package into a working tree is the
+firmware track's decision, made with the authorization question answered first, under the standing rule that
+proprietary code is not extracted, committed or redistributed here.
+
+**What is not claimed:** that any byte of the payload was read, hashed or matched; that `SLB2` magic, a package
+type, an `SLB` version or any `14.22`/`14.23` content is now knowable — none of it is, from this checkout; that
+the store's change is explained (uploaded since, retention changed, or a probe that hit a different replica — the
+batch API does not say, and this file does not guess); or that any evidence level moved. The ladder's E3 and above
+still require components identified and validated, and identification by hash of something nobody has read is not
+validation.

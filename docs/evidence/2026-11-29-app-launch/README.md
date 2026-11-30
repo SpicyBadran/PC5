@@ -1248,11 +1248,80 @@ its one unpinned action (`actions/setup-dotnet@v4`) before it could cost a run; 
 ceiling in this file stays `application-builds (E1)` and the unmet line is what gets filed.
 
 **What this section does not say.** That a guest booted — none did; that the two `RealGuest` cases compile —
-`dotnet` is absent here, so `app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs` is source, and it deliberately
-names no `Label` field because `ExecutionConfiguration` does not have one; that v86's earlier boot of
+`dotnet` is absent here, so `app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs` is source (an earlier
+draft of this section said the configuration record has no `Label` field; it does, and the run's nonce goes in
+it, so the correction is in `docs/TEST_RESULTS.md` §69 rather than deleted); that v86's earlier boot of
 `build/pc5.iso` belongs to this rung — no `IExecutionEngine` started it, which is the §6a distinction; or that
 anything Sony-specific participated. It is a Linux kernel from the runner's own distribution, one C file from
 this repository, and a tool whose job is to say no.
+
+## Entry 43 — the job that could not skip, and the run that proved it: `46346799555` / `46346793038` at `d14e098`
+
+This entry is the first hosted execution of *Real emulator guest integration*, and it is red at step 7 of 9.
+That combination is the reason the file exists: a job that cannot skip has to be allowed to fail, and a record
+that files only greens cannot distinguish an experiment that did not happen from one that has not finished.
+
+**What the green steps before the failure are evidence for.** Job `141610878696` (pull request) and its push
+twin `141610837480` both completed `success` on `Provision the emulator (fail, never skip, when it cannot)`,
+`Record the host facts a boot has to be distinguished from`, `Provision a guest kernel (fail, never skip, when
+there is none)` and `Install the .NET SDK that builds the backend under test`. On a GitHub runner, not in a
+paragraph: apt installed QEMU, a kernel was found or installed, and the SDK channel the app dimension depends on
+came up. `UEFI boot under genuine OVMF` stayed green on both twins, so the pipeline's other firmware gate did
+not move out of concern for the new one. `tools/ci_report.py`'s line for the failed step, verbatim:
+`No gate log held a verdict (none found). The failure came from a step that writes no log, died before flushing
+one, or ran before the first recorded gate. Interpreter: cpython 3.12.3.`
+
+**What the failure was.** Not an emulator, not a guest, not a marker: `shutil.copyfile(kernel, copied)` inside
+`tools/guest_image.py`, at line 260 of `build()`. Ubuntu runners keep `/boot/vmlinuz-*` at mode 0600 root, and
+`Path.is_file()` says *yes* about a file you are not allowed to read, so every existence check in the chain was
+truthful while the one operation that mattered was refused. The tool raised instead of refusing, which is a
+defect in the tool rather than in the experiment: a CI job whose diagnosis is a stack frame makes its next
+reader reconstruct the cause.
+
+**The four changes, and the one that is not about a failure at all.** `tools/guest_image.py` answers "a kernel
+exists and I cannot read it" with exit 4 (`EXIT_UNREADABLE`) naming the mode, the uid and the remedy, and
+`find_kernel` tests readability rather than existence; the job performs the privileged copy itself
+(`sudo install -m 0644 -o $(id -u) -g $(id -g)`), records `ls -l` of the source as `kernel-source.txt`, passes
+the copy to `--kernel`, and echoes the tool's exit code; and the job mirrors every fact it must be believed on
+into `build/logs/real-guest.log`, because that is what `tools/ci_report.py` quotes and because the artifact zip
+is unreachable from a sandboxed environment — `actions/artifacts/15344596183/zip` redirects to a blob host that
+answers `SSL_ERROR_SYSCALL`. The fourth change came from reading the tool rather than from the red run: the
+bzImage version field is NUL-terminated and the bytes after it are builder padding, so the reader recorded a
+version string containing NULs, and the decider's attribution criterion ("the version this image records appears
+in the guest's own serial output") could never have matched a *successful* boot. A unit test written with
+`assertIn` cannot see that; the case now asserts equality, the absence of `\x00`, and a labelled fallback
+(`version_source: "filename"`, `version_from: <the file a reviewer can look at>`) for a kernel whose header
+carries nothing.
+
+`tests/test_guest_image.py` (`GuestImageTests`, 8 cases) is the gate that keeps all four honest.
+
+**What the same head proved about the shape of the suite.** The Windows twins are green and unchanged:
+`76 of 76 tests passed (0 skipped)`, `launch step parses: 827 lines, 5246 tokens`,
+`corehost trace: exists=True bytes=223313`, `process created=True pid=4584 exit=0 timedOut=False`, and the same
+E1 ceiling sentence. EXP-BG's gated cases live in their own assembly, referenced by nothing and built only by
+the job that provisions an emulator, so an unprovisioned job never sees a case that refuses to skip. That is
+what the isolation bought, and it is measurable rather than argued.
+
+**One number that moved with no source change behind it.** `PC5.exe` is `280576 bytes, sha256 86C22575932603F4`
+(full `86C22575932603F44908F4092794E6A5EC123963F2352EF4601A5D9CD8F58436`) where run `46310451956` reported the
+same size and `68AE1F894206EC4E…`, and `git diff --stat 9f83fda..d14e098 -- app/src` is empty — only files under
+`app/tests/` differ. The build is therefore not byte-reproducible in a way this file had been implicitly
+assuming, and the honest statement is that the cause is unknown here: `<Deterministic>` is set, and it governs
+compiler output, not whatever else a self-contained publish folds in. What the record already does with an
+executable is the answer — identity is the full digest, pinned to the run that produced it — and "same size,
+different digest" must never again be read as evidence that a source file changed, which is the inference the
+previous cycle drew from a similar pair.
+
+**A correction, filed rather than deleted.** An earlier draft of the section above said `ExecutionConfiguration`
+has no `Label` field. It has one (`app/src/PC5.Core/Execution/Contracts.cs`, defaulting to `unlabelled`), and
+`EmulatorGuestBackend.InitializeAsync` quotes it in `guest backend {Id} initializing for '<label>'`. The test
+now sets it to the run's nonce. Nothing in the verdict changes, and that is the point of writing it down: a
+sentence about the tree has to come from the tree.
+
+**What this entry does not say.** That a guest booted, on any host, under any backend. That the E2 criteria are
+satisfiable — they are now *reachable*, which is weaker and the only claim with a run behind it. And that the
+next `real-guest` run will be green: the tooling is fixed against the defect that was seen, and the defect that
+has not been seen yet is what step 7 will meet next.
 
 ## Next — a person, a clean host, a green `build`, then firmware
 
@@ -1277,4 +1346,4 @@ this repository, and a tool whose job is to say no.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-26 PR runs and 16 push twins, 42 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+27 PR runs and 16 push twins, 43 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.

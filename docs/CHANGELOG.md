@@ -11,6 +11,17 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **A probe re-filed for EXP-BG corrected the firmware track's central blocker** — the LFS batch API answers
+  `HTTP 200` with `objects[0].actions.download` for `PS5UPDATE.PUP`'s `oid sha256:42ea0e5a…063fb`
+  (`size 1423697408`) on 2026-11-30, where the same unauthenticated POST on 2026-11-29 answered
+  `{"code": 404, "message": "Object does not exist on the server"}`. The pointer in `main` is unchanged, the
+  blob host is outside this sandbox's egress (`curl -sI` → `http=000`), and **no byte was fetched**: reading a
+  1.42 GB proprietary recovery package into a working tree is the firmware track's decision with the
+  authorization question answered first, not a discovery made by a probe. `PS5_SYSTEM_SOFTWARE_TARGET.md`,
+  `research/PS5_SYSTEM_SOFTWARE_MAP.md`, `research/PS5_FIRMWARE_AND_PUP.md` §Third instrument and B-1 in
+  `PROGRESS.md` are re-labelled from *absent* to *available and unread* with both measurements dated and kept;
+  `docs/TEST_RESULTS.md` §70 carries the verbatim pair. No evidence level moves.
+
 
 - **EXP-BG's guest, and a program that decides whether it booted** — `tools/guest_init.c`,
   `tools/guest_image.py`, `tools/real_guest_evidence.py`, `tests/test_real_guest_evidence.py`,
@@ -35,7 +46,15 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   drive the decider over fixtures with no emulator; the strongest of them compiles the payload, runs it on
   this host, and requires a refusal. **Nothing booted and no ceiling moved**: the sandbox's apt index has no
   QEMU at all (`apt-get install -s qemu-system-x86` → `E: Unable to locate package qemu-system-x86`), so the
-  boot belongs to the first `real-guest` run, and `E2` is retained as unmet — see `docs/TEST_RESULTS.md` §69.
+  boot belongs to the first `real-guest` run, and `E2` is retained as unmet — see `docs/TEST_RESULTS.md` §69. That run happened: jobs `141610878696` and `141610837480` cleared emulator
+  provisioning, host facts, kernel provisioning and the SDK — and then failed in `shutil.copyfile`, because
+  `/boot/vmlinuz-*` is mode 0600 root on the runner and `Path.is_file()` says yes to a file you cannot read. So
+  `tools/guest_image.py` answers that state with exit 4 (`EXIT_UNREADABLE`, naming the mode and the remedy)
+  instead of raising a traceback; the job copies the kernel with `sudo install -m 0644` and passes it to
+  `--kernel`; the job mirrors its facts into `build/logs/real-guest.log`, because `actions/artifacts/<id>/zip`
+  is unreachable from a sandbox; and the bzImage version reader no longer swallows the NUL padding after the
+  version field, which would have made a *successful* boot fail the attribution criterion by recording a string
+  containing bytes the guest never prints. 8 cases in `tests/test_guest_image.py` pin all four.
 - **EXP-BF's instrument: an emulated-guest execution backend that cannot promote itself** — compiled and
   tested green at `9f83fda` (runs `46310451956` / `46310447018`: `76 of 76 tests passed (0 skipped)`,
   `ceiling: application-builds (E1); no guest of any kind ran here`), written on a host that has no compiler. `app/src/PC5.Core/Execution/GuestProcess.cs` puts exactly one seam between PC5 and an

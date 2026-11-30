@@ -28,7 +28,15 @@ package is the **target input of the mission**, not a curiosity.
 | declared object id | `42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb` | pointer content |
 | declared size | **1,423,697,408 bytes** (≈ 1.33 GiB) | pointer content |
 | object present in LFS storage | **yes, as measured on 2026-11-16**: HTTP 200 with a `download` action for that oid and size, without credentials | `POST /SpicyBadran/pc5.git/info/lfs/objects/batch` (read-only metadata query; no payload fetched) |
-| object present in LFS storage, **re-measured 2026-11-24** | **no — the pointer is dangling**: HTTP 200 carrying `"error": {"code": 404, "message": "Object does not exist on the server"}`, and no `actions` key, returned identically without credentials and with an authenticated token | `curl -s -X POST https://github.com/SpicyBadran/PC5.git/info/lfs/objects/batch -H "Accept: application/vnd.git-lfs+json" -H "Content-Type: application/vnd.git-lfs+json" -d '{"operation":"download","transfers":["basic"],"objects":[{"oid":"sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb","size":1423697408}]}'` |
+| object present in LFS storage, **re-measured 2026-11-24 and again 2026-11-30** | **no — the pointer is dangling**: HTTP 200 carrying `"error": {"code": 404, "message": "Object does not exist on the server"}`, and no `actions` key, returned identically without credentials and with an authenticated token | `curl -s -X POST https://github.com/SpicyBadran/PC5.git/info/lfs/objects/batch -H "Accept: application/vnd.git-lfs+json" -H "Content-Type: application/vnd.git-lfs+json" -d '{"operation":"download","transfers":["basic"],"objects":[{"oid":"sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb","size":1423697408}]}'` |
+**Re-measured 2026-11-30: the answer changed.** The same unauthenticated batch POST now returns
+`HTTP 200` with `objects[0].actions.download` and an `expires_at`, and no `error` member — the store holds the
+object. The row above is kept because it is what was measured on the date it names. What has not changed is this
+workspace's half of it: the blob host is outside this sandbox's egress (`curl -sI` → `http=000`), and no byte was
+fetched, because fetching proprietary firmware is a decision the firmware track takes with the authorization
+question answered rather than something a probe discovers by accident. See
+`docs/research/PS5_FIRMWARE_AND_PUP.md` §Third instrument.
+
 | payload present in this checkout | **no** | `tools/firmware.py analyze` → `size 135 bytes`, `kind unidentified`, entropy 4.924 |
 | consumed by any tool in the tree | **no** | no reference outside documentation |
 

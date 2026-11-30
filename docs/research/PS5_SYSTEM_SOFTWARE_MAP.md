@@ -45,7 +45,13 @@ The metadata a PS5 consults before it will accept a package, in the order the wi
 whole of what we can prove locally: `oid sha256:42ea0e5a…063fb`, `size 1423697408`. The store was
 probed twice through the LFS batch API — unauthenticated and with the repository-scoped credential
 — and both times answered `{"code": 404, "message": "Object does not exist on the server"}`, with
-no `download` action offered (`docs/research/PS5_FIRMWARE_AND_PUP.md` §Second instrument). So the
+no `download` action offered (`docs/research/PS5_FIRMWARE_AND_PUP.md` §Second instrument). **A third probe on
+2026-11-30 answers differently: `HTTP 200`, no `error` member, and an `actions.download` with an `expires_at` —
+the store holds the object now.** That changes the shape of the dependency from *absent* to *available and
+unread*: this sandbox cannot reach the blob host the URL points at, and nothing was fetched, because reading a
+1.42 GB proprietary package into a working tree is a decision this project takes deliberately (§Third
+instrument of that same file). Everything the sentence below concludes therefore still stands, and for a new
+reason. So the
 repository holds a *reference*, and the reference is enough to look up, because the hash is public
 metadata:
 
@@ -125,7 +131,7 @@ One row per gap, each with the class from §6 and the single thing that would cl
 |---|---|---|---|
 | No hypervisor layer that answers the 17 hypercalls | **C** (needs virtualization/emulation), partly **F** | a design note that states which SVM features are implementable in the chosen backend, then one *generic* guest that boots under it (that is E2) | `startup_sequence` in the launch record proves application initialization and a WinUI type resolved from a launched process; `no guest of any kind ran here` is printed by PC5's own log line |
 | `xotext` / NPT bit 58 has no generic-VMM equivalent | **C**, and arguably **F** where it is hardware-backed | a measured experiment: does the intended backend permit an execute-only page in a nested page table at all — with the answer recorded as a fact, not a hope | nothing in this repository has attempted it; the wiki calls it a collaboration with AMD |
-| Firmware payload absent (LFS object 404) | **D** (the owner's lawful copy), not a code gap | the bytes, hashed and matched against `42ea0e5a…`, then `tools/firmware.py analyze` — the procedure and expectations are already written in `PS5_FIRMWARE_AND_PUP.md` | `Object does not exist on the server`, twice, including with a repository-scoped credential |
+| Firmware payload absent from this workspace (LFS object 404 on 2026-11-29; offered by the store on 2026-11-30, not fetched) | **D** (the owner's lawful copy), not a code gap | the bytes, hashed and matched against `42ea0e5a…`, then `tools/firmware.py analyze` — the procedure and expectations are already written in `PS5_FIRMWARE_AND_PUP.md` | `Object does not exist on the server`, twice, including with a repository-scoped credential |
 | Boot flow (`Secure_Loader` stages, Safe Mode entry, recovery-menu semantics) | **E** (unknown, needs reading + experiment) | read `Secure_Loader`, `Safe_Mode`, `System_Software_Installation`; then a note that says which stage a *generic* harness could reproduce and which it cannot | this file marks §2/§3 of the wiki's own list as `not read` |
 | Title-requirement model (`param.sfo`-class minimum-version fields) | **E** | read the `Param.sfo`/`updatelist.xml` field documentation, then design the registry: key = `sha256`, attributes = long version, short version, build date, type, minimum required version per title where published | only one real-world datapoint is held here (a November-2026 title requiring 14.23), and it is journalism, not a spec |
 | No visible window for the app that hosts all of this | not a class — a *person* | `docs/engineering/WINDOWS_VALIDATION.md` §1b, which also checks the self-contained deployment claim on a host that never installed a runtime | CI has no desktop; the launch step's green is a headless fact |

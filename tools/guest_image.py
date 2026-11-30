@@ -56,6 +56,10 @@ MARKER = "PC5-GUEST-BOOT-COMPLETE"
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_NOT_TESTED = 3
+#: A kernel is present and *not readable*, which is a different fact from "there is no kernel" and needs a
+#: different fix: the caller must copy it with whatever privilege the image grants, not install another one.
+#: Ubuntu's runners keep `/boot/vmlinuz-*` at mode 0600 root, and `Path.is_file()` answers that happily.
+EXIT_UNREADABLE = 4
 
 # The initramfs layout. Modes and device numbers are explicit because `cpio` is not assumed to exist: this
 # file writes the archive itself, byte for byte, so a runner with no distro tools still gets the same image.
@@ -175,26 +179,83 @@ def initramfs_bytes(nonce: str, init_binary: Path) -> bytes:
     return cpio_newc(entries)
 
 
+def kernel_identity(path: Path, name_source: "Path | None" = None) -> "tuple[str, str]":
+    """The version string and *where it came from*: `bzImage-header@0x236` or `filename`.
+
+    The header is the better source and the filename the usable one, and the difference shows up only in the
+    failure case: a distribution kernel built without the version field in its 32-bit boot protocol header would
+    otherwise record the literal `unread-from-bzImage-header`, and the CI verdict's attribution criterion ("the
+    version this image records appears in the guest's own serial output") would then be comparing the guest's
+    real banner against a placeholder — failing a boot that happened. Deriving the string from the filename is
+    weaker evidence, and the record says so, rather than preferring it silently or omitting it. The name is
+    taken from `name_source` when given, because the copy in the build directory is called `guest-kernel` and
+    carries nothing worth reading: the file a reader can go and look at is the one in `/boot`.
+    """
+    header = kernel_version(path)
+    if header:
+        return header, "bzImage-header@0x236"
+    name = (name_source or path).name
+    stem = name[len("vmlinuz-"):] if name.startswith("vmlinuz-") else name
+    if re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", stem):
+        return stem, "filename"
+    return "unread-from-bzImage-header", "none"
+
+
 def find_kernel(explicit: str | None) -> Path | None:
+    """The kernel to boot, or None when this host has none *the caller can use*.
+
+    Readability is part of "has one", and the reason is the first hosted run of the `real-guest` job: it found
+    `/boot/vmlinuz-*`, passed the job's own `ls` check, and died inside `shutil.copyfile` on a file the runner
+    user cannot open. A tool that reports "no kernel" for a kernel it cannot read is wrong in a way that sends
+    the reader to the wrong step, so the two states get different exit codes: 3 for absent, 4 for unreadable,
+    and 4 says what to do about it.
+    """
     if explicit:
         path = Path(explicit)
-        return path if path.is_file() else None
+        if not path.is_file():
+            return None
+        if not os.access(path, os.R_OK):
+            fail(f"{path} exists but this user cannot read it (mode "
+                 f"{path.stat().st_mode & 0o777:03o}, uid {path.stat().st_uid}). Copy it with whatever "
+                 "privilege the image grants and pass that copy to --kernel; do not chmod a distribution "
+                 "boot file to make a tool happy", EXIT_UNREADABLE)
+        return path
     candidates = sorted(Path("/boot").glob("vmlinuz-*"), key=lambda p: p.name, reverse=True)
-    return candidates[0] if candidates else None
+    for candidate in candidates:
+        if os.access(candidate, os.R_OK):
+            return candidate
+    if candidates:
+        fail(f"every kernel in /boot is unreadable to uid {os.getuid()}: "
+             + ", ".join(c.name for c in candidates[:4])
+             + "; copy one with sudo and pass it to --kernel (the CI job does exactly this)", EXIT_UNREADABLE)
+    return None
 
 
-def kernel_version(path: Path) -> str:
+def kernel_version(path: Path) -> "str | None":
     """The kernel's own version string, read out of the bzImage header rather than guessed from the name.
 
     Offset 0x20e holds the setup-sectors field and 0x211 the `HANDER` signature plus the version at 0x236 in
     the 32-bit boot protocol; a plain `uname -r` would describe the *host*, which is exactly the confusion
     this experiment has to avoid — so the number recorded is the one inside the file being run.
     """
-    data = path.read_bytes()[:0x300]
-    match = re.search(rb"([0-9]+\.[0-9]+\.[0-9]+[^ ]{0,32})", data[0x200:0x280])
+    try:
+        data = path.read_bytes()[:0x300]
+    except OSError:
+        # Only ever reached through a path the caller was allowed to read, so a failure here is a race with a
+        # mount or a permission change rather than a mistake in the record; say which, and let the digest
+        # check carry the refusal if the file is really gone.
+        return "unread-from-bzImage-header"
+    # The field is NUL-terminated, and the bytes after it are whatever the builder left: `[^ ]{0,32}` happily
+    # swallowed the padding, so a *real* bzImage recorded a version string ending in NUL bytes. The CI verdict
+    # asks whether the recorded version appears in the guest's serial output, and a string carrying NULs never
+    # appears anywhere — the boot would have been called unattributable while printing its own banner
+    # correctly. Cut at the NUL, then insist the remainder still looks like a version.
+    match = re.search(rb"([0-9]+\.[0-9]+\.[0-9]+[^ \x00]{0,32})", data[0x200:0x280])
     if match:
-        return match.group(1).decode("ascii", "replace").strip()
-    return "unread-from-bzImage-header"
+        value = match.group(1).split(b"\x00", 1)[0].strip()
+        if re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+[\w.+~-]{0,32}", value):
+            return value.decode("ascii", "replace")
+    return None
 
 
 def host_boot_id() -> str:
@@ -246,7 +307,6 @@ def read_lines(command: str, count: int, timeout: float = 8.0) -> "list[str]":
 
 def build(args: argparse.Namespace) -> int:
     out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
 
     kernel = find_kernel(args.kernel)
     if kernel is None:
@@ -256,8 +316,18 @@ def build(args: argparse.Namespace) -> int:
         log("provisions a distribution kernel and re-runs this tool there")
         return EXIT_NOT_TESTED
 
+    # Created only once there is something to put in it: a refusal that leaves an output directory behind is a
+    # refusal a later `--check` could be mistaken for a build.
+    out.mkdir(parents=True, exist_ok=True)
+
     copied = out / "guest-kernel"
-    shutil.copyfile(kernel, copied)
+    try:
+        shutil.copyfile(kernel, copied)
+    except OSError as exc:
+        # The traceback version of this line is what run `46346799555`'s job annotated, and a reader had to
+        # infer the cause from a frame. The tool's rule is that it names its own failure.
+        fail(f"the guest kernel {kernel} could not be copied into {copied}: {exc.__class__.__name__}: {exc}",
+             EXIT_UNREADABLE if isinstance(exc, PermissionError) else EXIT_USAGE)
     if sha256_file(copied) != sha256_file(kernel):
         fail("the copied kernel does not match its source byte for byte; nothing here is runnable from that")
 
@@ -295,7 +365,9 @@ def build(args: argparse.Namespace) -> int:
             "path": str(copied),
             "bytes": copied.stat().st_size,
             "sha256": sha256_file(copied),
-            "version": kernel_version(copied),
+            "version": kernel_identity(copied, kernel)[0],
+            "version_source": kernel_identity(copied, kernel)[1],
+            "version_from": str(kernel),
             "kind": "GenericGuest",
             "origin": (
                 "the host distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not "
