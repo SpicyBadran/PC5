@@ -25,6 +25,30 @@ APP = REPO / "app"
 CORE = APP / "src" / "PC5.Core"
 SHELL = APP / "src" / "PC5.App"
 TESTS = APP / "tests" / "PC5.Core.Tests"
+def _bzimage_with_banner() -> bytes:
+    """A file whose boot-protocol header points at a distribution's full version banner.
+
+    Built to the layout `Documentation/arch/x86/boot.rst` documents and to the numbers run `46505574395` measured on
+    a real Alpine kernel — `HdrS` at 0x202, `setup_sects` 31, a `kernel_version` pointer of 0x3800 at 0x20e, so the
+    string sits at 0x3a00, outside any window a scan could reach. Kept in this file rather than imported from another
+    module's fixture so the correspondence test depends on nothing but the tool it is checking.
+    """
+    # The 95 bytes run `46505574395` quoted in its own refusal, split only for line length: setup_sects 0x1f,
+    # HdrS at 0x202, protocol 0x020f and a kernel_version pointer of 0x3800, which is what makes 0x3a00 the
+    # address a reader has to reach.
+    window_hex = (
+        "1f010040580a000000ffff000055aaeb6a486472530f0200000000001000380001008000001000000000000000000000"
+        "0000000051000000000000ffffff7f0000000101153b00ff070000000000000000000000000000c4020000b2a4a400"
+    )
+    assert len(window_hex) == 190, "the measured window is 95 bytes; a split literal must not lose one"
+    window = bytes.fromhex(window_hex)
+    body = bytearray(b"\x00" * 0x5000)
+    body[0x1f1:0x1f1 + len(window)] = window
+    banner = b"6.6.134-0-virt (arena-test@fixture) #1- SMP PREEMPT_DYNAMIC\x00"
+    body[0x200 + 0x3800:0x200 + 0x3800 + len(banner)] = banner
+    return bytes(body)
+
+
 WORKFLOW = REPO / ".github" / "workflows" / "windows-app.yml"
 
 #: References that would make PC5.Core a Windows library wearing a portable name.
@@ -1003,6 +1027,68 @@ class LaunchEvidenceTests(unittest.TestCase):
                     bad.append(f"line {first + offset}: a command argument is followed by an operator, so the "
                                "argument ends at the literal and the parser rejects the block -- parenthesise it")
         self.assertEqual([], bad, "; ".join(bad[:8]) if bad else "clean")
+
+    def test_the_image_step_parses_what_the_builder_actually_prints(self):
+        """Every pattern this job uses to read the builder's record, run against a record the builder wrote.
+
+        Run `46509046726` built the image, passed the builder's own `--check`, and then reported that no nonce could
+        be read — because the step asked for `[0-9a-f]{32}` where `tools/guest_image.py` derives sixteen hex digits
+        (the width every bundle in `docs/evidence/real-guest/` carries, `bd373591f7400efa` among them), and because
+        its pattern was written with a doubled backslash, which a PowerShell single-quoted string hands to .NET as a
+        literal backslash. Two defects, one symptom, and neither visible from a log: a parser that matches nothing and
+        a parser that matches too little both print an empty string. So the patterns are not restated here — they are
+        extracted from the workflow and applied to the output of the real tool, which is the only arrangement in which
+        an edit to either side breaks a test instead of a hosted run.
+        """
+        text = WORKFLOW.read_text(encoding="utf-8")
+        start = text.index("      - name: Build the guest image with PC5")
+        body = text[start:text.index("\n      - name: ", start + 10)]
+        code = "\n".join(l for l in body.splitlines() if not l.strip().startswith("#"))
+        self.assertNotIn("{32}", code,
+                         "the step must not settle a nonce's width in advance: the builder owns that field, and an "
+                         "invented width is what refused a good image on run `46509046726`")
+        self.assertIn("--print-env", code,
+                      "the nonce is asked for where it is defined, in the emission the harness hands to `dotnet test`")
+        # Either quote style, because the nonce pattern has to be double-quoted in PowerShell -- its own text
+        # contains the single quotes that delimit the value in the builder's `export X='…'` line.
+        patterns = [m.group(2) for m in re.finditer(r"\[regex\]::Match\([^,]+, ([\x22\x27])(.+?)\1\)", code)]
+        self.assertEqual(2, len(patterns),
+                         f"expected the nonce and completion-line patterns to be readable in the step, got {patterns}")
+        for pattern in patterns:
+            self.assertNotIn("\\\\", pattern,
+                             f"a doubled backslash in {pattern!r} is a literal backslash to .NET, not an escape class")
+        self.assertIn("PC5_GUEST_NONCE", patterns[0], "the first read is the builder's own export line")
+        self.assertIn("expected_line", patterns[1], "the second is the record's completion line")
+
+        import shutil
+        import subprocess
+        import sys
+        import tempfile
+
+        if not shutil.which("gcc"):
+            self.fail("this case is the correspondence between the step and the builder; without a compiler it cannot "
+                      "produce a record, so the suite requires gcc rather than skipping the check into silence")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            kernel = root / "vmlinuz-6.6.134-0-virt"
+            kernel.write_bytes(_bzimage_with_banner())
+            run = [sys.executable, str(REPO / "tools" / "guest_image.py")]
+            built = subprocess.run([*run, "--out", str(root / "guest"), "--kernel", str(kernel)],
+                                   capture_output=True, text=True, check=False)
+            self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+            printed = subprocess.run([*run, "--out", str(root / "guest"), "--print-env"],
+                                     capture_output=True, text=True, check=False)
+            self.assertEqual(0, printed.returncode, printed.stdout + printed.stderr)
+            record = (root / "guest" / "guest-evidence.json").read_text(encoding="utf-8")
+            nonce = re.search(patterns[0], printed.stdout)
+            self.assertIsNotNone(nonce, "the step's nonce pattern matched nothing in the builder's real output")
+            line = re.search(patterns[1], record)
+            self.assertIsNotNone(line, "the step's completion-line pattern matched nothing in a real record")
+            self.assertRegex(nonce.group(1), r"^[0-9a-f]{16,}$",
+                             "and the value it yields is one the step accepts rather than refuses")
+            self.assertIn(f"nonce={nonce.group(1)} bootid=", line.group(1),
+                          "the record's completion line carries the nonce the step read, which is the property a "
+                          "launch depends on and the only one worth asserting here")
 
     def test_the_kernel_step_asks_the_builder_instead_of_reading_bytes_itself(self):
         """Run `46483729943` provisioned a QEMU, downloaded a third-party kernel, and refused the kernel on a

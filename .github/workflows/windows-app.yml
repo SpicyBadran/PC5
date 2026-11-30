@@ -2049,14 +2049,41 @@ jobs:
           Add-Content -Path $env:GITHUB_OUTPUT -Value "record_sha256=$recordSha"
           # The record nests the marker, and `json.dumps(..., indent=2, sort_keys=True)` writes it as `"nonce": "…"`
           # inside a `"marker"` object -- there is no dotted key in the file, and a regex for one matches nothing.
-          $nonce = ([regex]::Match($record, '"nonce":\s*"([0-9a-f]{32})"')).Groups[1].Value
-          if ($nonce.Length -ne 32) {
-            "::error::no 32-hex-digit nonce could be read out of the record the builder just wrote and " +
-              "re-checked, so the completion line PC5 looks for would have no expected value to state"
+          # How wide a nonce is, and what it is made of, belongs to the builder and to nobody else. This step used
+          # to ask for `[0-9a-f]{32}` of its own invention while `tools/guest_image.py` derives 16 hex digits -- the
+          # format every bundle in `docs/evidence/real-guest/` carries, `bd373591f7400efa` among them -- and run
+          # `46509046726` died on the difference *after* building the image and passing the builder's own re-check:
+          # a job holding a self-consistent guest image, refused for want of a number this step had settled in
+          # advance. So the value is asked for where it is defined, with `--print-env`, the same emission the
+          # harness hands to `dotnet test`, and what gets checked is the property a launch actually depends on --
+          # that the record's own completion line carries exactly this nonce -- rather than its length.
+          $nonceOut = ((python tools/guest_image.py --out build/guest --print-env 2>&1) | Out-String)
+          $nonce = ([regex]::Match($nonceOut, "export PC5_GUEST_NONCE='([^']+)'")).Groups[1].Value
+          $notesPath = Join-Path $root 'build/guest-boot/refusals.txt'
+          if ($nonce -notmatch '^[0-9a-f]{16,}$') {
+            "::error::the builder printed no usable nonce for the image it built (read: $nonce), so the completion " +
+              "line PC5 looks for would have no expected value to state and a guest could be held to nothing"
+            'the builder could not name a nonce for the image it just wrote' | Add-Content -Path $notesPath
+            exit 1
+          }
+          # One backslash before the `s`, not two. A PowerShell single-quoted string inside a literal YAML block
+          # arrives at .NET verbatim, so `\\s` in the file means "a backslash, then s" and matches no JSON in the
+          # world. The regex this replaced was written that way as well as asking for 32 digits, which is why run
+          # `46509046726` reported an unreadable nonce on a record that contained one -- and why the correspondence
+          # between these patterns and the builder's real output is a test (`LaunchEvidenceTests`) rather than a
+          # hope: a parser that matches nothing and a parser that matches too little look identical from a log.
+          $expectedLine = ([regex]::Match($record, '"expected_line":\s*"([^"]+)"')).Groups[1].Value
+          if ($expectedLine -notlike "*nonce=$nonce bootid=*") {
+            "::error::the record's completion line does not contain the nonce the builder printed (line: " +
+              "$expectedLine), so the image and its evidence disagree about what the guest has to say, which is " +
+              "precisely what a boot must never be allowed to paper over"
+            'the record marker line and the builder nonce disagree' | Add-Content -Path $notesPath
             exit 1
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "nonce=$nonce"
-          "::notice::image built and re-checked; record sha256 $recordSha"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "expected_line=$expectedLine"
+          "::notice::image built and re-checked; record sha256 $recordSha, nonce read from the builder's own " +
+            "--print-env and found intact inside the record's completion line"
 
       - name: The three PC5 homes, written as data and not by clicking
         shell: pwsh

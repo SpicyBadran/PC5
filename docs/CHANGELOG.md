@@ -957,6 +957,28 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **A step that reads a builder's output has to read it, not predict it: the image step's invented nonce width and a
+  backslash that never escaped anything, found on the first run ever to build an image.** `46509046726` (job
+  `142169247608`) and its PR twin `46509032621` (job `142169513783`) are the first executions where step 8 passes —
+  `version 6.6.134-0-virt read by the builder out of bzImage-header@0x20e` — where step 9 resolves a cross-compiler
+  (`"C:\ProgramData\Chocolatey\bin\zig.exe" cc -target x86_64-linux-musl`), and where `tools/guest_image.py` wrote a
+  guest image whose own `--check` agreed with its record (`627ae13d9e64fa8c2cd581907156ebecf368ed1cb382a4b8de07024c62ce3ea6`).
+  Step 10 then failed with `no 32-hex-digit nonce could be read out of the record`: the builder derives sixteen hex
+  digits (the width every `docs/evidence/real-guest/` bundle carries) and the step had decided thirty-two, and the
+  step's pattern was written `"nonce":\s*"…"` in a PowerShell *single-quoted* string inside a literal YAML block, where
+  a backslash is not an escape — so .NET was matching a literal backslash and the pattern could never have hit any
+  record. Both are fixed by removing the step's private rules: the nonce is read from `--print-env`, the same emission
+  the harness hands to `dotnet test`, and the check becomes the property the launch depends on — the record's
+  `expected_line` must contain `nonce=<value read> bootid=` — with a floor of sixteen hex digits whose source is named
+  where it is used. The new gate is the correspondence rather than a restatement:
+  `test_the_image_step_parses_what_the_builder_actually_prints` extracts the workflow's own regexes, runs the real
+  builder, requires both to match real output, forbids an invented width and a doubled backslash, fails rather than
+  skips without a compiler, and was checked for bite by mutating the step back toward its old shape. `LaunchEvidenceTests`
+  is 33 cases, `GuestImageTests` 22, `WiringTests` 16, every figure from the recomputing gate. Nothing about the ceiling
+  moved: no guest booted, no marker printed, `PC5.exe` started nothing, `PC5.exe` stays `application-builds (E1)`, `E2`
+  stays the harness's at `c01ef9e`, and the handover row of the ladder is still unreached — one row away, and measured,
+  not assumed, in the next execution.
+
 - **A version string is allowed to say who built the kernel, and refusing it for that cost twelve attempts at the guest
   job.** Attempt 12 (`46505574395`, job `142157658193`; PR twin `46505562810`, job `142157149404`, head `6ea51b4`)
   produced the first self-explanatory refusal in this job's history: `signature: present`, `setup_sects: 31`,

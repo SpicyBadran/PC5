@@ -2725,4 +2725,55 @@ digest recorded, checked and compared at handover, and the exact-nonce compariso
 — is the next product commit and is unstarted by decision, not by omission; no roadmap row or `ProbeAsync` text was
 edited to imply a guest exists.
 
+## Entry 67 — the kernel step is green, the compiler step is green, the builder wrote and re-checked an image, and the step that reads the image was the one that broke: `46509046726` / `46509032621` at `4d513ab`
+
+**The stage reached, enumerated rather than summarised.** Attempt 13 ran on both twins — push `46509046726` (guest job
+`142169247608`) and PR `46509032621` (guest job `142169513783`) — and reported the same ladder, so what follows is not
+one run's anecdote:
+
+| stage | this run | evidence |
+|---|---|---|
+| emulator present and usable | reached | `QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)` at `C:\Program Files\qemu\qemu-system-x86_64.exe`, fifth running; Android fork refused by the banner test |
+| third-party kernel | **reached, first time** | `version 6.6.134-0-virt read by the builder out of bzImage-header@0x20e`, `10863616` bytes, digest re-read to match |
+| compiler | **reached, first time** | `cross-compiler: … "C:\ProgramData\Chocolatey\bin\zig.exe" cc -target x86_64-linux-musl` |
+| image build and verification | **reached, first time** | `the builder wrote the image and its record, and its own re-check agreed: record 627ae13d9e64fa8c2cd581907156ebecf368ed1cb382a4b8de07024c62ce3ea6` |
+| handover of a verified image to the app | not reached | step 10 failed on its own read of the record |
+| production backend selection, app-owned launch, guest init, marker, hold, graceful stop, orphan detection, report, both negative controls | not reached | steps 11 and 12 skipped |
+
+**The failure was the step's, twice over.** It demanded `no 32-hex-digit nonce` where `tools/guest_image.py` derives
+sixteen — the width every `docs/evidence/real-guest/` bundle carries, so the harness has always run on sixteen — and its
+regex was written `"nonce":\s*"…"` inside a PowerShell single-quoted string in a literal YAML block, where a backslash is
+not an escape and .NET therefore looked for a literal backslash before an `s` and matched nothing in any record. Two
+independent defects, one message, and no way for a reader to tell them apart from a log: an empty string is what a parser
+that matches nothing returns as well as one that matches too little.
+
+**What replaced them is a rule removed and a property gained.** The nonce is now *asked for*, from `--print-env` — the same
+emission the harness hands to `dotnet test`, so one definition serves both jobs instead of two that can disagree — and
+the check is the one the launch depends on: the record's own `expected_line` must contain `nonce=<the value read>
+bootid=`, with a floor of sixteen hex digits whose source is named where it is used. An image whose evidence would ask
+the guest to say something the image does not carry is still refused; an image with a self-consistent record is not
+refused for wanting a different width.
+
+**The regression test polices both sides.** `test_the_image_step_parses_what_the_builder_actually_prints` extracts the
+step's regexes from the YAML, runs the real builder and the real `--print-env`, and requires the patterns to match what
+the tool emits — no skipped branches, since the case fails rather than skips without a compiler, and no restated
+constants, since the patterns come from the file under review. Its bite was checked by mutating the step back toward its
+old shape: the width assertion and the doubled-backslash assertion each trip. `LaunchEvidenceTests` is 33 cases,
+`GuestImageTests` 22, `WiringTests` 16 — all three from the gate that recomputes them, which caught this filing at
+`recorded as 32 cases and the file holds 33`.
+
+**Ceiling, stated at full length because the ladder moved.** No guest booted, no marker was printed, no session record
+exists, and `PC5.exe` started nothing in this run; the image that was built has never been handed to an emulator by
+anything in this job. `PC5.exe` stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`, re-derivable from
+twenty verify-clean bundles in `docs/evidence/real-guest/`, all re-verified at exit 0 while filing this entry
+(20 members each, `e2_earned=True` over 11 recorded criteria, newest `4d513abee` from run `46509032545`, filed
+2026-11-30T20:44:47Z); `E3` unreached; `M23`/`M24` `in_progress`; the interactive desktop stays with a person and
+`docs/engineering/WINDOWS_VALIDATION.md`. A named kernel is *better* identification than the harness's E2 used
+(`bzImage-header@0x20e` against `filename`), and it grants nothing on its own: E2 for the application requires the whole
+table above to be reached, which is one row away and not yet true. Phase 2 — recording and re-checking the initramfs
+digest at handover, and comparing the marker's nonce exactly rather than by prefix in
+`app/src/PC5.Core/Execution/EmulatorGuestBackend.cs` — is now reachable work with a real record to verify against, and
+it stays its own commit, unstarted here by decision. The next hosted run is expected to reach the launch step; expected
+means the defect that stopped it is now a test, not that a guest is believed.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

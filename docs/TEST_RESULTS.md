@@ -7330,3 +7330,68 @@ person and `docs/engineering/WINDOWS_VALIDATION.md`; Phase 2 (the initramfs dige
 `EmulatorGuestBackend`) is now the most useful product work available and stays a separate commit, to be written while
 the hosted job advances. Local totals: `Ran 1638 tests in 135.958s` (the pass taken on this exact tree, after the placeholder fills these sentences are reconciled against) → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
 `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.
+
+## 93. Step 8 passed for the first time, then 9, then the builder wrote an image — and the step died reading it: `46509046726` / `46509032621` at `4d513ab`
+
+**How far this job has never been.** Attempt 13 ran the same shape on both twins — push `46509046726` (job
+`142169247608`) and PR `46509032621` (job `142169513783`), each with steps 8 and 9 green and step 10 red — and it is
+the first execution in thirteen in which the kernel step passes at all. The filed lines, in the job's own words:
+
+> `guest kernel: https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/x86_64/netboot/vmlinuz-virt - be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e, 10863616 bytes, version 6.6.134-0-virt read by the builder out of bzImage-header@0x20e, and re-read here to the same digest`
+>
+> `cross-compiler: info: Usage: zig [command] [options] (as "C:\ProgramData\Chocolatey\bin\zig.exe" cc -target x86_64-linux-musl)`
+>
+> `the builder wrote the image and its record, and its own re-check agreed: record 627ae13d9e64fa8c2cd581907156ebecf368ed1cb382a4b8de07024c62ce3ea6`
+
+So a third-party kernel is now named from its own bytes rather than from its filename — a stronger identification than
+the harness's E2 bundles carry, which record `version_source: filename` — and a compiler that can emit a Linux ELF was
+resolved and handed to the builder, which produced an image and a record that agreed with each other on re-reading. The
+binary under test was `4730960DBDE6568F40AD19B3BFCA37DBC05799178D5CE30BBDC74764FE47F50C` (PR twin
+`EE1DEAAC6739CD02E32D7629C3E97737A30E594DB2CF0143CBBB03F7774C60C3`), 280,576 bytes each.
+
+**And then step 10 failed, for a reason that was entirely this workflow's.**
+
+> `no 32-hex-digit nonce could be read out of the record the builder just wrote and re-checked, so the completion line PC5 looks for would have no expected value to state`
+
+Two defects sat in that one pair of lines, and the job could not tell them apart from a working step. The step demanded
+`[0-9a-f]{32}` where `tools/guest_image.py` derives **sixteen** hex digits — the width every bundle in
+`docs/evidence/real-guest/` carries, `bd373591f7400efa` among them, so the harness has always run with 16. And the
+pattern was written `"nonce":\s*"…"`, inside a PowerShell *single-quoted* string in a literal YAML block, where a
+backslash is not an escape: .NET was told to match a literal backslash followed by `s`, which no JSON on earth
+contains. A parser that matches nothing and a parser that matches too little both hand back an empty string, and both
+print as "no nonce could be read".
+
+**The fix removes a rule rather than adding one.** The step no longer parses the record for the nonce at all: it asks
+the builder, with `--print-env` — the same emission the harness hands to `dotnet test`, so one definition of the value
+serves both jobs — and then checks the property the launch actually depends on: the record's own `expected_line`
+contains `nonce=<that value> bootid=`. A hex string of at least 16 digits is still required, and the comment names
+where that floor comes from, because an empty read must not become a silent pass. So the invented width is gone, the
+self-consistency check is new, and what gets refused is the case that matters: an image whose record would ask the
+guest to say something other than what the image carries.
+
+**The test is the correspondence, not a restatement.** `test_the_image_step_parses_what_the_builder_actually_prints`
+extracts both regexes from the workflow text, runs the real builder (the case fails, rather than skips, when no
+compiler is present, because a skipped correspondence proves nothing), and requires the patterns to match the tool's
+actual `--print-env` output and record file; it also asserts the step contains no `{32}` and that no extracted pattern
+carries a doubled backslash. Its bite was checked, not assumed: rebuilding the step's old shape trips the width
+assertion and the backslash assertion, which is the only difference between a gate that polices a workflow and one
+that recites it. `LaunchEvidenceTests` is 33 cases, `GuestImageTests` 22 and `WiringTests` 16, each number produced by
+the gate that recomputes them — it caught this filing at `recorded as 32 cases and the file holds 33`.
+
+**What the ladder says now, and what it still does not.** Steps 1–9 green, step 10 red on its own bookkeeping, 11 and
+12 skipped: so the phases reached are binary-by-digest, emulator provisioned and self-identified, kernel fetched and
+named from its header, cross-compiler resolved, image built by PC5's own builder, image re-checked against its record.
+**Not reached:** the three PC5 homes, the app-owned launch, guest init, the completion marker, the hold, the graceful
+stop, orphan detection, the report, and both negative controls. `PC5.exe` started no guest in this run and starts none
+in this record; the next execution is *expected* to reach the launch step — expected in the sense that the defect that
+stopped it is now a test, not in the sense that anything has booted.
+
+**Ceiling and totals.** `PC5.exe` stays `application-builds (E1)`. `E2` stays the harness's at `c01ef9e`,
+re-derivable from a verify-clean set in `docs/evidence/real-guest/` that now counts twenty, all re-verified at exit 0 while filing this section, 20 members each, `e2_earned=True` over 11 criteria, newest `4d513abee` (run `46509032545`, filed 2026-11-30T20:44:47Z).
+Because the harness files one bundle per push, this number is a measurement of this tree and not of the last report. `E3` unreached; `M23`/`M24` `in_progress`; the interactive desktop still belongs to
+a person and `docs/engineering/WINDOWS_VALIDATION.md`. Phase 2 — the initramfs digest checked at handover and the
+exact-nonce comparison in `EmulatorGuestBackend.CarriesMarker` — has become *more* pressing, not less: this run is the
+first in which a nonce exists to compare, and the record-vs-payload tie the C# side must enforce is now reachable. It
+stays its own commit and is unstarted here. Local totals: `Ran 1639 tests in 137.234s` (the pass on the final tree; 135.569s on the tree one prose fill earlier, same count and same skips) → `OK (skipped=141)`,
+`DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`,
+`make check` green.
