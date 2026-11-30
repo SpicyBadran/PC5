@@ -16,6 +16,16 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Added
 
+- **A job's verdict step became a measurement instead of a recitation, and two gates were added to keep it one.**
+  The `app-guest-boot` verdict step existed to say what the run proved; run `46461278388` showed it said so from
+  string literals, whether or not any stage had run. It now derives each line from the conclusion or output of the
+  step that would have earned the claim, and prints the absence — `STOPPED AT`, `NOTHING was proved about a guest` —
+  when there is nothing to claim, which turns the question this record exists to answer (how far did the run get,
+  and what did each stage file) into something readable from the log rather than inferred by whoever is left
+  holding it. Two gates hold the shape: `LaunchEvidenceTests` (29 to 30 cases) over the parseable structure of
+  every `pwsh` block, and `WiringTests` (15 to 16 cases) over the verdict step's indentation. Both were checked
+  against the commit that carried the bug, and fail there.
+
 
 - **A gate that recomputes the evidence README's closing count sentence.** That line has always advertised that
   every number in it is derived from `record.json`; by `b6d959b3c` it said `7 commits with the marker line filed
@@ -931,6 +941,32 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+
+- **The parse gate died of a parse error, and the step that reports proof was found printing it unconditionally.**
+  `46461278388` (push, job `142000905853`) and `46461298572` (PR, job `142000474284`) at `48b60d8` failed in
+  `Parse every PowerShell step of this job…` with *no* `parse failure` annotation, and that silence is the
+  diagnosis: the gate's own last statement was
+  `Add-Content -Path $env:GITHUB_OUTPUT -Value 'parsed=' + $blocks.Count`, where a command argument ends at the
+  literal and the trailing `+` is an unexpected token, so the block was rejected, no statement ran, and
+  `refusals.txt` was never written for the upload step to find. Parenthesised now, and
+  `LaunchEvidenceTests::test_pwsh_blocks_hold_the_three_things_a_parser_would_reject` refuses the shape in any
+  `pwsh` block of the workflow: brackets balanced, single quotes even, never a quoted literal followed by an
+  operator in argument position. It reads only blocks preceded by `shell: pwsh` — whole-file scanning flagged a
+  bash `case 8.0.4*)` pattern as an unbalanced paren, which is why the scope is explicit and the extracted count is
+  asserted (21 blocks, so a subset cannot certify scripts nobody read) — finds exactly the line that broke at
+  `48b60d8`, and nothing here. The worse half of the same run: `Say what this job proved, and what it did not`
+  went green while printing a five-sentence `proved:` list of *literals*, including that `PC5.exe` had started a
+  real Linux guest, on a job that had chosen no binary and provisioned no emulator. Every affirmative line now
+  sits inside a guard that reads back that stage's own output (`steps.exe.outputs.sha256`,
+  `steps.qemu.outputs.path`, `steps.kernel.outputs.sha256`, `steps.cc.outputs.spec`,
+  `steps.image.outputs.record_sha256`, `steps.runs.outputs.bootid`), a stage that produced nothing prints
+  `STOPPED AT` with its reason, a run with no boot id prints `NOTHING was proved about a guest on this run`, and
+  the named refusals are echoed back out of `refusals.txt` when that file exists. `WiringTests` gained
+  `test_an_affirmative_claim_in_the_verdict_sits_inside_the_guard_that_earned_it` (16 cases, proved non-vacuous by
+  un-indenting one claim line), the parse step gained `id: parse` so the verdict can name the step that killed the
+  job, and the compiler step lost a refusal-log write sitting unreachable after its own `exit 1`. What this run
+  does **not** answer: QEMU provisioning on the hosted runner, which is still unmeasured after four attempts, all
+  of them workflow defects. See `docs/TEST_RESULTS.md` §85 and the launch record's Entry 59.
 
 - **A step read its own output, the platform handed the expression text to the shell, and the job's own new parse
   gate caught it.** `46459142100` (push) and `46459155506` (PR) at `56f8556cb` failed in

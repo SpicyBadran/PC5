@@ -1567,6 +1567,7 @@ jobs:
           "PC5.exe was built by the job this one depends on; the digest cross-check below is what ties them."
 
       - name: Parse every PowerShell step of this job before letting any of them run
+        id: parse
         # Run `46456886621` is why this step exists. A single apostrophe inside a single-quoted message --
         # `PC5's` -- closes the string, and PowerShell then refuses the *whole* script: no statement executes, so
         # the step files no annotation, writes no log, leaves no file for the artifact step to carry, and the run
@@ -1633,7 +1634,12 @@ jobs:
               "alternative is the red herring of a provisioning failure that never started"
             exit 1
           }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value 'parsed=' + $blocks.Count
+          # The parentheses are load-bearing, not style: in command-argument position a bare `'parsed=' + $x`
+          # ends the argument at the string and leaves `+` where no operator may sit, which is a parse error --
+          # and a step that fails to parse runs no statement, files no annotation and leaves nothing for the
+          # artifact step. That is how attempt 4 (`46461278388`) died inside the very step written to report
+          # parse errors, and why the only annotation it produced was the red herring again.
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ('parsed=' + $blocks.Count)
           "::notice::$($blocks.Count) PowerShell steps of app-guest-boot parse cleanly under the runner parser"
       - name: Fetch the packaged application
         uses: actions/download-artifact@v4
@@ -1854,7 +1860,6 @@ jobs:
               "payload for it -- so this is the infrastructure blocker, stated, and not a step to work around"
             'no compiler on this host can emit a Linux ELF for the guest payload, and a Windows PE would be unbootable' | Add-Content -Path $notes
             exit 1
-            'no compiler on this host can emit a Linux ELF for the guest payload' | Add-Content -Path $notes
           }
           $spec = '"' + $zig + '" cc -target x86_64-linux-musl'
           $version = (& $zig --version 2>&1 | Select-Object -First 1)
@@ -2185,30 +2190,90 @@ jobs:
 
 
       - name: Say what this job proved, and what it did not
+        # Run `46461278388` is why this step no longer reads as a list of literals. It printed its whole `proved:`
+        # block, in green, on a job whose fourth step was rejected by the parser and whose seventh step never ran:
+        # a step in the shape of a verdict, asserting that PC5.exe had started a real Linux guest, on a run where
+        # no emulator had been named. That is a fabricated success with better typography, so every line below is
+        # printed only when the step that would have produced its evidence produced it, read back from that step's
+        # own output. Fewer lines is the honest shape of a run that stopped early, and the STOPPED AT lines say so.
         if: always()
         shell: pwsh
         run: |
-          "proved:"
-          "  - PC5.exe, chosen by SHA-256 from the packaged artifact, started a real Linux guest on a Windows"
-          "    runner through its own EmulatorGuestBackend -- the same type the unit tests drive, with no"
-          "    Linux job, no --guest-image in any test, and no hand-written serial log in sight"
-          "  - the guest's own completion line, carrying the nonce compiled into its /init, was read by PC5"
-          "    out of the serial file PC5 truncates before the boot and reads after it"
-          "  - the session was held across the boot (PC5_GUEST_HOLD_SECONDS=120, and the hold ended when the"
-          "    guest's line arrived rather than when the clock did), and the backend reported no survivor"
-          "  - GuestSessionRecord wrote a guest-session-*.json under the run's own PC5_HOME/reports, naming the"
-          "    outcome and the claim PC5 is allowed to make about it"
-          "  - the shipped default backend refuses --guest-boot, and a builder record naming PS5 material is"
-          "    refused before an emulator is named -- both negative controls ran in the same job"
-          "did not prove:"
-          "  - that a window appeared: the interactive desktop still has to be done by a person, per"
-          "    docs/evidence/2026-11-26-manual-launch/README.md; this job never clicks"
-          "  - that a PS5 guest runs: the record this job built names a third-party kernel on purpose, and"
-          "    the one run aimed at a record claiming PS5 material was refused, as it must be"
-          "  - that any of this holds on a developer machine: QEMU, the kernel and the cross-compiler are"
-          "    provisioned here by these steps, and no PC5.exe release depends on them"
-          "what this job does not file:"
-          "  - no evidence record: tools/app_evidence.py has no guest-boot block, so this job's words and the"
-          "    uploaded pc5-app-guest-boot artifact are the filing, and docs/evidence/2026-11-29-app-launch/"
-          "    record.json is deliberately untouched by it. Adding the block is the next step, and the ceiling"
-          "    for the shipped deliverable stays what the other jobs say until someone does"
+          function Say([string]$text) { Write-Output $text }
+          $parseVerdict = '${{ steps.parse.conclusion }}'
+          $exeSha = '${{ steps.exe.outputs.sha256 }}'
+          $qemuPath = '${{ steps.qemu.outputs.path }}'
+          $qemuVersion = '${{ steps.qemu.outputs.version }}'
+          $kernelSha = '${{ steps.kernel.outputs.sha256 }}'
+          $ccSpec = '${{ steps.cc.outputs.spec }}'
+          $record = '${{ steps.image.outputs.record_sha256 }}'
+          $nonce = '${{ steps.image.outputs.nonce }}'
+          $boot = '${{ steps.runs.outputs.bootid }}'
+          $guestExit = '${{ steps.runs.outputs.guest_exit }}'
+          $frames = '${{ steps.runs.outputs.serial_frames }}'
+          $runsVerdict = '${{ steps.runs.conclusion }}'
+          $notes = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/refusals.txt'
+          Say 'what this job reached. Each line is printed only from the evidence of the step that would have'
+          Say 'made it, so a run that stops early prints fewer lines instead of reciting claims it never tested.'
+          if ($parseVerdict -ne 'success') {
+            Say "  STOPPED AT: the parse gate of this job concluded '$parseVerdict'. Every step below it is that"
+            Say '  conclusion, not a measurement. No annotation from that step at all means its own script was'
+            Say '  rejected, which is run `46461278388`; an annotation means a step script really did not parse.'
+          }
+          if ($exeSha -eq '') {
+            Say '  STOPPED AT: no PC5.exe was named by digest, so no claim about an executable is made here.'
+          } else {
+            Say "  - `PC5.exe` under test, chosen from the packaged artifact by SHA-256: $exeSha"
+          }
+          if ($qemuPath -eq '') {
+            Say '  NOTHING was proved about a guest on this run: no emulator was provisioned, so PC5.exe started'
+            Say '  none, and there is no marker observation, no hold, no graceful stop and no orphan answer to'
+            Say '  report. A stop here measures the runner, not the application, and the ceiling of the shipped'
+            Say '  deliverable stays what the other jobs of this workflow say it is.'
+          } else {
+            Say "  - an emulator was provisioned by this job and answered on its own: $qemuVersion ($qemuPath)"
+          }
+          if ($kernelSha -eq '') {
+            Say '  STOPPED AT: no third-party kernel was fetched, so there was nothing to boot.'
+          } else {
+            Say "  - a third-party kernel was fetched and typed by digest: $kernelSha, its origin as the record says"
+          }
+          if ($ccSpec -eq '') {
+            Say '  STOPPED AT: no compiler able to emit a Linux ELF, so no /init and no image record.'
+          } else {
+            Say "  - a cross-compiler was resolved and handed to the builder: $ccSpec"
+          }
+          if ($record -eq '') {
+            Say '  STOPPED AT: no image was built by the PC5 builder and re-checked, so the guest half never began.'
+          } else {
+            Say "  - the builder wrote the image and its record, and its own re-check agreed: record $record"
+            Say "  - the completion nonce the guest had to print is known: $nonce, from the record and not from a"
+            Say '  hand-written log, which is the difference between a marker and a sentence'
+            if ($boot -eq '') {
+              Say '  NOTHING beyond the image was proved: PC5.exe ran no verified session against it.'
+            } else {
+              Say "  - PC5.exe started a real Linux guest, read its completion line out of the serial file under"
+              Say "  its own PC5_HOME (boot id $boot, $frames frames) and matched the nonce; the session was held"
+              Say "  across the boot and stopped gracefully, and the guest run exited $guestExit with no survivor"
+              if ($runsVerdict -ne 'success') {
+                Say "  WARNING: the step behind those lines concluded '$runsVerdict', so what is above is what it"
+                Say '  filed before failing and is not the verdict of this job'
+              }
+            }
+          }
+          Say 'did not prove, whatever the lines above say:'
+          Say '  - that a window appeared: the interactive desktop still has to be done by a person, per'
+          Say '  docs/evidence/2026-11-26-manual-launch/README.md; this job never clicks'
+          Say '  - that a PS5 guest runs: the record this job builds names a third-party kernel on purpose, and a'
+          Say '  run aimed at a record claiming PS5 material is refused before an emulator is named'
+          Say '  - that any of this holds on a developer machine: QEMU, the kernel and the compiler are'
+          Say '  provisioned here by these steps, and no PC5.exe release depends on them'
+          Say '  - that the uploaded artifact was read: the blob host is not reachable from the environment that'
+          Say '  writes the records in docs/evidence, so the filing is the filing and no download is claimed'
+          if (Test-Path -LiteralPath $notes) {
+            Say 'named refusals this run wrote, read back from the file the upload step carries:'
+            Get-Content -LiteralPath $notes -Encoding utf8 | ForEach-Object { Say "  $_" }
+          } else {
+            Say 'no refusals.txt was written. On a run that died in its own parse gate that is the expected shape;'
+            Say 'on any other run it means a step refused without saying so, which is itself the defect to chase'
+          }

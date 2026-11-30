@@ -648,6 +648,46 @@ class WiringTests(unittest.TestCase):
         self.assertIn("New-Item -ItemType Directory -Force -Path build/logs, build/app-trx",
                       self.text)
 
+    def test_an_affirmative_claim_in_the_verdict_sits_inside_the_guard_that_earned_it(self):
+        """The guest job ends with a step called `Say what this job proved, and what it did not`, and until run
+        `46461278388` it proved nothing of the sort: every line of it was a literal, printed unconditionally, so a
+        job whose parse gate had rejected its own script still went green while reciting that `PC5.exe` had started
+        a real Linux guest. The step now reads each stage's output back and prints an affirmative sentence only
+        from inside the guard that earned it. That shape is the whole claim of the step, so it is pinned: an
+        affirmative line at the top level of that script is a claim with no evidence in front of it, and a
+        reformat that un-indents one is the same fabrication returning quietly.
+        """
+        raw = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        m = re.search(r"  - name: Say what this job proved[^\n]*\n(.*?)\n(?=\n  [a-z]|\Z)", raw, re.S)
+        self.assertIsNotNone(m, "no verdict step at the end of the guest job")
+        body = m.group(1)
+        run = re.search(r"run: \|\n(.*)", body, re.S).group(1)
+        lines = run.splitlines()
+        # Each stage must be read back, not assumed: these are the outputs that would have to exist.
+        for probe in ("steps.parse.conclusion", "steps.exe.outputs.sha256", "steps.qemu.outputs.path",
+                      "steps.kernel.outputs.sha256", "steps.cc.outputs.spec", "steps.image.outputs.record_sha256",
+                      "steps.runs.outputs.bootid"):
+            self.assertIn(probe, run, f"the verdict never reads {probe}, so a claim about that stage is unfounded")
+        affirmative = re.compile(
+            r"was provisioned|started a real Linux guest|stopped gracefully|no survivor|matched the nonce"
+            r"|was fetched|was resolved|re-check agreed|proved about a guest|chosen from the packaged artifact")
+        headers = re.compile(r"STOPPED AT|NOTHING was proved|did not prove|WARNING|Each line|no refusals")
+        top = 10
+        found = 0
+        for line in lines:
+            text = line.strip()
+            if not text.startswith("Say "):
+                continue
+            indent = len(line) - len(line.lstrip())
+            if affirmative.search(text) and not headers.search(text):
+                found += 1
+                self.assertGreater(indent, top,
+                                   f"an affirmative claim is printed at the top level of the verdict step, so it "
+                                   f"is printed whatever the run did: {text[:90]}")
+        self.assertGreater(found, 4,
+                           "the verdict step printed almost no affirmative claims at all, which means the guards "
+                           "above have nothing left to guard and this test has gone quiet by accident")
+
     def test_multiline_commands_are_continuations_not_new_statements(self):
         """A `run:` block is YAML-folded, so every line is a separate shell statement.
 

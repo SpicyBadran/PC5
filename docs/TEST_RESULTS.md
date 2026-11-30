@@ -6765,3 +6765,85 @@ kind — a consumer's assumption about a file format, a quote in a string, and a
 none of them is evidence about the application. The ceiling is unchanged: `application-builds (E1)` for `PC5.exe`,
 `E2` the harness's at `c01ef9e` (ten verify-clean bundles now re-derive it), `E3` unreached, `M23`/`M24`
 `in_progress`.
+---
+
+## 85. The gate that reported parse errors died of one, and the job's verdict step was found printing claims the run never earned: `46461278388` / `46461298572` at `48b60d8`
+
+**What the run said, and what the absence of it said.** The fourth attempt at `app-guest-boot` failed at step 4 —
+`Parse every PowerShell step of this job before letting any of them run` — in 2 s, on both twins (push
+`46461278388`, job `142000905853`; PR `46461298572`, job `142000474284`); steps 5 to 12 were `skipped`, step 13
+(the upload) failed with the same `No files were found with the provided path` red herring §83 documented, step 14
+went green, and the four other jobs of both runs were green. The annotations were two lines, a Node-20 warning and
+that missing-files complaint, and *neither of them was the gate's own sentence*. That is the finding: a parse
+failure the gate detects writes `::error::parse failure in this job's own script: step N at L:C -- msg`, so an
+annotation set with no such line means the gate could not parse **itself**, and nothing in it executed. Its last
+line was `Add-Content -Path $env:GITHUB_OUTPUT -Value 'parsed=' + $blocks.Count`. In command-argument position a
+PowerShell argument ends at the literal; the `+` that follows is an unexpected token, the block is rejected, and
+the step written to report parse errors died of one. `refusals.txt` never appeared for the same reason: the
+`Add-Content -Path $notes` beside it never ran either. The irony is the lesson, so it is recorded rather than
+tidied: a reporter of a class of defect must itself be a member of the class it forbids.
+
+**The question this cycle exists to answer, answered.** Is the failure genuine QEMU provisioning on the hosted
+Windows runner, or another workflow defect? Another workflow defect — the third distinct one, in four runs, all
+of them mine and all of them before step 7. Which means the experiment's own answer is still not in: no QEMU
+presence check ran, no `Get-Command` resolved anything, no package manager was invoked, no executable was handed
+to the application, no image was built, no negative control ran. Provisioning feasibility on this runner is
+**unmeasured**, and no run since `46416934222` has moved it.
+
+**One environment fact that could be read without a run, and what it does not prove.** The runner image documents
+itself, and the `windows-2022` readme (image version `20261123.376.1`) carries no QEMU anywhere in its installed
+software: the only emulators it names are Azure Cosmos DB, the Visual Studio compute emulator and the Android
+emulator. Under Package Management it lists Chocolatey 2.7.5; `winget` is not named in the file at all, and MSYS2
+is listed as pre-installed but explicitly *not added to PATH*. So of the two installers this job tries, the first
+one is documented on the image and the second is not, and the compiler step's fallback to an absolute
+`C:\msys64` path is the shape the readme itself describes. That is a fact about the image's contents, not about
+this job's odds: whether `choco install qemu` reaches a package feed from a hosted runner and whether the runner
+permits it is exactly what step 7 exists to find out, and it has still never run.
+
+**The second finding, which is the one with consequences for evidence.** The job's last step, `Say what this job
+proved, and what it did not`, went **green** on this run. It printed, unconditionally, `proved:` followed by five
+sentences, the first of which was that `PC5.exe`, chosen by SHA-256 from the packaged artifact, started a real
+Linux guest on a Windows runner through its own `EmulatorGuestBackend` — on a host where no emulator had been
+named and no binary had even been chosen. It was a list of literals: not derived from the run, not conditional on
+any step's output, and readable by a reviewer as a verdict. A fabricated success that colours itself green inside
+an otherwise red job is worse than a silent skip, because it survives the red. The step is rewritten so that each
+affirmative sentence sits inside the guard that reads back the stage's own output (`steps.exe.outputs.sha256`,
+`steps.qemu.outputs.path`, `steps.kernel.outputs.sha256`, `steps.cc.outputs.spec`,
+`steps.image.outputs.record_sha256`, `steps.runs.outputs.bootid`), a stage that produced nothing prints `STOPPED
+AT` with the reason, and the guest claim prints `NOTHING was proved about a guest on this run`. The refusal log is
+now read back and echoed too, so the run's own named refusals appear in the step output rather than only inside an
+artifact nobody can download from here. The parse gate gained `id: parse` so the verdict can name the stage that
+killed the job, which is the "first failing step" answer this file has been reconstructing by hand for three
+cycles.
+
+**The two gates this paid for.** `WiringTests` gained
+`test_an_affirmative_claim_in_the_verdict_sits_inside_the_guard_that_earned_it` (16 cases), which requires the
+verdict step to read those six stages back and refuses any affirmative sentence printed at the top level of that
+script — indentation is the evidence, because the guard is the only thing separating "this ran" from "this is
+written down". It was proved non-vacuous by un-indenting one claim line and watching it fail. `LaunchEvidenceTests`
+gained `test_pwsh_blocks_hold_the_three_things_a_parser_would_reject` (30 cases): brackets balanced, single quotes
+even, and never a quoted literal followed by an operator in argument position — the exact shape of this run's
+cause. Whole-file scanning was tried first and produced a false positive on a bash `case` pattern (`8.0.4*)`), so
+the gate reads only the blocks preceded by `shell: pwsh` (21 of them) and asserts the count, which is what stops a
+subset from consenting on the whole file. Against `48b60d8` it finds exactly the line that broke; against this tree,
+nothing.
+
+**A third, smaller thing, fixed while reading.** The compiler step carried an unreachable duplicate — a second
+`Add-Content … | Add-Content -Path $notes` line written *after* its own `exit 1`, left by the previous cycle's
+patch. It could never run, which is precisely the kind of sentence about the log that the log cannot confirm; it
+is gone.
+
+**Local totals.** `Ran 1630 tests in 128.145s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK:
+263 commit reference(s) across 11 documents`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`. `LaunchEvidenceTests` is 30 cases and
+`WiringTests` 16, both recomputed into `record.json` by the understatement gate rather than typed in: it reported
+`29 != 30` the moment the file gained a case, before anything was committed, which is the fifth time that metagate
+has been the reason a number in this file is true.
+
+**What this section does not claim.** That the emulator, the kernel or the compiler is unavailable on the hosted
+runner — that question is alive and untouched, and four red runs say nothing about it. That the artifact
+`pc5-app-guest-boot` was inspected: the blob host is not reachable from here (§EXP-T), and what is filed is what
+the annotation API returned. That anything moved the ceiling: `PC5.exe` stays `application-builds (E1)`, `E2`
+stays the harness's at `c01ef9e` re-derivable from the eleven verify-clean bundles in `docs/evidence/real-guest/`
+(newest `48b60d836`, `20 member(s), verdict e2_earned=True (11/11 criteria met)`), `E3` is unreached,
+`M23`/`M24` stay `in_progress`, and Phase 2's initramfs-hash and exact-nonce work is deliberately unstarted until
+the next run says what step 7 does.

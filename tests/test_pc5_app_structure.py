@@ -901,6 +901,109 @@ class LaunchEvidenceTests(unittest.TestCase):
                          "interpolation inside double quotes aborts the parse and the step reports nothing; "
                          "brace it — `${out}` — or move the colon outside the string")
 
+    @staticmethod
+    def _pwsh_blocks(text):
+        """Every `run: |` body belonging to a `shell: pwsh` step, with its first line number.
+
+        A step is skipped rather than guessed at: `shell: bash` blocks are scanned by the same three rules in
+        `EXP-AH`'s own way, and a PowerShell-shaped check applied to a bash script produces a false alarm about a
+        `case` pattern. The indentation it reads is the shape both jobs are written in, which is also what
+        `step_body` above depends on: one convention, three readers of it.
+        """
+        lines = text.splitlines()
+        blocks, cur, indent, shell = [], None, 0, None
+        for n, ln in enumerate(lines, 1):
+            shell_at = re.match(r"^\s*shell:\s*(\S+)\s*$", ln)
+            if shell_at:
+                shell = shell_at.group(1)
+            opener = re.match(r"^(\s*)run: \|\s*$", ln)
+            if opener:
+                if cur is not None and cur[2] == "pwsh":
+                    blocks.append(cur)
+                cur, indent = ([], n, shell), len(opener.group(1))
+                continue
+            if cur is None:
+                continue
+            if ln.strip() and (len(ln) - len(ln.lstrip())) <= indent:
+                if cur[2] == "pwsh":
+                    blocks.append(cur)
+                cur = None
+            else:
+                cur[0].append(ln)
+        if cur is not None and cur[2] == "pwsh":
+            blocks.append(cur)
+        return [(b[0], b[1]) for b in blocks]
+
+    @staticmethod
+    def _mask_pwsh(script):
+        """`script` with every string body and comment replaced by spaces, quote characters kept.
+
+        Everything portable about the PowerShell checks in this class comes from reading the script the way the
+        parser roughly does: a `'` inside `"…"` is literal text, a `#` inside a string is not a comment, and a
+        doubled quote inside a single-quoted string is one character. Getting that backwards is how a check
+        written to find a quote bug ends up reporting one.
+        """
+        out, i, n = [], 0, len(script)
+        while i < n:
+            char = script[i]
+            if char == "#" and (i == 0 or script[i - 1] in "\n \t;("):
+                end = script.find("\n", i)
+                end = n if end < 0 else end
+                out.append(" " * (end - i))
+                i = end
+                continue
+            if char in "\"'":
+                j = i + 1
+                while j < n and script[j] != char:
+                    if char == '"' and script[j] == "`":
+                        j += 1
+                    if script[j] == "\n":
+                        break
+                    j += 1
+                out.append(char + " " * max(0, j - i - 1) + (char if j < n and script[j] == char else ""))
+                i = j + 1
+                continue
+            out.append(char)
+            i += 1
+        return "".join(out)
+
+    def test_pwsh_blocks_hold_the_three_things_a_parser_would_reject(self):
+        """Three structural rules over every PowerShell step in the workflow, checked here because no host can check them.
+
+        The reason is RUN 30's fourth attempt (`46461278388` push, `46461298572` PR, at `48b60d836`): the step
+        written to report parse errors could not itself parse — `Add-Content -Value 'parsed=' + $blocks.Count`
+        puts a bare `+` where a command argument ends, so the block was rejected, no statement ran, no annotation
+        was filed, and the job's only substantive red was the artifact step complaining about files that never
+        existed. A step that cannot parse cannot report that about itself, so the check has to live somewhere that
+        runs without a runner: here.
+
+        The three rules are the three hazards this branch has actually hit, all of them invisible to a
+        line-at-a-time regex unless strings and comments are masked first: an unbalanced quote, bracket or brace
+        in a block; an operator left in command-argument position by an unparenthesised expression; and — kept as
+        a second assertion rather than a repeat — the possessive that closes a single-quoted string, whose own
+        case is `test_no_pwsh_single_quoted_string_is_closed_by_a_possessive`.
+        """
+        text = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        blocks = self._pwsh_blocks(text)
+        self.assertGreater(len(blocks), 10,
+                           f"only {len(blocks)} pwsh blocks were read; the guest job alone has 10, so the "
+                           "extraction is not seeing the file and a pass here would certify nothing")
+        quotes = chr(39) + chr(34)   # the two quote characters, named rather than nested: this pattern
+        argument_operator = re.compile("-\w+\s+[" + quotes + "] *[" + quotes + "]\s*[+*/-]\s")
+        bad = []
+        for script, first in blocks:
+            masked = self._mask_pwsh("\n".join(script))
+            for a, c in (("\(", "\)"), ("\{", "\}"), ("\[", "\]")):
+                if masked.count(a) != masked.count(c):
+                    bad.append(f"line {first}: unbalanced {a}({c}")
+            if masked.count("'") % 2:
+                bad.append(f"line {first}: an odd number of single quotes")
+            for offset, line in enumerate(masked.splitlines()):
+                if argument_operator.search(line):
+                    bad.append(f"line {first + offset}: a command argument is followed by an operator, so the "
+                               "argument ends at the literal and the parser rejects the block -- parenthesise it")
+        self.assertEqual([], bad, "; ".join(bad[:8]) if bad else "clean")
+
     def test_no_pwsh_single_quoted_string_is_closed_by_a_possessive(self):
         """A step that cannot parse files nothing at all, so the workflow has to be readable as a script here.
 

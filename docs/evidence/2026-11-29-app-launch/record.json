@@ -2220,9 +2220,9 @@
   "gates_added": [
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 29,
+      "cases": 30,
       "host": "python3, no .NET",
-      "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome The twenty-ninth is the portable half of the runner's parser: a single-quoted PowerShell string containing an apostrophe closes early, the whole step fails to parse, and a step that never starts files nothing -- which is how run `46456886621` reported a bare exit code over a stray possessive. It scans every pwsh block of both jobs, was checked against `aacc214` (flags two lines) and against this tree (finds none), and requires app-guest-boot to parse before it provisions.",
+      "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome The twenty-ninth is the portable half of the runner's parser: a single-quoted PowerShell string containing an apostrophe closes early, the whole step fails to parse, and a step that never starts files nothing -- which is how run `46456886621` reported a bare exit code over a stray possessive. It scans every pwsh block of both jobs, was checked against `aacc214` (flags two lines) and against this tree (finds none), and requires app-guest-boot to parse before it provisions. The thirtieth is the rule the parse gate of run `46461278388` paid for: a command argument in PowerShell ends at a literal, so a literal followed by an operator in argument position is an unexpected token and the whole step is rejected - and when that shape sits in the step written to report parse failures, the report is a red job with no annotation in it. It checks brackets balanced, single quotes even and that operator shape over the 21 `pwsh` blocks of the workflow, masking string bodies first because a whole-file scan flagged a bash `case 8.0.4*)` pattern as an unbalanced paren, and it asserts the block count so a subset cannot certify scripts nobody read. Against `48b60d8` it finds exactly the line that broke; against this tree, nothing.",
       "case_names": [
         "test_a_stack_reading_that_never_happened_cannot_be_filed_as_a_zero",
         "test_an_absent_log_is_a_consequence_and_not_a_mystery",
@@ -2230,6 +2230,7 @@
         "test_no_pwsh_message_interpolates_a_bare_variable_before_a_colon",
         "test_no_pwsh_single_quoted_string_is_closed_by_a_possessive",
         "test_no_startup_stage_is_proven_on_a_field_no_run_filed",
+        "test_pwsh_blocks_hold_the_three_things_a_parser_would_reject",
         "test_the_application_carries_the_runtime_the_box_asked_to_install",
         "test_the_control_is_written_so_this_host_can_check_it_at_all",
         "test_the_control_itself_touches_nothing_it_should_not",
@@ -2401,8 +2402,9 @@
     },
     {
       "gate": "tests/test_ci_annotations.py::WiringTests",
-      "cases": 15,
+      "cases": 16,
       "case_names": [
+        "test_an_affirmative_claim_in_the_verdict_sits_inside_the_guard_that_earned_it",
         "test_every_dotnet_build_step_is_annotated",
         "test_every_dotnet_step_runs_where_the_global_json_binds",
         "test_multiline_commands_are_continuations_not_new_statements",
@@ -2420,7 +2422,7 @@
         "test_the_windows_job_cannot_be_erased_by_the_portable_one"
       ],
       "host": "python3, no .NET, no Windows runner — the workflow's text is the fixture",
-      "verdict": "the job graph and the annotation channels a reviewer can actually read, plus two width/order rules that runs `46416934222` and `46459142100` were the evidence for: a consumer of `app-hashes.txt` may compare no more digits than the producer records and must name `app-windows-evidence.json` as the source of the whole digest; and no step may read a `steps.<id>.` context that no *earlier* step of the same job wrote, because an unresolved expression is not a workflow error -- its text reaches the shell, where it stops the script from parsing. Both cases were checked against the commits that carried the bugs and fail there, so neither is a caption for the current file."
+      "verdict": "the job graph and the annotation channels a reviewer can actually read, plus two width/order rules that runs `46416934222` and `46459142100` were the evidence for: a consumer of `app-hashes.txt` may compare no more digits than the producer records and must name `app-windows-evidence.json` as the source of the whole digest; and no step may read a `steps.<id>.` context that no *earlier* step of the same job wrote, because an unresolved expression is not a workflow error -- its text reaches the shell, where it stops the script from parsing. Both cases were checked against the commits that carried the bugs and fail there, so neither is a caption for the current file. The sixteenth refuses an unguarded claim: the last step of this job used to print its `proved:` list from literals, and printed it green on run `46461278388`, a job that chose no binary and provisioned no emulator. Every affirmative sentence in that step must now sit one level inside the guard that reads back the stage's own output, and the case checks the indentation of each one, proved non-vacuous by un-indenting a claim and watching it fail; the parse step gained `id: parse` so the verdict can name the stage that killed the job."
     }
   ],
   "not_proven": [

@@ -2209,4 +2209,63 @@ emulator was named, no image was built, and neither the shipped-default control 
 `PC5.exe` remains `application-builds (E1)`; `E2` remains the harness's at `c01ef9e`, re-derivable from the ten
 verify-clean bundles in `docs/evidence/real-guest/`; `M23`/`M24` stay `in_progress`; and the interactive-desktop
 procedure in `docs/engineering/WINDOWS_VALIDATION.md` is still the only way a window is ever certified.
+## Entry 59 — the parse gate died of a parse error, and the step named `Say what this job proved` was found proving nothing: `46461278388` / `46461298572` at `48b60d8`
+
+**What the run said.** The fourth attempt failed at step 4 on both twins — push `46461278388` (job `142000905853`)
+and PR `46461298572` (job `142000474284`) — in 2 s. Steps 5 to 12 were `skipped`, the upload step failed with the
+missing-files complaint Entry 57 documented, the verdict step went green, and the other four jobs of both runs were
+green. The annotations were the Node-20 warning and that red herring, and — the point — **no** `parse failure in
+this job's own script` line. Entry 58's gate reports the line and column of anything the host's parser rejects, so
+silence from it means the gate's own script was the thing that did not parse. It was: its final statement was
+`Add-Content -Path $env:GITHUB_OUTPUT -Value 'parsed=' + $blocks.Count`, and in command-argument position a
+PowerShell argument ends at the literal, which leaves `+` as an unexpected token and rejects the whole block. Not
+one statement of the step ran, which is also why `refusals.txt` did not exist for the upload step to find: the
+`Add-Content -Path $notes` beside it never executed either. A reporter of a class of defect has to be a member of
+the class it forbids, and this file now says so twice, because Entry 57 and Entry 58 are the same lesson in
+different costumes.
+
+**The answer the brief asked for, in one line.** Genuine QEMU provisioning, or another workflow defect? Another
+workflow defect — the third distinct one in four runs, all of them mine, all of them before step 7 — so the
+experiment remains unrun and provisioning on a hosted Windows runner remains **unmeasured**: no presence check
+executed, no `Get-Command` resolved an executable, no package manager was invoked, nothing was handed to
+`PC5.exe`, no image was built, and neither negative control ran. The one environment fact readable without a run is
+that the `windows-2022` image documents no QEMU at all (its only emulators are Cosmos DB, the Visual Studio compute
+emulator and the Android one), lists Chocolatey 2.7.5 under Package Management, does not name `winget` anywhere,
+and marks MSYS2 pre-installed but *off PATH* — so of the two installers step 7 tries, one is documented on the
+image and the other is not. That is the image's contents, not the runner's permissions or egress, and step 7 is
+still the only thing that can measure either.
+
+**What this job got away with saying, which is the finding worth more than the bug.** Its last step printed a
+`proved:` block of five sentences, unconditionally and in green, on a run where no binary had been chosen:
+including that `PC5.exe`, chosen by SHA-256 from the packaged artifact, had started a real Linux guest through its
+own `EmulatorGuestBackend`. Those were literals in a script, not claims derived from the job, and a reviewer
+reading the step list would have found a green final step in a red job. A pass that colours itself inside a failure
+is worse than a skip — a skip is honest about being empty — so the step is rewritten to print each affirmative
+sentence only from inside a guard that reads back the stage's own output, to print `STOPPED AT` with the reason for
+every stage that produced nothing, to print `NOTHING was proved about a guest on this run` when the boot id is
+absent, and to echo the named refusals out of `refusals.txt` when that file exists. The parse gate gained
+`id: parse` so the verdict can name the step that killed the job, which is what this entry has been reconstructing
+by hand from the step list.
+
+**The two gates, and the arithmetic that proves they are not captions.** `WiringTests` (16 cases) now carries
+`test_an_affirmative_claim_in_the_verdict_sits_inside_the_guard_that_earned_it`, which requires the six stage
+probes to be read back and refuses an affirmative claim printed at the top level of that script — the guard is the
+only thing between "this ran" and "this is written down", so the indentation is the evidence. Non-vacuity was
+proved by un-indenting one claim and watching it fail. `LaunchEvidenceTests` (30 cases) now carries
+`test_pwsh_blocks_hold_the_three_things_a_parser_would_reject`: balanced brackets, even single quotes, and never a
+quoted literal followed by an operator in argument position. Scanning the whole file for those was tried first and
+flagged a bash `case 8.0.4*)` pattern, so it reads only blocks preceded by `shell: pwsh` (21 of them, with the
+count asserted so a subset cannot consent on the whole), finds exactly the line that broke `48b60d8`, and finds
+nothing here. Both counts went into `record.json` by recomputation, and the understatement gate reported
+`29 != 30` before the commit was made — the fifth time that metagate, not memory, is why a number in this file is
+true. One more thing, small and same-shape: the compiler step had a second refusal-log line written *after* its own
+`exit 1`, unreachable by construction, and it is gone.
+
+**What did not move, and what the next run must say.** No guest, no hold, no stop, no orphan answer;
+`PC5.exe` stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`, re-derivable from the eleven
+verify-clean bundles in `docs/evidence/real-guest/` (newest `48b60d836`, re-run here: `20 member(s), verdict
+e2_earned=True (11/11 criteria met)`); `M23`/`M24` stay `in_progress`. Phase 2 — hashing the initramfs the emulator
+is handed and comparing the marker's nonce exactly rather than by prefix — is deliberately still unstarted, per the
+rule that the product's evidence may not be improved while the job that would test it cannot yet run.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
