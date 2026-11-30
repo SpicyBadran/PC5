@@ -1875,8 +1875,13 @@ jobs:
           # second, stricter opinion invented in a shell, which is what this step used to be.
           $identify = ((python tools/guest_image.py --identify-kernel --kernel "$out" 2>&1) | Out-String).Trim()
           $identityExit = $LASTEXITCODE
-          $identify | Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE
-            'build/guest-boot/guest-kernel-identity.txt') -Encoding utf8
+          # One statement per line, because the line break is not free here: PowerShell ends a command argument
+          # at the end of a line even when a parenthesis is still open, so the two-line form of this call parsed as
+          # `Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE` followed by a command named
+          # `'build/guest-boot/guest-kernel-identity.txt')`, and run `46486413592` died in the job's own parse gate
+          # over it -- the third continuation assumption this file has had to be told about twice.
+          $identityPath = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/guest-kernel-identity.txt'
+          $identify | Set-Content -Path $identityPath -Encoding utf8
           if ($identityExit -ne 0) {
             $line = ($identify -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 1)
             "::error::the PC5 builder cannot name $out as a kernel (its own exit $identityExit): $line -- " +

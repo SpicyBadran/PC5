@@ -957,6 +957,21 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **A PowerShell command argument does not continue across a line break, and the gate written to catch that had
+  been reading a tenth of the file.** `46486413592` (push, job `142089955901`) and `46486422837` (PR, job
+  `142094497621`) at `981a273` failed in the job's own parse gate, which named the line and quoted it:
+  `step 5 at 27:63 -- Missing closing ')' in expression. -- text: $identify | Set-Content -Path (Join-Path
+  $env:GITHUB_WORKSPACE`, the path having been put on the next line on the bash assumption that an open
+  parenthesis continues. Two statements now, `$identityPath` in between. The gate that should have caught it,
+  `test_multiline_commands_are_continuations_not_new_statements`, was green and had examined 4 of the workflow's 40
+  steps: its job split ended at a multiline `$`, which matches at the first empty line, so each job body was cut to
+  its opening lines; and its bash marker test asked for two backslashes where the file uses one, so it would have
+  flagged the valid form had it ever reached it. The split ends at `\Z` now, every workflow walk asserts the step
+  count it read before it may be silent, and the pwsh rule is added to the case: no line in a `pwsh` block may end
+  with an unbalanced `(` in argument position. 40/40 steps read, one hit at `981a273`, none here — a scan that does
+  not certify its own coverage is a green that means less than no green, because it invites the reader to stop
+  looking.
+
 - **A step invented a header test, mistyped the signature, and refused a kernel the builder would have taken.**
   `46483729943` (push, job `142079879574`) and `46483741171` (PR, job `142080685592`) at `5f27245` are the first
   runs in which `Provision QEMU` came back green -- `QEMU emulator version 11.1.0

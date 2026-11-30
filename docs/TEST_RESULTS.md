@@ -6995,3 +6995,66 @@ host, and no marker, hold, stop or orphan question has been asked. `PC5.exe` sta
 `docs/evidence/real-guest/` (newest `d24dca671`: 20 members, `e2_earned=True (11/11 criteria met)`); `E3` is
 unreached; `M23`/`M24` stay `in_progress`; and Phase 2 — the initramfs digest and the exact nonce comparison —
 remains deliberately unstarted while the job cannot reach a guest to verify.
+---
+
+## 88. The job reported its own stop exactly, and the reason it stopped was a line I had continued with an open parenthesis: `46486413592` / `46486422837` at `981a273`
+
+**Two things happened on this run, and they point in opposite directions.**
+
+The instrument worked. Attempt 7 (`46486413592`, job `142089955901`; PR `46486422837`, job `142094497621`) died in
+step 4 — `Parse every PowerShell step of this job before letting any of them run` — and for the first time the
+*whole* story was readable from the annotations API without opening a log: the gate named the step, the line, the
+column and the offending text (`parse failure in this job's own script: step 5 at 27:63 -- Missing closing ')' in
+expression. -- text: $identify | Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE`, with the follow-on
+`Unexpected token ')'` one line later), and the rewritten verdict step then printed, as notices, the exact stage
+ladder: `STOPPED AT: the parse gate of this job concluded 'failure'. Every step below it is that conclusion, not a
+measurement`; `STOPPED AT: no PC5.exe was named by digest`; `NOTHING was proved about a guest on this run: no
+emulator was provisioned, so PC5.exe started none`; and the four standing `did not prove` limits. Five cycles of
+work on the channel were paid for by one sentence: a reader no longer has to infer how far a guest job got, and the
+run says so in the same shape whether it stopped at step 4 or at step 12.
+
+The cause was mine, and it is the class this file has now met three times. `Set-Content -Path (Join-Path
+$env:GITHUB_WORKSPACE` on one line and the path on the next: in PowerShell a command *argument* ends at the line
+break even when a parenthesis is open, so the second line became a statement of its own and the block stopped
+parsing. Bash continues inside parentheses, which is what the line was written against. Fixed by giving the value
+its own statement (`$identityPath = Join-Path …`, then `Set-Content -Path $identityPath`) — and the fix is
+mechanical, which is the point: no kernel was implicated, no mirror was blamed, and whether the Alpine netboot file
+is a kernel the builder can name is *still* the next run's answer, because step 7 never ran this time.
+
+**What the fix found is worse than the bug it fixed.** The workflow already had a case for continuation mistakes:
+`test_multiline_commands_are_continuations_not_new_statements`. It was green, and it had been reading **4 of the
+file's 40 steps**. Its job split was
+
+```python
+re.findall(r"^  ([\w-]+):\n((?:.*\n)*?)(?=^  [\w-]+:|$)", text, re.M)
+```
+
+and in multiline mode the `$` alternative matches at the end of any line, so the lazy body stopped at the first
+blank line inside each job — 788 characters of `app-windows`'s 81,556 — and certified the rest unseen. Its other
+half was wrong the same quiet way: the bash continuation marker test asked whether the previous line ended with
+*two* backslashes, which no line in the file carries, so had it ever reached a real `dotnet test … \` +
+`--logger` pair it would have flagged the legitimate form and been silenced by its own truncation. Both halves are
+fixed (`\Z`; one backslash), and the case now asserts its coverage — `assertEqual(seen, total steps)` — before it
+is allowed to be silent about anything, with the same assertion added to the sibling walk in
+`test_no_run_block_reads_an_output_that_cannot_exist_yet`, which had been written line-by-line and was unaffected.
+The rule that catches this run's cause is added to the extended case: in a `pwsh` block, a line ending with an
+unbalanced `(` in argument position is refused, because the parse gate will refuse it too and one of the two
+should not be the CI job. Verified in both directions: one hit on `981a273` (the line above), zero here, and
+`40/40` steps read either way.
+
+**The generalisable sentence, because this is the third time the shape has mattered: a scan must certify its own
+coverage.** A gate that reads a prefix of a file reports consent, and a reader cannot distinguish that green from
+the green of a clean file — which is the same failure as a skipped test, in a costume that is harder to see because
+the gate really did run. §87's `--identify-kernel` was the fix for a *rule duplicated outside the code that
+enforces it*; this is the fix for a *rule enforced over a sample it never declared*.
+
+**Local totals, from the run that filed this section.** `Ran 1634 tests in 130.469s` → `OK (skipped=141)`,
+`DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) across 11 documents`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`,
+`make check` green. `WiringTests` stays 16 cases — the change *deepened* a case rather than adding one, which is
+why the understatement gate had nothing to report — and `LaunchEvidenceTests` stays 32.
+
+**What did not move.** Application evidence is exactly §87's line: `PC5.exe` is `application-builds (E1)`; `E2` is
+the harness's at `c01ef9e`, re-derivable from all thirteen bundles in `docs/evidence/real-guest/`, each re-verified here (13 of 13 at exit 0, 20 members, `e2_earned=True (11/11 criteria met)`; newest `5f2724557`); `E3`
+unreached; `M23`/`M24` `in_progress`. The emulator answer from §87 stands — it was measured on attempt 6, and
+attempt 7 never reached provisioning either to confirm or to contradict it — and nothing about the kernel, the
+compiler, the image, the launch, the marker, the hold, the stop, the orphan check or the report has been learned.

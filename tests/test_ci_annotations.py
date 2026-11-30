@@ -397,6 +397,13 @@ class WiringTests(unittest.TestCase):
                     cur2["script"] += line + "\n"
                     cur2["where"][len(cur2["script"].splitlines())] = n
 
+        # Coverage, stated rather than assumed. The sibling case below learned this the hard way -- a job split
+        # that stopped at the first blank line read 4 of the file's 40 steps and reported the other 36 as clean --
+        # so any gate that walks this workflow has to say how many steps it saw, because a green that comes from a
+        # prefix is indistinguishable from a green that comes from the file.
+        self.assertEqual(len(steps2), len(re.findall(r"^      - name: ", text, re.M)),
+                         "this walk collected a fraction of the workflow's steps, so its silence means nothing")
+
         by_job: dict[str, list] = {}
         for st in steps2:
             by_job.setdefault(st["job"], []).append(st)
@@ -696,9 +703,26 @@ class WiringTests(unittest.TestCase):
         `--logger` and the run dies with "command not found" for a flag that exists. A line may
         only start with an option if the line before it ends with the continuation marker its
         own shell understands -- `\\` in bash, a backtick in pwsh.
+
+        Two things were wrong with this case when run `46486413592` found it, and both are recorded here because
+        both are the kind of mistake that makes a green gate mean nothing. First the reading: its job split ended
+        at `|$`, and in multiline mode that alternative only matches where a line is empty, so the loop stopped at
+        the first blank line inside each job -- 788 characters of an 81,556-character job for `app-windows` -- and
+        examined almost nothing while reporting that nothing was wrong. A gate that reads a prefix is worse than no
+        gate for the same reason a skipped test is: the reader cannot tell it looked. So the split now runs to
+        `\Z` and the case counts the steps it saw, which is the generalisable rule: *a scan must certify its own
+        coverage*. Second the rule: pwsh ends a command *argument* at a line break even with a parenthesis still
+        open, so `Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE` followed by the path on the next line is two
+        statements and the second one is a command named `'build/guest-boot/guest-kernel-identity.txt')`. Bash
+        continues inside parentheses, which is why the assumption keeps being carried across, and why the rule
+        above -- about a line *starting* with an option -- cannot see it.
         """
         offenders = []
-        for _, job in re.findall(r"^  ([\w-]+):\n((?:.*\n)*?)(?=^  [\w-]+:|$)", self.text, re.M):
+        jobs = re.findall(r"^  ([\w-]+):\n((?:.*\n)*?)(?=^  [\w-]+:|\Z)", self.text, re.M)
+        seen = sum(len(re.findall(r"^      - name: ", body, re.M)) for _, body in jobs)
+        self.assertEqual(seen, len(re.findall(r"^      - name: ", self.text, re.M)),
+                         "this case read a prefix of the workflow and reported the rest as clean")
+        for _, job in jobs:
             in_run = False
             shell = "bash"
             previous = ""
@@ -716,12 +740,37 @@ class WiringTests(unittest.TestCase):
                 if not stripped or re.match(r"^(- name:|uses:|with:|if:|id:|name:|shell:)", stripped):
                     in_run = False
                     continue
-                continued = previous.endswith("\\\\") if shell == "bash" else previous.endswith("`")
+                # One backslash ends a bash line continuation. The case used to test for two, which no line
+                # ever carries, and never showed because the truncated read never reached a line that needed it:
+                # a wrong test and a blind test fail open in exactly the same direction.
+                continued = previous.endswith("\\") if shell == "bash" else previous.endswith("`")
                 if stripped.startswith(("--", "-p:", ">&", ">", "|")) and not continued:
                     offenders.append(f"{stripped[:60]!r} (previous line: {previous[-24:]!r})")
                 previous = stripped
         self.assertEqual([], offenders,
                          "these run lines would execute as their own commands: " + "; ".join(offenders))
+        unclosed = []
+        for _, job in jobs:
+            in_run = False
+            shell = "bash"
+            for raw in job.splitlines():
+                stripped = raw.strip()
+                if stripped.startswith("shell:"):
+                    shell = stripped.split(":", 1)[1].strip()
+                if stripped.startswith("run:"):
+                    in_run = True
+                    continue
+                if not in_run or not stripped or stripped.startswith("#"):
+                    continue
+                if re.match(r"^(- name:|uses:|with:|if:|id:|name:|shell:)", stripped):
+                    in_run = False
+                    continue
+                if shell == "pwsh" and stripped.count("(") > stripped.count(")") \
+                        and re.search(r"-\w+\s*\([^()]*$", stripped):
+                    unclosed.append(f"{stripped[-70:]!r} opens a parenthesised argument and ends the line")
+        self.assertEqual([], unclosed,
+                         "a pwsh command argument cannot be continued across a line break by an open "
+                         "parenthesis; pass a variable instead: " + "; ".join(unclosed))
 
 
 if __name__ == "__main__":

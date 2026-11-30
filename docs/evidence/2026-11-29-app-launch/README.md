@@ -2370,4 +2370,50 @@ re-derivable from twelve verify-clean bundles (newest `d24dca671`); `E3` unreach
 Phase 2 — hashing the initramfs that the emulator is handed, and comparing the marker's nonce exactly rather than by
 prefix — remains unstarted until the job can reach a guest whose evidence would be worth hardening.
 
+
+## Entry 62 — the run said exactly where it stopped, and the reason it stopped was a parenthesis I trusted to continue: `46486413592` / `46486422837` at `981a273`
+
+**The instrument worked; the script did not.** Attempt 7 failed in its own parse gate, on both twins (push job
+`142089955901`, PR job `142094497621`), and the annotations carried everything: the gate named the step, the line
+and the column and quoted the text (`step 5 at 27:63 -- Missing closing ')' in expression`, then `Unexpected token
+')'` one line later), and the verdict step printed the stage ladder as notices — `STOPPED AT: the parse gate of this
+job concluded 'failure'`, `STOPPED AT: no PC5.exe was named by digest`, `NOTHING was proved about a guest on this
+run: no emulator was provisioned, so PC5.exe started none, and there is no marker observation, no hold, no graceful
+stop and no orphan answer to report`, and the four standing limits. This is the first entry in this file that copies
+a run's own account of where it stopped instead of rebuilding it from step conclusions, which is the whole point of
+the last four cycles of plumbing.
+
+**What the run does not say.** Nothing about the kernel. Step 7 never executed, so §87's open question — whether
+the netboot file this job fetches is a kernel the builder can name — is untouched, and §87's measured answer about
+the *emulator* (choco returning 0, QEMU 11.1.0 identifying itself, the Android fork refused) is neither confirmed
+nor contradicted by this run. Seven attempts, seven distinct causes, and the provisioning depth reached is still
+exactly one step past the binary.
+
+**The cause, and the discovery underneath it.** `Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE` with the path
+on the following line: PowerShell ends a command *argument* at a line break even with a parenthesis still open, so
+the block never parsed. The line is now two statements, and `$identityPath` carries the value. But the finding that
+matters for this record's honesty is the one that surfaced while fixing it: the workflow's own case for this class,
+`test_multiline_commands_are_continuations_not_new_statements`, had been reading **4 of the file's 40 steps** — its
+job split ended at `\|$`, and in multiline mode that alternative matches the first empty line, so every job body was
+cut to its opening lines while the case reported consent — and its bash marker test asked for two backslashes where
+every continuation in the file uses one. Neither half had ever been wrong in a way a reader could see, because a
+gate that reads a prefix and a gate that read the file both print `OK`.
+
+**What was added.** The split now ends at `\Z`; the case asserts its coverage before it is allowed to be silent
+(`assertEqual(seen, total steps)`, the same assertion added to the sibling step-walk, which was unaffected because it
+was written line-by-line); and the rule that would have caught this line is added to the case — in a `pwsh` block, no
+line may end with an unbalanced `(` in argument position. Both directions checked: 40/40 steps read, one hit at
+`981a273`, zero here. `WiringTests` stays 16 cases, since the change deepened a case rather than adding one, and the
+understatement gate — which is the only reason the counts in the entries above are true — had nothing to report for
+the first time in seven cycles.
+
+**What this record still has no answer to.** Everything downstream of the binary: no kernel verdict, no compiler, no
+image, no record re-check, no verified handover, no backend selection, no launch, no guest init, no marker, no hold,
+no graceful stop, no orphan answer, no report, and neither negative control run. `PC5.exe` stays
+`application-builds (E1)`; `E2` stays the harness's at `c01ef9e`, re-derivable from all thirteen bundles in
+`docs/evidence/real-guest/` (each re-verified while writing this entry: 13 of 13 at exit 0, 20 members,
+`e2_earned=True (11/11 criteria met)`; newest `5f2724557`); `E3` unreached; `M23`/`M24` `in_progress`; and Phase 2 —
+the initramfs digest and the exact nonce comparison — stays unstarted, because the job still cannot reach a guest
+whose evidence would be hardened by it.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
