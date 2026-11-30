@@ -2836,8 +2836,42 @@ host outside this sandbox's egress. The launch step therefore files each failed 
 bounded annotation, per leg and never as a failure of its own, with an empty log called out as a different fact from a
 refusal nobody read; the case that guards it also insists the block live inside the per-leg loop, since a tail computed
 once and stamped on three legs would be one look pretending to be three. `LaunchEvidenceTests` is 35 cases, and the
-21 verify-clean bundles in `docs/evidence/real-guest/` are counted at the commit this paragraph was written, not
-carried forward as a promise.
+verify-clean bundles in `docs/evidence/real-guest/` are counted at the commit this paragraph was written — 21 there,
+23 by the time Entry 69 filed the next one — and never carried forward as a promise.
+
+## Entry 69 — the fix that falsified its own diagnosis, and the diagnostic that had to be taken back out because it silenced the step: `46520524799` / `46523628193` / `46523684208`
+
+**§94's explanation was wrong, and the run that shipped it proved so.** The two false refusals were not a
+forward-slash matcher meeting a backslash path: `46518917219` at `d726887` carried both-separator matchers and refused
+both legs again, identically. `record_read_back` had been scraped out of `settings.json` as *text*, and a Windows path
+inside JSON escapes every backslash, so the check was handed `D:\\a\\PC5\\…` — two of every separator, matching
+nothing at any width. The `backend` field, scraped by the line directly above with the identical method, read back
+cleanly, because `qemu-generic-guest` has nothing to escape.
+
+**The change is a JSON parser.** `$written | ConvertFrom-Json` is now the source of both read-backs; the `[/\]` class
+stays only because `Join-Path` passes its second argument through verbatim, so a mixed path is real; and a
+`settings.json` that will not parse is named as itself instead of surfacing as an empty path, since *could not read*
+and *read nothing* say different things about the application.
+`test_a_path_read_back_from_the_settings_file_is_decoded_before_it_is_matched` holds all four, and the parser and
+scrape-away assertions were checked by mutating the step and watching the case go red.
+
+**Then step 12 stopped saying anything at all.** Three runs — `0bd503e`, `ee8a8f1`, `36d4714` — came back with
+steps 1–11 and 13–14 green and one annotation: `Process completed with exit code 1.` No per-leg notices, no `FAILED:`
+lines. The only change to the step was a block meant to *add* evidence: each failed leg's last eight `pc5.log` lines in
+one bounded annotation, never counted as a failure. It runs after the notices it suppressed, which is why no
+explanation of that is offered here; the step's own parse gate stayed green the whole time, so "it did not parse" is
+not something this repository can claim either. One hypothesis was tested: the block's single non-ASCII character was
+replaced with ` || `, and `36d4714` reproduced the silence, exonerating it. **So the block is reverted, not repaired** —
+without a mechanism, a fix is a guess bought with an attempt, and a diagnostic that silences the evidence it exists to
+expose is worse than none. Its rule survives in prose: a diagnostic must never be able to colour a run.
+
+**What the next run answers, stated narrowly.** The two path checks have never been seen passing, because every run
+carrying the decode fix died before reporting. Expect the per-leg notices to return; then either the
+`record path`/`refusal control` refusals are gone — which confirms escaped JSON was their entire cause — or they
+persist with a decoded path quoted in the message, which moves the defect from the value to the check. The seven that
+follow (`exit '4'`, no pass line, no session record, no nonce in the serial file, no boot id, no cleanup line, the
+default leg's silence) are the launch's own and unchanged: **no guest has booted under `PC5.exe` in eighteen
+attempts**, the ceiling is `application-builds (E1)`, and Phase 2 remains its own unstarted commit.
 
 
-42 PR runs and 25 push twins, 67 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
+44 PR runs and 26 push twins, 70 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

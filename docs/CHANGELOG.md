@@ -957,6 +957,19 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **A value read out of a JSON file has to be decoded before it is compared, and a diagnostic that silences the step
+  it illuminates gets withdrawn.** `tools/guest_image.py`'s record handover was refused in four runs by a check that
+  scraped `settings.json` with a regex: the path it settled had every backslash escaped by the JSON writer, so no
+  pattern of any separator width could satisfy it, while a bare token scraped identically one line above read back
+  perfectly. `ConvertFrom-Json` is now the source, an unparseable settings file is named as itself rather than as an
+  empty path, and `test_a_path_read_back_from_the_settings_file_is_decoded_before_it_is_matched` pins the parser, the
+  absent scrape, both separator shapes and the counter-example — checked by mutation, not by assurance. What is *not*
+  claimed: that the two path checks now pass. Every run carrying the decoding fix died inside the launch step before it
+  could report, and the silence is traced — by three runs with the block and three without — to a log-tail annotation
+  block that has been reverted rather than guessed at. `LaunchEvidenceTests` is 34 cases after the removed case's
+  cycle, the record carries the three silent runs and why nothing was inferred from them, and the ceiling is unchanged
+  at `application-builds (E1)` with no guest booted under `PC5.exe` in eighteen attempts.
+
 - **A path read back out of a JSON file has to be decoded before it is compared: two launch-step checks that no run
   could satisfy, and the wrong diagnosis that shipped first.** `46512416530` (push) and `46512428130` (PR) at `4a3cec8`
   are the first runs in which step 12 executed, and they turned the ladder green from step 1 through step 11: the image
@@ -978,10 +991,13 @@ commit id is quoted for them because the commit that files them is the first thi
   carries one backslash and a working escape class), so the invented width was the only defect there. Filed one commit
   later in the same cycle: the launch step also prints each failed leg's last eight `pc5.log` lines as one bounded
   annotation — per leg, conditional on the verdict, never added to the failures — because the reason behind
-  `guest-lifecycle-completed` is otherwise reachable only through an artifact host a sandbox cannot reach; run
-  `46520524799` at `0bd503e` died inside that step before emitting any per-leg annotation at all, and its cause is
-  **not established** — the block's non-ASCII join separator has been replaced with ` || ` so the next run either
-  reproduces the silence or clears the only unusual thing in it. `LaunchEvidenceTests` is 35 cases, `GuestImageTests`
+  `guest-lifecycle-completed` is otherwise reachable only through an artifact host a sandbox cannot reach. **That
+  block has since been reverted, in `36d4714`'s successor:** runs `46520524799`, `46523628193` and `46523684208` died
+  inside step 12 producing no annotation but the runner's exit line, where the three runs before them had printed every
+  per-leg notice, and the only difference was that block. Its non-ASCII join separator was replaced with ` || ` first
+  and exonerated by `46523684208`; the step's own parse gate stayed green throughout, so no mechanism is claimed and the
+  block is withdrawn rather than repaired. See §95 — and keep the rule it left behind: a diagnostic must never be able to
+  colour a run, and one that silences the evidence it exists to expose is worse than none. `LaunchEvidenceTests` is 35 cases, `GuestImageTests`
   22, `WiringTests` 16, every figure from the gate that recomputes them. Nothing about the ceiling moved: no guest
   booted, no marker was observed, `PC5.exe` stays `application-builds (E1)`, and a green `app-guest-boot` would not
   grant the app `E2` by itself.

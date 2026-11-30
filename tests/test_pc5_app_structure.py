@@ -1421,51 +1421,6 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("logs/pc5.log", code)
         self.assertIn("stdout/stderr tail", code)
 
-    def test_a_failed_leg_files_its_own_last_words_without_inventing_a_verdict(self):
-        """The outcome word is not the reason, and the reason has to reach the reader who cannot open an artifact.
-
-        Both twins at `4a3cec8` ended their guest legs with `pc5.guestboot.result failed: guest-lifecycle-completed`
-        and nine refusals, and that is the whole of what could be read from here: the file that holds `EmulatorGuest
-        Backend`'s named refusal notices is uploaded, intact, and unreachable from a sandbox whose egress list stops at
-        GitHub. A run whose evidence needs a download that cannot happen is a run that teaches nothing. So the step now
-        files each failed leg's last lines in the annotation stream — and this case keeps that from turning into either
-        of the two ways a diagnostic goes wrong:
-
-        * it stays per-leg and conditional, drawn from the leg's own log under its own `PC5_HOME`, so a passing leg
-          files nothing and the default leg's silence gets the same look as the emulator's;
-        * it stays *evidence*: it is one bounded notice (`-Last 8`, each line capped) rather than eight, because a
-          check run shows its first ten annotations and a wall of tails would bury the refusals that decide the step,
-          and it never appends to `$failures`, because a diagnostic that can fail a run is a second verdict nobody
-          asked for.
-        """
-        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
-        code = self.step_body(run, "Start, hold, stop and report")
-        m = re.search(r"if \(-not \$line -or .*?\n            \}\n", code, re.S)
-        self.assertIsNotNone(m, "the failed-leg tail block is gone, so a red annotation stream again has to be "
-                                "read as an absence of evidence rather than as evidence of an absence")
-        block = m.group(0)
-        self.assertIn("$r.log", block, "the tail is the application's own log for this leg, not the console a "
-                                       "wrapper captured and not a re-run of anything")
-        self.assertIn("pc5\\.guestboot\\.result ok", block, "a leg that passed must not file a tail")
-        self.assertIn("Select-Object -Last 8", block, "eight lines, oldest first: enough for the notice that "
-                                                       "precedes a verdict, short enough to ride above it")
-        self.assertIn("-join", block, "one annotation per leg, because a check run surfaces its first ten and this "
-                                      "step already files nine refusals")
-        self.assertNotIn("$failures +=", block, "the tail is evidence; adding it to the failures would let a "
-                                                "diagnostic colour a run the claims did not")
-        # And the two absences are kept apart, because they mean different things about the application.
-        self.assertIn("no guestboot, guestsession or ERROR line at", block)
-        self.assertIn("refusal that was written and not read", block)
-        # The block has to sit *inside* the per-leg loop, not after it: a tail computed once, outside, would read
-        # whichever leg happened to be last and file it three times as though each had been looked at.
-        i_loop = code.index("foreach ($r in $runs)")
-        self.assertTrue(i_loop < m.start(), "the tail must come after the loop opens, or it is not per leg")
-        between = code[i_loop : m.start()]
-        self.assertIn("$r.verdict = $line", between,
-                      "the loop body must reach the tail through the same $r the verdict is read from -- a block "
-                      "that re-derives the leg by name would be a fourth leg, not a look at these three")
-        self.assertNotIn("\n            }\n", between, "nothing may close the loop before the tail block runs")
-
     def test_the_headless_path_is_taken_before_any_xaml_is_touched(self):
         app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
         ctor = app[app.index("public App()"):app.index("/// <summary>The composed host")]

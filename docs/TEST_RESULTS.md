@@ -7469,3 +7469,64 @@ extra case being the whole difference and the skips identical, which is what a p
 
 Local totals: `Ran 1641 tests in 136.910s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
 `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green on the final tree.
+
+## 95. The diagnosis that shipped and then refused to be tested, and the diagnostic that had to be reverted because it silenced the step it was written to illuminate: `46520524799` / `46523628193` / `46523684208` at `0bd503e`–`36d4714`
+
+§94 ended by attributing two false refusals to a forward-slash matcher meeting a backslash path. That attribution is
+what this section exists to record, because it was falsified by the very next run: `46518917219` at `d726887` carried
+both-separator matchers and refused both legs again, word for word. Widening a pattern cannot fix a value that is not
+a path. The value was the raw text between two quotes in `settings.json`, and a Windows path inside JSON carries
+escaped separators, so what reached the comparison was `D:\\a\\PC5\\PC5\\build\\guest\\guest-evidence.json` — two of
+every character, unsatisfiable by any pattern anyone would defend. The line one above it scraped `backend` by the
+identical method and read back `test-backend` and `qemu-generic-guest` perfectly, because a bare token has nothing to
+escape. **A hand-written parser that is right on one field and wrong on its neighbour is how a wrong reader becomes a
+wrong story about the world**, and this is the third time in four sections the story has been about the reading.
+
+**The fix is a JSON parser, and it is small.** Both read-backs now come from `$written | ConvertFrom-Json`; the
+`[/\\]` class is kept for the single reason that survives the correction, that `Join-Path` passes its second argument
+through verbatim so `D:\a\PC5\PC5` joined to `build/guest/…` really is mixed; and a `settings.json` that will not parse
+is named as that (`settings.json under this PC5_HOME is not valid JSON: …`) rather than reported as an empty path,
+because *could not read* and *read nothing* are different claims about the application.
+`test_a_path_read_back_from_the_settings_file_is_decoded_before_it_is_matched` pins the parser as the source, the
+scrape as absent, both separator shapes as acceptable and the old single-separator pattern as still failing; both new
+assertions were checked by mutation — removing the `ConvertFrom-Json` line turns the case red, restoring it turns it
+green.
+
+**Then the step stopped reporting at all, and the cause is the interesting part.** Three runs — `46520524799` at
+`0bd503e`, `46523628193` at `ee8a8f1`, `46523684208` at `36d4714` — finished with steps 1–11 and 13–14 green and
+exactly one annotation from step 12: `Process completed with exit code 1.` No per-leg notices, no `FAILED:` lines, no
+named refusal. Before that change, three consecutive runs had printed all of it. The difference is the block added to
+make the evidence *easier to read*: it files each failed leg's last eight `pc5.log` lines as one bounded annotation.
+It runs after the two `Say` calls, which is why its presence should not have been able to suppress them — and that is
+precisely why nothing here claims to know why it did. One hypothesis was tested and died with the others: the block's
+only unusual character was a non-ASCII join separator, replaced by `||` in `36d4714`, which reproduced the silence and
+so exonerated the character. Step 4's own gate — which parses every PowerShell step of this job with the runner's
+parser — stayed green throughout, so "it failed to parse" is not available as an explanation either, at least not one
+this repository can see.
+
+**So the block is reverted, not repaired.** There is no evidence for a fix while the mechanism is unknown: another
+attempt spent on a guess about a parse boundary or an annotation quota is a worse purchase than a run that returns to
+a legible state. The decode fix stays, because its cause is documented in files rather than inferred from a report.
+The rule the removed case carried is kept in prose, since it was true and is worth inheriting: a diagnostic must never
+be able to colour a run, and a diagnostic that silences the evidence it was written to expose is worse than no
+diagnostic. `LaunchEvidenceTests` is back to 34 cases and the record says why the thirty-fifth lived for one cycle.
+
+**What the next run is for.** `4a3cec8`'s nine refusals are the last complete verdict this job produced; the two path
+checks have not yet been observed passing, because every run carrying the decoding fix died before it could report. So
+the expectation is narrow and named: per-leg notices return, and `record path`/`refusal control` either disappear from
+the `FAILED:` set — confirming that escaped JSON text was their whole cause — or they persist with a decoded path in
+the message, which would make the check itself, not the value, the remaining defect. Either answer is a fact; the
+seven that follow them — `exit '4'`, no pass line, no session record, no nonce in the serial file, no boot id, no
+cleanup line, and the default leg's silence — are the launch's own, and they still point at the same unanswered
+question about why the emulated serial port stayed empty.
+
+**Ceiling.** Nothing here moves it: no guest booted under `PC5.exe` in eighteen attempts, `PC5.exe` stays
+`application-builds (E1)`, the harness's `E2` remains re-derivable from the verify-clean bundles in
+`docs/evidence/real-guest/` (23 at `36d4714` and its successor, a number that moves with every filed run and is therefore quoted for
+the commit it was counted at: 21 was true when §94's addendum was written, and the bot filed twice more between
+the two sentences, which is the reason the count is stated with its commit rather than as a fact), and Phase 2 is still its own unstarted commit. Local totals on the tree that
+files this section, after the removed case: `Ran 1640 tests in 130.883s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown
+files, 48 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, 23/23
+`real-guest` bundles verifying clean, and `make check: suite and all gates passed`. The `1641 tests in 136.910s`
+§94's closing line reports is the same tree with the case that has since been withdrawn, which is the difference
+between the two figures and is written here so nobody has to re-derive it from a diff.
