@@ -1621,6 +1621,55 @@ No level moved. E2 needs the decider at exit 0 *and* the harness green in the sa
 has no `qemu` to ask whether a monitor answers `quit`, so both repairs are predictions until the next contact:
 `application-builds (E1)`, and no PS5 code was touched.
 
+## Entry 50 — the job that had been red seven times went green, and an exit code granted E2: `46368227229` / `46368218888` at `c01ef9e`
+
+**What ran.** Both `build` twins at `c01ef9e`, and the `real-guest` job on each of them:
+
+```
+Real emulator guest integration  completed success   (PR job 141678787710, push job 141678762046)
+UEFI boot under genuine OVMF     completed success   (both twins)
+build and verify                 completed success   (both twins)
+publish release assets           completed skipped   (both, as on any non-tag)
+```
+
+Both `windows app` twins were green in all four jobs on the same head, so `c01ef9e` is the first commit here with no
+red job in either workflow — a fact about the whole repository, and not a claim this record's `level` adopts.
+
+Inside each real-guest job, `Build and boot the guest, twice, and judge it from the artifacts` — the step whose
+final statement is `tools/real_guest_evidence.py`'s exit code — reported `success`, `Report what the boot
+concluded` reported `skipped` because it runs `if: failure()`, and `Keep the images, serial logs and the verdict`
+reported `success`. That is the whole of what this entry claims, and it is a great deal: exit 0 from the decider
+means the eleven criteria were each found `met`, on hardware, twice per twin, with the artifacts the criteria read
+written by the same run.
+
+**What each half of §75's pair fixed, named by the half that went green.** The harness passed
+`ARealGenericGuestBootsThroughTheProductionBackendAndEarnsTheGenericGuestLevel`, including
+`Assert.Contains("emulator honoured its monitor and exited", stopped.Detail)`, which seven contacts could not
+satisfy because the backend asked a distribution kernel for an ACPI power-down it had no in-tree driver to
+service; the `quit` line in the same write is what a QEMU always answers, and `Failed: 0, Passed: 2` is the
+record of it. The decider passed `emulator_ran_this_guest`, which had refused by comparing the guest's real banner
+against this repository's own placeholder: the staged kernel now keeps `vmlinuz-<version>` as its name, with
+`module-directory-digest` behind it.
+
+**E2, stated exactly.** A generic guest booted under the production backend, on a named emulator, from an image
+this repository built, and a program decided that is what happened: `EvidenceLevel.GenericGuest` earned against a
+`MaximumEvidenceLevel` of `GenericGuest` declared. E3 is not nearer: no PS5 firmware, no PS5-related workload, no
+guest the application started, no window. This record's own `level` stays `application-builds (E1)` — the launch
+evidence it files booted nothing, and `tools/completion.py` prints that ceiling into the README's
+Windows-application row, where it belongs — and the four `not_proven` clauses that spoke about a guest that had not
+booted are prefixed `read and closed 2026-11-30` with the job ids that closed them, in the idiom the `blockers`
+list uses, so what was believed when each was written stays readable.
+
+**What could not be read here, filed as a limitation rather than smoothed over.** The `pc5-real-guest-<sha>`
+artifact (70 MB, holding `e2-record.json`, both `serial-<nonce>.log` files, `qemu-version.txt`, `host-facts.txt`)
+and the raw job logs are served from a blob host outside this sandbox's network allowlist: `gh api`
+`…/actions/jobs/<id>/logs` and `gh run download` both failed against it, so this entry names the artifacts and
+does not quote them. A reader who can open them can check all eleven lines of the verdict against the record and
+the serial text; that is the point of filing them, and it is why a paragraph here is not the evidence.
+
+**Next.** On the guest track, `E3` needs lawful firmware this project does not have — no run here reaches it, and
+nothing in this entry pretends the rung below E2 was reached by the application rather than by its test harness.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1644,4 +1693,4 @@ has no `qemu` to ask whether a monitor answers `quit`, so both repairs are predi
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-33 PR runs and 16 push twins, 49 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+34 PR runs and 16 push twins, 50 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.

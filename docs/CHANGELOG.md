@@ -502,6 +502,23 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   (closes debt D-6).
 
 ### Changed
+- **`E2` moved from "refused" to "earned", and the evidence for it is a step table.** At `c01ef9e`
+  (`46368227229` PR / `46368218888` push; jobs `141678787710`, `141678762046`) the `real-guest` job went
+  green on both twins for the first time in eight contacts: `Failed: 0, Passed: 2`, and the step whose final
+  statement is `tools/real_guest_evidence.py`'s exit code exited 0 — which in this repository is not a
+  flourish about a boot but the definition of the rung, eleven criteria each answered `met` over artifacts the
+  same run wrote. Four documents moved to agree with a runner rather than with their own earlier sentences:
+  the claims row of `docs/PROGRESS.md`, the status cell of EXP-BG in `docs/EXPERIMENTS.md`, `docs/TEST_RESULTS.md`
+  §76, and entry 50 here, whose four `not_proven` clauses about a guest that had not booted are prefixed
+  `read and closed 2026-11-30` with the ids that closed them and whose `next` opens by recording that the
+  question it poses was answered. What did *not* move is deliberate: this record's `level` stays
+  `application-builds (E1)`, because the launch evidence it files booted nothing and the boot belongs to a
+  test harness rather than to `PC5.exe`; `docs/architecture/roadmap.json`'s M24 acceptance lines speak about contracts, not
+  about boots; and E3 (a PS5-related workload) is unreached and unreached-for. The limitation is filed with
+  the claim: the 70 MB `pc5-real-guest-<sha>` artifact — `e2-record.json`, both serial logs,
+  `qemu-version.txt`, `host-facts.txt` — and the raw job logs live on a blob host outside this sandbox's
+  network allowlist, so the verdict is quoted from the job's steps and the archive is named, not read.
+
 - `Confirm the deliverable is named PC5.exe and hash what was produced` went from `if: always()` with
   an unconditional exit 0 to `if: success()` with `exit 1` when neither `build/app-publish` nor
   `app/src/PC5.App/bin` contains the executable. It had printed `NOT PRODUCED` and passed, which is a

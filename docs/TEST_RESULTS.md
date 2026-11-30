@@ -6206,3 +6206,83 @@ digests match are both facts the next contact will report. `docs/TEST_RESULTS.md
 `make check: suite and all gates passed`. Two lessons in one line: a criterion that compares a real string against
 a placeholder is a criterion about the tool, not about the boot; and a stop request has to be one the thing being
 stopped is able to hear.
+
+## 76. E2, granted by an exit code: the real-guest job is green on both twins, and the decider found nothing to refuse: `46368227229` / `46368218888` at `c01ef9e`
+
+**Commands:** `gh api repos/SpicyBadran/pc5/actions/runs/<id>/jobs` for both twins at `c01ef9e`, and
+`gh api repos/SpicyBadran/pc5/actions/jobs/<job>` for the step tables of both `Real emulator guest integration`
+jobs. Locally: nothing — this section files a hosted result and moves one claim in two documents, and the suite
+behind it is the one §75 measured.
+
+**Result, from the runner.** The first green `real-guest` job in the history of this experiment, on both twins:
+
+```
+Real emulator guest integration  completed success     (PR 46368227229 job 141678787710)
+Real emulator guest integration  completed success     (push 46368218888 job 141678762046)
+UEFI boot under genuine OVMF     completed success     (both)
+build and verify                 completed success      (both)
+publish release assets           completed skipped      (both, as on any non-tag)
+```
+
+and on the same head both `windows app` twins finished all four jobs green, which makes `c01ef9e` the first commit in
+this repository's history with no red job anywhere in either workflow — the sentence is worth stating plainly because
+for eleven contacts the accurate one was "everything that speaks about the application is green and the job that
+boots a guest is red". The gate run beside this filing measured `Ran 1581 tests in 122.470 s`, `OK (skipped=141)`,
+with docs, citations, presentation and brand green; no code changed to file §76, so that number is the state of the
+code §75 describes, and the counts in `record.json` (34 PR runs, 16 push twins, 50 entries) are what its own
+consistency gates read back.
+
+and inside each real-guest job, the step table is the whole evidence, because this job was built so that its last
+step *is* the verdict:
+
+```
+Build and boot the guest, twice, and judge it from the artifacts   success
+Report what the boot concluded                                     skipped
+Keep the images, serial logs and the verdict                       success
+```
+
+`Build and boot … and judge it` ends with `tools/real_guest_evidence.py`'s exit code as the step's own exit code,
+so its `success` is the statement that **all eleven criteria came back `met`** — the emulator's version recorded,
+the boot attributable to the image that built it, one nonce-bearing marker line per boot, a `bootid` that is the
+guest's and not the runner's, the notice preceding its completion by byte offset, the backend's `exec.012`/`exec.014`
+pair corroborated by a `pgrep` capture, both digests re-hashed at verdict time, a classified shutdown with nothing
+left running, two distinct nonces, `GuestKind.GenericGuest` recorded, and no forbidden claim string in any
+artifact. The reporter step is `skipped` because it runs `if: failure()`: for the first time it had nothing to say,
+which is the correct colour for a green job and not an absence of checking.
+
+**Both repairs §75 filed landed, and each is visible in a different half of that.** The C# case
+(`ARealGenericGuestBootsThroughTheProductionBackendAndEarnsTheGenericGuestLevel`) passed, which is the
+`quit` line answering where `system_powerdown` alone could not: the test asserts the stop detail contains
+`emulator honoured its monitor and exited`, and it is the harness's own `Assert`, not a paraphrase, so the
+`Failed: 1, Passed: 1` of seven contacts became `Failed: 0, Passed: 2`. The attribution criterion passed because
+the staged kernel now keeps the distribution's own file name and `kernel_identity` had a digest to fall back on;
+the record no longer names its build with a placeholder, so the banner the guest printed was comparable to
+something.
+
+**E2 is what was earned, and this is the exact sentence for it.** `docs/PRODUCT_VISION.md` §5 fixes the ladder as
+`E0` research · `E1` the application builds · `E2` *a generic guest boots* · `E3` a PS5-related workload · … —
+and the rung is filled by the production backend starting a real emulator, booting a kernel it did not write,
+running a payload whose completion the backend observed, and a program deciding, from artifacts alone, that the
+boot is what it claims to be. `EmulatedGuestBackend.MaximumEvidenceLevel` is `GenericGuest` and the earned level
+that ran on the runner is `GenericGuest`: declared and earned now agree, which is the pair this experiment was
+built to bring together. What E2 does **not** buy: no PS5 firmware, no PS5 workload, no guest the application
+itself started, no window. `EvidenceLevel.ApplicationBuilds` is still what a *stop* reports, dimension 5 of the
+progress table is still `0 — not started`, and `M24`'s acceptance lines are untouched by this — the milestone
+speaks about contracts, not about a boot.
+
+**Why the app record keeps saying `application-builds (E1)`.** `docs/evidence/2026-11-29-app-launch/record.json`
+files the ceiling of the *launch* evidence, and the launch record's runs booted no guest: its `level`, its
+`ceiling_refused` and the README row `tools/completion.py` generates from it all describe the application's own
+dimension, and `tests/test_pc5_app_structure.py` pins that string precisely so it cannot drift upward on an
+adjacent track's success. What does move there is the four `not_proven` clauses that spoke about a guest that had
+not booted; they are now prefixed `read and closed 2026-11-30` with this contact's job ids, in the same idiom the
+`blockers` list uses, so the file still shows what was believed when each was written. Entry 50 files the run;
+§75's measurements stand as filed.
+
+**One limitation, kept visible.** This sandbox cannot read the artifacts: `actions/jobs/<id>/logs` and the artifact
+download both redirect to a blob host outside the network allowlist (`gh` reaches `api.github.com` and nothing
+else, and the 70 MB `pc5-real-guest-*` archives answered `EOF`), so the primary sources — `e2-record.json`, the
+two `serial-<nonce>.log` files, `qemu-version.txt`, `host-facts.txt` — are filed as *uploaded and named* rather
+than read. What this section asserts is the job's own contract: the judgement step's exit code, the harness's
+assertions, and both twins agreeing. A reader with the artifact can check every word of the eleven criteria against
+the record the decider wrote; nobody can check them against a paragraph here, which is why the paragraph is short.
