@@ -5906,3 +5906,78 @@ is how a diagnostic becomes an unexplained exit 2.
 that `/init` was reached; that any marker has been printed by any guest on any host; or that `exit 0` means the
 guest was polite. E2 stays unearned and E1 stands, with the same caveat as §71 on the twins' unfinished
 `build and verify` jobs, which this push then cancelled.
+
+## 73. The bug the last three runs died of, found by a reader the author did not write: `46354497802` / `46354493294` at `c3e7f3d`
+
+**Commands:** the curated annotations of the two `real-guest` twins at `c3e7f3d` (PR job `141635378666`, push job
+`141635362231`), then a local probe of the same archive through an independent implementation —
+`python3 tools/guest_image.py --out <tmp> --kernel <fake bzImage>`, `gzip -dc`, `busybox cpio -itv` — and a
+byte-level walk of the result against the newc field list.
+
+**Result, from the runner.** The curation worked: every boot's annotations arrived, four lines instead of a
+buried twenty, and the two witnesses answered within them.
+
+```
+boot 1 kernel says: [    1.808753] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)
+boot 1 kernel says: [    0.000000] Command line: console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init
+boot 1 backend: … ERROR [exec.016] the guest process exited with code 0 before writing `PC5-GUEST-BOOT-COMPLETE`…
+boot 1: the host's own tools refused the initramfs (gzip -t exit 0, cpio --newc --list exit 64), …
+```
+
+on all four boots — two per twin, at `1.808753`, `1.816293`, `2.087469` and `2.126442` — with **no
+`Unpacking initramfs…` line anywhere in the logs**, which is the kernel saying it never received an archive it
+recognised, rather than receiving one and failing to populate it.
+
+**Result, from the probe.** `busybox cpio -itv` on the archive the tool had just written answered
+`cpio: unsupported cpio format, use newc or crc` after reading one member whose name came back empty. The
+reason is in the header: newc is six magic bytes followed by **thirteen** eight-digit hexadecimal fields —
+`ino, mode, uid, gid, nlink, mtime, filesize, devmajor, devminor, rdevmajor, rdevminor, namesize, check` — and
+`tools/guest_image.py` wrote **twelve**. `rdevminor` was missing, every header was eight bytes short, and the
+`FIELD_COUNT` that `HEADER_BYTES` and the reader both derive from was the same 12 in both directions, so the
+round trip agreed with itself at 102 bytes per header and the self-test passed.
+
+**The fix, and the second defect it exposed on the way.** `FIELD_COUNT` is 13, `HEADER_BYTES` is 110, and a
+char device's numbers are split across the two fields instead of packed into one. The first cut of that split
+masked the minor with `& 0xFFF` while the writer's own packing was `(major << 8) | (minor & 0xFF)`, so
+`/dev/console` came out as `(5, 1281)` — the packed value wearing the minor's clothes — and the new spec-walking
+test named it immediately, which is what a gate is for. The masks are now `& 0xFFF` on the major and `& 0xFF` on
+the minor in both directions, matching how Linux recombines them in `do_header()`. A byte-level walk of the
+fixed archive consumes **exactly** its length (`776092` of `776092`), lists `dev`, `proc`, `bin`, `etc`,
+`dev/ttyS0`, `dev/console`, `init` and `TRAILER!!!` in that order with `init` at mode `0o100755` and
+`dev/console` at `0o20666` with `rdevmajor` 5 and `rdevminor` 1 — and busybox exits 0 on it.
+
+**The witness had a flaw of its own, filed rather than smoothed.** The exit code the job reported, 64, is GNU
+cpio's `EX_USAGE`: the runner's `cpio` was refusing `--newc --list`, not the archive. The verdict about the
+archive was nevertheless right — the kernel's missing `Unpacking initramfs` and busybox's refusal agree — but a
+diagnostic that cannot tell "the format is bad" from "I was asked badly" is one bug away from clearing a broken
+image or accusing a good one. So the job now uses the spelling both implementations accept (`cpio -i -t -v`,
+format auto-detected), and checks cpio's own words before it reports: output containing `Usage:` or
+`invalid option` produces `the archive is UNVERIFIED rather than cleared or accused` and quotes the complaint,
+and only a genuine parse refusal accuses. Both shapes were run locally against a stubbed `cpio` (a usage error,
+and a refusal with a listing) and each leaves the step at exit 0.
+
+**The gate, and the mutation that proves it.** `tests/test_guest_image.py` gained
+`test_the_archive_is_read_by_an_implementation_this_file_did_not_write`: it walks the archive with the field
+names written out a second time inside the test — so the count cannot be re-derived from the writer — asserts
+`header == 110`, that the walk consumes the file exactly, that `init` and `dev/console` are present with the mode
+bits a kernel needs, that a node's numbers are split across `rdevmajor`/`rdevminor`, and, where the host has
+`busybox`, that busybox lists `init`, `dev/console` and `dev/ttyS0` and exits 0. Reverting the writer to twelve
+fields — done in a scratch copy, then restored from a byte-identical backup — turns that case red with
+`bad cpio magic at byte 104`, which is the same sentence the guest kernel was unable to say. Nine cases. `make check` was run on both sides of this filing and both are quoted, because the
+red pass is the interesting one: `Ran 1569 tests in 121.367 s`, `FAILED (failures=1, skipped=141)`, the single
+failure being `test_the_record_understates_no_gate_of_its_own` with `tests/test_guest_image.py::GuestImageTests is
+recorded as 8 cases and the file holds 9` — the gate that counts the record's own claims catching this very
+filing's absence, and the reason the filing script's "no green log, no filing" guard had to be relaxed with a
+stated reason rather than defeated. After the record was reconciled: `Ran 1569 tests in 121.778 s`,
+`OK (skipped=141)`, with `DOCS OK`, `CITATIONS OK: 263` and `BRAND OK`; a third full pass over the
+tree actually committed measured the same 1569 tests green in 120.404 s. The count is what the gate is read for,
+and it moved only when a case was genuinely added.
+
+**What this is evidence for, and what it is not.** It is evidence that a self-consistent serialiser and parser
+written by one author is *not* a test of a wire format: the defect survived a round trip, a `--check` that
+re-reads the file from disk, a self-test, and three hosted runs, and it was visible only to code that had never
+seen the writer. It is not evidence that the guest boots. The fixed archive has been read by two independent
+implementations on this host and has never been placed in front of the kernel that killed the last three — that
+is the next run's job, and `E2` stays unearned until eleven `met` lines say otherwise. `panic=-1` with
+`-no-reboot` still makes every guest panic look like a polite exit 0, so "the emulator returned 0" remains a
+fact about this job's arguments and not about the guest's mood.

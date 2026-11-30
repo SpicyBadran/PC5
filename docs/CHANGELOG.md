@@ -730,6 +730,22 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **`tools/guest_image.py` wrote a twelve-field cpio header into a thirteen-field format, which is why no guest
+  ever booted.** newc is `070701` followed by `ino, mode, uid, gid, nlink, mtime, filesize, devmajor, devminor,
+  rdevmajor, rdevminor, namesize, check` — thirteen — and the writer, its reader and `HEADER_BYTES` all agreed on
+  twelve, so the round trip, the `--check` re-read and the self-test passed while the kernel refused the archive:
+  four boots across two twins at `c3e7f3d` printed `VFS: Unable to mount root fs on unknown-block(0,0)` and never
+  printed `Unpacking initramfs`. `busybox cpio -itv`, an implementation with no shared author, named it in one
+  line (`unsupported cpio format, use newc or crc`) after reading one member with an empty name. `FIELD_COUNT` is
+  13 and `HEADER_BYTES` 110; a char device's numbers are split across `rdevmajor`/`rdevminor` as the format says
+  (the first attempt masked the minor with `& 0xFFF` against a `& 0xFF` packing and produced `dev/console` at
+  `(5, 1281)`, caught by the new test). `tests/test_guest_image.py` now walks the archive with the field names
+  written out a second time inside the test, requires the walk to consume the file exactly, asserts `init` at
+  `0o100755` and `dev/console` at `0o20666`, and cross-checks with busybox where the host has it; reverting the
+  writer to twelve fields turns it red with `bad cpio magic at byte 104`. The job's own witness was also wrong —
+  it ran `cpio --newc --list`, which GNU cpio answers with `EX_USAGE` (64), so a refusal of *the command line*
+  and a refusal of *the archive* shared one exit-code space; the step now uses `cpio -i -t -v` and checks cpio's
+  words first, printing `UNVERIFIED rather than cleared or accused` on a usage error. Nine cases. `make check` went red once on this change — `Ran 1569 tests … `FAILED (failures=1)`, from `test_the_record_understates_no_gate_of_its_own`, because the launch record still claimed eight — and green after the record was reconciled, `Ran 1569 tests in 121.778 s`, `OK (skipped=141)`; both passes are filed. See `docs/TEST_RESULTS.md` §73.
 - **Six red cases from the guest backend's first hosted execution, each attributed rather than smoothed
   over** (`ae9bdcc` → `9f83fda`, where both twins are green). `Failed: 6, Passed: 70, Total: 76` on `ubuntu` and `windows-latest` alike:
   three Stop/orphan cases handed the backend a launcher that wrote nothing and so were refused a boot by the

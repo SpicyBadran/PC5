@@ -591,7 +591,11 @@ jobs:
             cpio_status=absent
             listing=""
             if command -v cpio >/dev/null 2>&1; then
-              listing=$(gzip -dc "$PC5_GUEST_INITRD" | cpio --newc --list --verbose 2>&1) && cpio_status=0 || cpio_status=$?
+              # `-i -t -v`, the spelling both GNU cpio and busybox accept, with the format left to auto-detection:
+              # the first attempt here used `--newc --list` and came back 64, which is `EX_USAGE` — cpio refusing
+              # *its own command line*, in the same exit-code space as refusing the archive. A witness cannot be
+              # allowed to be ambiguous about that, so the usage text is checked below before any verdict.
+              listing=$(gzip -dc "$PC5_GUEST_INITRD" | cpio -i -t -v 2>&1) && cpio_status=0 || cpio_status=$?
             fi
             {
               echo "boot $boot: gzip -t $gzip_says"
@@ -606,7 +610,12 @@ jobs:
             # and an archive the host cannot parse are the same finding about different halves of the same file.
             # A runner without `cpio` must hear "no second reader", never "your archive is malformed": the one
             # sends the next cycle to the provisioning step, the other sends it after a format that is fine.
-            if [ "$gzip_status" -ne 0 ] || { [ "$cpio_status" != absent ] && [ "$cpio_status" -ne 0 ]; }; then
+            if printf '%s' "$listing" | grep -qi "^Usage:\|unrecognized option\|invalid option"; then
+              echo "::error::boot $boot: the cpio witness rejected its own command line (exit $cpio_status), so" \
+                " the archive is UNVERIFIED rather than cleared or accused — that is a bug in this step's" \
+                " arguments, and the listing below shows what it complained about."
+              printf '%s\n' "$listing" | sed -n '1,2p' | sed "s|^|::error::boot $boot witness says: |" || true
+            elif [ "$gzip_status" -ne 0 ] || { [ "$cpio_status" != absent ] && [ "$cpio_status" -ne 0 ]; }; then
               echo "::error::boot $boot: the host's own tools refused the initramfs (gzip -t exit $gzip_status," \
                 " cpio --newc --list exit $cpio_status), so the archive this tool wrote is malformed and the" \
                 " guest kernel's silence about /init is explained. Its words are above and in" \

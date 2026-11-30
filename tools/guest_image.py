@@ -95,7 +95,16 @@ def sha256_file(path: Path) -> str:
 # padding so the payload begins on a 4-byte boundary. `HEADER_BYTES` and `FIELD_COUNT` are stated once and
 # used by both directions of the round trip, because a member offset computed against the wrong header size
 # is an archive that parses into nothing at all.
-FIELD_COUNT = 12
+FIELD_COUNT = 13  # ino, mode, uid, gid, nlink, mtime, filesize, devmajor, devminor, rdevmajor, rdevminor,
+                  # namesize, check — thirteen, not twelve. The field this file used to omit is `rdevminor`,
+                  # and omitting it does not corrupt the archive in a way its own author can see: every header
+                  # is 8 bytes short, so a reader written against the same mistake reads namesizes from the
+                  # checksum slot and agrees with itself. What it costs is the guest: Linux answers a newc
+                  # stream it cannot parse by not unpacking it, and boots to
+                  # `VFS: Unable to mount root fs on unknown-block(0,0)`. BusyBox's `cpio -itv`, an
+                  # independent implementation, says the same thing in one line — `unsupported cpio format,
+                  # use newc or crc` — after reading the first entry's empty name, which is exactly the shape
+                  # of a field-count error. Two implementations that share an author are one implementation.
 def cpio_newc(entries: "list[tuple[str, int, bytes, int]]") -> bytes:
     """Serialize (name, mode, payload, rdev) entries into an uncompressed newc archive.
 
@@ -115,14 +124,21 @@ def cpio_newc(entries: "list[tuple[str, int, bytes, int]]") -> bytes:
         # because an archive with two fields swapped parses fine and boots nothing.
         align()
         name_bytes = name.encode("ascii") + b"\0"
-        fields = [0, mode, 0, 0, 1, 0, len(payload), 0, 0, rdev, len(name_bytes), 0]
+        # `devmajor`/`devminor` are the device the *file lives on*; `rdevmajor`/`rdevminor` are what a node
+        # *is*, so a char device's numbers belong split across the last two of those, not packed into one.
+        # The masks undo this file's own `(major << 8) | (minor & 0xFF)` packing — a `& 0xFFF` on the minor
+        # would hand the kernel the whole packed value again, which is the mistake this line had for a moment
+        # after the field count was fixed, and which a round-trip test cannot see because both halves would
+        # agree with each other. Linux combines them as `(major << 20) | minor` in `do_header()`.
+        fields = [0, mode, 0, 0, 1, 0, len(payload), 0, 0, (rdev >> 8) & 0xFFF, rdev & 0xFF,
+                  len(name_bytes), 0]
         out += b"070701" + b"".join(f"{value:08X}".encode("ascii") for value in fields)
         out += name_bytes
         align()
         out += payload
     align()
     trailer_name = b"TRAILER!!!\0"
-    fields = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, len(trailer_name), 0]
+    fields = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, len(trailer_name), 0]
     out += b"070701" + b"".join(f"{value:08X}".encode("ascii") for value in fields)
     out += trailer_name
     while len(out) % 4:
@@ -130,7 +146,7 @@ def cpio_newc(entries: "list[tuple[str, int, bytes, int]]") -> bytes:
     return bytes(out)
 
 
-HEADER_BYTES = 6 + 8 * FIELD_COUNT  # `070701` and the 12 fixed-width hexadecimal fields, 102 bytes total
+HEADER_BYTES = 6 + 8 * FIELD_COUNT  # `070701` plus the 13 fixed-width hexadecimal fields: 110 bytes total
 
 
 def read_cpio_newc(raw: bytes) -> "list[tuple[str, int, bytes, int]]":
@@ -141,7 +157,9 @@ def read_cpio_newc(raw: bytes) -> "list[tuple[str, int, bytes, int]]":
         if raw[offset:offset + 6] != b"070701":
             raise ValueError(f"bad cpio magic at byte {offset}")
         fields = [int(raw[offset + 6 + i * 8: offset + 14 + i * 8], 16) for i in range(FIELD_COUNT)]
-        (_ino, mode, _uid, _gid, _nlink, _mtime, size, _devmajor, _devminor, rdev, namesize, _chksum) = fields
+        (_ino, mode, _uid, _gid, _nlink, _mtime, size, _devmajor, _devminor, rdevmajor, rdevminor,
+         namesize, _chksum) = fields
+        rdev = (rdevmajor << 8) | (rdevminor & 0xFF)
         name_end = offset + HEADER_BYTES + namesize
         name = raw[offset + HEADER_BYTES: name_end - 1].decode("ascii")
         member_end = name_end + (-name_end % 4)  # the payload starts on a 4-byte boundary

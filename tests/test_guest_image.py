@@ -14,7 +14,9 @@ Run: python3 -m unittest tests.test_guest_image
 
 from __future__ import annotations
 
+import gzip
 import hashlib
+import shutil
 import json
 import os
 import re
@@ -25,6 +27,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# The tool is a module under `tools/`, and this file imports it directly for `read_lines` and the cpio helpers,
+# so the path is stated here rather than inherited from whichever directory the runner happened to be in.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 TOOL = ROOT / "tools" / "guest_image.py"
 
 
@@ -223,6 +228,77 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual(2, len(lines), "the payload must print its two lines and stay alive: an init that "
                                         "exits panics the kernel, and a panicked guest is not a guest "
                                         "observable as Running. Fewer than two lines is either failure mode")
+
+    # ------------------------------------------------------------------ the format, pinned from outside
+    def test_the_archive_is_read_by_an_implementation_this_file_did_not_write(self) -> None:
+        """The gate that the first three hosted runs needed and this repository did not have.
+
+        `cpio_newc` and `read_cpio_newc` were written together, and a header that leaves one of newc's thirteen
+        fields out (here, `rdevminor`) round-trips perfectly through a reader that omits the same one: the
+        archive parses, the record matches, the self-test passes, and the *kernel* answers
+        `VFS: Unable to mount root fs on unknown-block(0,0)` because it never unpacked anything. Three hosted
+        runs died that way before the byte layout was checked against a reader with no shared author. BusyBox is
+        that reader when the host has it; the byte arithmetic below is the same claim on a host that does not, so
+        the case never becomes a skip.
+        """
+        kernel = self.write_kernel()
+        built = run_tool("--out", str(self.out), "--kernel", str(kernel))
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        raw = gzip.decompress((self.out / "guest-initramfs.cpio.gz").read_bytes())
+
+        # The spec's own field list, spelled out here so the constant cannot be re-derived from the writer.
+        fields = ["ino", "mode", "uid", "gid", "nlink", "mtime", "filesize",
+                  "devmajor", "devminor", "rdevmajor", "rdevminor", "namesize", "check"]
+        self.assertEqual(13, len(fields), "newc has thirteen fields; a writer that counts twelve is the defect")
+        header = 6 + 8 * len(fields)
+        self.assertEqual(110, header, "the magic is 6 bytes and every field is 8 hexadecimal digits")
+
+        seen, offset = [], 0
+        while offset + header <= len(raw):
+            self.assertEqual(b"070701", raw[offset:offset + 6],
+                             f"bad newc magic at byte {offset}: the previous member's padding is wrong")
+            values = {name: int(raw[offset + 6 + i * 8: offset + 14 + i * 8], 16) for i, name in enumerate(fields)}
+            name = raw[offset + header: offset + header + values["namesize"] - 1].decode("ascii")
+            seen.append((name, values["mode"], values["filesize"], values["rdevmajor"], values["rdevminor"]))
+            after_name = offset + header + values["namesize"]
+            offset = after_name + (-after_name % 4) + values["filesize"]
+            offset += (-offset % 4)
+            if name == "TRAILER!!!":
+                break
+
+        names = [entry[0] for entry in seen]
+        self.assertIn("init", names, f"the payload is missing from the archive the kernel was handed: {names}")
+        self.assertIn("dev/console", names, "without a console node the payload's first choice of fd fails and"
+                                            " the marker depends on the kernel's default console alone")
+        self.assertEqual("TRAILER!!!", names[-1], f"the trailer must end the archive, and nothing may follow it:"
+                                                  f" {names}")
+        self.assertEqual(len(raw), offset,
+                         f"the walk consumed {offset} of {len(raw)} bytes: member padding disagrees with the"
+                         f" archive's own length, which is what a reader less forgiving than this file's is"
+                         f" going to refuse")
+        init = next(entry for entry in seen if entry[0] == "init")
+        self.assertEqual(0o100755, init[1], f"`init` must be a regular file that the kernel will exec as its"
+                                            f" mode bits say; recorded {oct(init[1])}")
+        console = next(entry for entry in seen if entry[0] == "dev/console")
+        self.assertEqual(0o20666, console[1], f"`dev/console` must be a character node; recorded {oct(console[1])}")
+        self.assertEqual((5, 1), (console[3], console[4]),
+                         "a device node's numbers belong split across rdevmajor and rdevminor, not packed into"
+                         " one field — packing them is how the minor number silently lands in the wrong slot")
+
+        busybox = shutil.which("busybox")
+        if busybox is None:
+            return  # the arithmetic above is the claim; this half is a cross-check, not a gate of its own
+        listing = subprocess.run([busybox, "cpio", "-itv"], input=raw, capture_output=True)
+        # bytes in and out, on purpose: a member name is bytes in an archive, and decoding the whole listing as
+        # text to compare it would fail on a host whose locale disagrees with the tool's.
+        out = listing.stdout.decode("utf-8", "replace")
+        self.assertEqual(0, listing.returncode,
+                         f"busybox refused the archive this tool wrote: "
+                         f"{listing.stderr.decode('utf-8', 'replace').strip()[:200]} — an archive that only its"
+                         f" author's reader accepts boots nothing")
+        for name in ("init", "dev/console", "dev/ttyS0"):
+            self.assertIn(name, out, f"busybox listed {out.count(chr(10))} members and not {name!r}")
+
 
 
 if __name__ == "__main__":

@@ -1420,6 +1420,55 @@ killing the step outright: a bare failing pipeline inside a `{ …; } | tee` gro
 readers yet. That `/init` was reached. That any guest has printed a marker anywhere. And that E2 moved: an
 accurately located failure is still a failure, and the ceiling stays `application-builds (E1)`.
 
+## Entry 46 — the archive was twelve fields short, and only a stranger's parser said so: `46354497802` / `46354493294` at `c3e7f3d`
+
+**What the curated annotations delivered.** Four boots, two per twin, and every one carried its own decisive
+lines instead of a call-trace tail: `Kernel panic - not syncing: VFS: Unable to mount root fs on
+unknown-block(0,0)`, the exact `Command line:` the kernel was given, the backend's `exec.016` refusal, and the
+witness verdict. The budget of ten `::error::` annotations per step is why the *absence* of a line is now as
+load-bearing as any presence: none of the four logs contains `Unpacking initramfs…`, so the kernel never
+recognised an archive, rather than unpacking a bad one.
+
+**The bug, in one sentence.** newc is six magic bytes and **thirteen** eight-digit fields — `ino, mode, uid, gid,
+nlink, mtime, filesize, devmajor, devminor, rdevmajor, rdevminor, namesize, check` — and
+`tools/guest_image.py` wrote twelve, dropping `rdevminor`, so every header was 102 bytes where 110 were required.
+
+**Why four green checks had not caught it.** The writer and the reader were both written against
+`FIELD_COUNT = 12`. `cpio_newc` → `read_cpio_newc` round-tripped, `--check` re-read the file from disk and agreed
+with the record, `--self-test` passed, and the builder's structural claims — names, modes, sizes, 4-byte
+alignment, the magic at every member — were all true of an archive no kernel could use. A serialiser and a parser
+with one author are one implementation, and this record has been treating them as two.
+
+**How it was found, and how it stays found.** `busybox cpio -itv` — an implementation with no shared author,
+already on this host — answered `unsupported cpio format, use newc or crc` after reading one member whose name
+came back empty, which is the exact signature of a header whose length is wrong. The fix is 13 fields and a
+110-byte header, with a char device's numbers split across `rdevmajor`/`rdevminor` rather than packed; and the
+new gate walks the archive using the field names spelled out a second time inside the test, requires the walk to
+consume the file to the last byte (`776092` of `776092`), pins `init` at `0o100755` and `dev/console` at
+`0o20666` with `rdevmajor` 5 and `rdevminor` 1, and cross-checks with busybox when the host has it — with the
+arithmetic half running either way, so it can never become a skip. It was proven to bite by putting the twelve
+fields back in a scratch copy: `bad cpio magic at byte 104`, red. Restoring afterwards was verified against a
+byte-identical backup, because editing a tool to test a test is exactly when a lost line would go unnoticed.
+
+**The witness needed a fix too, and it is not cosmetic.** The exit code the job reported, 64, is GNU cpio's
+`EX_USAGE`: the runner's `cpio` was refusing `--newc --list`, not the archive. The verdict happened to agree with
+the kernel's and busybox's, but a diagnostic that cannot distinguish "the format is bad" from "you asked me
+badly" will clear a broken image or accuse a good one as soon as the two disagree, so the step now uses
+`cpio -i -t -v` and reads cpio's own words first: a usage complaint produces
+`the archive is UNVERIFIED rather than cleared or accused` and quotes the complaint, and only a genuine parse
+failure accuses. Both shapes were exercised locally with a stubbed `cpio`, and neither ends the step.
+
+**One more thing this entry is a record of, because it is the exception that proves the rule.** A masked
+mismatch inside the fix: splitting `rdev` into two fields with `& 0xFFF` on both, against the writer's own
+`(major << 8) | (minor & 0xFF)` packing, produced `/dev/console` at `(5, 1281)`. The round trip accepted it. The
+spec-level walk in the new test caught it on the first run, which is the argument for writing gates against a
+format rather than against a tool.
+
+**What this entry does not say.** That the corrected archive boots: it has been read by busybox and by an
+independent walk, and by no kernel yet — that is the next run's evidence, not this one's. That `E2` moved. Or
+that `exit 0` from QEMU ever meant the guest was fine: `panic=-1` plus `-no-reboot` is this job's own
+construction, and a located cause is not a booted guest.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1443,4 +1492,4 @@ accurately located failure is still a failure, and the ceiling stays `applicatio
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-29 PR runs and 16 push twins, 45 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+30 PR runs and 16 push twins, 46 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
