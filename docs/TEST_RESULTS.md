@@ -5667,8 +5667,9 @@ prints is this machine's. A line the host's own kernel produced is not evidence 
 fixtures earned their keep too: one of them refused to pass while the decider compared the *expected* nonces
 rather than the *printed* ones, which is the difference between two experiments and one experiment run twice.
 
-**Result — the local gates, and one number that collides with a hosted one.** `make check` at this tree:
-`Ran 1560 tests in 124.714 s`, `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
+**Result — the local gates, and one number that collides with a hosted one.** `make check` was run three times
+across this cycle and the figure filed is the one measured at `78385e4`, the last tree before these two
+files moved: `Ran 1560 tests in 123.376 s`, `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
 `CITATIONS OK: 263 commit reference(s) resolve across 11 documents`, `PRESENTATION OK`, `BRAND OK: 11 assets`.
 The total deserves a note rather than a comparison: the hosted `build` job reported `Ran 1560 tests in
 486.664s OK (skipped=13)` at `f6f3b91`, and that 1560 is this repository's local 1538 plus 22 hosted-only
