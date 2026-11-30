@@ -7464,8 +7464,8 @@ not read. `test_a_failed_leg_files_its_own_last_words_without_inventing_a_verdic
 including the one that matters most in a file that has already been fooled by a check that could not fail: the block has
 to sit *inside* the per-leg loop, or a single leg's tail is filed three times and read as three looks.
 `LaunchEvidenceTests` is 35 cases, recomputed by the gate that counts them, and this filing was measured twice on
-purpose — `1640 tests in 132.265s` on the tree before the case above, `1641 in 129.460s` on the tree that files it, the
+purpose — `1640 tests in 132.265s` on the tree before the case above, `1641 in 129.460s` and once more at `136.910s` on the tree that files it, the
 extra case being the whole difference and the skips identical, which is what a prose fill that changed no rule looks like.
 
-Local totals: `Ran 1641 tests in 129.460s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
+Local totals: `Ran 1641 tests in 136.910s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
 `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green on the final tree.
