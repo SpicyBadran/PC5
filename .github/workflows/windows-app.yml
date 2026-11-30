@@ -1522,10 +1522,13 @@ jobs:
   #     The verdict is not on stdout: `GuestBootRun` writes it through `FileLog`, because `PC5.exe` is a
   #     WinExe -- which is why every check below names a file under `PC5_HOME` and not a pipe.
   #
-  # The binary is chosen by digest and not by path: the job downloads `pc5-app-windows`,
-  # re-computes SHA-256 over the file it found, and requires that digest to appear in the
-  # packaging job's own `app-hashes.txt`. A guest started by an executable this workflow did
-  # not build would be a different experiment, and would be reported as one.
+  # The binary is chosen by digest and not by path: the job downloads `pc5-app-windows`, re-computes
+  # SHA-256 over the file it found, and requires that digest to be the one the packaging job filed in
+  # its own evidence record inside the same artifact -- with the packaging job's `app-hashes.txt`
+  # sibling listing cross-checked at the width it actually records, twelve hex digits. A guest started
+  # by an executable this workflow did not build would be a different experiment, and would be reported
+  # as one. (The first draft asked `app-hashes.txt` for all 64 digits, which is a question that file is
+  # not written to answer; run `46416934222` is the record of what that cost.)
   app-guest-boot:
     name: PC5.exe starts, holds and stops a real guest
     runs-on: windows-latest
@@ -1568,50 +1571,100 @@ jobs:
         run: |
           $root = $env:GITHUB_WORKSPACE
           $art = Join-Path $root 'build/app-windows-artifact'
-          if (-not (Test-Path $art)) {
-            "::error::the artifact 'pc5-app-windows' did not arrive, so nothing here is the built application"
+          # Every refusal in this job is filed twice: as a workflow command, which is the one channel a
+          # reviewer can always read (EXP-T), and into a file the artifact step collects. A job that died at
+          # step 5 should still leave behind a sentence saying it died at step 5, and not only an absent
+          # upload -- which is how `46416934222` reported its own finding: two `::error::` lines, one of
+          # them a red herring about missing files that were never going to exist.
+          $notes = Join-Path $root 'build/guest-boot/refusals.txt'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $notes) | Out-Null
+          function Refuse([string]$why) {
+            $flat = ($why -replace '[\r\n]+', ' ' -replace '[|]', '/') -replace '%', '%25'
+            "::error::$flat"
+            $why | Add-Content -Path (Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/refusals.txt')
+            if ($env:GITHUB_STEP_SUMMARY) { "- `app-guest-boot` refused here: $why" | Add-Content -Path $env:GITHUB_STEP_SUMMARY }
             exit 1
+          }
+          if (-not (Test-Path $art)) {
+            Refuse "the artifact 'pc5-app-windows' did not arrive, so nothing here is the built application"
           }
           $found = @(Get-ChildItem -Path $art -Filter PC5.exe -Recurse -ErrorAction SilentlyContinue)
           if ($found.Count -eq 0) {
-            "::error::no PC5.exe anywhere under ${art}: the packaging job's layout changed, and this job " +
-              "will not run some other copy of the application it found lying around"
-            exit 1
+            Refuse "no PC5.exe anywhere under ${art}: the packaging job's layout changed, and this job will not " +
+              "run some other copy of the application it found lying around"
           }
           $hashes = @($found | ForEach-Object { (Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash })
           if (($hashes | Select-Object -Unique).Count -ne 1) {
-            "::error::the artifact holds $($found.Count) different PC5.exe files; which one is the " +
-              "deliverable is the packaging job's decision to state, not this job's to guess"
-            exit 1
+            Refuse "the artifact holds $($found.Count) different PC5.exe files; which one is the deliverable is " +
+              "the packaging job's decision to state, not this job's to guess"
           }
           $exe = $found[0].FullName
           $hash = $hashes[0]
+
+          # ---- which of the packaging job's two records can actually tie this file, and in what width ----
+          # Run `46416934222` failed here, and the failure was this step's, not the build's. It required the
+          # full 64-hex digest to appear in `app-hashes.txt`, which the packaging job writes as
+          # `"{0,-12} {1}" -f (Get-FileHash …).Hash.Substring(0,12), $_.Name`: twelve hex digits per sibling,
+          # by design, because that file is a directory listing and not a proof. A consumer that asks it for 64
+          # digits is refusing a binary the same workflow built moments earlier. The 64 digits do exist -- the
+          # packaging job files them into `build/app-windows-evidence.json`, inside the same artifact -- so the
+          # tie is made there and the listing is used for what it can settle.
+          $crosscheck = 'unavailable'
+          $tie = 'nothing filed by the packaging job was present'
           $manifest = Get-ChildItem -Path $art -Filter app-hashes.txt -Recurse -ErrorAction SilentlyContinue |
             Select-Object -First 1
-          $crosscheck = 'not available'
           if ($manifest) {
-            $text = (Get-Content -Raw $manifest.FullName).ToLowerInvariant()
-            if ($text.Contains($hash.ToLowerInvariant())) {
-              $crosscheck = 'matched'
-            } else {
-              "::error::$exe is not the file whose digest the packaging job recorded, so the bytes this " +
-                "job would run are not the bytes that job reported"
-              exit 1
+            $wanted = '^{0}\s+PC5\.exe$' -f $hash.Substring(0, 12)
+            if (-not (Select-String -Path $manifest.FullName -Pattern $wanted -Quiet)) {
+              Refuse "$exe hashes to $hash, and no line of $($manifest.Name) pairs that 12-hex prefix with " +
+                "PC5.exe: the artifact's own listing does not describe the file this step found"
             }
+            $crosscheck = 'prefix-12'
+            $tie = "the 12-hex prefix in $($manifest.Name)"
+          }
+          $evidence = Get-ChildItem -Path $art -Filter app-windows-evidence.json -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($evidence) {
+            $rec = $null
+            try { $rec = Get-Content -Raw -LiteralPath $evidence.FullName | ConvertFrom-Json } catch { $rec = $null }
+            if ($null -eq $rec) {
+              Refuse "$($evidence.Name) is in the artifact and is not JSON, so the digest this job would run " +
+                "against is not recorded anywhere it can be checked"
+            }
+            $filed = @()
+            if ($rec.launch.sha256) { $filed += "$($rec.launch.sha256)" }
+            foreach ($a in @($rec.artifacts)) {
+              if ("$a" -match '^sha256:([0-9a-fA-F]{64})$') { $filed += $Matches[1] }
+            }
+            $filed = @($filed | Where-Object { $_ } | Select-Object -Unique)
+            if ($filed.Count -eq 0) {
+              Refuse "$($evidence.Name) files no `sha256:<64 hex>` artifact reference and no `launch.sha256`, " +
+                "so this job would be running a binary whose digest its producer never stated"
+            }
+            if ($hash.ToLowerInvariant() -notin ($filed | ForEach-Object { $_.ToLowerInvariant() })) {
+              Refuse "$exe hashes to $hash, which is not among the $($filed.Count) digest(s) the packaging job " +
+                "filed for this artifact: the bytes here are not the bytes that job reported"
+            }
+            $crosscheck = 'full-digest'
+            $tie = "$($filed.Count) digest(s) filed in $($evidence.Name)"
           } else {
-            "::warning::no app-hashes.txt in the artifact: the digest below is this job's own measurement " +
-              "and cannot be tied to the packaging job's record"
+            "::warning::no app-windows-evidence.json in the artifact: only a 12-hex prefix is available, and a " +
+              "prefix distinguishes builds without proving that a copy on another path is this build"
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "exe=$exe"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "sha256=$hash"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "bytes=$($found[0].Length)"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "crosscheck=$crosscheck"
-          "::notice::PC5.exe under test: $hash, $($found[0].Length) bytes, digest cross-check $crosscheck"
+          "::notice::PC5.exe under test: $hash, $($found[0].Length) bytes, tied to the packaging job by $tie"
 
       - name: Provision QEMU (fail, never skip, when it cannot)
         id: qemu
         shell: pwsh
         run: |
+          # The job's own refusal log, so a provisioning failure leaves a sentence in the artifact and 
+          # not only an absent upload. Written by the step because each step is a separate process.
+          $notes = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/refusals.txt'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $notes) | Out-Null
           function Find-Qemu {
             $onPath = Get-Command qemu-system-x86_64.exe -ErrorAction SilentlyContinue
             if (-not $onPath) { $onPath = Get-Command qemu-system-x86_64 -ErrorAction SilentlyContinue }
@@ -1635,12 +1688,14 @@ jobs:
             "::error::qemu-system-x86_64 is not on this runner and installing it did not put it anywhere " +
               "findable; a guest cannot be started without an emulator, so this job ends here rather than " +
               "reporting a run that never happened"
+            'qemu-system-x86_64 is not on this runner and installing it did not put it anywhere findable' | Add-Content -Path $notes
             exit 1
           }
           $banner = (& $qemu --version 2>&1 | Select-Object -First 1)
           if (-not $banner) {
             "::error::$qemu answered nothing to --version; PC5's own probe would refuse it for the same " +
               "reason, and a banner this job invents would be a claim about a binary it cannot name"
+            'qemu-system-x86_64 answered nothing to --version, so PC5's own probe would refuse it for the same reason' | Add-Content -Path $notes
             exit 1
           }
           $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot'
@@ -1654,6 +1709,10 @@ jobs:
         id: kernel
         shell: pwsh
         run: |
+          # The job's own refusal log, so a provisioning failure leaves a sentence in the artifact and 
+          # not only an absent upload. Written by the step because each step is a separate process.
+          $notes = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/refusals.txt'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $notes) | Out-Null
           $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $out = Join-Path $dir 'vmlinuz-provisioned'
@@ -1663,6 +1722,7 @@ jobs:
             "::error::$($env:KERNEL_URL) could not be fetched ($($_.Exception.Message)); the guest needs a " +
               "kernel that is not PC5's and this host has none of its own, and a payload of PC5's would make " +
               "the whole experiment a workload again"
+            'the third-party guest kernel could not be fetched from the URL this workflow pins' | Add-Content -Path $notes
             exit 1
           }
           $bytes = [System.IO.File]::ReadAllBytes($out)
@@ -1673,6 +1733,7 @@ jobs:
               $bytes[0x204] -ne 0x52) {
             "::error::$out is not a bzImage (no 'HDR' signature at 0x202): refusing to hand the guest a file " +
               "this job cannot name as a kernel"
+            'the fetched kernel file is not a bzImage: no HDR signature at 0x202' | Add-Content -Path $notes
             exit 1
           }
           $sha = (Get-FileHash -Algorithm SHA256 -Path $out).Hash.ToLowerInvariant()
@@ -1685,6 +1746,10 @@ jobs:
         id: cc
         shell: pwsh
         run: |
+          # The job's own refusal log, so a provisioning failure leaves a sentence in the artifact and 
+          # not only an absent upload. Written by the step because each step is a separate process.
+          $notes = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/refusals.txt'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $notes) | Out-Null
           $zig = $null
           $cmd = Get-Command zig -ErrorAction SilentlyContinue
           if ($cmd) { $zig = $cmd.Source }
@@ -1711,7 +1776,9 @@ jobs:
             "::error::no compiler on this host can emit a Linux ELF for the guest's /init. A Windows gcc " +
               "would build a Windows binary, which the kernel cannot execute, and PC5 does not compile the " +
               "payload for it -- so this is the infrastructure blocker, stated, and not a step to work around"
+            'no compiler on this host can emit a Linux ELF for the guest's /init, and a Windows binary would be unbootable' | Add-Content -Path $notes
             exit 1
+            'no compiler on this host can emit a Linux ELF for the guest payload' | Add-Content -Path $notes
           }
           $spec = '"' + $zig + '" cc -target x86_64-linux-musl'
           $version = (& $zig --version 2>&1 | Select-Object -First 1)
@@ -1846,7 +1913,12 @@ jobs:
                              stdout = ''; stderr = ''; log = ''; serial = ''; frames = 0; record = ''
                              # Declared with the rest, so the file below holds one shape for all three runs. A
                              # member added afterwards to an ordered dictionary is a second way to be absent.
-                             verdict = '' }
+                             verdict = ''
+                             # Read back out of the file the run is about to be judged on, rather than assumed
+                             # from the code that wrote it: the store deserialises with a camelCase naming policy,
+                             # so a settings file with the wrong key case binds to nothing and the run reports
+                             # the shipped default. A job that cannot tell that apart has measured its own typo.
+                             backend_read_back = ''; record_read_back = '' }
             $psi = [System.Diagnostics.ProcessStartInfo]::new()
             $psi.FileName = $exe
             $psi.Arguments = '--diagnostics --guest-boot'
@@ -1881,6 +1953,11 @@ jobs:
             } catch {
               $r.stderr = 'start threw: ' + $_.Exception.Message
             }
+            $written = ''
+            $settingsPath = Join-Path $home5 'settings.json'
+            if (Test-Path -LiteralPath $settingsPath) { $written = '' + (Get-Content -Raw -LiteralPath $settingsPath) }
+            $r.backend_read_back = ([regex]::Match($written, '"backend":\s*"([^"]*)"')).Groups[1].Value
+            $r.record_read_back = ([regex]::Match($written, '"guestImageRecord":\s*"([^"]*)"')).Groups[1].Value
             $log = Join-Path $home5 'logs/pc5.log'
             if (Test-Path -LiteralPath $log) { $r.log = '' + (Get-Content -Raw -LiteralPath $log) }
             $serial = Join-Path $home5 'logs/guest-serial.log'
@@ -1907,6 +1984,8 @@ jobs:
             # Filed after the verdict is known, because the artifact is what a reader has when the annotations
             # have been lost, and a run file without the line it was judged on is a transcript of nothing.
             $r | ConvertTo-Json -Depth 4 -Compress | Set-Content -Path (Join-Path $dir ("run-" + $r.name + ".json")) -Encoding utf8
+            Say "$($r.name): backend as read back from its own settings file is '$($r.backend_read_back)', " +
+                "image record '$($r.record_read_back)'"
             Say "$($r.name): pid=$($r.pid) exit=$($r.exit) timed_out=$($r.timed_out) serial-frames=$($r.frames) verdict-line=$line"
             if (-not $line) {
               # An empty log is not silence from PC5; it is this step failing to find PC5. Run `46240557562`
@@ -1918,6 +1997,25 @@ jobs:
           }
 
           # ---- the three claims, checked against the files rather than narrated -------------------------
+          # Which settings file each run actually bound, asserted rather than narrated: an emulator run that fell
+          # back to `test-backend` because of a key-case slip would fail the checks below for the wrong reason.
+          if ($runs[0].backend_read_back -ne 'test-backend') {
+            $failures += "the default run's own settings file does not bind to `test-backend` (it read back " +
+                         "'$($runs[0].backend_read_back)'), so this job is not measuring the shipped default"
+          }
+          if ($runs[2].backend_read_back -ne 'qemu-generic-guest') {
+            $failures += "the guest run did not select the emulator backend (it read back " +
+                         "'$($runs[2].backend_read_back)'): PC5 fell back to a default rather than being told, " +
+                         "and any refusal it reports is a fact about this job's fixture, not about the product"
+          }
+          if ($runs[2].record_read_back -notmatch 'build/guest/guest-evidence\.json') {
+            $failures += "the guest run's record path is '$($runs[2].record_read_back)', not the image this job " +
+                         "built and re-checked, so the guest would belong to some other image"
+          }
+          if ($runs[1].record_read_back -notmatch 'build/guest-refused/guest-evidence\.json') {
+            $failures += "the refusal control is aimed at '$($runs[1].record_read_back)' rather than the " +
+                         "hand-made PS5-kind record, so it is not the control this job claims to have run"
+          }
           $d = $runs[0]
           if ($d.log -match 'pc5\.guestboot\.result ok') {
             $failures += "the shipped default backend reported a guest: `test-backend` cannot start one, so a " +
@@ -1980,7 +2078,14 @@ jobs:
               "PC5_HOME, held the session, stopped it, and reported the outcome and the record path in pc5.log"
 
       - name: Upload the three runs, their logs and the image record they ran against
-        if: always()
+        # `steps.exe.conclusion != ''` rather than a bare `always()`: the run step's verdict is irrelevant to
+        # whether its logs deserve collecting -- a refused launch is exactly the evidence a reader needs -- and so
+        # is which step the job died in, which is why every refusal from the digest step onward appends to
+        # `refusals.txt` in the same directory. What *is* excluded is a job that never identified a binary at all:
+        # it has nothing to collect, and answering that with a second red about missing files buries the first
+        # red's reason. `if-no-files-found: error` stays, so a job that named a binary and then filed nothing is
+        # still a defect.
+        if: always() && steps.exe.conclusion != ''
         uses: actions/upload-artifact@v4
         with:
           name: pc5-app-guest-boot

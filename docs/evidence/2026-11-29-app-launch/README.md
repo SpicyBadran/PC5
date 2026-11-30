@@ -2085,4 +2085,68 @@ parse error in the draft (`"$art: …"` inside double quotes reads as a scoped v
 run entry was added or edited, and this file's `windows_guest_boot` measurement is left as the measurement of the
 run that filed it. `make check` reports `Ran 1625 tests … OK (skipped=141)` — 1621 plus the four builder gates —
 and every hosted head at `fbe77c7` is still being read.
+## Entry 56 — the fifth job's first run ended at its fifth step, and the reason was a number this file had already explained: `46416934222` / `46416947980` at `3507034e6`
+
+**What ran.** The first execution of `app-guest-boot`, on both twins of the push that added it:
+
+```
+windows app  push 46416934222  structure-gates success  core-portable success  app-windows success
+                                PC5.exe starts, holds and stops a real guest   ->  FAILURE at step 5
+windows app  PR   46416947980  the same two failures on the same head
+build        push 46416934247  real-guest + filing succeeded (bundle `3507034e6`, 20 members, 11/11 met);
+                                the run as a whole is recorded `cancelled`, from the bundle push landing on it
+build        PR   46416948069  success
+```
+
+`app-windows` said what it always says — `status passed (88 of 88 tests passed (0 skipped))`,
+`ceiling: application-builds (E1); no guest of any kind ran here` — and the guest job died before it could
+contradict that.
+
+**The precise cause, which is a number and not an environment.** The job's fifth step re-hashes `PC5.exe` inside the
+downloaded artifact and requires the digest to be one its producer filed. The first draft asked `app-hashes.txt` for
+all 64 hex digits. That file is written by the packaging job as
+`"{0,-12} {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0,12), $_.Name` — **twelve** digits and
+a name, because it is a directory listing; the same step prints the full digest into its own annotation and into
+`build/app-sha256.txt`, whose contents reach the record as `--artifact "sha256:<64>"`. The annotation the run filed
+is therefore a true sentence about a false expectation: the artifact's own copy of `PC5.exe`, found at
+the path the packaging job built it under, was "not the file whose digest the packaging job recorded". The
+binary it refused was `280576` bytes at
+`37C6E6F9E5C6599AFB448A4219329AC256B0A05AA37C06E010455F38EC0D5236`, and the manifest line beside it reads
+`37C6E6F9E5C6 PC5.exe` — the same file named in `hashed siblings: 5 file(s)`. Nothing about the runner, QEMU,
+Alpine, zig or the guest was ever reached: provisioning, the image build and all three runs are `skipped`.
+
+**Classification, stated in the vocabulary this repository uses.** *Workflow defect* — a consumer written against a
+producer's file without reading the producer. The experiment is **inconclusive**, not failed: the question "does
+`PC5.exe` own a real guest lifecycle on a Windows runner" was not asked, because the job stopped while identifying
+the binary to ask it of. No ceiling moved, no evidence level was approached, and the run is preserved as filed. The
+one product-shaped fact the run did produce is a confirmation of the packaging job's own claim, unchanged.
+
+**What the fix is.** Three changes, all in the job, none in an acceptance criterion:
+
+- the tie is now made where the full digest is actually filed — the artifact's own `app-windows-evidence.json`,
+  through `launch.sha256` and any `sha256:<64 hex>` entry in `artifacts[]` — with `app-hashes.txt` cross-checked at
+  *its* width, and the step says which of its two instruments tied the bytes;
+- a digest file that lists no `PC5.exe` line, a record that files no digest, and a digest that disagrees are three
+  separate refusals with three separate sentences, because "the artifact changed shape" and "someone built a
+  different binary" need different fixes;
+- the upload step is now conditioned on `steps.exe.conclusion != ''` instead of a bare `always()`, and every refusal
+  from the digest step onward appends its reason to `build/guest-boot/refusals.txt`. That is why this run reported
+  *two* failures: the second annotation was `No files were found with the provided path`, a red herring produced by
+  asking an artifact to carry files for a run that had not provisioned anything.
+
+**Two guards written because the run showed the job could lie about its own fixture.** Each run now reads its
+`settings.json` back out of disk and files `backend_read_back` / `record_read_back`, and the verdict block requires
+the emulator run to read back `qemu-generic-guest` and the default run `test-backend`, with each control aimed at
+the record file its name claims. The store deserialises with a camelCase naming policy, so a settings file written
+with PascalCase keys would have bound to *nothing*, and the "positive" run would have reported a refusal to run a
+guest while this job narrated a backend selection. An absent-or-misbound fixture now says so in its own field.
+
+**The gate, and the check that it is not decoration.** `tests/test_ci_annotations.py::WiringTests` (now 14 cases)
+gained
+`test_the_guest_job_ties_the_binary_to_a_digest_the_producer_actually_records`, which reads the producer's
+`Substring(0, N)` out of the packaging step, requires the consumer to compare at exactly that width, forbids any
+`$hash` comparison against the listing, and requires `app-windows-evidence.json` and `launch.sha256` to be named.
+It was then run against `git show 3507034:.github/workflows/windows-app.yml` and **fails** there — three ways, not
+one — which is the only reason a gate over YAML text is worth its maintenance cost. `record.json` gained a
+`gates_added` entry for that class, its `case_names` recomputed by the same regex the understatement gate uses.
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

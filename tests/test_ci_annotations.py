@@ -305,6 +305,46 @@ class WiringTests(unittest.TestCase):
                              f"{path.relative_to(REPO)} names a host directory; PC5.App must build "
                              "wherever its toolset happens to live, so the discovery belongs in CI")
 
+    def test_the_guest_job_ties_the_binary_to_a_digest_the_producer_actually_records(self):
+        """Run `46416934222` refused the binary its own workflow had just built, and the reason was width.
+
+        The packaging job writes `app-hashes.txt` as `"{0,-12} {1}" -f (Get-FileHash …).Hash.Substring(0,12),
+        $_.Name` — twelve hex digits per sibling, because that file is a directory listing. The first draft of
+        the guest job asked it to contain all 64, which is a question that file is not written to answer, so the
+        job ended before provisioning anything. The gate below is arithmetic rather than a string match: it reads
+        the width the producer truncates to and requires the consumer to ask for no more than that, while naming
+        the second source that *does* carry the full digest.
+        """
+        text = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        writer = re.search(r"  - name: Confirm the deliverable is named PC5\.exe[^\n]*\n(.*?)(?=\n      - name: )",
+                           text, re.S)
+        self.assertIsNotNone(writer, "the step that writes app-hashes.txt could not be found")
+        truncation = re.search(r"\.Hash\.Substring\(0,\s*(\d+)\)", writer.group(1))
+        self.assertIsNotNone(truncation, "the producer's truncation width could not be read; the gate is vacuous")
+        width = int(truncation.group(1))
+        self.assertLess(width, 64, "if the listing carried full digests this gate needs re-reading, not deleting")
+
+        consumer = re.search(r"  - name: Choose the binary by digest, not by path\n(.*?)(?=\n      - name: )",
+                             text, re.S)
+        self.assertIsNotNone(consumer, "no digest-choosing step in the guest job")
+        body = consumer.group(1)
+        for line in body.splitlines():
+            if ".Contains(" in line and "$hash" in line:
+                self.fail("asking the listing for a full digest is the bug this gate was written for: the "
+                          "producer truncates to " + str(width) + " digits, so a whole-digest comparison can "
+                          "only ever refuse a good binary. The line that does it: " + line.strip())
+        self.assertNotIn("{64}", body[:body.index("app-hashes.txt")] if "app-hashes.txt" in body else body,
+                         "a 64-hex requirement aimed at the listing has the same defect in regex form")
+        self.assertIn("Substring(0, " + str(width) + ")", body,
+                      f"the consumer must compare at the width the producer records ({width}), and that width "
+                      "must be read from the producer rather than remembered here")
+        # The full digest is not given up on, only relocated: it is filed by the packaging job in its own
+        # evidence record, in the same artifact, and the consumer has to name that file to tie a byte stream.
+        self.assertIn("app-windows-evidence.json", body,
+                      "without the record's full digest this job would run a file tied to its producer by 12 "
+                      "hex digits, which distinguishes builds but cannot prove a copy is this build")
+        self.assertIn("launch.sha256", body, "and it must read the field the record actually files")
+
     def test_the_deliverable_assertion_can_fail_and_is_readable(self):
         # M23's title is the deliverable, so the step that checks it must be able to fail the job and
         # must file the fact in the one channel a reviewer can always read. A 10 MB artifact is not

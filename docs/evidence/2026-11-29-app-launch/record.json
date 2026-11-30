@@ -2397,6 +2397,28 @@
       ],
       "host": "python3 + gcc, no emulator, no kernel in /boot — a fake bzImage is the fixture",
       "verdict": "the builder's refusals, pinned after the first hosted run showed that a refusal and a crash read the same from outside. Exit 4 for a kernel that exists but cannot be read, with its mode, its uid and the remedy in the message and the word `Traceback` absent from it; exit 3 and no output directory at all for a host with no kernel; `--check` noticing a kernel that changed after its record was written; `--print-env` passing the digest, nonce and append string through byte-for-byte while absolutising only the four path keys; a build whose version string is *equal* to the header's and contains no NUL, because a reader that swallows the padding after the version field records a string the guest's serial log can never contain; the same builder falling back to the file name with `version_source: \"filename\"` and `version_from` naming the file a reviewer can look at; and the payload compiled from `tools/guest_init.c` carrying its nonce in the binary, printing its two lines as two lines, and still running when the test kills it. Two of the eight were written by breaking the tool on purpose — the NUL case and the fallback case — which is the only way a fixture over a format reader finds out whether it reads the format or reads its own fixture; and the case that reads the archive by the format rather than by the tool — thirteen field names spelled out a second time inside the test, a walk that must consume the file to the last byte, `init` at 0o100755, `dev/console` at 0o20666 with its numbers split across rdevmajor and rdevminor, and busybox listing the members where the host has it. It was added because twelve fields passed every check this repository owned and booted nothing for four hosted runs, and it is proven to bite by putting twelve back, which turns it red with `bad cpio magic at byte 104`. Four more at the Phase-3 portability step, when the same tool learned to build on a host with no gcc and no `uname`: a compiler named as a command prefix (`zig cc -target …`) must be split once at both call sites, a kernel the host did not install must say where it came from instead of inheriting the sentence about the distribution's own, `host_identity` must label which instrument spoke, and the unix-only calls are pinned absent because a crash on a foreign host replaces a verdict rather than changing it"
+    },
+    {
+      "gate": "tests/test_ci_annotations.py::WiringTests",
+      "cases": 14,
+      "case_names": [
+        "test_every_dotnet_build_step_is_annotated",
+        "test_every_dotnet_step_runs_where_the_global_json_binds",
+        "test_multiline_commands_are_continuations_not_new_statements",
+        "test_no_host_path_is_baked_into_the_project",
+        "test_the_annotation_reads_only_keys_the_record_has",
+        "test_the_app_builds_with_a_discovered_msbuild_not_a_hardcoded_one",
+        "test_the_deliverable_assertion_can_fail_and_is_readable",
+        "test_the_guest_job_ties_the_binary_to_a_digest_the_producer_actually_records",
+        "test_the_job_says_out_loud_which_sdk_it_resolved",
+        "test_the_paths_filter_includes_the_new_tool",
+        "test_the_record_steps_create_their_output_directory",
+        "test_the_structure_gates_are_a_job_that_nothing_can_gate",
+        "test_the_verdicts_come_from_the_tools_not_the_reporter",
+        "test_the_windows_job_cannot_be_erased_by_the_portable_one"
+      ],
+      "host": "python3, no .NET, no Windows runner — the workflow's text is the fixture",
+      "verdict": "the job graph and the annotation channels a reviewer can actually read, plus the width rule run `46416934222` was the evidence for: a consumer of `app-hashes.txt` may compare no more digits than the producer records, and must name `app-windows-evidence.json` as the source carrying the whole digest. The new case was checked against the pre-fix workflow text and fails it, which is the only reason a gate over YAML is worth having."
     }
   ],
   "not_proven": [

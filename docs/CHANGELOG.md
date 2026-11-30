@@ -932,6 +932,23 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **`app-guest-boot` refused the `PC5.exe` its own workflow had just built, and the reason was a width.** Run
+  `46416934222` (and its PR twin `46416947980`, both at `3507034e6`) died in "Choose the binary by digest, not by
+  path": the step required the full 64-hex SHA-256 to appear in `app-hashes.txt`, which the packaging job writes as
+  `"{0,-12} {1}" -f (Get-FileHash …).Hash.Substring(0,12), $_.Name` — twelve digits per sibling, because that file
+  is a listing and not a proof. The consumer now ties the bytes to the digest the packaging job files *in full* in
+  the same artifact — `app-windows-evidence.json`, through `launch.sha256` and any `sha256:<64 hex>` entry in
+  `artifacts[]` — and cross-checks the listing at the width the listing actually has, naming which instrument tied
+  it. A missing `PC5.exe` line, a record with no digest, and a digest that disagrees are three refusals with three
+  sentences. The upload step is conditioned on `steps.exe.conclusion != ''` instead of `always()`, and every
+  refusal from that step onward appends to `build/guest-boot/refusals.txt`: the run's second red
+  (`No files were found with the provided path`) was an artifact step asking for files of a job that had
+  provisioned nothing, and it sat on top of the reason. Each run also reads its own `settings.json` back from disk
+  and files `backend_read_back` / `record_read_back`, because a PascalCase key in that file would bind to nothing
+  and the "positive" run would then be a fallback refusal narrated as a backend selection. New gate in
+  `tests/test_ci_annotations.py::WiringTests`, derived from the producer's own truncation and verified to fail
+  against the pre-fix workflow text.
+
 - **One of the two defects the previous cycle's review reported was the review's own.** The audit of `44c7d72`
   claimed the bot's commit had filed `docs/evidence/real-guest/44c7d7237/` "with every member file and no
   `bundle.json`". The commit was fine: `git ls-tree -r origin/arena/5e36f38b-pc5 -- <dir>` listed

@@ -6574,8 +6574,8 @@ origin/arena/5e36f38b-pc5 -- docs/evidence/real-guest/44c7d7237` listed `bundle.
 the start. After `git merge --ff-only` the same command in the tree, and
 `python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/44c7d7237`
 → `verified … 20 member(s), verdict e2_earned=True (11/11 criteria met), run 46397580560 at 44c7d7237 on push`,
-exit 0. Seven bundles sit there now — `3e71258ab 44c7d7237 704f3defc 70ef65eab 937d48b3d b6d959b3c fbe77c70d` —
-and the seventh arrived while this section was being written: `fbe77c70d` was filed by run `46413541238`, and the
+exit 0. Seven bundles sat there as this section was drafted — `3e71258ab 44c7d7237 704f3defc 70ef65eab 937d48b3d
+b6d959b3c fbe77c70d` — and the seventh arrived while it was being written: `fbe77c70d` was filed by run `46413541238`, and the
 push of the commit you are reading was *rejected* by it, which is the same lesson as the first paragraph wearing a
 different hat — the remote had a directory the local tree did not, and the tree was the thing that was behind. The
 launch README's tally gate recomputes the count from `docs/evidence/real-guest/*/bundle.json` instead of restating
@@ -6625,3 +6625,56 @@ only been read is not a job that has been measured. No ceiling moved: `PC5.exe` 
 unreached, and the launch record's own `windows_guest_boot` line stays untouched because it is a measurement of the
 run that filed it. `make check` says nothing about whether the new job works — its gates read the workflow's text,
 and the workflow's text is exactly what a runner is needed to execute.
+
+## 82. The fifth job's first run ended at step five, and what it refused was a file this repository's own packaging step had written twelve digits short: `46416934222` / `46416947980` at `3507034e6`
+
+**What the run said.** Both twins of `3507034` executed `app-guest-boot` for the first time and both failed the
+same way — `windows app` push `46416934222` and PR `46416947980`, each with exactly two failing steps:
+`Choose the binary by digest, not by path` and the artifact upload. Everything after the first of those — QEMU
+provisioning, the Alpine kernel, the cross-compiler, `tools/guest_image.py`, the three launches — reports
+`skipped`. `app-windows` on the same run passed with its usual sentence,
+`status passed (88 of 88 tests passed (0 skipped)) … ceiling: application-builds (E1); no guest of any kind ran
+here`, and the structure and portable halves were green. On the `build` workflow the same push filed bundle
+`3507034e6` (20 members, `e2_earned=True`, 11/11 met, `verify` exit 0) while the run as a whole ended
+`cancelled`, because the bot's own filing push landed on it mid-flight — so the bundle is evidence and the run
+conclusion is a timing accident, which is the distinction this repository keeps paying to be able to make.
+
+**The cause was arithmetic, not infrastructure.** The step re-hashes the `PC5.exe` inside the downloaded artifact
+and demands that the digest be one the packaging job recorded. It asked `app-hashes.txt` for 64 hex digits; that
+file records twelve per sibling (`(Get-FileHash …).Hash.Substring(0,12)` beside the name), which is a listing.
+The annotations prove both sides of the mismatch: the refused file is `280576` bytes at
+`37C6E6F9…EC0D5236`, and the manifest holds `37C6E6F9E5C6 PC5.exe` among `hashed siblings: 5 file(s)`. No emulator
+was ever named, so nothing about QEMU, Alpine, zig, the guest image or the application's lifecycle is
+disconfirmed by this run either: the experiment is **inconclusive**, and the failure is a *workflow defect* — a
+consumer written against a producer's file without reading the producer.
+
+**What the fix changed, and what it deliberately did not.** The tie moved to where the full digest is filed: the
+artifact's own `app-windows-evidence.json`, via `launch.sha256` and `sha256:<64>` entries in `artifacts[]`, with
+the listing cross-checked at twelve digits and the step reporting which instrument tied it. Three refusal paths
+got their own sentences. The upload step now keys off `steps.exe.conclusion != ''`, and refusals from that step
+onward append to `build/guest-boot/refusals.txt`, so the second red annotation of this run cannot recur — the job
+still fails, but it no longer shouts about missing files while the real reason sits one line above. No acceptance
+criterion was softened: the digests still have to match, and a disagreement is still fatal. Two read-back guards
+were added on the way — each run files the `backend` and `guestImageRecord` its own `settings.json` actually says,
+so a key-case slip that silently falls back to `test-backend` cannot be reported as a backend selection.
+
+**The new gate was tested against the bug.** `tests/test_ci_annotations.py::WiringTests` gained
+`test_the_guest_job_ties_the_binary_to_a_digest_the_producer_actually_records`: it reads the producer's
+`Substring(0, N)` from the packaging step and requires the consumer to compare at exactly that width while naming
+the record that carries the whole digest. Run against `git show 3507034:.github/workflows/windows-app.yml` it
+fails three ways, so it is not a description of the current file. `WiringTests` is now 14 cases and has its own
+`gates_added` entry in `record.json`, `case_names` recomputed by the gate's own regex.
+
+**Local totals.** `timeout 1400 make check` at the finished tree: `Ran 1625 tests … OK (skipped=141)`, with
+`DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) across 11 documents`,
+`PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`. The suite count is unchanged from `3507034` because
+the new case lives in a class the record did not previously enumerate; the 1625 is 1621 plus the four builder
+gates of §81.
+
+**What this section does not claim.** No guest has been started by `PC5.exe` — not by this run, which never got
+as far as naming an emulator, and not by any other. The ceiling for the shipped application is
+`application-builds (E1)`; `E2` remains the harness's at `c01ef9e`, re-derivable from the eight verify-clean
+bundles in `docs/evidence/real-guest/`; `E3` is unreached; `M23`/`M24` stay `in_progress`. `gh run download` still
+cannot reach the artifact blob host from this sandbox (`EOF` on
+`productionresultssa5.blob.core.windows.net`), so every fact above comes from the runs' annotations and the
+committed bundle, and the artifact's own contents are checked only by the steps that run inside it.
