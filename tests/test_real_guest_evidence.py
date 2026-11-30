@@ -112,7 +112,7 @@ class Fixture:
         self.version = self.guest / "qemu-version.txt"
         self.version.write_text("QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-)\n", encoding="utf-8")
         self.shutdown = self.guest / "shutdown.log"
-        self.shutdown.write_text("shutdown: guest answered its monitor and exited\n", encoding="utf-8")
+        self.shutdown.write_text("shutdown: emulator honoured its monitor and exited\n", encoding="utf-8")
         self.pgrep = self.guest / "qemu-after.txt"
         self.pgrep.write_text("", encoding="utf-8")
 
@@ -206,6 +206,33 @@ class RealGuestEvidenceTests(unittest.TestCase):
         code, record = fixture.verdict(fixture.argv())
         self.assertEqual(1, code)
         self.assertIn("emulator_ran_this_guest", [c["name"] for c in record["criteria"] if not c["met"]])
+
+    def test_an_image_that_never_named_its_build_says_that_instead_of_naming_a_placeholder(self) -> None:
+        """The hosted message that described the tool instead of the boot, and what the next reader needs.
+
+        Run `46363632540` annotated `emulator_ran_this_guest unmet: serial logs; expected
+        'unread-from-bzImage-header'`. The judgement was right — an image that cannot name its kernel build
+        cannot have its boot attributed — but the sentence invited the wrong repair, because "expected
+        <placeholder>" reads as a string-mismatch in the serial text when it is a fact about the image record.
+        The shape test in `tools/real_guest_evidence.py` keeps this honest without importing the builder's
+        spelling of "unknown", so the builder may reword its placeholder without silently changing a verdict.
+        """
+        fixture = Fixture(self.root)
+        for path in fixture.guests:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["kernel"]["version"] = "unread-from-bzImage-header"
+            path.write_text(json.dumps(data), encoding="utf-8")
+        for index, path in enumerate(fixture.serials):
+            path.write_text(serial_text(fixture.nonces[index], fixture.boot_ids[index],
+                                        with_kernel_version=False), encoding="utf-8")
+        code, record = fixture.verdict(fixture.argv())
+        self.assertEqual(1, code)
+        criterion = {c["name"]: c for c in record["criteria"]}["emulator_ran_this_guest"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("names no kernel build", criterion["evidence"],
+                      f"the evidence line has to say the image is what failed to name itself, not what the "
+                      f"builder's placeholder was: {criterion['evidence']!r}")
+        self.assertNotIn("unread-from-bzImage-header", criterion["evidence"])
 
     def test_a_log_left_by_an_earlier_run_is_refused(self) -> None:
         # no kernel version, no notice, only the marker bytes: exactly what a stale file looks like

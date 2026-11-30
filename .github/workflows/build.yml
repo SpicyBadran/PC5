@@ -551,7 +551,13 @@ jobs:
               exit 1
             fi
             ls -l "$kernel_src" | tee "$dir/kernel-source.txt"
-            sudo install -m 0644 -o "$(id -u)" -g "$(id -g)" "$kernel_src" "$dir/kernel-src" \
+            # The stage keeps the source's *name*, because that name is the evidence. Run `46363632540` filed
+            # the copy as `$dir/kernel-src`, `tools/guest_image.py` could read no version out of the header, and
+            # the record wrote the placeholder — the decider then asked whether the guest's banner contained
+            # `unread-from-bzImage-header`, and a boot that happened was called unattributable. `vmlinuz-<version>`
+            # is what the distribution calls the file, and a copy that keeps that name costs nothing.
+            kernel_name=$(basename "$kernel_src")
+            sudo install -m 0644 -o "$(id -u)" -g "$(id -g)" "$kernel_src" "$dir/$kernel_name" \
               || { echo "boot $boot: the privileged copy of $kernel_src failed; that is the exact operation the" \
                    "first run died in, and its stderr is above this line" | tee -a build/logs/real-guest.log; \
                    echo "::error::boot $boot: sudo install of the kernel copy failed"; exit 1; }
@@ -563,7 +569,7 @@ jobs:
             # `-e` ends the shell before `rc=$?` runs at all. `|| rc=$?` on the command itself is the form
             # that reports the tool's own status.
             rc=0
-            python3 tools/guest_image.py --out "$dir" --kernel "$PWD/$dir/kernel-src" 2>"$dir/build.err" \
+            python3 tools/guest_image.py --out "$dir" --kernel "$PWD/$dir/$kernel_name" 2>"$dir/build.err" \
               || rc=$?
             if [ "$rc" -ne 0 ]; then
               echo "$rc" > "$dir/build.exit"

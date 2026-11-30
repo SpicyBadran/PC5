@@ -767,6 +767,29 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **Ten of eleven criteria were met at `30a51e1`, and the two things standing between that and E2 were
+  a placeholder in a record and a monitor request nobody could hear.** The `real-guest` job at
+  `46363632540` / `46363626206` judged a real boot for the first time: the builder said nothing about
+  the payload, both boots of both twins logged a nonce-bearing completion line, and the decider's only
+  refusal was `emulator_ran_this_guest unmet: serial logs; expected 'unread-from-bzImage-header'` — a
+  sentence about this repository's own fallback, not about the guest. The version was unreadable in the
+  header and absent from the staged file's name, because the job stages `/boot/vmlinuz-*` as
+  `$dir/kernel-src`; the stage now keeps the source's name, and `kernel_identity` can also take the
+  build's name from the `modules/<version>/` directory holding a digest-identical `vmlinuz`
+  (`module-directory-digest`, with two matching versions refused back to `none` rather than settled by
+  sorting). The decider no longer quotes the placeholder: it says the image names no build. The C# half
+  was the stop — `ended=True graceful=False` on all four boots, because `system_powerdown` is the only
+  thing `RequestGracefulShutdown` ever wrote, and a distribution kernel services that ACPI event from a
+  loadable module an initramfs with no loader cannot ask for; a gate that cannot be passed is a wall, so
+  the write is now `system_powerdown\nquit\n` (guest first, so a kernel that can answer does; the
+  emulator second, because that request can always be honoured) and the detail speaks about the emulator:
+  `emulator honoured its monitor and exited`, with the other branch naming both ways an unacknowledged
+  stop happens so a guest that leaves before the request lands is not filed as a `Kill`. The shutdown
+  vocabulary is asserted by `tests/test_pc5_app_structure.py` in three files at once now, which is how the
+  counts in this record moved to 11, 12 and 26 — `test_the_record_understates_no_gate_of_its_own` failed
+  first and was right. E2 stays unearned and the ceiling is `application-builds (E1)`: nothing here has a
+  `qemu` to ask. §75 and entry 49.
+
 - **Two defects in the tooling that §74 filed, both found by CI rather than by reading: the type name,
   and a guard that read the compiler's byte layout as if it were the guest's output.** At `9dc51a9`
   `app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs:270` said `new EmulatorGuestBackend(` where the

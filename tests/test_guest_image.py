@@ -33,9 +33,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 TOOL = ROOT / "tools" / "guest_image.py"
 
 
-def run_tool(*argv: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+def run_tool(*argv: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(TOOL), *argv], capture_output=True, text=True,
-                          cwd=str(cwd or ROOT))
+                          cwd=str(cwd or ROOT), env={**os.environ, **(env or {})})
 
 
 def kernel_bytes(tag: str = "6.8.0-1003-generic") -> bytes:
@@ -143,6 +143,45 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual("none", other["kernel"]["version_source"],
                          "no header string and no version in the name is reported as `none`, which is a "
                          "fact about the input rather than a guess dressed as one")
+
+    def test_a_flavour_kernel_name_is_named_by_the_module_tree_holding_the_same_bytes(self) -> None:
+        """The case neither the header nor the file name answers, and the hosted job kept running into it.
+
+        GitHub's Ubuntu runners carry the distribution kernel as `/boot/vmlinuz-aws`: the flavour is the whole
+        name, and this fixture's zeros kernel is the hosted header — no version readable at 0x236 either. The
+        build before this one therefore recorded the placeholder, and run `46363632540` failed its attribution
+        criterion on a boot that had happened. What the package manager leaves behind answers it:
+        `modules/<version>/vmlinuz` is the copy the installer filed, so a byte-identical digest names the
+        build without any name being trusted.
+
+        Ambiguity is the other half of the case. Two module directories holding the same bytes is a tree that
+        cannot say which build this is, and the answer has to be "none" — not the version that sorts first.
+        """
+        blob = b"\x00" * 0x400  # no version field, exactly as on the runner
+        staged = self.root / "kernel-src"  # the name the CI job used to stage the copy under
+        staged.write_bytes(blob)
+        modules = self.root / "modules"
+        (modules / "7.0.0-1018-aws" / "kernel").mkdir(parents=True)
+        (modules / "7.0.0-1018-aws" / "vmlinuz").write_bytes(blob)
+
+        built = run_tool("--out", str(self.out), "--kernel", str(staged),
+                         env={"PC5_GUEST_MODULES": str(modules)})
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual("7.0.0-1018-aws", record["kernel"]["version"])
+        self.assertEqual("module-directory-digest", record["kernel"]["version_source"],
+                         "the digest is a different claim from the version field, so it gets its own source "
+                         "name rather than being recorded as if the kernel had said it")
+
+        (modules / "7.0.0-999-generic").mkdir()
+        (modules / "7.0.0-999-generic" / "vmlinuz").write_bytes(blob)
+        second = run_tool("--out", str(self.root / "g3"), "--kernel", str(staged),
+                          env={"PC5_GUEST_MODULES": str(modules)})
+        self.assertEqual(0, second.returncode, second.stdout + second.stderr)
+        other = json.loads((self.root / "g3" / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual("none", other["kernel"]["version_source"],
+                         "two matching module directories is an ambiguity, and resolving it by whichever name "
+                         "sorts first would be a guess with a digest's appearance of authority")
 
     def test_check_notices_a_kernel_that_changed_after_the_record_was_written(self) -> None:
         kernel = self.write_kernel()

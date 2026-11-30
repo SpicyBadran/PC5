@@ -1352,6 +1352,40 @@
         "observed_at_run": "2026-11-30, from `gh api …/check-runs/141657078359/annotations` (5 annotations) and both `windows app` jobs"
       },
       "why_it_is_decisive": "this is what the guard rails are for, in both directions. A refusal at build time that names the string it objected to is why the failure was readable in one annotation instead of a missing marker in a log nobody can download; and a guard whose input is a compiler's byte layout was wrong the moment it was written, in exactly the way the previous four runs' silence was wrong — a fixture that looks like the source rather than like the artifact. The lesson is filed as a fixture now: `b\"/proc\\x00missing\\x00\"` before the marker is in `test_the_collision_rule_judges_the_artifact_and_not_a_naming_style`, so the same class of scanner bug cannot return unnoticed. Nothing was earned here, and no level moved: the decider never ran"
+    },
+    {
+      "id": 46363632540,
+      "kind": "pull_request",
+      "job": 141664172213,
+      "at": "30a51e1",
+      "outcome": "the seventh hosted `real-guest` contact, and the first in which every step from builder to decider completed: both twins built the image without a refusal, booted a generic guest twice each, and the decider returned eleven criteria of which ten were `met`. Its single refusal was `emulator_ran_this_guest unmet: serial logs; expected 'unread-from-bzImage-header'`, a comparison between the guest's real banner and this repository's own placeholder for \"the version could not be read\": the job stages `/boot/vmlinuz-*` as `$dir/kernel-src`, so neither the header nor the staged name could name the build. `Failed: 1, Passed: 1, Total: 2, Duration: 20 s` per twin, with the C# failure isolated by what the decider *shares* with the case — every assertion before the stop restates a criterion returned `met`, and `exec.015` reported `ended=True graceful=False` on all four boots because `system_powerdown` was the only monitor command ever written and a distribution kernel services that ACPI event from a loadable module the initramfs cannot load. Both `windows app` twins were green in all four jobs (the compile that `CS0246` blocked at `9dc51a9`), and the `build` twin was green in `build and verify` and `UEFI boot under genuine OVMF`. The push twin `46363626206` / job `141664151702` is identical in every particular",
+      "measurements": {
+        "guest_of_any_kind_booted": true,
+        "completion_line_with_nonce_observed": true,
+        "criteria_total": 11,
+        "criteria_met": 10,
+        "criteria_unmet": [
+          "emulator_ran_this_guest"
+        ],
+        "record_placeholder_compared_against_real_banner": "unread-from-bzImage-header",
+        "staged_kernel_name": "$dir/kernel-src (mode 0600 root on the runner forces a privileged copy, and the copy's name was the loss)",
+        "stop_classification": "exec.015 `ended=True graceful=False stillAlive=False` on 4 of 4 boots; the harness's `guest answered its monitor and exited` could not be reached",
+        "decider_ran": true,
+        "windows_app_jobs": "4 of 4, both twins",
+        "build_twin_jobs": "build and verify success, UEFI boot under genuine OVMF success, real-guest failure, publish skipped",
+        "fixes_filed_locally": [
+          "the stage keeps the source file's name",
+          "kernel_identity can name the build from a digest-identical modules/<version>/vmlinuz, recorded as module-directory-digest, ambiguity refused",
+          "the decider reports an unnamed image instead of reciting the producer's placeholder",
+          "the monitor is asked for the guest's power-down and then for the emulator's `quit`, in one write",
+          "the shutdown detail speaks about the emulator, and its unacknowledged branch names a self-exit as well as a Kill"
+        ],
+        "gates_moved": "11, 12 and 26 cases in the three touched Python gates, noticed by test_the_record_understates_no_gate_of_its_own before anything was filed",
+        "ceiling_filed": "application-builds (E1)",
+        "local_after_fix": "`Ran 1581 tests in 121.335 s`, `OK (skipped=141)`, over the tree as filed (the pass covering the code before the three documents were written measured 119.277 s)",
+        "observed_at_run": "2026-11-30, from both twins' `real-guest` annotations (check-runs `141664172213`, `141664151702`) and `actions/runs/46363632540/jobs`"
+      },
+      "why_it_is_decisive": "the boot stopped being a claim and became an artifact: the three rules §74 filed to keep a progress message from earning a level — one nonce per boot, a notice that precedes its completion by byte offset, and a backend that may only quote a completion line — all held on hardware, twice, on each twin. What is left is two sentences this repository wrote about itself: a record that named its kernel with a placeholder, and a shutdown request that could only be honoured by a kernel the initramfs does not have. Both are the same error one layer apart, and it is the error the whole apparatus exists to catch — a check whose input is the tool's own spelling rather than the thing under test. Neither fix can be exercised here (no `qemu` on this host), so they are predictions until the next contact, and no level moved at this one: E2 needs the decider at exit 0 and the harness green in the same run"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -1981,7 +2015,7 @@
     },
     {
       "gate": "tests/test_pc5_app_structure.py::GuestEvidenceTests",
-      "cases": 10,
+      "cases": 11,
       "case_names": [
         "test_a_ps5_image_through_this_backend_is_refused_not_promoted",
         "test_a_stop_names_which_kind_of_stop_it_was",
@@ -1992,6 +2026,7 @@
         "test_the_ladder_words_and_the_code_sentence_still_match",
         "test_the_promotion_rule_lives_in_exactly_one_place",
         "test_the_shipped_app_checks_the_ceiling_and_the_earned_level",
+        "test_the_shutdown_vocabulary_is_not_filed_twice",
         "test_the_test_backend_earns_less_than_it_is_capped_at"
       ],
       "host": "python3, no .NET — the same constraint that made the hosted run the only compiler",
@@ -1999,7 +2034,7 @@
     },
     {
       "gate": "tests/test_real_guest_evidence.py::RealGuestEvidenceTests",
-      "cases": 25,
+      "cases": 26,
       "case_names": [
         "test_a_backend_log_without_a_logged_pid_is_refused",
         "test_a_boot_id_leaked_into_the_provisioning_log_is_refused",
@@ -2018,6 +2053,7 @@
         "test_a_stop_that_was_not_classified_is_refused",
         "test_a_surviving_emulator_is_refused",
         "test_an_emulator_started_by_a_shell_step_instead_of_the_backend_is_refused",
+        "test_an_image_that_never_named_its_build_says_that_instead_of_naming_a_placeholder",
         "test_an_image_that_no_longer_matches_its_record_is_refused",
         "test_mismatched_serial_and_nonce_counts_is_a_usage_error",
         "test_reusing_one_nonce_across_two_boots_is_refused",
@@ -2032,9 +2068,10 @@
     },
     {
       "gate": "tests/test_guest_image.py::GuestImageTests",
-      "cases": 11,
+      "cases": 12,
       "case_names": [
         "test_a_build_end_to_end_records_the_bytes_it_actually_wrapped",
+        "test_a_flavour_kernel_name_is_named_by_the_module_tree_holding_the_same_bytes",
         "test_a_host_with_no_kernel_at_all_is_not_tested_rather_than_failed",
         "test_a_kernel_that_cannot_be_read_is_not_reported_as_absent",
         "test_a_kernel_whose_header_lacks_the_field_falls_back_to_a_named_source",

@@ -242,8 +242,14 @@ def initramfs_bytes(nonce: str, init_binary: Path) -> bytes:
     return cpio_newc(entries)
 
 
-def kernel_identity(path: Path, name_source: "Path | None" = None) -> "tuple[str, str]":
-    """The version string and *where it came from*: `bzImage-header@0x236` or `filename`.
+UNNAMED_VERSION = "unread-from-bzImage-header"
+MODULES_ROOT = Path("/usr/lib/modules")
+
+
+def kernel_identity(path: Path, name_source: "Path | None" = None,
+                    modules_root: "Path | None" = None) -> "tuple[str, str]":
+    """The version string and *where it came from*: `bzImage-header@0x236`, `filename`, or
+    `module-directory-digest`.
 
     The header is the better source and the filename the usable one, and the difference shows up only in the
     failure case: a distribution kernel built without the version field in its 32-bit boot protocol header would
@@ -253,6 +259,12 @@ def kernel_identity(path: Path, name_source: "Path | None" = None) -> "tuple[str
     weaker evidence, and the record says so, rather than preferring it silently or omitting it. The name is
     taken from `name_source` when given, because the copy in the build directory is called `guest-kernel` and
     carries nothing worth reading: the file a reader can go and look at is the one in `/boot`.
+
+    A flavour name is the case neither rule reaches, and run `46363632540` is what it costs: the hosted
+    runner's kernel is `/boot/vmlinuz-aws`, whose stem is `aws`. There the third rule applies, because the
+    package manager leaves the *same bytes* under `modules/<version>/`, and a digest match names the build
+    without reading a name. It is still recorded as its own source, since "byte-identical to the copy the
+    installer filed under this version" is a different claim from "the version field said so".
     """
     header = kernel_version(path)
     if header:
@@ -261,7 +273,40 @@ def kernel_identity(path: Path, name_source: "Path | None" = None) -> "tuple[str
     stem = name[len("vmlinuz-"):] if name.startswith("vmlinuz-") else name
     if re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", stem):
         return stem, "filename"
-    return "unread-from-bzImage-header", "none"
+    named = version_from_module_directory(path, modules_root or MODULES_ROOT)
+    if named:
+        return named, "module-directory-digest"
+    return UNNAMED_VERSION, "none"
+
+
+def version_from_module_directory(path: Path, modules_root: Path) -> "str | None":
+    """Which build this file is, from the module tree that holds a byte-identical copy of it.
+
+    Returns None rather than a near miss: one matching version directory, in the `N.N.N` shape the attribution
+    criterion can compare against a banner, is a fact; two directories holding the same bytes is an ambiguity,
+    and resolving it by whichever name sorts first would be a guess wearing the digest's authority.
+    """
+    try:
+        wanted = sha256_file(path)
+    except OSError:
+        return None
+    try:
+        versions = sorted(p.name for p in modules_root.iterdir() if p.is_dir())
+    except OSError:
+        return None
+    found = []
+    for name in versions:
+        for image in ("vmlinuz", "bzImage"):
+            candidate = modules_root / name / image
+            try:
+                if candidate.is_file() and sha256_file(candidate) == wanted:
+                    found.append(name)
+                    break
+            except OSError:
+                continue  # a dangling `bzImage` symlink is common and says nothing
+    if len(found) == 1 and re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", found[0]):
+        return found[0]
+    return None
 
 
 def find_kernel(explicit: str | None) -> Path | None:
@@ -306,8 +351,11 @@ def kernel_version(path: Path) -> "str | None":
     except OSError:
         # Only ever reached through a path the caller was allowed to read, so a failure here is a race with a
         # mount or a permission change rather than a mistake in the record; say which, and let the digest
-        # check carry the refusal if the file is really gone.
-        return "unread-from-bzImage-header"
+        # check carry the refusal if the file is really gone. `None` and not the placeholder: this function
+        # reports what the header says, and a header that could not be opened says nothing — `kernel_identity`
+        # is where the fallbacks live, and returning a string here would let a failed read claim the source
+        # `bzImage-header@0x236`.
+        return None
     # The field is NUL-terminated, and the bytes after it are whatever the builder left: `[^ ]{0,32}` happily
     # swallowed the padding, so a *real* bzImage recorded a version string ending in NUL bytes. The CI verdict
     # asks whether the recorded version appears in the guest's serial output, and a string carrying NULs never
@@ -428,6 +476,14 @@ def build(args: argparse.Namespace) -> int:
     gzipped = out / "guest-initramfs.cpio.gz"
     gzipped.write_bytes(gzip.compress(raw, mtime=0))
 
+    # Once, not once per field: the digest fallback reads a whole kernel image, and a record whose version and
+    # version source came from two calls could disagree with each other if the tree moved between them.
+    # `PC5_GUEST_MODULES` names the module tree to look in, which is how `tests/test_guest_image.py` exercises
+    # the fallback without a distribution kernel and is the same seam the CI job would use on an image whose
+    # modules live elsewhere; an empty value means the default, not a refusal to look.
+    modules = Path(os.environ.get("PC5_GUEST_MODULES") or MODULES_ROOT)
+    identity = kernel_identity(copied, kernel, modules)
+
     evidence = {
         "experiment": "EXP-BG",
         "purpose": "the generic guest image the production emulator backend runs, and its identity",
@@ -443,8 +499,8 @@ def build(args: argparse.Namespace) -> int:
             "path": str(copied),
             "bytes": copied.stat().st_size,
             "sha256": sha256_file(copied),
-            "version": kernel_identity(copied, kernel)[0],
-            "version_source": kernel_identity(copied, kernel)[1],
+            "version": identity[0],
+            "version_source": identity[1],
             "version_from": str(kernel),
             "kind": "GenericGuest",
             "origin": (

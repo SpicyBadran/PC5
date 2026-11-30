@@ -6110,3 +6110,99 @@ as the fixture the first version did not have. The mutation still bites: a stub 
 `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` is refused with exit 2 and leaves no archive and no record. Two lessons in
 one line: a guard that reads a binary must model the toolchain's layout, not the source's; and a name in a comment
 is not a name in a compiler.
+
+## 75. The guard went silent, the boot was real, and ten of eleven criteria were met: `46363632540` / `46363626206` at `30a51e1`
+
+**Commands:** the annotations of both `real-guest` twins and both `build` twins at `30a51e1`, read with
+`gh api "repos/SpicyBadran/pc5/check-runs/141664172213/annotations?per_page=50"` (and `141664151702`, the push
+twin) plus `gh api repos/SpicyBadran/pc5/actions/runs/46363632540/jobs`; then locally
+`python3 tools/guest_image.py --self-test`, the three guest-tool modules under `unittest`, and `make check`.
+
+**Result, from the runner: §74's two repairs both landed, and the `real-guest` job is red for the first time in
+this experiment for reasons that are not its own.** Four jobs per twin, all four green on `windows app` — which is
+the compile that the `CS0246` at `9dc51a9` blocked, so the two new `[Fact]`s exist and run. On the `build` twin,
+`build and verify` and `UEFI boot under genuine OVMF` are `completed success`, `publish release assets` skipped as
+it always is on a non-tag, and one job fails:
+
+```
+build and verify            completed success
+UEFI boot under genuine OVMF completed success
+Real emulator guest integration completed failure
+publish release assets       completed skipped
+```
+
+That failing job is now red *after* judging rather than before it. The builder accepted the payload — the guard
+§74 repaired said nothing, because the payload it scanned had nothing to say — the guest booted, and
+`tools/real_guest_evidence.py` ran and produced eleven verdicts, ten of which are `met`:
+
+```
+real-guest criterion `emulator_ran_this_guest` unmet: serial logs; expected 'unread-from-bzImage-header'
+E2 not earned; 1 of 11 criteria unmet, first: the serial output does not carry the version string recorded in
+the guest image, so the boot cannot be attributed to the image this run built
+Failed!  - Failed: 1, Passed: 1, Skipped: 0, Total: 2, Duration: 20 s - PC5.Core.RealGuest.Tests.dll (net8.0)
+boot 1 backend: … INFO  [exec.015] guest process 4869 ended=True graceful=False stillAlive=False
+```
+
+**What ten met criteria establish, and what the annotation cannot.** The met half of that block is not filler:
+`marker_lines` pairs one nonce per boot, `guest_userspace_reached_the_payload` compares the notice's byte offset
+against the completion's, and `production_backend_observed_it` passes only when the text quoted after
+`completion observed:` is a completion line carrying that boot's nonce. All three hold, on hardware, for both
+boots of both twins — so the boot is now an artifact-backed fact rather than a narration, which is the thing §72
+through §74 were spending their contacts to obtain. The annotation does *not* say which line of the C# case
+failed; it says only `Assert.Contains() Failure: Sub-string not found`, and this job's reporter quotes the first
+line of the failure and no more. What pins it down is the criterion list: every `Assert.Contains` in
+`ARealGenericGuestBootsThroughTheProductionBackendAndEarnsTheGenericGuestLevel` before the stop restates a
+judgement the decider made green (the nonce in the observed line, the marker prefix, the `bootid=` shape), and the
+one assertion the decider does not share is the one about how the emulator was stopped. `exec.015` is its
+explanation, on all four boots: `graceful=False`.
+
+**Two causes, both fixed locally, and neither of them is the guest's.**
+
+1. **Attribution, which was a naming defect in the job.** The record's `kernel.version` is what criterion 2
+   compares against the guest's banner, and the record held the placeholder. The chain is short: the `real-guest`
+   job stages the distribution kernel as `$dir/kernel-src` because `/boot/vmlinuz-*` is mode `0600` root on
+   Ubuntu runners, `tools/guest_image.py` reads the version from the file it was handed, this kernel has nothing
+   readable at `0x236`, and a file called `kernel-src` has no version in its name either. So the decider asked
+   whether the guest's serial output contained `unread-from-bzImage-header`, and a guest printing its own correct
+   banner failed. Three changes: the stage now keeps the source's name (`vmlinuz-<version>` is what the
+   distribution calls it, and a copy that keeps that name costs nothing); `kernel_identity` gained a third
+   derivation for names that say nothing, because a name is a weaker claim than a byte-for-byte identity — the
+   build is named by the `modules/<version>/` directory holding a digest-identical `vmlinuz`, recorded as
+   `module-directory-digest`, with an ambiguous tree (two versions, same bytes) refused back to `none` rather
+   than resolved by whichever name sorts first; and the decider stops quoting the placeholder at its reader,
+   saying instead *"the guest image names no kernel build to attribute a boot to"*, because an evidence line that
+   reads as a string mismatch invites a repair to the serial text when the fault is in the record.
+2. **The stop, which was a gate that could not be passed.** `ProcessGuestProcess.RequestGracefulShutdown` wrote
+   exactly one monitor command, `system_powerdown`. On `-machine q35` that raises an ACPI power-button event, and
+   servicing it is the kernel's button driver — which a distribution kernel ships as a *loadable module*, while
+   this initramfs has no modules and no loader, and `/init` idles in `pause()`. Nothing could answer, the
+   20 s wait expired, the backend killed, and `ShutdownWasGraceful` returned `false`: a truthful report of an
+   unacknowledged stop, and the harness refused exactly what it was written to refuse. The claim worth keeping is
+   the one §22 and `tests/test_pc5_app_structure.py` pin — a kill is never narrated as a graceful stop, and
+   graceful is derived from what the process reported — and it does not need the emulator to be asked something it
+   cannot do. The request is now two lines in one write, `system_powerdown\nquit\n`: the guest is asked first, so
+   a kernel that *can* power itself off still does, and `quit` is the request that can always be honoured. The
+   clauses were reworded to be about the emulator (`emulator honoured its monitor and exited`) because that is the
+   thing that is actually known here, and the unacknowledged branch names both ways it happens —
+   `the monitor never answered; the process ended by Kill or on its own` — so the better outcome, a guest that
+   exited before the request landed, cannot be filed as a `Kill` it never got.
+
+**The gates moved with the wording, because that is what they are for.** The shutdown vocabulary is asserted in
+three files — the backend's clause, the harness's `Assert.Contains`, and this repository's own structure gate —
+and the second of those used to be free to drift. `test_the_shutdown_vocabulary_is_not_filed_twice` now reads the
+clause out of `EmulatorGuestBackend.cs` and requires that exact sentence in the real-guest case, and
+`test_a_stop_names_which_kind_of_stop_it_was` reads the monitor request out of `GuestProcess.cs` and asserts its
+two lines and their order. The recorded case counts in `docs/evidence/2026-11-29-app-launch/record.json` moved
+with the three cases this section adds (10→11, 11→12, 25→26), which is the ledger noticing rather than being
+tidied: `test_the_record_understates_no_gate_of_its_own` failed first, and it was right.
+
+**Not claimed.** E2 is unearned and the ceiling is unchanged at `application-builds (E1)`; `MaximumEvidenceLevel`
+still declares `GenericGuest` and nothing in this cycle promoted anything, because promotion needs the decider at
+exit 0 *and* the harness green in the same hosted contact, and neither of today's two fixes can be exercised
+here: this host has no `qemu`, so whether a monitor answers `quit` and whether the runner's `/usr/lib/modules`
+digests match are both facts the next contact will report. `docs/TEST_RESULTS.md` §74's older prose keeps its
+`Emulator*` spellings where it is quoting what was filed at the time. Local, over the tree as committed:
+`Ran 1581 tests in 121.335 s`, `OK (skipped=141)`, `DOCS OK`, `CITATIONS OK`, `BRAND OK`,
+`make check: suite and all gates passed`. Two lessons in one line: a criterion that compares a real string against
+a placeholder is a criterion about the tool, not about the boot; and a stop request has to be one the thing being
+stopped is able to hear.

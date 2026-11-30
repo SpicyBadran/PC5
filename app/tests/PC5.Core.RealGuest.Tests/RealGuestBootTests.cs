@@ -94,9 +94,15 @@ public sealed class RealGuestBootTests
         Assert.Equal(ExecutionState.Stopped, stopped.State);
         Assert.False(backend.SuspectedOrphan,
             "an emulator left running on a shared runner is an orphan, and the level drops because of it");
-        // A real QEMU with `-monitor stdio` answers `quit`, so this is the one shutdown path allowed to be
-        // called graceful — and the detail says so in the process's own words rather than the backend's.
-        Assert.Contains("guest answered its monitor and exited", stopped.Detail, StringComparison.Ordinal);
+        // The stop has to be the emulator answering its monitor, and the detail is the process's own words
+        // rather than the backend's. Two hosted contacts — runs `46361381311` and `46363632540` — failed
+        // *this* line while the guest had booted, completed and idled correctly: the backend asked only for
+        // `system_powerdown`, an ACPI event a distribution kernel services through a driver the initramfs has
+        // no way to load, so nothing answered and the 20 s wait ended in a Kill. `IGuestProcess` now asks for
+        // the power-down *and* for the emulator's own `quit`, and the sentence below is what the process
+        // reports when either one is honoured — which keeps the assertion the project wants (a stop bought with
+        // a Kill is never called graceful) without also demanding that a bare kernel grow an ACPI handler.
+        Assert.Contains("emulator honoured its monitor and exited", stopped.Detail, StringComparison.Ordinal);
         // After the stop, the status is E1 again: the level describes what is running now, and the evidence of
         // what ran is kept separately, in the completion record and in the serial log.
         Assert.Equal(EvidenceLevel.ApplicationBuilds, stopped.Level);

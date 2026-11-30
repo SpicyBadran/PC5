@@ -170,6 +170,14 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     ))
 
     kernel_version = str(guest.get("kernel", {}).get("version", ""))
+    # Shape, not the producer's spelling of "unknown". Run `46363632540` had the image record the placeholder
+    # `unread-from-bzImage-header` (the hosted runner's kernel is `/boot/vmlinuz-aws`: no version in the name,
+    # none readable in the header), and the criterion then asked whether the guest's banner contained that
+    # placeholder. It did not, so the line was `unmet` — the right verdict for the wrong reason, since six of
+    # the eleven criteria were `met` on a boot that happened. Testing the *shape* rather than comparing against
+    # a sentinel keeps this file reading artifacts only, and says which of the two things is missing: a boot
+    # that printed a different build, or an image that never named its own.
+    kernel_named = re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", kernel_version) is not None
     host_boot_id = str(guest.get("host", {}).get("boot_id", "unread"))
     image_kind = str(guest.get("kernel", {}).get("kind", ""))
 
@@ -202,7 +210,8 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         "emulator_ran_this_guest",
         version_seen,
         f"the recorded kernel version {kernel_version!r} appears in every serial log" if version_seen
-        else f"serial logs; expected {kernel_version!r}",
+        else ("the guest image names no kernel build to attribute a boot to, so no serial text can be "
+              "matched against it" if not kernel_named else f"serial logs; expected {kernel_version!r}"),
         "the serial output does not carry the version string recorded in the guest image, so the boot "
         "cannot be attributed to the image this run built",
     ))

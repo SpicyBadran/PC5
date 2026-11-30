@@ -1845,14 +1845,43 @@ class GuestEvidenceTests(unittest.TestCase):
         backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
         for clause in (
             "still alive after Kill, orphan suspected",
-            "guest answered its monitor and exited",
-            "terminated by Kill, no monitor acknowledged it",
+            "emulator honoured its monitor and exited",
+            "the monitor never answered; the process ended by Kill or on its own",
         ):
             self.assertIn(clause, backend,
                           f"the status detail has to be able to say `{clause}`: a kill described as a "
                           "graceful stop is the same class of error as a workload described as a guest")
         self.assertIn("stopAcknowledged = process.ShutdownWasGraceful && !orphanSuspected", backend,
                       "graceful is derived from what the process reported, never from what the backend attempted")
+        # The other half of the same rule, one file down: what the process *asks*. The wording above came out
+        # of a hosted finding — runs `46361381311` and `46363632540` failed the real-guest case on `graceful`
+        # for eight boots in a row, all of them healthy, because `system_powerdown` is the only thing ever
+        # written and a distribution kernel answers it through an ACPI button driver that lives in a module
+        # the initramfs cannot load. A request that cannot be honoured is not a shutdown policy.
+        process = self._read(Path("Execution") / "GuestProcess.cs")
+        request = re.search(r'StandardInput\.Write\("([^"]+)"\)', process)
+        self.assertIsNotNone(request, "the graceful shutdown request is no longer one literal write")
+        # The C# source spells its escapes, and this gate reads the source: the delimiter here is the two
+        # characters a C reader sees, not the byte the compiled program sends.
+        lines = re.split(r"\\n", request.group(1))
+        self.assertEqual(["system_powerdown", "quit", ""], lines,
+                         "the monitor is asked for the guest's own power-down first and for the emulator's "
+                         f"`quit` second, in that order, in one write; the request read is {lines}")
+
+    def test_the_shutdown_vocabulary_is_not_filed_twice(self):
+        """The phrases a stop is described with are asserted by the C# case *and* by this gate's clauses.
+
+        Both lists were written from the same backend string, which means a rewording that updates only one of
+        them goes green locally and red on the runner — the failure shape this file exists to prevent. Pinning
+        the harness's own `Assert.Contains` against the backend's clause makes the two edit together or not at
+        all, and it is cheap because both are literals.
+        """
+        backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
+        harness = APP / "tests" / "PC5.Core.RealGuest.Tests" / "RealGuestBootTests.cs"
+        phrase = re.search(r'stopAcknowledged \? "([^"]+)"', backend)
+        self.assertIsNotNone(phrase, "the graceful clause of the shutdown detail is no longer a literal")
+        self.assertIn(f'Assert.Contains("{phrase.group(1)}", stopped.Detail', harness.read_text(encoding="utf-8"),
+                      "the real-guest case asserts a different sentence from the one the backend writes")
 
     def test_the_ladder_words_and_the_code_sentence_still_match(self):
         vision = (REPO / "docs" / "PRODUCT_VISION.md").read_text(encoding="utf-8")

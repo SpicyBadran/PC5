@@ -106,7 +106,7 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
     private bool orphanSuspected;
 
     /// <summary>Set only from what the guest process itself reported during <see cref="StopAsync"/>: a
-    /// graceful stop is one the guest's own monitor acknowledged, never one the backend merely attempted.</summary>
+    /// graceful stop is one the emulator's monitor answered, never one the backend merely attempted.</summary>
     private bool stopAcknowledged;
 
     private int stoppedProcessId = -1;
@@ -407,8 +407,11 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
 
             orphanSuspected = process.Alive || !ended;
             // `ShutdownWasGraceful` is derived inside the process from "the monitor write landed and the
-            // guest then went away on its own", so an unacknowledged kill can never be described here as a
-            // graceful stop. The detail below repeats those words rather than inventing new ones.
+            // process then went away without being killed", so an unacknowledged kill can never be described
+            // here as a graceful stop. The detail below repeats those words rather than inventing new ones,
+            // and it is deliberately about the *emulator*: a guest that powered itself off in answer to the
+            // first line of the request and an emulator that obeyed the second are two different events, and
+            // this backend can only tell that the monitor answered and that nothing had to be killed.
             stopAcknowledged = process.ShutdownWasGraceful && !orphanSuspected;
             stoppedProcessId = process.ProcessId;
             log?.Info(
@@ -441,11 +444,15 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             : EvidenceLevel.ApplicationBuilds;
 
         // Three ways a stop can be described, and a reader must be able to tell them apart from the
-        // words alone: the orphan names itself, a clean stop names the guest's own acknowledgement, and
-        // a kill is named a kill. The pid is the one recorded while the process was still held.
+        // words alone: the orphan names itself, a clean stop names the monitor that answered it, and anything
+        // else names what the backend actually did rather than what it hoped. The third clause has to cover
+        // the two ways an unacknowledged stop happens — a Kill, and a guest that exited before the request
+        // landed — because a sentence that claims only the first would be false about the second, and the
+        // whole point of this string is that it is the process's own account. The pid is the one recorded
+        // while the process was still held.
         var shutdown = orphanSuspected
             ? $"pid {stoppedProcessId} still alive after Kill, orphan suspected"
-            : stopAcknowledged ? "guest answered its monitor and exited" : "terminated by Kill, no monitor acknowledged it";
+            : stopAcknowledged ? "emulator honoured its monitor and exited" : "the monitor never answered; the process ended by Kill or on its own";
 
         var detail =
             $"emulator {emulatorVersion ?? "version unread"}; image {Shorten(image?.Sha256 ?? "none")}… as {kind}; "

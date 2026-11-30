@@ -1562,6 +1562,65 @@ The gate was run again over this filed tree and measured `Ran 1578 tests in 124.
 `OK (skipped=141)`, every gate green.
 No level moved: the decider did not run, so nothing here is evidence about E2 either way.
 
+## Entry 49 — the boot was real and ten of eleven criteria were met; what is left is a name and a monitor: `46363632540` / `46363626206` at `30a51e1`
+
+**What ran.** Both `real-guest` twins built an image, booted a generic guest twice each, and were judged. That is
+the first contact in this experiment in which every step from the builder to the decider completed and the verdict
+was a *judgement* rather than an absence: `real-guest.log` carried eleven criteria and one refusal,
+`Failed: 1, Passed: 1, Skipped: 0, Total: 2, Duration: 20 s` came from the two real-guest cases running against a
+live emulator, and the `build` twin was otherwise green — `build and verify` and `UEFI boot under genuine OVMF`
+both `completed success`, `publish release assets` skipped as it is on any non-tag. Both `windows app` twins were
+green in all four jobs, which is where the two `[Fact]`s added at `9dc51a9` finally executed.
+
+**What the ten met criteria mean, stated exactly.** `marker_lines` held one nonce per boot and the nonces were
+distinct; `guest_userspace_reached_the_payload` compared byte offsets and found the notice before the completion;
+`production_backend_observed_it` accepted the backend's `completion observed:` line only because that line quoted
+a completion carrying the boot's own nonce. Those are the three rules §74 filed as the ones a progress message
+used to be able to satisfy, and they are now demonstrated on hardware. The C# annotation truncates a failure to its
+first line, so the criterion list — not the annotation — is what localises the failing assertion: every
+`Assert.Contains` in the positive case before the stop restates a judgement the decider returned as `met`, and the
+one assertion it does not share is the sentence about how the emulator was stopped, which `exec.015` explains
+(`ended=True graceful=False` on all four boots).
+
+**The unmet criterion was this repository naming itself, not the guest.**
+
+```
+real-guest criterion `emulator_ran_this_guest` unmet: serial logs; expected 'unread-from-bzImage-header'
+```
+
+The job stages the distribution kernel as `$dir/kernel-src`, because `/boot/vmlinuz-*` is mode `0600` root on an
+Ubuntu runner; `tools/guest_image.py` reads the version from the file it is handed, this kernel keeps nothing
+readable at `0x236`, and `kernel-src` carries no version in its name — so the record filed a placeholder and the
+attribution test compared a real banner against it. Three changes, all local: the stage keeps the source's name;
+`kernel_identity` gained a third derivation, the `modules/<version>/` directory holding a digest-identical
+`vmlinuz`, recorded as `module-directory-digest` and refused back to `none` when two versions match, because
+settling an ambiguity by sort order is a guess with a digest's appearance of authority; and the decider says
+*"the guest image names no kernel build to attribute a boot to"* instead of reciting a sentinel that reads as a
+mismatch in the guest's own text.
+
+**And the stop was a gate nobody could pass.** `RequestGracefulShutdown` wrote one monitor command,
+`system_powerdown`, which on `-machine q35` raises an ACPI power-button event a distribution kernel services from a
+*loadable module* — and this initramfs has no modules and no loader, while `/init` correctly idles in `pause()`.
+Nothing could answer, the 20 s wait expired, the backend killed, and `ShutdownWasGraceful` reported the truth. The
+claim worth keeping is that a kill is never narrated as a graceful stop, and it does not need the emulator to be
+asked something it cannot hear: the write is now `system_powerdown\nquit\n`, and the detail speaks about the
+emulator (`emulator honoured its monitor and exited`), with the unacknowledged branch naming both ways it happens
+so a guest that left before the request landed is not filed as a `Kill`.
+
+**Fixes, with their evidence.** `tests/test_pc5_app_structure.py` reads the monitor request out of
+`GuestProcess.cs` (both lines, in that order) and reads the graceful clause out of `EmulatorGuestBackend.cs` and
+requires the same sentence in the harness's `Assert.Contains`, which is the third file that used to be free to
+drift; `test_a_flavour_kernel_name_is_named_by_the_module_tree_holding_the_same_bytes` builds both the digest match
+and the ambiguous tree, and `test_an_image_that_never_named_its_build_says_that_instead_of_naming_a_placeholder`
+pins the wording change in the decider. The record's `gates_added` counts moved to 11, 12 and 26 because
+`test_the_record_understates_no_gate_of_its_own` noticed the new cases first and was right. Locally, over this
+filed tree: `Ran 1581 tests in 121.335 s`, `OK (skipped=141)`, every gate green — the pass covering the code,
+before these three documents were written, measured 119.277 s for the same 1581 cases.
+
+No level moved. E2 needs the decider at exit 0 *and* the harness green in the same hosted contact, and this host
+has no `qemu` to ask whether a monitor answers `quit`, so both repairs are predictions until the next contact:
+`application-builds (E1)`, and no PS5 code was touched.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1585,4 +1644,4 @@ No level moved: the decider did not run, so nothing here is evidence about E2 ei
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-32 PR runs and 16 push twins, 48 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+33 PR runs and 16 push twins, 49 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.

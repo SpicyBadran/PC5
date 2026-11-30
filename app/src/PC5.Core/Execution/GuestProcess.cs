@@ -41,8 +41,8 @@ public interface IGuestProcess : IDisposable
     /// <summary>True if the process ended inside the timeout.</summary>
     Task<bool> WaitExitAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
 
-    /// <summary>Ask the guest to power down through the monitor. A no-op when no monitor is wired,
-    /// so that a kill can never be described as a graceful shutdown.</summary>
+    /// <summary>Ask for a shutdown through the monitor — the guest first, then the emulator. A no-op when no
+    /// monitor is wired, so that a kill can never be described as a graceful shutdown.</summary>
     void RequestGracefulShutdown();
 
     void Kill();
@@ -214,11 +214,23 @@ internal sealed class ProcessGuestProcess : IGuestProcess
 
         try
         {
-            process.StandardInput.Write("system_powerdown\n");
+            // Two requests, in this order, because they answer two different questions and only one of them is
+            // always available. `system_powerdown` asks the *guest* to power itself off, which is the better
+            // outcome: an emulator that is told to stop and a guest that walks out are not the same event, and
+            // when the guest can do the second the words below record it. `quit` asks the *emulator*, and it is
+            // the request that can be relied on. Runs `46361381311` and `46363632540` are the reason the second
+            // line is here: eight boots between them, every one ending `graceful=False`, because
+            // `system_powerdown` alone reaches a distribution kernel whose ACPI button driver is a loadable
+            // module and an initramfs with no modules and no loader cannot ask for it. A stop the guest cannot
+            // honour is not a gate but a wall, and the claim this file defends — that a kill is never narrated
+            // as a graceful stop — holds whichever of the two lines the emulator answers.
+            process.StandardInput.Write("system_powerdown\nquit\n");
             process.StandardInput.Flush();
 
             // Only after the words left the process: a shutdown that was never delivered has to read
-            // as the kill it turned into, not as a graceful one that failed to be recorded.
+            // as the kill it turned into, not as a graceful one that failed to be recorded. Both lines go
+            // out in one write for the same reason — half a request that lands is not a shutdown attempt
+            // the process can be credited with answering.
             graceRequested = true;
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException)
