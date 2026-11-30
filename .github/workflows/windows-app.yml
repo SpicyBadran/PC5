@@ -2249,6 +2249,24 @@ jobs:
             Say "$($r.name): backend as read back from its own settings file is '$($r.backend_read_back)', " +
                 "image record '$($r.record_read_back)'"
             Say "$($r.name): pid=$($r.pid) exit=$($r.exit) timed_out=$($r.timed_out) serial-frames=$($r.frames) verdict-line=$line"
+            # The outcome word is not the reason. `guest-lifecycle-completed` is the one PC5 files when the lifecycle
+            # ended short of its pass line, and runs 46512416530 / 46512428130 left a reader with nothing but that
+            # word plus nine refusals to triangulate from, because the file holding the application's own preceding
+            # lines -- the named refusal notices `EmulatorGuestBackend` writes before it stops -- is an artifact, and
+            # an artifact lives on a blob host a sandbox without that egress cannot reach. So the leg's last words are
+            # filed here too, in ONE bounded notice per failed leg rather than one per line: GitHub shows the first ten
+            # annotations of a check run, and a wall of tails would bury the refusals that carry this step's verdict.
+            if (-not $line -or $line -notmatch 'pc5\.guestboot\.result ok') {
+              $tail = @('' + $r.log -split "`r?`n" | Where-Object { $_ -match 'guestboot|guestsession|ERROR' } |
+                Select-Object -Last 8 | ForEach-Object { if ($_.Length -gt 220) { $_.Substring(0, 220) } else { $_ } })
+              if ($tail.Count -eq 0) {
+                Say "$($r.name): its own log under this PC5_HOME holds no guestboot, guestsession or ERROR line at " +
+                    "all, so the application reached no refusal notice either -- which is a different fact from a " +
+                    "refusal that was written and not read" -Bad
+              } else {
+                Say "$($r.name) log tail ($($tail.Count) line(s), oldest first): $($tail -join ' ⏎ ')" -Bad
+              }
+            }
             if (-not $line) {
               # An empty log is not silence from PC5; it is this step failing to find PC5. Run `46240557562`
               # learned the difference the hard way, so the absence is reported as its own defect.

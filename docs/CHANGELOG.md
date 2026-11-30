@@ -974,8 +974,13 @@ commit id is quoted for them because the commit that files them is the first thi
   §93's retraction is filed in the same commit: the doubled backslash §93 blamed the pre-fix pattern for was never in
   the file (`git show 4d513ab` line 2052 carries one backslash and a working escape class), so the invented width was
   the only defect there — the assertion stays as a rule for the next editor, and the record of what was inferred rather
-  than read is the part that goes. `LaunchEvidenceTests` is 34 cases, `GuestImageTests` 22, `WiringTests` 16, every
-  figure from the gate that recomputes them. Nothing about the ceiling moved: no guest booted, no marker was observed,
+  than read is the part that goes. `LaunchEvidenceTests`
+  is 35 cases, `GuestImageTests` 22, `WiringTests` 16, every
+  figure from the gate that recomputes them. Filed one commit later in the same cycle: the launch step also prints each
+  failed leg's last eight `pc5.log` lines as one bounded annotation — per leg, conditional on the verdict, never added
+  to the failures — because the reason behind `guest-lifecycle-completed` is otherwise reachable only through an
+  artifact host a sandbox cannot reach. `GuestImageTests` is 22 and `WiringTests` 16, every figure above recomputed.
+  Nothing about the ceiling moved: no guest booted, no marker was observed,
   `PC5.exe` stays `application-builds (E1)`, and a green `app-guest-boot` would not grant the app `E2` by itself.
 
 - **A step that reads a builder's output has to read it, not predict it: the image step's invented nonce width,

@@ -7453,12 +7453,26 @@ through its annotations. Whatever the next change is, it has to be one this repo
 **Ceiling.** No guest booted, no marker was observed, no session record exists, and the two negative controls have not
 yet had their chance to be meaningful — a refusal control that exits `4` for the wrong reason proves nothing about
 refusal design. `PC5.exe` stays `application-builds (E1)`; the harness's `E2` is untouched at `c01ef9e` and still
-re-derivable from the 20 verify-clean bundles. Phase 2 — `initramfs.sha256` verified at handover and the exact-nonce
+re-derivable from the 21 verify-clean bundles at `d726887`, a count that moved the moment the evidence bot filed `4a3cec826`'s own bundle and that this sentence will not be trusted to keep up with — it is stated for the commit it was written at. Phase 2 — `initramfs.sha256` verified at handover and the exact-nonce
 comparison in `CarriesMarker` — remains its own commit, unstarted by decision, and this run is the first in which the
 comparison would have had a real nonce and a real serial file to disagree about.
 Both twins said the same thing, which is what makes it a defect rather than a story: the push run's per-leg pids are
 `6776 / 1112 / 2136` where the PR run's are `10148 / 4296 / 2208`, and the ten annotation lines that carry them match
 word for word across the two jobs, including both false reds. The digests differ per builder run by design and are not
 a discrepancy.
-Local totals: `Ran 1640 tests in 132.265s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
-`CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.
+
+**Filed in the same cycle, one commit later, because the red that survives these fixes needs to be readable.** The
+separator matchers were the only two of nine that were false; the other seven, and the default leg's silence, stand.
+What neither twin could say is *why* `PC5.exe` stopped at `guest-lifecycle-completed`, because the named refusal
+notices live in the leg's own `pc5.log`, uploaded and intact, on a blob host this sandbox cannot reach. So the step now
+files each failed leg's last eight log lines as one bounded annotation — per leg, only when the verdict is not the pass
+line, never added to `$failures`, and with an empty log named as a different fact from a refusal that was written and
+not read. `test_a_failed_leg_files_its_own_last_words_without_inventing_a_verdict` keeps those four properties,
+including the one that matters most in a file that has already been fooled by a check that could not fail: the block has
+to sit *inside* the per-leg loop, or a single leg's tail is filed three times and read as three looks.
+`LaunchEvidenceTests` is 35 cases, recomputed by the gate that counts them, and this filing was measured twice on
+purpose — `1640 tests in 132.265s` on the tree before the case above, `1641 in 129.460s` on the tree that files it, the
+extra case being the whole difference and the skips identical, which is what a prose fill that changed no rule looks like.
+
+Local totals: `Ran 1641 tests in 129.460s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
+`CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green on the final tree.

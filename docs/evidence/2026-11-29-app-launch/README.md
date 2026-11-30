@@ -2827,4 +2827,15 @@ self-re-check **passed**; record handover and backend selection **passed**; **th
 and graceful stop, orphan answer, report, and both negative controls remain unexecuted *as controls*, having been
 entered as runs. `docs/engineering/WINDOWS_VALIDATION.md` still belongs to a person with a screen.
 
+**One commit later in this cycle, so the next red can be read from here.** After both false matchers were fixed, seven
+refusals and a silent default leg would remain, and none of them could say why `PC5.exe` stopped at
+`guest-lifecycle-completed` — the application's own named refusals are in the leg's `pc5.log`, an artifact on a blob
+host outside this sandbox's egress. The launch step therefore files each failed leg's last eight log lines as one
+bounded annotation, per leg and never as a failure of its own, with an empty log called out as a different fact from a
+refusal nobody read; the case that guards it also insists the block live inside the per-leg loop, since a tail computed
+once and stamped on three legs would be one look pretending to be three. `LaunchEvidenceTests` is 35 cases, and the
+21 verify-clean bundles in `docs/evidence/real-guest/` are counted at the commit this paragraph was written, not
+carried forward as a promise.
+
+
 42 PR runs and 25 push twins, 67 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
