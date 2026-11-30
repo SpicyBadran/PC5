@@ -7417,31 +7417,24 @@ with `serial-frames=0`, so no guest emitted a single serial line, and the defaul
 and was `killed at the limit`. The distinction matters and is kept: **PC5 started, chose, and refused**; PC5 did not
 start a guest.
 
-**Two of the nine `FAILED:` lines were false, and they were false in a way worth a section.** The step settles each
-leg's aim by matching what the application wrote back — `'build/guest/guest-evidence\.json'` against
-`D:\a\PC5\PC5\build\guest\guest-evidence.json`. `-notmatch` on a forward-slash pattern against a backslash path is
-never satisfiable: not by a wrong run, not by a right one, not on any machine. Both records were aimed correctly, by
-paths the homes step composed with `Join-Path` and passed through `--record`; the split between the two steps is why
-nobody saw it, since each step reads sensibly alone. The fix is `[/\\]` in the two matchers, and
-`test_a_check_on_a_path_the_application_wrote_back_accepts_the_separators_it_uses` now takes the two record paths from
-the homes step, spells each one both ways, and requires every `record_read_back` pattern to answer to both — with the
-dead single-separator pattern asserted as a counter-example, because a check that cannot fail is not a check. The
-third message in that family named `D:\a\PC5\PC5/build/guest-boot/pc5-emulator/reports`, a mixed path that exists on
-no operating system, while the file the step had read sat under the leg's own `PC5_HOME`; it now says only what the
-check can see.
-
-**The retraction §93 asked for, executed.** §93 recorded that the image step's nonce pattern also carried a doubled
-backslash, inferred from an annotation that printed `\\s`. `git show 4d513ab:.github/workflows/windows-app.yml` line
-2052 holds the bytes: `'"nonce":\s*"([0-9a-f]{32})"'` — one backslash, a working escape class, and the invented width
-was the entire defect. The doubled-backslash *assertion* stays, because a single-quoted PowerShell string hands `\\s`
-to .NET verbatim and the next editor can still fall in; what goes is the sentence claiming this one did. The
-mutation experiment that "checked" it rebuilt the shape I suspected and watched the gate trip, which proves an
-assertion bites and says nothing about history. This is now written into the test's docstring, §93, Entry 67, the
-changelog and the record's verdict — five places, corrected in the same commit as the fix, so no reader inherits the
-guess. One loose end from the same pile closes with it: the two `action_required` runs at head `9b9a89ff9` were not an
-unknown branch, they were `9b9a89f` — *`evidence: file the real-guest bundle at 4d513abee from run 46509032545`*, the
-bot's own commit, an ancestor of this branch.
-
+**Two of the nine `FAILED:` lines were false, and the explanation this section first printed for them was false too.**
+The step settles each leg's aim against the record path read back from that leg's `settings.json`; runs `46512416530`
+and `46512428130` refused two correctly aimed legs, and §94 as first written said why: a forward-slash matcher meeting a
+backslash path. That was inferred from the annotation's own escaping — the same move §93 was retracted for, one section
+later and by the same hand. Run `46518917219` at `d726887` shipped both-separator matchers and **still refused both
+legs**, which is how the real cause surfaced: `record_read_back` was scraped out of `settings.json` as *text*, and a
+Windows path inside JSON carries escaped separators, so the value was `D:\\a\\PC5\\…` with two of every character and
+satisfied no comparison worth writing. The line beside it — `backend`, scraped identically — read back perfectly,
+because a bare token has nothing to escape. So the fix is `ConvertFrom-Json`, not a wider pattern: the file is decoded
+and then matched, and a settings file that will not parse is named as its own fact rather than reported as an empty
+path. The `[/\\]` class stays for a reason that survives the correction: `Join-Path` passes its second argument through
+verbatim, so `build/guest/…` is a legitimate remainder of a real path.
+`test_a_path_read_back_from_the_settings_file_is_decoded_before_it_is_matched` pins both halves — the parser as the
+source, the scrape as absent, either separator as acceptable, and the old single-separator pattern asserted still
+unable to match a Windows path so the case cannot go vacuous. A third message printed
+`D:\a\PC5\PC5/build/guest-boot/pc5-emulator/reports`, a path that exists on no operating system, while the file the
+step had read lay under the leg's own `PC5_HOME`; it now says only what its predicate can see. The split between the
+composing step and the checking step is why nobody saw any of this, since each step reads sensibly alone.
 **Where the frontier sits now, without a story attached to it.** `serial-frames=0` on both guest legs, exit `4`,
 outcome `guest-lifecycle-completed`, and a default leg that answered nothing to `--diagnostics --guest-boot` for the
 whole limit. Those are four facts about one question — what does `EmulatorGuestBackend` do between accepting the
@@ -7461,8 +7454,8 @@ Both twins said the same thing, which is what makes it a defect rather than a st
 word for word across the two jobs, including both false reds. The digests differ per builder run by design and are not
 a discrepancy.
 
-**Filed in the same cycle, one commit later, because the red that survives these fixes needs to be readable.** The
-separator matchers were the only two of nine that were false; the other seven, and the default leg's silence, stand.
+**Filed in the same cycle, one commit later, because the red that survives these fixes needs to be readable.** the two false reds were the only two of nine that were false; the other seven, and the default
+leg's silence, stand.
 What neither twin could say is *why* `PC5.exe` stopped at `guest-lifecycle-completed`, because the named refusal
 notices live in the leg's own `pc5.log`, uploaded and intact, on a blob host this sandbox cannot reach. So the step now
 files each failed leg's last eight log lines as one bounded annotation — per leg, only when the verdict is not the pass

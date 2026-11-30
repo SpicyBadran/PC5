@@ -1358,55 +1358,63 @@ class LaunchEvidenceTests(unittest.TestCase):
                           "the gate must say so when it cannot see the step, rather than pass quietly: "
                           + refusal)
 
-    def test_a_check_on_a_path_the_application_wrote_back_accepts_the_separators_it_uses(self):
-        """`-notmatch 'build/guest/guest-evidence.json'` could never have matched anything, on any machine, ever.
+    def test_a_path_read_back_from_the_settings_file_is_decoded_before_it_is_matched(self):
+        """A path scraped out of JSON arrives with its separators escaped, and then matches nothing anyone writes.
 
-        Run 46512428130 refused the emulator leg with `the guest run's record path is
-        'D:\\a\\PC5\\PC5\\build\\guest\\guest-evidence.json', not the image this job built and re-checked` — and the
-        aim had been right. The step composes that path with `Join-Path`, hands it to `PC5.exe --record`, reads the
-        value back out of the leg's own `settings.json`, then matches what .NET wrote (`\\` separators) against a
-        pattern spelled with `/` separators. A check like that is not satisfiable by a correct run: it is a red that
-        fires on the spelling of the matcher, and it costs a whole hosted attempt to tell apart from a real
-        mis-aiming — the same family as the nonce width, one step later on the same ladder.
+        Run `46512428130` refused the emulator leg with `the guest run's record path is
+        'D:\\\\a\\\\PC5\\\\PC5\\\\build\\\\guest\\\\guest-evidence.json', not the image this job built and re-checked`.
+        The first explanation — a forward-slash pattern meeting a backslash path — was wrong in a way this file is
+        supposed to have stopped: it was read off the annotation's escaping instead of the value's. Run `46518917219`
+        at `d726887` shipped both-separator matchers and *still* refused both legs, because `record_read_back` is
+        scraped out of `settings.json` as text, and inside JSON a Windows path is written with every backslash escaped
+        — so the string the check received had two of every separator, satisfying no comparison worth the name.
+        `backend`, scraped by the identical line one above, read back perfectly: a bare token like
+        `qemu-generic-guest` has nothing to escape. That is what a hand-written parser does to a reader's confidence —
+        half the block works, so the other half looks like the world's fault.
 
-        So the test takes the two record paths the step itself composes, spells each one the way Windows will
-        return it and the way a reader would type it, and requires every `record_read_back` matcher to answer to
-        both. A matcher that satisfies only one spelling is not checking the aim, it is checking the separator, and
-        the run it fails is the run that just succeeded.
+        `ConvertFrom-Json` is the source now. The separator class stays and is still checked, because `Join-Path`
+        passes its second argument through verbatim, so a path the step composes itself is legitimately mixed: the two
+        record paths the homes step builds have to satisfy every matcher in either shape, and the raw-text scrape is
+        asserted gone rather than assumed absent.
         """
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
         code = self.step_body(run, "Start, hold, stop and report")
-        root = "D:\\a\\PC5\\PC5"  # the checkout root on a hosted Windows runner
+        self.assertIn("$written | ConvertFrom-Json", code,
+                      "the read-back has to come from the JSON parser: scraped text keeps the escapes, and a path "
+                      "with two of every separator satisfies no comparison a person would defend")
+        self.assertNotIn("record_read_back = ([regex]::Match($written", code,
+                         "the scrape is back — it is the line that made four runs refuse a correctly aimed leg while "
+                         "the bare token beside it read back fine")
+        self.assertIn("is not valid JSON", code)
+        self.assertIn("no settings.json was written under this PC5_HOME", code)
+        root = "D:\\a\\PC5\\PC5"  # the checkout root, spelled as a Windows path would be
         quoted = []
         # Scanned over the whole job rather than the launch step: the two paths are composed in the homes
         # step and matched in the launch step, and that split is precisely why nobody noticed the two sides
-        # spelled the same path differently.
+        # spelling the same path differently.
         for line in run.splitlines():
             head, tick, rest = line.partition("Join-Path $root '")
             if tick and "guest-evidence.json" in rest and ("$good =" in head or "$bad =" in head):
                 quoted.append(rest.split("'")[0])
         paths = quoted
         self.assertEqual(2, len(paths), "the step must compose exactly two record paths, the guest's and the "
-                                        "control's, and this gate has nothing to check against otherwise")
-        patterns = [m for m in re.findall(r"record_read_back -notmatch '([^']+)'", code)]
+                                       "control's, or this gate has nothing to check against")
+        patterns = re.findall(r"record_read_back -notmatch '([^']+)'", code)
         self.assertEqual(2, len(patterns), "both guest legs must settle the record they were aimed at, or the "
                                           "launch could belong to an image this job never built")
         for pattern in patterns:
-            settled = [q for q in paths if re.search(pattern, (root + "\\" + q.replace("/", "\\")))]
+            settled = [q for q in paths if re.search(pattern, root + "\\" + q.replace("/", "\\"))]
             self.assertEqual(1, len(settled),
-                             "this matcher must settle exactly one of the two records the step composes, as "
-                             "written by Windows: " + pattern)
+                             "this matcher must settle exactly one of the two records the step composes, as the "
+                             "decoded settings file reports it: " + pattern)
             for quote in settled:
-                self.assertNotEqual(
-                    None,
-                    re.search(pattern, root + "/" + quote),
-                    "the same answer has to hold for the path spelled the way a reader types it: " + pattern,
-                )
-        # A matcher that accepts only one separator shape is the defect, so say it in the shape that fails: the
-        # old ones are kept here as the counter-example, and they must still fail.
+                self.assertNotEqual(None, re.search(pattern, root + "/" + quote),
+                                    "and the same answer has to hold for the path spelled the way a reader types it: "
+                                    + pattern)
         self.assertIsNone(
             re.search(r"build/guest/guest-evidence\.json", root + "\\" + paths[0].replace("/", "\\")),
-            "if a single-separator pattern ever matched a Windows path, this case would be vacuous",
+            "an escaped path still defeats a single-separator pattern, which is the trap this case exists for: if "
+            "that ever matched, the check below would be vacuous",
         )
         # The leg's own words come from the file the application writes, and the captured console tail rides in the
         # per-leg notice, so a refusal that reached only stdout is still visible to whoever reads the red.

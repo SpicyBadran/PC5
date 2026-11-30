@@ -2218,8 +2218,28 @@ jobs:
             $written = ''
             $settingsPath = Join-Path $home5 'settings.json'
             if (Test-Path -LiteralPath $settingsPath) { $written = '' + (Get-Content -Raw -LiteralPath $settingsPath) }
-            $r.backend_read_back = ([regex]::Match($written, '"backend":\s*"([^"]*)"')).Groups[1].Value
-            $r.record_read_back = ([regex]::Match($written, '"guestImageRecord":\s*"([^"]*)"')).Groups[1].Value
+            # Decode the settings file; do not scrape it. A Windows path is written into JSON with its backslashes
+            # escaped, so scraping `"guestImageRecord": "…"` hands the reader a string with two of every separator --
+            # which is what refused two correctly aimed legs across four runs, and no path comparison can be reasoned
+            # about afterwards. `backend` survived the scraping only because a bare token like `qemu-generic-guest` has
+            # nothing to escape: one line of this block was right and its neighbour wrong, which is the shape of a bug
+            # a hand-written parser hides. Read through a JSON parser, both lines are the same operation.
+            $decoded = $null
+            if ($written) { try { $decoded = $written | ConvertFrom-Json } catch { $decoded = $null } }
+            if ($null -ne $decoded) {
+              $r.backend_read_back = '' + $decoded.backend
+              $r.record_read_back = '' + $decoded.guestImageRecord
+            } else {
+              # Named the way every other refusal here is named: an unreadable settings file must not be ambiguous with
+              # a leg that genuinely wrote no record, because those are different facts about the application.
+              $why = 'no settings.json was written under this PC5_HOME, so the leg never configured itself'
+              if ($written) {
+                $why = 'settings.json under this PC5_HOME is not valid JSON: ' +
+                       $written.Substring(0, [Math]::Min(160, $written.Length))
+              }
+              $r.backend_read_back = $why
+              $r.record_read_back = $why
+            }
             $log = Join-Path $home5 'logs/pc5.log'
             if (Test-Path -LiteralPath $log) { $r.log = '' + (Get-Content -Raw -LiteralPath $log) }
             $serial = Join-Path $home5 'logs/guest-serial.log'
@@ -2264,7 +2284,7 @@ jobs:
                     "all, so the application reached no refusal notice either -- which is a different fact from a " +
                     "refusal that was written and not read" -Bad
               } else {
-                Say "$($r.name) log tail ($($tail.Count) line(s), oldest first): $($tail -join ' ⏎ ')" -Bad
+                Say "$($r.name) log tail ($($tail.Count) line(s), oldest first): $($tail -join ' || ')" -Bad
               }
             }
             if (-not $line) {
@@ -2288,13 +2308,15 @@ jobs:
                          "'$($runs[2].backend_read_back)'): PC5 fell back to a default rather than being told, " +
                          "and any refusal it reports is a fact about this job's fixture, not about the product"
           }
-          # Both patterns settle a path the *application* wrote back, and .NET writes a Windows path with
-          # backslashes -- run 46512428130 printed 'D:\a\PC5\PC5\build\guest\guest-evidence.json' into a check
-          # spelled 'build/guest/guest-evidence.json' and called it a wrong aim. The step composed the path itself
-          # with Join-Path and the leg passed it through, so the aim was right and the spelling of the matcher was
-          # not: a forward slash here can never match, on any machine, for any run. `[/\\]` is the smallest change
-          # that lets the check answer its own question -- is this leg aimed at the record this job wrote? --
-          # instead of reporting a difference that does not exist.
+          # Both patterns settle a path the *application* wrote back, and the value they settle has to arrive
+          # decoded: reading settings.json with ConvertFrom-Json yields D:\a\PC5\PC5\build\guest\guest-evidence.json,
+          # while scraping the same file as text yields the JSON source with every separator escaped, and a check
+          # against either separator shape fails that. Runs 46512416530 and 46512428130 refused two correctly aimed
+          # legs on the scrape; run 46518917219 shipped both-separator matchers on top of the same scrape and refused
+          # them again, which is the sequence that settled what was actually wrong here. The class stays, though,
+          # because it is not the only way this path can be spelled: Join-Path passes its second argument through
+          # verbatim, so build/guest/guest-evidence.json is a legitimate remainder of a real path, and a matcher that
+          # answers to only one shape is reporting a difference that does not exist.
           if ($runs[2].record_read_back -notmatch 'build[/\\]guest[/\\]guest-evidence\.json') {
             $failures += "the guest run's record path is '$($runs[2].record_read_back)', not the image this job " +
                          "built and re-checked, so the guest would belong to some other image"

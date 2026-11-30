@@ -957,32 +957,34 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
-- **A check on a path the application wrote back has to accept the separators the application writes: two launch-step
-  matchers that no correct run could ever satisfy.** `46512416530` (push) and `46512428130` (PR) at `4a3cec8` are the
-  first runs in which step 12 executed at all, and they turned the ladder green from step 1 through step 11: the image
+- **A path read back out of a JSON file has to be decoded before it is compared: two launch-step checks that no run
+  could satisfy, and the wrong diagnosis that shipped first.** `46512416530` (push) and `46512428130` (PR) at `4a3cec8`
+  are the first runs in which step 12 executed, and they turned the ladder green from step 1 through step 11: the image
   built and re-checked, the nonce read from `--print-env`, the three homes honoured by `PC5.exe` itself — each leg's
   backend read back from that leg's own `settings.json` as the one the step wrote. No guest booted (`exit=4`,
-  `serial-frames=0`, outcome `guest-lifecycle-completed`; the default leg answered nothing and was killed at the limit),
-  and two of the step's nine refusals were false: `$runs[2].record_read_back -notmatch 'build/guest/guest-evidence\.json'`
-  settles a Windows path that .NET writes with backslashes, so the correctly aimed leg was refused for the spelling of
-  the matcher, and the path quoted in the message was right. Both matchers now take either separator, and the case
-  `test_a_check_on_a_path_the_application_wrote_back_accepts_the_separators_it_uses` reads the two record paths out of
-  the homes step, spells each both ways, requires every matcher to answer to both, and asserts the dead
-  single-separator pattern as a counter-example so the gate cannot go vacuous. A third message printed
-  `D:\a\PC5\PC5/build/guest-boot/pc5-emulator/reports`, a mixed-separator path that exists on no operating system,
-  while the file the step had read lay under the leg's own `PC5_HOME`; it now states only what its predicate can see.
-  §93's retraction is filed in the same commit: the doubled backslash §93 blamed the pre-fix pattern for was never in
-  the file (`git show 4d513ab` line 2052 carries one backslash and a working escape class), so the invented width was
-  the only defect there — the assertion stays as a rule for the next editor, and the record of what was inferred rather
-  than read is the part that goes. `LaunchEvidenceTests`
-  is 35 cases, `GuestImageTests` 22, `WiringTests` 16, every
-  figure from the gate that recomputes them. Filed one commit later in the same cycle: the launch step also prints each
-  failed leg's last eight `pc5.log` lines as one bounded annotation — per leg, conditional on the verdict, never added
-  to the failures — because the reason behind `guest-lifecycle-completed` is otherwise reachable only through an
-  artifact host a sandbox cannot reach. `GuestImageTests` is 22 and `WiringTests` 16, every figure above recomputed.
-  Nothing about the ceiling moved: no guest booted, no marker was observed,
-  `PC5.exe` stays `application-builds (E1)`, and a green `app-guest-boot` would not grant the app `E2` by itself.
-
+  `serial-frames=0`, outcome `guest-lifecycle-completed`; the default leg answered nothing and was killed at the
+  limit), and two of the step's nine refusals were false. They were first blamed on a forward-slash matcher meeting a
+  backslash path, and the widened matchers shipped in `d726887` — whereupon `46518917219` refused both legs again,
+  because `record_read_back` was scraped out of `settings.json` as text and a path inside JSON has every separator
+  escaped: the value carried two of every character and satisfied no comparison at any width. `backend`, scraped by the
+  identical line above, read back cleanly, because a bare token has nothing to escape. `ConvertFrom-Json` is now the
+  source, an unparseable settings file is named as itself rather than as an empty path, and the separator class is kept
+  for the one reason that survives: `Join-Path` passes its second argument through verbatim, so a mixed path is real.
+  `test_a_path_read_back_from_the_settings_file_is_decoded_before_it_is_matched` pins the parser as the source, the
+  scrape as absent, both separator shapes as acceptable, and the old single-separator pattern as still failing — so the
+  gate cannot go vacuous. A third message printed `D:\a\PC5\PC5/build/guest-boot/pc5-emulator/reports`, a path that
+  exists on no operating system, and now states only what its predicate can see. §93's retraction is filed in the same
+  commit: the doubled backslash §93 blamed the pre-fix pattern for was never in the file (`git show 4d513ab` line 2052
+  carries one backslash and a working escape class), so the invented width was the only defect there. Filed one commit
+  later in the same cycle: the launch step also prints each failed leg's last eight `pc5.log` lines as one bounded
+  annotation — per leg, conditional on the verdict, never added to the failures — because the reason behind
+  `guest-lifecycle-completed` is otherwise reachable only through an artifact host a sandbox cannot reach; run
+  `46520524799` at `0bd503e` died inside that step before emitting any per-leg annotation at all, and its cause is
+  **not established** — the block's non-ASCII join separator has been replaced with ` || ` so the next run either
+  reproduces the silence or clears the only unusual thing in it. `LaunchEvidenceTests` is 35 cases, `GuestImageTests`
+  22, `WiringTests` 16, every figure from the gate that recomputes them. Nothing about the ceiling moved: no guest
+  booted, no marker was observed, `PC5.exe` stays `application-builds (E1)`, and a green `app-guest-boot` would not
+  grant the app `E2` by itself.
 - **A step that reads a builder's output has to read it, not predict it: the image step's invented nonce width,
   found on the first run ever to build an image.** `46509046726` (job
   `142169247608`) and its PR twin `46509032621` (job `142169513783`) are the first executions where step 8 passes —

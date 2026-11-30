@@ -2794,16 +2794,18 @@ back from that leg's own `settings.json`, is the one the step wrote for it (`tes
 | launch, guest init, marker, hold, stop, report | **reached, and failed** | `pid=2208 exit=4 timed_out=False serial-frames=0 … pc5.guestboot.result failed: guest-lifecycle-completed` |
 | the two negative controls | **executed, uninformative** | the control exited `4` too, so it refused for some reason and the run cannot say which |
 
-**Two of the nine refusals were the step refusing a correct run.** `$runs[2].record_read_back -notmatch
-'build/guest/guest-evidence\.json'` compares a forward-slash pattern against the backslash path .NET wrote back into
-`settings.json`, and the path it printed as evidence — `D:\a\PC5\PC5\build\guest\guest-evidence.json` — is the path the
-homes step composed and handed to `--record`. The aim was right; the matcher was spelling. A check like that cannot be
-satisfied by any run, so it converts a correct run into a hosted attempt spent on it, and it did. Both matchers now
-take `[/\\]`, and a case in the structure suite reads the two record paths out of the homes step and requires both
-shapes to satisfy every `record_read_back` pattern — plus the old pattern asserted as a counter-example, since the
-point is that a check which cannot fail is not a check. A third message printed a mixed-separator directory the step
-had never read; it now says only what its own predicate can see.
-
+**Two of the nine refusals were the step refusing a correct run — and the first diagnosis of why was itself wrong.**
+`$runs[2].record_read_back -notmatch 'build/guest/guest-evidence\.json'` looked like a forward-slash pattern meeting
+.NET's backslashes, and both matchers were widened. Run `46518917219` shipped that fix and refused both legs again.
+The value was never a path: it is the raw text of `settings.json` between two quotes, and JSON escapes every
+backslash in a Windows path, so the check received `D:\\a\\PC5\\PC5\\build\\guest\\…` and no pattern of any width could
+have answered it. `backend`, scraped by the identical line above, came back clean because `qemu-generic-guest` has
+nothing to escape — a hand-written parser that is right on one field and wrong on its neighbour is how a whole run
+gets blamed on the matcher. The step now decodes with `ConvertFrom-Json` and matches afterwards, a settings file that
+will not parse is reported as that rather than as a blank, and the separator class is kept because `Join-Path` leaves
+`build/guest/…` mixed in a real path. `test_a_path_read_back_from_the_settings_file_is_decoded_before_it_is_matched`
+requires all of it, including the counter-example, and the case that polices the diagnostic tail is renamed in the
+record beside it.
 **§93's open question, closed by the bytes rather than by the annotation.** The pre-fix nonce pattern did **not** carry
 a doubled backslash: `git show 4d513ab:.github/workflows/windows-app.yml` line 2052 reads one backslash and a working
 `\s`, so the invented `{32}` was the entire defect. The assertion forbidding a doubled backslash stays as a rule for
