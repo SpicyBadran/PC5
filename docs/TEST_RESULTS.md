@@ -7272,3 +7272,61 @@ reason the two verdicts are never merged. `E3` unreached;
 those two `app/src` gaps are the next product change once an image exists to verify. Local totals, from the pass taken on the final tree after rebasing over the harness's own bundle
 commit (130.968s on the same code one file edit earlier): `Ran 1637 tests in 129.361s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`,
 `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.
+
+## 92. The diagnostic the last commit added answered the question in its first run, and the answer is this repository: `46505574395` / `46505562810` at `6ea51b4`
+
+**Twelve attempts, one sentence.** Both twins reached step 8 with steps 1–7 green — push `46505574395` (job
+`142157658193`, binary `4730960DBDE6568F40AD19B3BFCA37DBC05799178D5CE30BBDC74764FE47F50C`) and PR `46505562810` (job
+`142157149404`, binary `EE1DEAAC6739CD02E32D7629C3E97737A30E594DB2CF0143CBBB03F7774C60C3`, 280,576 bytes each, one
+filed digest each) — and this time the refusal carried the measurement §91 had added for exactly this purpose:
+
+> `"diagnostic": {"bytes_read": 32768, "nonzero_in_setup_section": 13129, "pointer_at_0x20e": 14336,
+> "pointer_target": 14848, "setup_end": 16384, "setup_sects": 31, "signature": "present", "target_bytes":
+> "362e362e3133342d302d7669727420286275696c646f7a6572406275696c642d332d32302d7838365f3634292023312d"}`
+
+Decode `target_bytes` and it reads `6.6.134-0-virt (buildozer@build-3-20-x86_64) #1-`. A populated setup section, 13,129
+non-zero bytes of 15,872; a pointer honoured; and at the far end of it the version string of Alpine's 6.6.134 virtual
+kernel, exactly as `Documentation/arch/x86/boot.rst` says a `kernel_version` field should look on a distribution build.
+**The resource was never the problem.** It has been the same complete, self-consistent, bootable Linux kernel on every
+one of these runs; what varied was how much of it this repository's reader was willing to see.
+
+**Where the reader was wrong, and which way the correction goes.** `version_from_setup_header` cut the field at its
+NUL and then demanded `re.fullmatch` of a version pattern over the *whole* string — so `6.6.134-0-virt (buildozer@…)`
+was rejected not for lacking a version but for having one plus the identity of whoever built it. The rule is now the
+leading whitespace-delimited token, which is all of the version and none of the build host. That is not trimming to
+make a gate pass, and the reason is the attribution criterion E2 already enforces: the recorded value is compared
+against the guest's own serial line, `Linux version 6.6.134-0-virt (buildozer@…) #1- SMP PREEMPT_DYNAMIC …`, and a
+value carrying a 48-byte-truncated piece of somebody's build host can never appear in it. A shorter faithful value can
+only help; a longer one would have broken the boot it was meant to certify. Both directions are pinned in the suite:
+`test_a_distributions_full_banner_records_the_number_and_nothing_else` requires the token, forbids a space in it,
+requires the token to be *inside* the banner a guest prints, and requires a build to record the identical token the step
+read. `GuestImageTests` is 22 cases and the count arrived through the gate that recomputes it.
+
+**The method, stated plainly, because it is what took twelve attempts.** Three fixes to this step were wrong in the
+same way and the hosted run was the only instrument that could say so: a hand-typed signature test (§87), a scan of a
+window chosen by memory (§89's diagnosis), and a pointer read whose field number was remembered rather than cited
+(§90/§91). What ended it was not a smarter reader but two other things — quoting the file's own bytes in the refusal so
+a claim could be checked, and then reading the layout out of the upstream document instead of out of a head. When the
+diagnostic was added, its first execution answered the question the diagnostic was built to ask, in the same run that
+filed it: `kind: bzImage`, `nonzero_in_setup_section: 13129`, and a version string at the address the header named.
+
+**What is not claimed.** No run has booted anything yet, and this section does not begin to. Step 8 has still never
+passed, so step 9 (a compiler that can emit a Linux ELF), the image build and its record re-check, the three PC5 homes,
+the launch, the marker, the hold, the graceful stop, the orphan answer, the report and both negative controls remain
+unexecuted; the ladder the job prints is unchanged (`STOPPED AT: no third-party kernel was fetched, so there was
+nothing to boot`, then the compiler and image lines, then the four limits). What changes is that the next execution is
+expected to reach step 9 — *expected*, in the sense that the check it must satisfy now runs against bytes this
+repository has measured locally, and in no sense that a green is on the record. If it refuses anyway, the annotation
+will carry the same diagnostic and §93 will read it.
+
+**Ceiling and totals.** `PC5.exe` stays `application-builds (E1)`. `E2` stays the harness's at `c01ef9e`, re-derivable
+from every bundle in `docs/evidence/real-guest/`: nineteen verified at exit 0 while filing this section, 20 members
+each, `e2_earned=True` over 11 recorded criteria, newest `6ea51b44f` (run `46505562769`, filed 2026-11-30T20:26:03Z).
+The bundle count moves with every push because the harness files one, so it is recounted each time rather than
+carried: §91 measured eighteen and §90 sixteen, each correct for its own tree. A named kernel changes nothing about that ceiling:
+the harness's E2 was earned with `version_source: filename`, and an application E2 would require the full chain of this
+very job, none of which has run. `E3` unreached; `M23`/`M24` `in_progress`; the interactive desktop still belongs to a
+person and `docs/engineering/WINDOWS_VALIDATION.md`; Phase 2 (the initramfs digest and the exact nonce comparison in
+`EmulatorGuestBackend`) is now the most useful product work available and stays a separate commit, to be written while
+the hosted job advances. Local totals: `Ran 1638 tests in 135.958s` (the pass taken on this exact tree, after the placeholder fills these sentences are reconciled against) → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
+`CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.

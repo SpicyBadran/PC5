@@ -2678,4 +2678,51 @@ init, no marker, no hold, no graceful stop, no orphan answer, no report, neither
 interactive desktop still belongs to a person and `docs/engineering/WINDOWS_VALIDATION.md`. Phase 2 stays unstarted by
 decision, and no roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
+## Entry 66 — the resource was fine on every one of these runs: the version string was there, and the reader would not accept a kernel that said who built it: `46505574395` / `46505562810` at `6ea51b4`
+
+**What the last cycle's diagnostic bought.** Attempt 12 ran the step whose builder now reports what it looked at, and
+the refusal — the twelfth in a row at step 8 — carries the answer instead of an accusation. Push twin `46505574395`
+(job `142157658193`) and PR twin `46505562810` (job `142157149404`) agree byte for byte: `bytes_read` 32768,
+`signature` present, `setup_sects` 31, `pointer_at_0x20e` 14336, `pointer_target` 14848,
+`nonzero_in_setup_section` 13129 of a 15,872-byte section, and `target_bytes`
+`362e362e3133342d302d766972742028…`, which is `6.6.134-0-virt (buildozer@build-3-20-x86_64) #1-`. That is a version
+string, in the place the kernel's own documentation says the version string goes, inside a kernel this workflow has been
+fetching correctly for twelve attempts. Binaries under test were `4730960DBDE6568F40AD19B3BFCA37DBC05799178D5CE30BBDC74764FE47F50C`
+and `EE1DEAAC6739CD02E32D7629C3E97737A30E594DB2CF0143CBBB03F7774C60C3`, 280,576 bytes, one filed digest apiece;
+`Provision QEMU` was green a fifth time.
+
+**The defect, in one clause.** `version_from_setup_header` cut the field at its NUL and then required the *whole*
+remaining string to match a version pattern, so a distribution build that appends its build host and `#1- SMP
+PREEMPT_DYNAMIC` to the number was reported as naming nothing. The reader was correct about the offset, the section and
+the pointer; it was wrong about what "human-readable kernel version number string" is allowed to contain. It now takes
+the leading whitespace-delimited token.
+
+**Why the token and not the banner, said in terms of the criterion that matters.** E2's attribution rule compares the
+recorded version against the guest's own serial output. The token `6.6.134-0-virt` is a substring of
+`Linux version 6.6.134-0-virt (buildozer@build-3-20-x86_64) #1- SMP PREEMPT_DYNAMIC …`, so the comparison can succeed;
+the full field, truncated by a 48-byte read window to end in `#1-`, could never appear in any guest's log, and a boot
+that happened would have been filed as unattributable. That is the same failure this repository met from the opposite
+direction in §87, when a mistyped pattern in a workflow step refused a good kernel: recording too much is as fatal as
+recording too little, and both are the reader's fault presented as the world's.
+
+**Pinned where it belongs.** `test_a_distributions_full_banner_records_the_number_and_nothing_else` builds the header
+and banner from those measured bytes and requires four things at once — the recorded version equals the token, the token
+contains no space, the token appears inside the banner a guest prints, and a `--build` records the identical token the
+step read. The case added for the runner's own window (`test_the_header_a_runner_actually_measured_is_named_without_inventing_its_bytes`)
+now writes the real banner rather than a tidy one, so no fixture in this file believes anything the runs did not report.
+`GuestImageTests` is 22 cases, `LaunchEvidenceTests` 32, `WiringTests` 16, all recomputed by the gate rather than typed.
+
+**Ceiling, unmoved, deliberately.** This entry does not contain a green step 8, because there is no green step 8 to
+report: the fix was measured against the bytes a runner quoted, not against a runner, and the job that will decide that
+has not run. Nothing below the kernel has ever executed in twelve attempts — no compiler, no `/init`, no image, no
+record re-check, no verified handover, no backend selection, no launch, no guest init, no marker, no hold, no graceful
+stop, no orphan answer, no report, neither negative control — so `PC5.exe` stays `application-builds (E1)`, `E2` stays
+the harness's at `c01ef9e` (re-derivable from nineteen verify-clean bundles in `docs/evidence/real-guest/` (all
+re-verified at exit 0 while filing this entry, 20 members each, `e2_earned=True` over 11 criteria), newest
+`6ea51b44f` (run `46505562769`, filed 2026-11-30T20:26:03Z), each 20 members with `e2_earned=True` over 11 criteria), `E3` is unreached, `M23`/`M24` stay `in_progress`,
+and the interactive desktop stays with a person and `docs/engineering/WINDOWS_VALIDATION.md`. Phase 2 — the initramfs
+digest recorded, checked and compared at handover, and the exact-nonce comparison in `EmulatorGuestBackend.CarriesMarker`
+— is the next product commit and is unstarted by decision, not by omission; no roadmap row or `ProbeAsync` text was
+edited to imply a guest exists.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

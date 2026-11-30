@@ -498,7 +498,16 @@ def version_from_setup_header(data: bytes) -> "str | None":
     start = BOOT_HEADER_BASE + offset
     if start >= min(setup_end, len(data)):
         return None
-    value = data[start:min(setup_end, len(data))].split(b"\x00", 1)[0].strip()
+    # The documented field is a *human-readable* string, and a distribution's build of it carries its own build
+    # host and SMP banner after the number: run `46505574395` read `6.6.134-0-virt (buildozer@build-3-20-x86_64)
+    # #1-…` at the pointer Alpine's header names, and the previous revision of this line rejected it because the
+    # whole field had spaces in it. Taking the first whitespace-delimited token is the honest reading — it is the
+    # part that is a version, it is the part the guest's `Linux version …` banner contains, and E2's attribution
+    # criterion compares the recorded value against that serial text, so a shorter faithful value can only ever
+    # help and a longer one would only ever fail. Cutting at the space is not trimming to taste: the remainder is
+    # description of who built it, not part of what it is.
+    field = data[start:min(setup_end, len(data))].split(b"\x00", 1)[0]
+    value = field.split(b" ", 1)[0].strip(b"\t\r\n")
     if re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+[\w.+~-]{0,32}", value):
         return value.decode("ascii", "replace")
     return None

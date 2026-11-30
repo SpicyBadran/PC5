@@ -957,6 +957,22 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **A version string is allowed to say who built the kernel, and refusing it for that cost twelve attempts at the guest
+  job.** Attempt 12 (`46505574395`, job `142157658193`; PR twin `46505562810`, job `142157149404`, head `6ea51b4`)
+  produced the first self-explanatory refusal in this job's history: `signature: present`, `setup_sects: 31`,
+  `pointer_at_0x20e: 14336`, `pointer_target: 14848`, `nonzero_in_setup_section: 13129` and `target_bytes` decoding to
+  `6.6.134-0-virt (buildozer@build-3-20-x86_64) #1-`. The kernel had been complete, correctly fetched and perfectly
+  legible on every run since attempt 9; what made it unnameable was `re.fullmatch` over the whole field after the NUL
+  cut, which demanded that a "human-readable kernel version number string" contain nothing but a version. The reader now
+  records the leading whitespace-delimited token — all of the version, none of the build host — because E2's
+  attribution criterion compares the recorded value against the guest's `Linux version …` line, and a value truncated
+  to 48 bytes of somebody's build machine can never appear in it. Two tests moved with the rule: the banner case pins
+  equality, the absence of a space, containment in the serial banner, and agreement between `--identify-kernel` and a
+  real `--build`; the case built from the runner's own measured window now carries the real banner instead of a tidy
+  invention. `GuestImageTests` is 22 cases and the count came from the recomputing gate. What this entry does *not*
+  claim: a green step 8, an image, or any execution below the kernel — the fix has been measured against quoted
+  evidence, not against a runner, and the next hosted job decides. `Provision QEMU` passed for a fifth running.
+
 - **The reader was fixed, the resource still refuses, and the refusal now measures which of the two is at fault.**
   Attempt 11 (`46502020920`, job `142144841562`; PR twin `46502010414`, job `142144897118`, head `60351f0`) reached
   step 8 with steps 1–7 green for the fourth running and filed the same payload as its two predecessors — `10863616`

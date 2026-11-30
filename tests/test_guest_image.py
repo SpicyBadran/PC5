@@ -255,7 +255,9 @@ class GuestImageTests(unittest.TestCase):
             handle.seek(0x1f1)
             handle.write(window)
             handle.seek(0x200 + 0x3800)
-            handle.write(b"6.6.41-0-virt\x00")  # where this header says its version lives
+            # the exact 48 bytes run `46505574395` reported at its pointer's target, NUL-terminated as a real
+            # kernel's field is: the version, a space, and the build host that follows it
+            handle.write(b"6.6.134-0-virt (buildozer@build-3-20-x86_64) #1-\x00")
         self.assertEqual(window[0x202 - 0x1f1:0x206 - 0x1f1], b"HdrS", "the fixture's own anchor: HdrS at 0x202")
         self.assertEqual(int.from_bytes(window[0x236 - 0x1f1:0x238 - 0x1f1], "little"), 0x003b,
                          "and the field at 0x236 is 0x003b, which a reader mistaking it for a pointer would "
@@ -263,9 +265,11 @@ class GuestImageTests(unittest.TestCase):
         result = run_tool("--identify-kernel", "--kernel", str(measured))
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         report = json.loads(result.stdout.strip().splitlines()[-1])
-        self.assertEqual("6.6.41-0-virt", report["version"])
+        self.assertEqual("6.6.134-0-virt", report["version"],
+                         "named by following the documented pointer and recording its leading token, which is "
+                         "all of the version and none of the build host")
         self.assertEqual("bzImage-header@0x20e", report["identity_source"],
-                         "named by following the documented pointer, not by a name or a lucky window")
+                         "and the record says which read produced it")
         self.assertEqual("bzImage", report["kind"])
         self.assertEqual(10863616, report["bytes"])
 
@@ -324,6 +328,49 @@ class GuestImageTests(unittest.TestCase):
         self.assertGreater(body["diagnostic"]["nonzero_in_setup_section"], 400,
                            "the file has a body, so a refusal here is the reader's problem and the record says so")
         self.assertIn("populated body our pattern rejected", populated.stderr)
+
+    def test_a_distributions_full_banner_records_the_number_and_nothing_else(self) -> None:
+        """What the version field actually contains on a real build, and why the recorded value has to be the token.
+
+        Run `46505574395` read the bytes at the pointer Alpine's header names and reported them:
+        `6.6.134-0-virt (buildozer@build-3-20-x86_64) #1-` — the documented "human-readable kernel version number
+        string", which on a distribution build carries who built it and how. A reader that requires the whole field to
+        be a version rejects that and files `none`, which is how this job lost its attempts to a kernel that was on
+        disk and legible. A reader that recorded the *whole* field would be worse: E2's attribution criterion asks
+        whether the recorded version appears in the guest's serial output, and a string carrying a truncated piece of
+        somebody's build host never appears anywhere. So the rule is the leading token, and this case pins both
+        directions of it — the recorded value equals the token, and the token is inside the banner a guest prints.
+        """
+        banner = b"6.6.134-0-virt (buildozer@build-3-20-x86_64) #1- SMP PREEMPT_DYNAMIC\x00"
+        window = bytes.fromhex(
+            "1f010040580a000000ffff000055aaeb6a486472530f02000000000010003800010080000010000000000000000000"
+            "000000000051000000000000ffffff7f0000000101153b00ff070000000000000000000000000000c4020000b2a4a400")
+        kernel = self.root / "vmlinuz-real-banner"
+        with kernel.open("wb") as handle:
+            handle.truncate(0x5000)
+            handle.seek(0x1f1)
+            handle.write(window)
+            handle.seek(0x200 + 0x3800)
+            handle.write(banner)
+        result = run_tool("--identify-kernel", "--kernel", str(kernel))
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual("6.6.134-0-virt", report["version"],
+                         "the number, not the number with a build host glued to it")
+        self.assertNotIn(" ", report["version"], "and no trailing fragment of the banner rides into the record")
+        self.assertEqual("bzImage-header@0x20e", report["identity_source"])
+        guest_would_print = ("Linux version 6.6.134-0-virt (buildozer@build-3-20-x86_64) #1- SMP PREEMPT_DYNAMIC "
+                             "(alpine 6.6.134-r0)")
+        self.assertIn(report["version"], guest_would_print,
+                      "the attribution criterion compares this value against the guest's own serial line, so the "
+                      "recorded token has to be inside it — which is what a shorter value passes and a longer one "
+                      "fails")
+        built = run_tool("--out", str(self.out), "--kernel", str(kernel))
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["kernel"]["version"], report["version"],
+                         "and a build records the same token the step read, so nothing is renamed between them")
+        self.assertEqual(record["kernel"]["version_source"], report["identity_source"])
 
     def test_identify_kernel_names_the_same_file_the_builder_names(self) -> None:
         """`--identify-kernel` exists so a CI step can ask *this tool* whether a file is a kernel, and run
