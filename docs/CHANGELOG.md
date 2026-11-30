@@ -17,7 +17,17 @@ commit id is quoted for them because the commit that files them is the first thi
 ### Added
 
 
-- **A ninth case for the reader's fallback, and a gate that counts the reader's cases.**
+- **A gate that recomputes the evidence README's closing count sentence.** That line has always advertised that
+  every number in it is derived from `record.json`; by `b6d959b3c` it said `7 commits with the marker line filed
+  and 20 with a process creation` while the file held 10 and 23, because the counts were written once and the file
+  kept growing underneath them. `test_the_readmes_closing_count_line_is_recomputed_not_remembered` now parses the
+  sentence and re-derives all seven of its numbers - the PR/push/entry counts, and entries-and-distinct-heads for
+  each of the two needles - so the line is regenerated rather than edited, and a derived claim in prose costs
+  somebody a red gate if it drifts. `GuestEvidenceTests` moved 12 to 13 cases in the same bookkeeping step.
+
+- **An eighth case for the reader's fallback, and a gate that counts the reader's cases.** *(This heading
+  first said "ninth", counting from a case list it had not read; `GuestImageRecordTests` holds 8 `[Fact]`s
+  and the file held 7 at the head before, which is the arithmetic Entry 54 files.)*
   `AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance` loads a record with `kernel.origin`
   removed — it is deliberately not a required key, because a builder that wrote no sentence about
   where its bytes came from still has a loadable record — and asserts the fallback with
@@ -894,6 +904,15 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+
+- **The fix for the two red assertions did not compile, and its commit forgot a directory.** The runs at
+  `b6d959b3c` printed `CS1501: No overload for method 'Null' takes 2 arguments`: the newly added
+  `Assert.Null(truncated.Record, "...")` reached for a message form xunit does not have, so the assertion is
+  one-argument now and its reason lives in a comment above it, where the code runs before the assertion rather than
+  in a slot that does not exist. The same head also failed `test_the_record_understates_no_gate_of_its_own` with
+  `12 != 11`, because the commit staged `git add -A -- app docs` and left `tests/` behind: the record was updated
+  with a gate that had never been committed. `make check` was green throughout, since a local run reads the working
+  tree and a hosted job reads the commit - which is the asymmetry the gate exists to close.
 
 - **Two assertions that had never compiled were wrong in two different ways, and the second one
   changed the reader rather than the test.** The first head on which `PC5.Core.Tests` ran

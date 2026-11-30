@@ -6424,7 +6424,7 @@ a step in either twin. `E2` stays where `c01ef9e` put it, `E3` is unreached, and
 ## 79. The suite ran for the first time and refused two of its own new assertions, and a bundle grew by exactly the witness it was missing: `46386286019` / `46386297341` at `937d48b3d`
 
 **The number this cycle could not produce at all: `Failed: 2, Passed: 85, Skipped: 0, Total: 87`, in all four jobs
-that run the project.** `PC5.Core.Tests` is not new to hosted CI — its existing 79 cases have been running on
+that run the project.** `PC5.Core.Tests` is not new to hosted CI — its existing 80 cases (§80 corrects the 79 this line first carried) have been running on
 Windows and Linux for cycles, which is how the `windows app` workflow can honestly be called a test runner. What
 `937d48b3d` added is eight cases of this cycle's own, and the first time any of them executed anywhere was on a
 runner, because nothing in this workspace compiles C#. Both twins reported the same tally on both of their jobs —
@@ -6474,8 +6474,80 @@ existed, which is a better record of the change than a rewritten file would have
 
 **What this section does not claim.** No guest ran that had not run before; `real-guest` was green at this head and
 its evidence is filed, and the two red jobs are a test project that neither `real-guest` nor `build and verify`
-compiles: a green pipeline is a statement about the jobs a workflow contains, and this head is the third time
-this repository has had to print that sentence instead of inferring it. No ceiling
+compiles: a green pipeline is a statement about the jobs a workflow contains, and this head is the third time this
+repository has had to print that sentence instead of inferring it (§80 files the fourth, about a *cancelled*
+pipeline that delivered its bundle anyway). One number here was also wrong, and §80 corrects it rather than
+rewriting it: the project's pre-existing tally is 80 cases, not 79, because `Total: 87` at `937d48b3d` was 80 + 7 —
+the reader's file held 7 `[Fact]`s at that head and 8 at the next, and I subtracted the later count from the
+earlier total. No ceiling
 moved: `PC5.exe` still has never started a lifecycle — the session builds on both platforms and has been executed
 by neither, since no hosted job opens a window and neither twin ran `--guest-boot`. `E2` is the harness's at
 `c01ef9e`; `E3` is unreached; the application stays `application-builds (E1)`.
+
+## 80. The fix failed twice on its own terms — an overload that does not exist and a directory that was not staged — and the green that followed had to be proved by arithmetic: `46391793332` / `46391801644` at `b6d959b3c`, `46392638598` / `46392650082` at `3e71258ab`
+
+**Local, before any of it.** `make check` at the dirty tree: `Ran 1620 tests in 125.547 s` → `OK (skipped=141)`,
+with `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) resolve across 11
+documents`, `PRESENTATION OK` and `BRAND OK`. Every one of those was true, and none of them could see the two
+things that then failed on a runner.
+
+**The first failure was a compiler: `CS1501: No overload for method 'Null' takes 2 arguments`.** The fix to
+`ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired` added
+`Assert.Null(truncated.Record, "a refusal hands back no image, so there is nothing to start by accident")`. xunit's
+`Assert.Null` takes one argument and has no message form, so the case written to complain about unreadable refusals
+made the build unreadable. The overloads this cycle genuinely uses were each taken from a call that had already
+compiled green on a runner — `Assert.Contains(string, string, StringComparison)`,
+`Assert.DoesNotContain(string, string, StringComparison)`, `Assert.True(bool, string)`, `Assert.Matches` — and
+`Null` was the one I assumed, one commit after the audit that should have caught it. It is now
+`Assert.Null(truncated.Record);`, the sentence demoted to a comment above it. The general lesson is not "check the
+docs", it is that a message argument is the most tempting invention available, because the failure without one is
+genuinely worse to read; the reason an assertion exists belongs in code that runs before it.
+
+**The second failure was this cycle's own gate, fired at the commit rather than at the code: `12 != 11 :
+tests/test_pc5_app_structure.py::GuestEvidenceTests is recorded as 12 cases and the file holds 11`.** The previous
+commit staged `git add -A -- app docs`, so it filed `record.json`'s `cases: 12`, the enumeration gate's case list
+and the reconciliation gate — while leaving the file that *adds*
+`test_the_image_record_reader_has_its_own_cases_enumerated` in the working tree. Locally the suite was green because
+a local run reads the tree; CI reads the commit, and the gate compares a recorded count to a committed file, which
+is the one difference a working tree cannot hide. Three jobs on each twin printed it — push `141755779240` (14 s),
+`141755779101` (36 s, which runs the Python suite beside `dotnet test` and so carried both causes in one annotation
+set) and `141755779043` (174 s), and the PR twin at `141755804900` / `141755804519` / `141755805167`. The fix was
+to commit `tests/`, not to set `cases` back to 11: relaxing the comparison turns the guard off, which is the
+failure mode it exists to catch.
+
+**Green needed arithmetic, because a green job files no tally.** At `3e71258ab` the `evidence record` annotation on
+`PC5.exe builds and packages on Windows` reads `subsystem app-windows, status passed (88 of 88 tests passed
+(0 skipped))` on both twins (`141758647766` at 224 s, `141758685605` at 215 s), while the cross-platform job that
+ran `dotnet test` succeeded quietly and printed only analyzer warnings. `88` is what proves the added case exists
+where it counts: `GuestImageRecordTests.cs` went from 7 `[Fact]`s at `937d48b3d` to 8, it is the only C# test file
+that differs, and the total moved `87 → 88` with zero failures. The same arithmetic corrects §79 and Entry 53, both
+of which said 79 pre-existing cases; the number is 80, since `Total: 87` was `80 + 7` — I subtracted the next
+commit's case count from the previous commit's total. A derived number in prose, with no instrument between it and
+the reader, is this cycle's recurring error and this is the clearest example of it.
+
+**The launch record returned, and its absence was the finding.** Both Windows twins at `3e71258ab` carry
+`launch record: verified: … control frame-lines=12` (push) and `=3` (PR), `process created=True pid=10052 exit=0
+timedOut=False`, `corehost trace: exists=True bytes=223313`, `[selfcheck] pc5.selfcheck.result ok`,
+`PC5.exe: 280576 bytes, sha256 69FAC33312B415E8` — the headless shape *Next* already calls closed at `00fecdf`, so
+this section claims nothing new about the application's behaviour. What is new is the dependency: the step runs
+only on a green job, so `937d48b3d` and `b6d959b3c` have no Windows launch evidence at all. A failing unit test in
+this repository costs a head its launch witness as well as its tally, which is the strongest argument this cycle
+produced for treating the suite's colour as an evidentiary property rather than a courtesy.
+
+**Two more bundles, filed by runs that were not wholly green.** `8db62e2` filed `b6d959b3c` and `9da7f6e` filed
+`3e71258ab`; `verify --bundle` answers `20 member(s), verdict e2_earned=True (11/11 criteria met)` for each, exit
+0, `qemu-after.txt` present at zero bytes, `excluded` holding the two empty `build.err` files, `absent` holding the
+two `build.exit` files. `46391793376`, the earlier bundle's run, had `build and verify` and `UEFI boot` cancelled at
+337 s by the next push and its `windows app` red, and still filed — `file-guest-evidence` needs only `real-guest`.
+A cancelled or red neighbour costs the guest track nothing, demonstrated rather than asserted. Four bundles from
+three pushes, because the PR twins are refused each time: `46392650085` passed `real-guest` in 120 s and had its
+filing skipped by the `event == push` guard, and a guard that never fires is indistinguishable from a job nobody
+wanted, so the refusal is the evidence.
+
+**What this section does not claim.** No ceiling moved, and no guest was started by `PC5.exe`: it ran headlessly on
+both twins, exited 0, opened no window, and its own run line says `no guest of any kind ran here`. `UEFI boot under genuine OVMF` passed on both twins
+(`141758806097`, `141758838980`); `build and verify` at `3e71258ab` was still running while this section was written
+and is recorded as unresolved, not green.
+`E2` is the harness's at `c01ef9e`, re-derivable from four filed bundles; `E3` is unreached; the application stays
+`application-builds (E1)`. Both failures this section describes are about the record — a message argument and a path
+list — and neither touches what the product does.

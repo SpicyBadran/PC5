@@ -1867,8 +1867,9 @@ windows push 46386286046  both jobs that run PC5.Core.Tests: `Failed: 2, Passed:
 windows PR   46386297331  the same tally, the same two names, on both of its jobs
 ```
 
-`PC5.Core.Tests`'s pre-existing 79 cases have been running on hosted CI for cycles; what no local check could do
-is compile or run the eight this cycle added, and all four jobs that touch the project said the same thing on both
+`PC5.Core.Tests`'s 80 pre-existing cases have been running on hosted CI for cycles (Entry 54 corrects this file's
+first draft, which said 79 by subtracting 8 from a total that contained 7); what no local check could do is compile
+or run the eight this cycle added, and all four jobs that touch the project said the same thing on both
 twins: `Failed! Failed: 2, Passed: 85, Skipped: 0, Total: 87`. Both failures were `GuestImageRecordTests`, and
 both were mine, in the assertions rather than the reader:
 
@@ -1880,9 +1881,11 @@ both were mine, in the assertions rather than the reader:
   distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not committed, not built by PC5,
   and not PS5 material"*. A provenance the application invented is worth less than a path, so the builder's words
   now win and the path is only the fallback, behind one `OriginOf` helper so the record and the image can never
-  answer that question differently. The test asserts the builder's sentence survives, and a ninth-named case
-  (`AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance`) pins the fallback with an equality rather than a
-  prefix, so a second clause cannot arrive unnoticed.
+  answer that question differently. The test asserts the builder's sentence survives, and the case added beside it,
+  `AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance`, pins the fallback with an equality rather than a
+  prefix, so a second clause cannot arrive unnoticed. (This sentence first called that case a ninth; the file has
+  eight `[Fact]`s, the number Entry 54's correction is about, and an ordinal written from a list rather than from
+  the list's file is the same mistake in a smaller hat.)
 - `ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired` handed the fixture `sha256: "abc123"` **unquoted**,
   which is not a malformed digest but a malformed file: the reader answered with its JSON-parse refusal, and the
   case's `Filter not matched in collection` was the sound of a test passing its intent by missing it. The fixture
@@ -1927,6 +1930,87 @@ and has executed on neither. `E2` remains the harness's, at `c01ef9e`, now re-de
 bundles; `E3` is unreached; `M23` and `M24` stay `in_progress`; this record's `level` stays
 `application-builds (E1)`.
 
+## Entry 54 — the fix came back red twice, once from a compiler and once from a directory I forgot to stage: `46391793332` / `46391801644` at `b6d959b3c`, green at `3e71258ab`
+
+**What ran.** Two heads, four `windows app` runs and three `build` runs, eleven minutes apart:
+
+```
+windows push 46391793332  3 failures: `CS1501`, and `12 != 11` from the gate Entry 53 added
+windows PR   46391801644  the same two causes on both hosts (42 s, 10 s, 205 s)
+build  push 46391793376   real-guest success 130 s, filing success 11 s → 8db62e2; build + UEFI cancelled at 337 s
+windows push 46392638598  all four jobs success at 3e71258ab: `88 of 88 tests passed (0 skipped)`
+windows PR   46392650082  the same, four jobs, 8 s / 38 s / 215 s / 7 s
+build  push 46392639067   real-guest success 123 s, UEFI success, filing success 8 s → 9da7f6e
+                           build and verify still running when Entry 54 was written
+build  PR   46392650085   real-guest success 120 s, filing SKIPPED (push-only)
+```
+
+**The first red was a compiler, and it was about an overload I invented.** `CS1501: No overload for method 'Null'
+takes 2 arguments` — I had written `Assert.Null(truncated.Record, "a refusal hands back no image, so there is
+nothing to start by accident")`, because the case above it had just taught me that a failure with no sentence under
+it is unreadable, and I reached for a message form the way the previous cycle reached for `StringComparison`.
+xunit's `Assert.Null` has none. This is the same rule broken the same way one commit later: `Assert.Contains(…,
+StringComparison.Ordinal)`, `Assert.DoesNotContain(…, StringComparison.Ordinal)` and `Assert.True(bool, string)` were
+each taken from calls that had already compiled green on a runner, and `Null` was assumed. It is now
+`Assert.Null(truncated.Record);` with the reason moved to a comment above it, and every `Assert.` call this cycle
+added was audited by arity against overloads this project has already executed — six calls, `Null/1`, `Equal/2`,
+`True/2`, `Contains/3`, `Contains/2` with a predicate, `DoesNotContain/3`. The shape is worth keeping: a message
+argument is the most tempting thing to invent, precisely because the failure without one is worse to read, and the
+sentence belongs in code that runs before the assertion rather than in a slot that does not exist.
+
+**The second red was this cycle's own gate, and it fired at me.** `12 != 11 :
+tests/test_pc5_app_structure.py::GuestEvidenceTests is recorded as 12 cases and the file holds 11`, printed by
+`Application structure gates` (`141755779240`, 14 s) and again inside the cross-platform job (`141755779101`,
+36 s), which runs the Python suite beside `dotnet test` and so carried both causes in one annotation set. The cause
+was neither the gate nor the record: my previous commit staged `git add -A -- app docs`, so `record.json`'s
+`cases: 12`, the enumeration gate's case list and the gate that reconciles them were all filed — except that the
+file being counted was the old one, because the new case lived in `tests/`, which was not staged. `make check` was
+green here the entire time, because a local run reads the working tree and CI reads the commit; the gate compares a
+recorded number against a **committed** file, which is the one asymmetry a local green cannot see. The fix was to
+commit the file. Setting `cases` back to 11 would have made the gate green and lost the enumeration, which is the
+failure it exists to catch. This is the fourth instance of one mechanism in this cycle — a test method that does
+not run, a tool that files nothing, an empty witness excluded, a directory not staged — and the only one where the
+writer was me.
+
+**Green needed arithmetic, because a green job files no tally.** On both Windows twins at `3e71258ab` the step's
+own `evidence record` annotation reads `subsystem app-windows, status passed (88 of 88 tests passed (0 skipped))`,
+while the job that actually ran `dotnet test` succeeded quietly and printed nothing but analyzer warnings. `88` is
+the proof that the added case exists where it is counted: `GuestImageRecordTests.cs` went from 7 `[Fact]`s at
+`937d48b3d` to 8 here, it is the only C# test file that differs between those heads, and the red run's total moved
+`87 → 88` with zero failures — so the new case ran rather than two old ones having vanished. That arithmetic also
+corrects this file: Entry 53 said the project's "pre-existing 79 cases" had been running for cycles, and the true
+number is 80, because `87` was `80 + 7` and not `79 + 8`. I subtracted the case count of the *next* commit from the
+previous commit's total, which is arithmetic with no instrument in it — the same error class this cycle keeps
+finding, in a sentence about how well the cycle measured.
+
+**The launch record came back, and its absence is the finding.** Both Windows twins at `3e71258ab` carry
+`launch record: verified: … control frame-lines=12` on the push and `=3` on the PR, `process created=True
+pid=10052 exit=0 timedOut=False`, `corehost trace: exists=True bytes=223313`, `[selfcheck] pc5.selfcheck.result
+ok`, `PC5.exe: 280576 bytes, sha256 69FAC33312B415E8` — the headless shape the *Next* section already calls closed
+at `00fecdf`, so nothing new is claimed about what the application does. What is new is the dependency: the step
+runs only on a green job, which is why `937d48b3d` and `b6d959b3c` have no Windows launch evidence at all. A failing
+unit test in this repository costs a head its launch witness as well as its tally, and that is a better argument
+for a green suite than tidiness is.
+
+**Four bundles, and the two newest were filed by runs that were not wholly green.** `8db62e2` filed
+`docs/evidence/real-guest/b6d959b3c/` and `9da7f6e` filed `3e71258ab/`; `verify --bundle` here answers
+`20 member(s), verdict e2_earned=True (11/11 criteria met)` for each, exit 0. `46391793376`, the earlier of the
+two, had `build and verify` and `UEFI boot` **cancelled** at 337 s by my next push and its `windows app` red, and
+still filed: `file-guest-evidence` needs only `real-guest`. A cancelled or red neighbour costs the guest track
+nothing, now demonstrated rather than asserted. Meanwhile `46392650085`, the PR twin of the green head, passed
+`real-guest` in 120 s and had its filing **skipped** by the `event == push` guard — the second head running where
+that guard was observed refusing rather than assumed to, which is the pair that shows it is a rule; a guard that
+never fires is indistinguishable from a job nobody wanted. In all four bundles `qemu-after.txt` is present at zero
+bytes, `excluded` holds only the two empty `build.err` files, and `absent` holds the two `build.exit` files.
+
+**What did not move.** No ceiling, and no guest started by `PC5.exe`: it ran headlessly on both twins, exited 0,
+opened no window. `E2` remains the harness's at `c01ef9e`, re-derivable from four filed bundles; `E3` is
+unreached; `M23` and `M24` stay `in_progress`; this record's `level` stays `application-builds (E1)`; and
+`build and verify` at `3e71258ab` was still running while this entry was written, so it is filed as unresolved
+rather than as green. Both reds this entry describes are about the record — a message argument and a `git add`
+path list — and neither touches what the product does, which is the difference between a cycle that failed and a
+cycle that was wrong.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1950,4 +2034,4 @@ bundles; `E3` is unreached; `M23` and `M24` stay `in_progress`; this record's `l
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-38 PR runs and 20 push twins, 58 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles on both platforms and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does; the file is 26 cases now, and at `704f3defc` they ran nowhere, because `CS1503` in that project stopped it compiling — Entry 52) , and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`.
+41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

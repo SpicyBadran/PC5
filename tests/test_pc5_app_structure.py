@@ -1893,6 +1893,46 @@ class GuestEvidenceTests(unittest.TestCase):
             self.assertIn(needle, tests, f"the case list no longer pins `{needle}`: the origin is the builder's "
                                          "sentence and the refusals name the key and the value")
 
+    def test_the_readmes_closing_count_line_is_recomputed_not_remembered(self):
+        """The README's last sentence claims its numbers are derived, so a gate has to derive them.
+
+        Entry 54 found that sentence carrying `7 commits with the marker line filed and 20 with a process
+        creation` while the record it says it derives from held 10 and 23 such entries. Neither number was wrong
+        when it was written; both were written once, and then the file grew underneath them. That is the failure
+        this cycle keeps meeting in three different costumes — a test method nobody runs, a bundle nobody filed, a
+        count in prose with nothing between it and the file — and a sentence that *advertises* its derivation is
+        the worst of them, because it invites the reader to skip the check it just promised. So the definitions are
+        spelled out (entries, and distinct heads, over the whole `runs` array) and this gate recomputes all seven
+        numbers from `record.json`, which is the only way the promise is worth anything.
+        """
+        readme = (LAUNCH_RECORD_DIR / "README.md").read_text(encoding="utf-8")
+        line = readme.rstrip("\n").splitlines()[-1]
+        data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
+        runs = data["runs"]
+        pattern = (r"^(\d+) PR runs and (\d+) push twins, (\d+) entries in `record\.json`, (\d+) of them "
+                   r"quoting `pc5\.selfcheck\.result ok` \((\d+) distinct heads\) and (\d+) recording "
+                   r"`process created=True` \((\d+) distinct heads\)")
+        found = re.match(pattern, line)
+        self.assertIsNotNone(found,
+                             "the closing sentence no longer has the shape this gate can recompute — rewrite the "
+                             "sentence and this gate together, which is the pair that keeps a number honest")
+
+        def counted(needle):
+            hits = [run for run in runs if needle in json.dumps(run, ensure_ascii=False)]
+            return len(hits), len({run.get("at") for run in hits})
+
+        marker, created = counted("pc5.selfcheck.result ok"), counted("process created=True")
+        expected = (sum(1 for r in runs if r["kind"] == "pull_request"),
+                    sum(1 for r in runs if r["kind"] == "push"), len(runs),
+                    marker[0], marker[1], created[0], created[1])
+        self.assertEqual(expected, tuple(int(x) for x in found.groups()),
+                         f"record.json says {expected} and the README's closing line says otherwise; the counts "
+                         "here are recomputed on every `make check`, so the sentence has to be regenerated rather "
+                         "than edited by hand")
+        self.assertEqual(expected[0] + expected[1], expected[2],
+                         "a filed run is either a pull request or a push: a total that does not add up means a "
+                         "`kind` was invented or an entry was half-written")
+
     def test_a_stop_names_which_kind_of_stop_it_was(self):
         backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
         for clause in (
