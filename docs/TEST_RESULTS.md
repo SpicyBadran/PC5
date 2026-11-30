@@ -7187,8 +7187,11 @@ re-checked`; the four limits. Nine attempts, nine distinct causes, and nothing b
 marker, hold, stop, orphan or report claim exists, and neither negative control has run.
 
 **Ceiling and totals.** `PC5.exe` stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`, re-derivable
-from all fifteen bundles in `docs/evidence/real-guest/` (15 of 15 verified at exit 0 while filing this section, 20
-members each, `e2_earned=True (11/11 criteria met)`); `E3` unreached; `M23`/`M24` `in_progress`; Phase 2 (initramfs
+from all sixteen bundles in `docs/evidence/real-guest/` (16 of 16 verified at exit 0 while filing this section, 20
+members each, `e2_earned=True` over 11 recorded criteria). The newest, `3ac097713`, is worth naming because it is the
+same head this section is about: run `46491203151`, filed 2026-11-30T19:06:59Z by the harness's `real-guest` job,
+which went green on the commit where the application's `app-guest-boot` job was red — the two verdicts are separate
+measurements and this pair is the cleanest illustration of that in the whole record; `E3` unreached; `M23`/`M24` `in_progress`; Phase 2 (initramfs
 digest, exact nonce comparison) still unstarted by decision, not by omission — the two `app/src` gaps stay the next
-change, on top of an image the builder can now describe. Local totals: `Ran 1635 tests in 128.848s` →
+change, on top of an image the builder can now describe. Local totals: `Ran 1635 tests in 132.894s` (the pass taken on this filing's final tree, after rebasing over the bundle commit the harness filed at `3ac097713`; an earlier pass on the same code minus that commit measured 128.848s, and the suite count is 1635 in both) →
 `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.

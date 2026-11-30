@@ -2560,8 +2560,11 @@ record is the only reason the number here can be trusted; `LaunchEvidenceTests` 
 run: no compiler, no `/init`, no image, no record re-check, no verified handover, no backend selection, no launch, no
 guest init, no marker, no hold, no graceful stop, no orphan answer, no report, neither negative control. `PC5.exe`
 stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`, re-derivable from every bundle in
-`docs/evidence/real-guest/` (fifteen of fifteen re-verified at exit 0 while filing this, 20 members each,
-`e2_earned=True (11/11 criteria met)`); `E3` unreached; `M23`/`M24` `in_progress`; the interactive desktop still belongs
+`docs/evidence/real-guest/` (sixteen of sixteen re-verified at exit 0 while filing this, 20 members each,
+`e2_earned=True` over 11 recorded criteria). One of those sixteen is the point of the entry's caution: `3ac097713`,
+run `46491203151`, is the harness's own guest bundle for the head this entry documents, and it is green while
+`app-guest-boot` on that same head is red — a harness that boots a guest is not a `PC5.exe` that boots a guest, and
+neither verdict is allowed to lend the other its colour; `E3` unreached; `M23`/`M24` `in_progress`; the interactive desktop still belongs
 to a person and `docs/engineering/WINDOWS_VALIDATION.md`. This sandbox could not test the new reader against real
 kernel bytes — no `/boot`, no `/usr/lib/modules`, and no path to the CDN (raw https closes on TLS) — so the next
 hosted run is its first measurement, and either answer will be legible: a version read out of the image is stronger
