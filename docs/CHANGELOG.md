@@ -16,6 +16,19 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Added
 
+
+- **A ninth case for the reader's fallback, and a gate that counts the reader's cases.**
+  `AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance` loads a record with `kernel.origin`
+  removed — it is deliberately not a required key, because a builder that wrote no sentence about
+  where its bytes came from still has a loadable record — and asserts the fallback with
+  `Assert.Equal($"declared by the record at {path}", origin)`: equality and not prefix, so a
+  clause cannot be added to a provenance sentence without someone deciding to. Alongside it,
+  `test_pc5_app_structure.py` gained `test_the_image_record_reader_has_its_own_cases_enumerated`,
+  naming all eight reader cases and pinning `[Fact] == 8`, and `record.json`'s `gates_added` entry
+  for `GuestEvidenceTests` moved 11 → 12 in the same commit — that record compares its gate counts
+  in both directions, by number *and* by name, which is what makes "an edit swallowed a test
+  method" a red gate instead of a quietly smaller suite. The gate exists because the first
+  compiled run of this project produced two failures that no local check could have reached.
 - **A filed evidence bundle taught its own author a rule, and a compiler found the line this
   workspace could not read.** Two changes came out of reading `docs/evidence/real-guest/704f3defc/`
   after `file-guest-evidence` filed it. The first is `KEEP_IF_EMPTY = frozenset({"emulator_after"})`
@@ -25,7 +38,11 @@ commit id is quoted for them because the commit that files them is the first thi
   `shutdown_classified_and_clean` criterion). Empty witnesses are now filed and empty noise is
   still excluded, `self-test` writes one of each and asserts they are treated differently, and
   `test_an_empty_witness_is_filed_and_an_empty_noise_is_excluded` holds the same rule through the
-  public `build`/`verify` interface. The filed manifest at `704f3defc` is *not* amended to match the
+  public `build`/`verify` interface. The next hosted run confirmed the rule from the other
+  side: `5c6451a` filed `docs/evidence/real-guest/937d48b3d/` with 20 members where `704f3defc`
+  had 19, and the single added file is `qemu-after.txt` — zero bytes, filed at last. Two
+  manifests in the tree, one per head, showing the rule before and after it existed.
+  The filed manifest at `704f3defc` is *not* amended to match the
   newer tool — rewriting a bundle so it agrees with its writer's later version is the substitution
   the tool exists to refuse. The second is `EmulatedGuestBackendTests.cs`: the three-argument
   `Assert.Equal` message became a comment above the assertion, and the three analyzer findings the
@@ -876,7 +893,31 @@ commit id is quoted for them because the commit that files them is the first thi
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
-- **Ten of eleven criteria were met at `30a51e1`, and the two things standing between that and E2 were
+
+
+- **Two assertions that had never compiled were wrong in two different ways, and the second one
+  changed the reader rather than the test.** The first head on which `PC5.Core.Tests` ran
+  (`46386286046`, `46386297331` at `937d48b3d`) reported `Failed: 2, Passed: 85, Total: 87`, both
+  failures in `GuestImageRecordTests`. `ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired`
+  passed `sha256: "abc123"` *unquoted*, which is invalid JSON, so the reader answered with its
+  parse refusal and the case measured a different rule than its name claimed; the fixture now
+  writes a quoted value, asserts `Record is null`, and asserts the refusal names
+  `` `kernel.sha256` `` and quotes the value back. Reading the failure back also exposed a
+  weakness the test could not have caught: one sentence covered a bad size, a bad digest and a
+  missing path, so `BuildEvidence` now refuses each half by name
+  (`` `kernel.bytes` is `not-a-number` `` …) with the clamped value quoted
+  (`Clamp`, 24 characters, so a 4 KB paste cannot turn a one-line refusal into a wall of text),
+  and the general sentence remains only as a floor for the path that no specific check fires —
+  a refusal with nothing to say is a silence with an exit code.
+  `ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine` asserted `"guest-evidence.json"` in
+  `Image.Origin`, and the assertion's own error was the design error: `Origin` is the string that
+  reaches the window's claim line and `GuestSessionRecord`'s `origin` field, and the reader was
+  overwriting the builder's `kernel.origin` sentence — for the real image, *"the host
+  distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not committed, not
+  built by PC5, and not PS5 material"* — with a synthesised pointer. `OriginOf(root, recordPath)`
+  now returns the builder's words when the record carries them and the path only as a fallback,
+  and the record and the image ask the same helper so they cannot answer that question
+  differently. The test asserts the builder's sentence survives.- **Ten of eleven criteria were met at `30a51e1`, and the two things standing between that and E2 were
   a placeholder in a record and a monitor request nobody could hear.** The `real-guest` job at
   `46363632540` / `46363626206` judged a real boot for the first time: the builder said nothing about
   the payload, both boots of both twins logged a nonce-bearing completion line, and the decider's only

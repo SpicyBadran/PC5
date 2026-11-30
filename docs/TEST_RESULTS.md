@@ -6419,3 +6419,63 @@ could never provide, because an artifact is only as available as the blob host t
 on both platforms and has been executed by neither, because no hosted job opens a window and `--guest-boot` was not
 a step in either twin. `E2` stays where `c01ef9e` put it, `E3` is unreached, and the application's ceiling stays
 `application-builds (E1)`.
+
+
+## 79. The suite ran for the first time and refused two of its own new assertions, and a bundle grew by exactly the witness it was missing: `46386286019` / `46386297341` at `937d48b3d`
+
+**The number this cycle could not produce at all: `Failed: 2, Passed: 85, Skipped: 0, Total: 87`, in all four jobs
+that run the project.** `PC5.Core.Tests` is not new to hosted CI — its existing 79 cases have been running on
+Windows and Linux for cycles, which is how the `windows app` workflow can honestly be called a test runner. What
+`937d48b3d` added is eight cases of this cycle's own, and the first time any of them executed anywhere was on a
+runner, because nothing in this workspace compiles C#. Both twins reported the same tally on both of their jobs —
+`456 ms` and `457 ms` cross-platform, `518 ms` and `523 ms` on Windows (`46386286046`'s jobs `141737336311` /
+`141737336357`, `46386297331`'s jobs `141737374313` / `141737374503`) — with the same two names in each:
+`Pc5.Core.Tests.GuestImageRecordTests.ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired`
+(`Assert.Contains() Failure: Filter not matched in collection`) and
+`Pc5.Core.Tests.GuestImageRecordTests.ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine`
+(`Sub-string not found`). Both were assertions this cycle wrote about a reader this cycle wrote, and reading them
+back produced two fixes rather than two retcons.
+
+**Fix one is a design error the test found by being wrong.** `GuestImageEvidence.Origin` is not decoration: it is
+the string the window interpolates into its claim line and the one `GuestSessionRecord` files under `origin`, and
+the reader was overwriting the builder's `kernel.origin` sentence with a synthesised pointer. For the real image
+that sentence is *"the host distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not
+committed, not built by PC5, and not PS5 material"* — the only part of the record that tells a reader the guest is
+not PC5's — and it was being discarded. `OriginOf(root, recordPath)` now returns the builder's words when the
+record has them and the path only as a fallback, and both halves of the loaded object ask the same helper, so the
+record and the image cannot answer "where did these bytes come from" differently. The test that asserted a filename
+now asserts the sentence; a new case pins the fallback with `Assert.Equal($"declared by the record at {path}",
+origin)`, equality rather than prefix, because a fallback that grows a clause is a fallback nobody re-reads.
+
+**Fix two is a fixture that could not fail for the reason it claimed.** `WriteRecord(sha256: "abc123")` emits
+`"kernel.sha256": abc123`, which is invalid JSON, so the reader answered with its parse refusal and the case's
+`Filter not matched in collection` was the sound of an assertion measuring something else. Quoting the value makes
+the case test what its name says; and while that was being fixed the reader's single sentence for a bad size, a bad
+digest and a missing path was split into two, each naming the key and quoting the offending value back, clamped
+so a 4 KB paste cannot turn a one-line refusal into a wall of text. The general sentence remains as a floor for the
+one path where no specific check fires — a refusal with nothing to say is a silence with an exit code, which is the
+shape §75 spent a cycle eliminating in the reporter.
+
+**A gate on the gates.** `test_the_image_record_reader_has_its_own_cases_enumerated` names all eight reader cases
+and pins `[Fact] == 8`, and `record.json`'s `gates_added` entry for `GuestEvidenceTests` moved to 12 cases in the
+same commit — its `case_names` list is compared in both directions, which is what makes "an edit swallowed a test
+method" a red gate instead of a smaller suite. The count in `gates_added` is the only place in this repository where
+a gate's own size is a checked fact, and the reader's cases are now inside it.
+
+**The 19 → 20 delta is the whole argument for the empty-witness rule.** `5c6451a` filed
+`docs/evidence/real-guest/937d48b3d/` from run `46386286019`, and `verify --bundle` in this sandbox reports 20
+members, `e2_earned=True`, 11/11 criteria met. The added member is `qemu-after.txt`: zero bytes, the post-stop
+process list, filed at last because `KEEP_IF_EMPTY` names it. The previous bundle excluded the same file with the
+reason `empty (qemu-after.txt)` while the criterion it corroborates reads `leftover processes: 0`. Nothing about
+the older bundle was edited — two manifests in the tree, one per head, showing the rule before and after it
+existed, which is a better record of the change than a rewritten file would have been. `absent` still lists the two
+`build.exit` files, written only when the image builder refuses, and `excluded` now holds only the two empty
+`build.err` files.
+
+**What this section does not claim.** No guest ran that had not run before; `real-guest` was green at this head and
+its evidence is filed, and the two red jobs are a test project that neither `real-guest` nor `build and verify`
+compiles: a green pipeline is a statement about the jobs a workflow contains, and this head is the third time
+this repository has had to print that sentence instead of inferring it. No ceiling
+moved: `PC5.exe` still has never started a lifecycle — the session builds on both platforms and has been executed
+by neither, since no hosted job opens a window and neither twin ran `--guest-boot`. `E2` is the harness's at
+`c01ef9e`; `E3` is unreached; the application stays `application-builds (E1)`.

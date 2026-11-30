@@ -51,7 +51,11 @@ public sealed class GuestImageRecordTests : IDisposable
         // check if the value it compares was not produced by the same hand that is about to run the file.
         Assert.Matches("^[0-9a-f]{64}$", read.Image.Sha256);
         Assert.True(read.Image.SizeBytes > 0);
-        Assert.Contains("guest-evidence.json", read.Image.Origin, StringComparison.Ordinal);
+        // What the builder said about the bytes survives into the object the backend logs and the window prints;
+        // the record's path is only ever a fallback, and it has its own case below. An `Origin` synthesised here
+        // would be this file claiming to know where a kernel came from, which is the same class of overstatement
+        // as hashing it here and calling the backend's comparison a check.
+        Assert.Contains("the xunit fixture itself", read.Image.Origin, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,13 +103,41 @@ public sealed class GuestImageRecordTests : IDisposable
         // Both cases are the shape of a hand-edited record: a truncated paste where a hex digest should be, or a
         // size copied from a different file. Filling either in would make the backend's verification pass in
         // advance, which is the same thing as deleting the check.
-        var truncated = GuestImageRecordReader.TryLoad(WriteRecord(sha256: "abc123"));
+        // The truncated paste has to be *valid JSON with a bad value*: the first version of this case passed
+        // `abc123` unquoted, which is not a malformed digest but a malformed file, and the reader answered with
+        // its parse refusal — a right verdict reached for the wrong reason, which hosted run `937d48b3d` caught
+        // and this comment keeps from coming back.
+        var truncated = GuestImageRecordReader.TryLoad(WriteRecord(sha256: "\"abc123\""));
         Assert.False(truncated.Succeeded);
+        Assert.Null(truncated.Record, "a refusal hands back no image, so there is nothing to start by accident");
         Assert.Contains(truncated.Problems,
-            problem => problem.Contains("do not describe one file", StringComparison.Ordinal));
+            problem => problem.Contains("`kernel.sha256`", StringComparison.Ordinal)
+                       && problem.Contains("abc123", StringComparison.Ordinal));
 
         var wrongSize = GuestImageRecordReader.TryLoad(WriteRecord(sizeOverride: "\"not-a-number\""));
         Assert.False(wrongSize.Succeeded);
+        Assert.Contains(wrongSize.Problems,
+            problem => problem.Contains("`kernel.bytes`", StringComparison.Ordinal)
+                       && problem.Contains("not-a-number", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance()
+    {
+        // `kernel.origin` is deliberately not one of the required keys: a builder that wrote no sentence about
+        // where its bytes came from still has a loadable record. What the reader may do is name the file it read;
+        // what it may not do is supply a provenance, because the origin string is printed in the window's claim
+        // line and in the backend's status detail, and "where did this kernel come from" is not a question this
+        // file can answer by defaulting.
+        var path = WriteRecord(without: "kernel.origin");
+        var loaded = GuestImageRecordReader.TryLoad(path);
+        Assert.True(loaded.Succeeded, string.Join("; ", loaded.Problems));
+        var origin = loaded.Record!.Image.Origin;
+        Assert.Contains(Path.GetFileName(path), origin, StringComparison.Ordinal);
+        Assert.DoesNotContain("xunit fixture", origin, StringComparison.Ordinal);
+        // Spelled as an equality rather than a prefix: the fallback is a whole sentence about the file this
+        // reader opened, and "starts with" would let a second clause arrive unnoticed.
+        Assert.Equal($"declared by the record at {path}", origin);
     }
 
     [Fact]

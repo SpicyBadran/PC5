@@ -1855,6 +1855,78 @@ at `c01ef9e`, re-confirmable here from bytes; `E3` is unreached, needing lawful 
 never been run, because no hosted job opens a window and `--guest-boot` was not a step in either twin. `M23` and
 `M24` stay `in_progress`, and this record's `level` stays `application-builds (E1)`.
 
+## Entry 53 — the suite compiled, ran, and refused two of my own assertions: `46386286019` / `46386297341` at `937d48b3d`
+
+**What ran.** The same two workflows at the head that fixed the `CS1503` and added the empty-witness rule:
+
+```
+build  push 46386286019   Real emulator guest integration  success   build and verify  success
+                           File the guest evidence bundle  success   UEFI boot         success
+build  PR   46386297341   the three work jobs success; filing        SKIPPED (push-only)
+windows push 46386286046  both jobs that run PC5.Core.Tests: `Failed: 2, Passed: 85, Total: 87`
+windows PR   46386297331  the same tally, the same two names, on both of its jobs
+```
+
+`PC5.Core.Tests`'s pre-existing 79 cases have been running on hosted CI for cycles; what no local check could do
+is compile or run the eight this cycle added, and all four jobs that touch the project said the same thing on both
+twins: `Failed! Failed: 2, Passed: 85, Skipped: 0, Total: 87`. Both failures were `GuestImageRecordTests`, and
+both were mine, in the assertions rather than the reader:
+
+- `ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine` asserted `Assert.Contains("guest-evidence.json",
+  read.Image.Origin)` — a filename the fixture never writes (it writes `record-<guid>.json`) and, more importantly,
+  the wrong *kind* of answer. `GuestImageEvidence.Origin` is the string that reaches the window's claim line and
+  `GuestSessionRecord`'s `origin` field, and the reader was synthesising `declared by the record at <path>` over
+  the top of the builder's own `kernel.origin` sentence — the one that says, for the real image, *"the host
+  distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not committed, not built by PC5,
+  and not PS5 material"*. A provenance the application invented is worth less than a path, so the builder's words
+  now win and the path is only the fallback, behind one `OriginOf` helper so the record and the image can never
+  answer that question differently. The test asserts the builder's sentence survives, and a ninth-named case
+  (`AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance`) pins the fallback with an equality rather than a
+  prefix, so a second clause cannot arrive unnoticed.
+- `ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired` handed the fixture `sha256: "abc123"` **unquoted**,
+  which is not a malformed digest but a malformed file: the reader answered with its JSON-parse refusal, and the
+  case's `Filter not matched in collection` was the sound of a test passing its intent by missing it. The fixture
+  now writes `"\"abc123\""`. Fixing only that would have left the real weakness in place, which the failure
+  exposed by accident: one sentence covered a bad size, a bad digest *and* a missing path, so a person editing a
+  record by hand was told "the kernel path, size and digest do not describe one file" and given nothing to point
+  at. The reader now refuses each half by name — `` `kernel.bytes` is `not-a-number` `` and
+  `` `kernel.sha256` is `abc123` ``, each value clamped and quoted back — and the general sentence stays as a floor
+  so a refusal can never arrive with nothing to say.
+
+**That the failures were in the new cases and nowhere else is the useful detail: the reader's six other cases and
+the guest backend's 26 ran clean on Linux and Windows alike, so what broke was two sentences this cycle wrote about
+itself, not the rules under test. The gate that makes this the last time a case can vanish quietly.** `test_pc5_app_structure.py` now carries
+`test_the_image_record_reader_has_its_own_cases_enumerated`, naming all eight reader cases and asserting the
+project's `[Fact]` count is 8, and `record.json`'s `gates_added` entry for `GuestEvidenceTests` moved 11 → 12 in
+the same commit — that record counts the repository's own gates in both directions, by number *and* by name, which
+is why adding a gate costs a bookkeeping edit and deleting one costs a red `make check`.
+
+**The bundle rule proved itself on the next run, one member wider.** `file-guest-evidence` committed `5c6451a`
+with `docs/evidence/real-guest/937d48b3d/`, and `verify --bundle` here reports:
+
+```
+evidence-bundle: verified docs/evidence/real-guest/937d48b3d: 20 member(s), verdict e2_earned=True (11/11 criteria met), run 46386286019 at 937d48b3d on push
+```
+
+20 members where `704f3defc` had 19, and the one file added is `qemu-after.txt` — zero bytes, the post-stop process
+list, filed because `KEEP_IF_EMPTY` now names it. Its exclusion in the earlier bundle was the defect; this bundle
+is the fix, and the manifest's `excluded` list now holds only the two empty `build.err` files, which are still
+correctly excluded because an empty builder stderr means nothing while an empty process list means everything.
+`absent` still carries `build_exit:boot-1` and `build_exit:boot-2`, and that too is right: `build.exit` is written
+only when the builder refuses. Two filed bundles now sit in the tree, one per head, and neither has been rewritten.
+
+**What the pair `real-guest` green / `windows app` red means here.** Nothing about the guest changed: the two
+failing cases are in `PC5.Core.Tests`, which neither `real-guest` nor `build and verify` compiles, and the guest
+evidence for this head is as complete as the previous head's. The failures are identical on both platforms, which is the reassuring part
+— a defect that reproduces on Linux and Windows alike is a bug in the code and not a question about the host. And
+the run is why this cycle stopped describing the C# from reading: a compiler was reachable the whole time, one
+`git push` away, and it was right about two things I was not.
+
+**What did not move.** No ceiling, and still no guest started by `PC5.exe`: the session compiles on both platforms
+and has executed on neither. `E2` remains the harness's, at `c01ef9e`, now re-derivable from two separate filed
+bundles; `E3` is unreached; `M23` and `M24` stay `in_progress`; this record's `level` stays
+`application-builds (E1)`.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1878,4 +1950,4 @@ never been run, because no hosted job opens a window and `--guest-boot` was not 
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-36 PR runs and 18 push twins, 54 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles on both platforms and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does; the file is 26 cases now, and at `704f3defc` they ran nowhere, because `CS1503` in that project stopped it compiling — Entry 52) , and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`.
+38 PR runs and 20 push twins, 58 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles on both platforms and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does; the file is 26 cases now, and at `704f3defc` they ran nowhere, because `CS1503` in that project stopped it compiling — Entry 52) , and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`.

@@ -183,8 +183,14 @@ public static class GuestImageRecordReader
                 }
             }
 
-            var image = BuildEvidence(root, path);
-            if (image is null)
+            // Which half of the image could not be checked is the difference a person editing a record by hand
+            // needs, and the run that proved it needed it is `937d48b3d`: two of this reader's own cases failed
+            // because a fixture quoted a digest as raw JSON, and the one sentence covering a bad size, a bad
+            // digest and a missing path could not tell the three apart. The general reason stays as a floor, so a
+            // refusal never arrives with nothing to say.
+            var beforeImage = problems.Count;
+            var image = BuildEvidence(root, path, problems);
+            if (image is null && problems.Count == beforeImage)
             {
                 problems.Add("the kernel path, size and digest do not describe one file: an image the backend "
                              + "cannot verify is an image that must not be started");
@@ -217,7 +223,7 @@ public static class GuestImageRecordReader
                     KernelCommandLine = Text(root, "qemu.append"),
                     SerialLogPath = Text(root, "qemu.serial"),
                     BuiltAt = Text(root, "built_at"),
-                    Origin = Text(root, "kernel.origin"),
+                    Origin = OriginOf(root, path),
                 },
             };
         }
@@ -231,17 +237,31 @@ public static class GuestImageRecordReader
     /// A bad size or a digest that is not 64 hex is refused rather than repaired, because the backend's
     /// comparison is the check that matters and a placeholder written here would decide that check in advance.
     /// </summary>
-    private static GuestImageEvidence? BuildEvidence(JsonElement root, string recordPath)
+    private static GuestImageEvidence? BuildEvidence(JsonElement root, string recordPath, List<string> problems)
     {
         var path = Text(root, "qemu.kernel");
         var sizeText = Text(root, "kernel.bytes");
         var digest = Text(root, "kernel.sha256");
-        if (path.Length == 0
-            || !long.TryParse(sizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var bytes)
-            || bytes <= 0
-            || digest.Length != 64
-            || !IsHex(digest))
+        if (!long.TryParse(sizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var bytes) || bytes <= 0)
         {
+            problems.Add($"`kernel.bytes` is `{Clamp(sizeText)}`: the size has to be a positive integer, because "
+                          + "the backend compares it before it hashes a single byte, and a file it cannot compare "
+                          + "is a file it must not open");
+            return null;
+        }
+
+        if (digest.Length != 64 || !IsHex(digest))
+        {
+            problems.Add($"`kernel.sha256` is `{Clamp(digest)}`: a digest is 64 hexadecimal characters, and PC5 "
+                          + "will not fill one in for a record that lacks it — a value invented here would decide "
+                          + "the backend's comparison in advance, which is the same thing as deleting the check");
+            return null;
+        }
+
+        if (path.Length == 0)
+        {
+            // `qemu.kernel` is a required key, so an absent one has already been said in the required pass's own
+            // words; this returns null without adding a second sentence about the same file.
             return null;
         }
 
@@ -251,9 +271,31 @@ public static class GuestImageRecordReader
             Sha256 = digest.ToLowerInvariant(),
             SizeBytes = bytes,
             Kind = KindOf(Text(root, "kernel.kind")),
-            Origin = $"declared by the record at {recordPath}",
+            // The builder's own sentence about where the bytes came from, when it wrote one, because this is the
+            // string that reaches the window's claim line and the backend's log: "the host distribution's kernel,
+            // copied by tools/guest_image.py, not PS5 material" is a fact about an image that no path is. With no
+            // `kernel.origin` the fallback names the record it read and stops — inventing a provenance for a
+            // kernel this project did not build is the same error as inventing its digest.
+            Origin = OriginOf(root, recordPath),
         };
     }
+
+    /// <summary>
+    /// Where the bytes came from, in the builder's words, or a sentence about the record when it wrote none.
+    ///
+    /// One helper because the record and the image must not answer this question differently: the window's claim
+    /// line and `GuestSessionRecord`'s `origin` field read the image's, and a reader comparing the two would
+    /// otherwise find a path in one place and a sentence in the other for the same kernel.
+    /// </summary>
+    private static string OriginOf(JsonElement root, string recordPath)
+    {
+        var declared = Text(root, "kernel.origin");
+        return declared.Length > 0 ? declared : $"declared by the record at {recordPath}";
+    }
+
+    /// <summary>A value quoted back at the person who has to edit it, shortened so that a 4 KB paste cannot turn
+    /// a one-line refusal into a wall of text.</summary>
+    private static string Clamp(string value) => value.Length <= 24 ? value : value[..24] + "…";
 
     /// <summary>
     /// Hex, spelled out. <c>Uri.IsHexDigit</c> and <c>char.IsHexString</c> both exist and both accept a string

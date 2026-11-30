@@ -1485,6 +1485,84 @@
         "ceiling_after_this_run": "application-builds (E1)"
       },
       "why_it_is_decisive": "the pair is what a reader needs to hold together: the same head produced the first independently verifiable guest evidence in this repository and its own first test-compile failure since the guest backend existed. Filing only the green twin would make the record's newest entries read as a streak, which is a claim about momentum rather than about a run."
+    },
+    {
+      "id": 46386286019,
+      "kind": "push",
+      "job": 141738234052,
+      "at": "937d48b3d",
+      "outcome": "the second run to file a bundle, and the one that shows the empty-witness rule working. `Real emulator guest integration`, `build and verify` and `UEFI boot under genuine OVMF` completed success; `File the guest evidence bundle in the repository` completed success and committed `5c6451a` — `evidence: file the real-guest bundle at 937d48b3d from run 46386286019`. In this sandbox `python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/937d48b3d` exits 0 with `20 member(s), verdict e2_earned=True (11/11 criteria met)`: one member more than `704f3defc`'s 19, and the addition is `qemu-after.txt`, the zero-byte post-stop process list that the previous run's manifest had excluded as `empty (qemu-after.txt)`. `excluded` now holds only the two empty `build.err` files, and `absent` the two `build.exit` files the builder writes only when it refuses. What this head was not: both `windows app` twins at `937d48b3d` were red, because `PC5.Core.Tests` compiled and ran for the first time and failed 2 of 87 — both failures in `GuestImageRecordTests`, and filed here as their own entries rather than dropped next to a green bundle.",
+      "measurements": {
+        "bundle_filed_by_ci": true,
+        "bundle_commit": "5c6451a",
+        "bundle_members": 20,
+        "previous_bundle_members": 19,
+        "added_member": "qemu-after.txt (0 B, KEEP_IF_EMPTY)",
+        "bundle_verified_in_sandbox": true,
+        "verify_exit_code": 0,
+        "criteria_total": 11,
+        "criteria_met": 11,
+        "manifests_rewritten": 0,
+        "guest_booted": true,
+        "ceiling_after_this_run": "application-builds (E1) for PC5.exe; GenericGuest for the harness"
+      },
+      "why_it_is_decisive": "two filed bundles, one per head, differing by exactly the member the rule was added to keep. That is the tool's correctness shown as a delta in the repository rather than as a claim in a document, and it is why neither manifest was edited: the older one is evidence of the behaviour before the fix."
+    },
+    {
+      "id": 46386297341,
+      "kind": "pull_request",
+      "job": 141738291324,
+      "at": "937d48b3d",
+      "outcome": "the pull-request twin of the same head: `Real emulator guest integration` (`141737375035`), `build and verify` (`141737374450`) and `UEFI boot under genuine OVMF` (`141737375000`) completed success, and `File the guest evidence bundle in the repository` (`141738291324`) completed skipped on the `if: github.event_name == 'push'` guard, with the bundle uploaded as an artifact all the same. Nothing here says the head was green: the `windows app` PR run `46386297331` at the same commit was red with the same two failing cases as its twin, and `build and verify` does not compile `PC5.Core.Tests`, which is why one workflow can be red while the other files a bundle.",
+      "measurements": {
+        "real_guest_job": "completed success",
+        "filing_job": "completed skipped",
+        "bundle_uploaded_as_artifact": true,
+        "guest_booted": true,
+        "ceiling_after_this_run": "application-builds (E1)"
+      },
+      "why_it_is_decisive": "the repeat of the previous head's split verdict, which is what turns a one-off into a mechanism: the PR run is allowed to produce evidence and not to commit it, and both halves of that show up as colours in the step table rather than as a note in prose."
+    },
+    {
+      "id": 46386286046,
+      "kind": "push",
+      "job": 141737336357,
+      "at": "937d48b3d",
+      "outcome": "`windows app` at the head that fixed `CS1503`, red for a different and better reason: both jobs that run `PC5.Core.Tests` executed it: `PC5.Core builds and tests cross-platform` (`141737336311`) reported `Failed! Failed: 2, Passed: 85, Skipped: 0, Total: 87, Duration: 457 ms`, and `PC5.exe builds and packages on Windows` (`141737336357`) reported the same tally at 523 ms after a successful `Build PC5.exe`. The project's pre-existing 79 cases were already running on CI; the eight this cycle added had never run anywhere, because no compiler exists in this workspace. Both failures are `GuestImageRecordTests`: `ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine` (`Assert.Contains() Failure: Sub-string not found`) asserted a filename in `Image.Origin` that the fixture never writes, and `ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired` (`Filter not matched in collection`) passed an unquoted digest, which is invalid JSON rather than an invalid digest, so the reader answered with its parse refusal. The launch step was `skipped` by the failed step before it, so no Windows launch evidence is filed for this run.",
+      "measurements": {
+        "core_tests_total": 87,
+        "core_tests_passed": 85,
+        "core_tests_failed": 2,
+        "failing_cases": [
+          "GuestImageRecordTests.ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine",
+          "GuestImageRecordTests.ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired"
+        ],
+        "identical_on_both_platforms": true,
+        "app_build": "completed success",
+        "launch_step": "skipped",
+        "guest_booted_by_pc5_exe": false,
+        "ceiling_after_this_run": "application-builds (E1)",
+        "durations_ms": "457 (Linux), 523 (Windows)"
+      },
+      "why_it_is_decisive": "the two failures are `GuestImageRecordTests`' own assertions, and they are the first measurement this cycle could not have made locally: an imagined reader and a real one differ by exactly the kind of detail both of these failures were — a filename asserted where the builder's sentence belongs, and a fixture whose value was invalid JSON rather than an invalid digest. Both were fixed in the next commit, one by honouring the builder's `kernel.origin` over a synthesised pointer and one by naming each refused key, and the enumeration of these cases became a gate in the same change."
+    },
+    {
+      "id": 46386297331,
+      "kind": "pull_request",
+      "job": 141737374503,
+      "at": "937d48b3d",
+      "outcome": "the pull-request twin of the red `windows app`, filed because both of its jobs carried the identical tally — `Failed: 2, Passed: 85, Total: 87` at 456 ms on `PC5.Core builds and tests cross-platform` (`141737374313`) and at 518 ms on `PC5.exe builds and packages on Windows` (`141737374503`) — which is the observation that makes the quartet worth keeping: four jobs, two hosts, one cause in the code and none in a runner.",
+      "measurements": {
+        "core_tests_failed": 2,
+        "core_tests_passed": 85,
+        "same_two_cases_as_push_twin": true,
+        "guest_booted_by_pc5_exe": false,
+        "ceiling_after_this_run": "application-builds (E1)",
+        "durations_ms": "456 (Linux), 518 (Windows)",
+        "core_tests_total": 87,
+        "identical_tally_on_four_jobs": true
+      },
+      "why_it_is_decisive": "a defect that reproduces identically on Linux and Windows, in both workflows that run the project, is a bug rather than a question about the runner — and the flip side is on the same page: `real-guest` and `build and verify` were green on this head because neither compiles `PC5.Core.Tests`, so a green twin is evidence about its own jobs and nothing wider."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -2114,7 +2192,7 @@
     },
     {
       "gate": "tests/test_pc5_app_structure.py::GuestEvidenceTests",
-      "cases": 11,
+      "cases": 12,
       "case_names": [
         "test_a_ps5_image_through_this_backend_is_refused_not_promoted",
         "test_a_stop_names_which_kind_of_stop_it_was",
@@ -2122,6 +2200,7 @@
         "test_the_completion_is_an_observation_and_not_a_flag",
         "test_the_emulator_version_is_read_or_left_null",
         "test_the_guest_tests_exist_and_name_their_own_cases",
+        "test_the_image_record_reader_has_its_own_cases_enumerated",
         "test_the_ladder_words_and_the_code_sentence_still_match",
         "test_the_promotion_rule_lives_in_exactly_one_place",
         "test_the_shipped_app_checks_the_ceiling_and_the_earned_level",
@@ -2129,7 +2208,7 @@
         "test_the_test_backend_earns_less_than_it_is_capped_at"
       ],
       "host": "python3, no .NET — the same constraint that made the hosted run the only compiler",
-      "verdict": "10 gates, counted from the file rather than remembered, and the count is the same invariant that caught this record's own bookkeeping three times before. They pin *shape*, because shape is what can be checked where no compiler exists: the promotion conjunction in one place, the old `? EvidenceLevel.GenericGuest :` conditional asserted *absent* from the test backend, no `booted = true` anywhere under `PC5.Core/Execution`, the version banner read from `--version` or left `null`, the self-check demanding the ceiling *and* the earned level, the three-way shutdown clause, the two claim sentences quoted verbatim, and the 22 named xunit cases. The `run 46310451956` entry supplies the behaviour these gates cannot reach"
+      "verdict": "10 gates, counted from the file rather than remembered, and the count is the same invariant that caught this record's own bookkeeping three times before. They pin *shape*, because shape is what can be checked where no compiler exists: the promotion conjunction in one place, the old `? EvidenceLevel.GenericGuest :` conditional asserted *absent* from the test backend, no `booted = true` anywhere under `PC5.Core/Execution`, the version banner read from `--version` or left `null`, the self-check demanding the ceiling *and* the earned level, the three-way shutdown clause, the two claim sentences quoted verbatim, and the 22 named xunit cases. The `run 46310451956` entry supplies the behaviour these gates cannot reach. 12 cases as of `937d48b3d`, when the builder-record reader got its own enumeration alongside the guest backend's (26 xunit cases named there, not 22) — added because the first head on which `GuestImageRecordTests` compiled produced two failures, both of them in the assertions rather than the reader, which is precisely what a name-level invariant is for"
     },
     {
       "gate": "tests/test_real_guest_evidence.py::RealGuestEvidenceTests",
