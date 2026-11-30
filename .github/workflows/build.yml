@@ -432,6 +432,186 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  real-guest:
+    name: Real emulator guest integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # EXP-BG, and it is the only job that may claim a guest booted. Everything else in this pipeline proves
+    # rules against a fake launcher or boots an image this repository wrote; neither is a guest under a named
+    # backend, and the ladder in docs/PRODUCT_VISION.md says so.
+    #
+    # The job's shape is inherited from `ovmf` above (provision, build, execute, report, keep the artifacts)
+    # with one difference that matters: nothing here may be skipped. A missing QEMU, a missing kernel, a guest
+    # that does not print, or an emulator that survives its stop is a RED step, never a green tick with a
+    # note — a pipeline that can go green over an experiment that did not happen is worse than one that
+    # cannot run the experiment at all, because it stops being evidence.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Provision the emulator (fail, never skip, when it cannot)
+        run: |
+          set -eu
+          mkdir -p build build/logs build/guest
+          # tools/ovmf_setup.sh already installs `qemu-system-x86` and the firmware, and already refuses to
+          # pretend when there is no package manager to ask. Re-using it keeps one provisioning path for every
+          # job that needs QEMU, so a fix cannot be applied to one job and missed by the other.
+          ./tools/ovmf_setup.sh
+          command -v qemu-system-x86_64 >/dev/null 2>&1 || {
+            echo "::error::apt reported success but qemu-system-x86_64 is not on PATH; the emulator this "
+            "experiment is about did not get installed"
+            exit 1
+          }
+          # Recorded, not assumed: the version string is what any later reader uses to decide which emulator
+          # a boot is attributable to.
+          qemu-system-x86_64 --version | tee build/guest/qemu-version.txt
+          head -n 1 build/guest/qemu-version.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the host facts a boot has to be distinguished from
+        run: |
+          set -eu
+          {
+            echo "uname:      $(uname -s -r -m)"
+            echo "cpuinfo:    $(grep -c ^processor /proc/cpuinfo) logical CPUs, avx=$(grep -m1 -o avx2 /proc/cpuinfo || true)"
+            echo "virt:       $(grep -c -E 'vmx|svm' /proc/cpuinfo || true) hardware-virt flags"
+            echo "boot_id:    $(cat /proc/sys/kernel/random/boot_id)"
+            echo "runner:     ${ImageVersion:-unreported} / ${RUNNER_ARCH:-unreported}"
+          } | tee build/guest/host-facts.txt
+          # The boot id is recorded because the *guest's* boot id has to differ from it. Capturing it here is
+          # what turns "a line appeared" into "a line appeared that this machine could not have written".
+          cat build/guest/host-facts.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Provision a guest kernel (fail, never skip, when there is none)
+        run: |
+          set -eu
+          # /boot is empty on some images and full on others; guessing which is exactly the kind of thing this
+          # experiment has already been burned by, so install and then look.
+          if ! ls /boot/vmlinuz-* >/dev/null 2>&1; then
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-image-generic || {
+              echo "::error::linux-image-generic would not install; there is no kernel to boot and this job"
+              "refuses to fabricate one"
+              exit 1
+            }
+          fi
+          ls -l /boot/vmlinuz-* || {
+            echo "::error::no /boot/vmlinuz-* after provisioning; the guest image has nothing to copy"
+            exit 1
+          }
+
+      - name: Install the .NET SDK that builds the backend under test
+        # Pinned by commit, as this workflow's other actions are, because `tests/test_tools.py` refuses a
+        # floating tag here: an action reference that can move is a supply chain input to the one job whose
+        # output is a claim about the software. `v4.3.1` resolves to the commit below, checked against
+        # GitHub's own refs endpoint on 2026-11-16 (`actions/setup-dotnet/commits/v4.3.1`). The Windows app
+        # workflow still uses `@v4` and its own gates accept that; this file does not, and it is this job's
+        # verdict that has to survive being read without the run page.
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: |
+            8.0.4xx
+          global-json-file: app/global.json
+
+      - name: Build and boot the guest, twice, and judge it from the artifacts
+        run: |
+          set -euo pipefail
+          status=0
+          : > build/guest/qemu-after.txt
+          # One array per repeated argument, built as the boots happen: the decider needs each boot's own
+          # image record and its own serial file, and spelling those names out a second time further down the
+          # file is where a path stops matching the thing it is supposed to point at.
+          guests=()
+          serials=()
+          for boot in 1 2; do
+            dir="build/guest/boot-$boot"
+            mkdir -p "$dir"
+            # A fresh nonce per boot, generated by the image tool and read back out of the record it wrote,
+            # so no path or digest is written down twice by a hand.
+            if ! python3 tools/guest_image.py --out "$dir" 2>"$dir/build.err"; then
+              sed 's/^/::error::/' "$dir/build.err"
+              echo "::error::boot $boot: tools/guest_image.py refused to build an image. Exit 3 from that tool" \
+                "means no kernel was available on this host, which is a provisioning failure of this job and" \
+                "not a reason to skip: fix the kernel step above."
+              exit 1
+            fi
+            eval "$(python3 tools/guest_image.py --out "$dir" --print-env)"
+            # The C# side derives its per-test serial file inside this directory, named after the nonce that
+            # file must contain: one more thing that has to line up rather than merely coexist.
+            export PC5_GUEST_SERIAL="$PWD/$dir/serial-$PC5_GUEST_NONCE.log"
+            echo "boot $boot: nonce=$PC5_GUEST_NONCE kernel=$PC5_GUEST_KERNEL" | tee -a "$dir/run.log"
+            guests+=("$dir/guest-evidence.json")
+            serials+=("$PC5_GUEST_SERIAL")
+
+            # While the guest boots, ask the operating system what emulator processes exist. The backend logs
+            # the pid it started; this is the second, independent witness, and the decider requires agreement.
+            while :; do
+              pgrep -a qemu-system >> "$dir/qemu-during.txt" 2>/dev/null || true
+              sleep 0.5
+            done &
+            watcher=$!
+            (
+              cd app
+              dotnet test tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release \
+                --filter "Category=RealGuest" \
+                --logger "trx;LogFileName=real-guest-$boot.trx" \
+                --results-directory "../build/app-trx"
+            ) >> "$dir/run.log" 2>&1 || status=$?
+            kill "$watcher" 2>/dev/null || true
+            wait "$watcher" 2>/dev/null || true
+            pgrep -a qemu-system >> build/guest/qemu-after.txt 2>/dev/null || true
+            tail -n 30 "$dir/run.log" || true
+          done
+
+          args=()
+          for i in "${!guests[@]}"; do
+            args+=(--guest "${guests[$i]}" --serial "${serials[$i]}")
+          done
+          # The verdict is computed from the artifacts, and its exit code becomes the step's. Two boots, one
+          # judgement, nothing summarised by hand. `--backend-log` and `--shutdown-log` point at the same file
+          # on purpose: it is the log the backend itself was handed, so the pid line, the completion line and
+          # the shutdown classification all come from one writer in one order.
+          python3 tools/real_guest_evidence.py "${args[@]}" \
+            --backend-log "$PWD/build/guest/boot-1/backend.log" \
+            --shutdown-log "$PWD/build/guest/boot-1/backend.log" \
+            --provisioning-log build/guest/host-facts.txt \
+            --emulator-version build/guest/qemu-version.txt \
+            --pgrep build/guest/qemu-after.txt \
+            --pgrep-during build/guest/boot-1/qemu-during.txt \
+            --out build/guest/e2-record.json 2>&1 | tee build/guest/verdict.log || status=$?
+          # `set -o pipefail` is what makes the line above mean anything: `tee` returns 0 whatever it is
+          # handed, and a step whose verdict is piped into a logger is exactly how this repository's ovmf job
+          # nearly went green over an unexecuted boot. Capturing into `status` instead of exiting at once
+          # keeps the two steps below runnable — the annotation pass and the summary — while still failing.
+          cat build/guest/verdict.log >> "$GITHUB_STEP_SUMMARY"
+          # The portable job's annotation path, run before the exit so a failure is legible from the check
+          # annotations and not only from a log a sandboxed environment cannot download.
+          cat build/guest/boot-*/run.log > build/guest/run.log
+          python3 tools/ci_annotations.py --in build/guest/run.log --limit 25 --status "$status" || true
+          if [ "$status" -ne 0 ]; then
+            echo "::error::EXP-BG did not earn E2 (exit $status). The decider's unmet criteria are in" \
+              "build/guest/verdict.log; the ceiling stays application-builds (E1) until every line says met."
+            exit "$status"
+          fi
+          echo "### Real emulator guest: E2 earned under qemu-ovmf, and still not PS5 execution" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report what the boot concluded
+        if: failure()
+        run: python3 tools/ci_report.py
+
+      - name: Keep the images, serial logs and the verdict
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pc5-real-guest-${{ github.sha }}
+          path: |
+            build/guest/
+            build/app-trx/
+          if-no-files-found: warn
+          retention-days: 30
+
+
   release:
     name: publish release assets
     needs: build

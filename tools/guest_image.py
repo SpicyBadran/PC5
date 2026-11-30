@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+"""EXP-BG: build the *generic guest image* the production backend will run, and record what it is.
+
+    python3 tools/guest_image.py                 # build into build/guest
+    python3 tools/guest_image.py --self-test      # exercise this file's own logic, no emulator needed
+    python3 tools/guest_image.py --check          # re-verify a build/guest against its own record
+
+What "generic" means here, and why it is the only honest word for it
+---------------------------------------------------------------------
+The repository's promotion rule (`EmulatedGuestBackend.GetStatusAsync`) reaches
+`EvidenceLevel.GenericGuest` only when the image being run was *recorded* as
+``GuestKind.GenericGuest``; a PC5-authored workload that boots perfectly is a workload, and stays at E1.
+So the guest in this experiment cannot be PC5's kernel, PC5's loader, or PC5's ISO — it has to be somebody
+else's operating system. This tool therefore uses the **host distribution's Linux kernel** (by default the
+newest ``/boot/vmlinuz-*``) as the guest: a real, third-party, x86-64 kernel, version recorded, copied not
+committed, and hashed after the copy. PC5 supplies only an ``/init`` payload — the same relationship a program
+has to the OS it runs on — and the payload's job is to print one line that the host cannot know in advance.
+
+The marker's origin is the hard part, and it is handled by construction rather than by assertion:
+``tools/guest_init.c`` bakes the run nonce in at compile time (so it is a property of the *image*, not of a
+command line a nearby process could copy) and prints the *guest kernel's* boot id, which the building host
+does not have. ``tools/real_guest_evidence.py`` then requires the printed boot id to differ from the host's,
+which a host that never ran the guest cannot produce.
+
+What this tool never does
+-------------------------
+It does not claim a boot. It builds an image and records its identity; whether a guest ran is decided by the
+serial log and by ``real_guest_evidence.py``. With no kernel available it exits 3 (NOT TESTED) and says so —
+the same discipline ``tests/ovmf_boot.py`` uses, for the same reason: a green step that executed nothing is
+the failure this repository exists to prevent.
+
+Emulator binaries and third-party kernels are never committed to the tree; they are provisioned by the
+environment and referenced by hash. See LICENSING.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GUEST_DIR = ROOT / "build" / "guest"
+SOURCE = ROOT / "tools" / "guest_init.c"
+
+MARKER = "PC5-GUEST-BOOT-COMPLETE"
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_NOT_TESTED = 3
+
+# The initramfs layout. Modes and device numbers are explicit because `cpio` is not assumed to exist: this
+# file writes the archive itself, byte for byte, so a runner with no distro tools still gets the same image.
+DIR_MODE = 0o40755
+FILE_MODE = 0o100755
+CHR_MODE = 0o020666
+DEVICES = {  # name -> (major, minor); 4:64 is the first 16550A serial, 5:1 is the kernel default console
+    "dev/ttyS0": (4, 64),
+    "dev/console": (5, 1),
+}
+DIRECTORIES = ["dev", "proc", "bin", "etc"]
+
+
+def log(message: str) -> None:
+    print(f"guest-image: {message}", flush=True)
+
+
+def fail(message: str, code: int = EXIT_USAGE) -> "NoReturn":  # type: ignore[valid-type]
+    print(f"guest-image: refusing: {message}", file=sys.stderr, flush=True)
+    raise SystemExit(code)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# ---------------------------------------------------------------------------- newc cpio, written and read here
+# The format is 6 magic characters plus twelve 8-hexadecimal fields, then the name (its NUL counted), then
+# padding so the payload begins on a 4-byte boundary. `HEADER_BYTES` and `FIELD_COUNT` are stated once and
+# used by both directions of the round trip, because a member offset computed against the wrong header size
+# is an archive that parses into nothing at all.
+FIELD_COUNT = 12
+def cpio_newc(entries: "list[tuple[str, int, bytes, int]]") -> bytes:
+    """Serialize (name, mode, payload, rdev) entries into an uncompressed newc archive.
+
+    Every member starts on a 4-byte boundary counted from the beginning of the archive, *including* the
+    name's terminating NUL; the payload is padded the same way. Getting this wrong is not a warning, it is a
+    kernel that unpacks nothing, which is why `read_cpio_newc` below exists and the self-test round-trips.
+    """
+    out = bytearray()
+
+    def align() -> None:
+        while len(out) % 4:
+            out.append(0)
+
+    for name, mode, payload, rdev in entries:
+        # field order is part of the format: ino, mode, uid, gid, nlink, mtime, filesize, devmajor,
+        # devminor, rdev, namesize, chksum. The self-test's round trip is what keeps that order honest,
+        # because an archive with two fields swapped parses fine and boots nothing.
+        align()
+        name_bytes = name.encode("ascii") + b"\0"
+        fields = [0, mode, 0, 0, 1, 0, len(payload), 0, 0, rdev, len(name_bytes), 0]
+        out += b"070701" + b"".join(f"{value:08X}".encode("ascii") for value in fields)
+        out += name_bytes
+        align()
+        out += payload
+    align()
+    trailer_name = b"TRAILER!!!\0"
+    fields = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, len(trailer_name), 0]
+    out += b"070701" + b"".join(f"{value:08X}".encode("ascii") for value in fields)
+    out += trailer_name
+    while len(out) % 4:
+        out.append(0)
+    return bytes(out)
+
+
+HEADER_BYTES = 6 + 8 * FIELD_COUNT  # `070701` and the 12 fixed-width hexadecimal fields, 102 bytes total
+
+
+def read_cpio_newc(raw: bytes) -> "list[tuple[str, int, bytes, int]]":
+    """Parse back what `cpio_newc` wrote — a second implementation on purpose, for the round-trip test."""
+    entries: "list[tuple[str, int, bytes, int]]" = []
+    offset = 0
+    while offset + HEADER_BYTES <= len(raw):
+        if raw[offset:offset + 6] != b"070701":
+            raise ValueError(f"bad cpio magic at byte {offset}")
+        fields = [int(raw[offset + 6 + i * 8: offset + 14 + i * 8], 16) for i in range(FIELD_COUNT)]
+        (_ino, mode, _uid, _gid, _nlink, _mtime, size, _devmajor, _devminor, rdev, namesize, _chksum) = fields
+        name_end = offset + HEADER_BYTES + namesize
+        name = raw[offset + HEADER_BYTES: name_end - 1].decode("ascii")
+        member_end = name_end + (-name_end % 4)  # the payload starts on a 4-byte boundary
+        payload = raw[member_end:member_end + size]
+        if name == "TRAILER!!!":
+            break
+        entries.append((name, mode, payload, rdev))
+        offset = member_end + size + (-(member_end + size) % 4)
+    return entries
+
+
+# ---------------------------------------------------------------------------- the pieces of an image
+def build_init(nonce: str, out_dir: Path, compiler: str) -> Path:
+    """Compile `tools/guest_init.c` with the nonce baked in, and record the exact command."""
+    binary = out_dir / "init"
+    command = [
+        compiler, "-O2", "-static", f"-DPC5_GUEST_NONCE=\"{nonce}\"", "-o", str(binary), str(SOURCE),
+    ]
+    log("compiling the guest payload: " + " ".join(command))
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        fail(f"the guest payload did not compile (exit {result.returncode}):\n{result.stderr.strip()[:1500]}")
+    if not binary.is_file():
+        fail("the compiler exited 0 and produced no file, which is a failure and not a success")
+    return binary
+
+
+def initramfs_bytes(nonce: str, init_binary: Path) -> bytes:
+    entries: "list[tuple[str, int, bytes, int]]" = []
+    for name in DIRECTORIES:
+        entries.append((name, DIR_MODE, b"", 0))
+    for name, (major, minor) in DEVICES.items():
+        entries.append((name, CHR_MODE, b"", (major << 8) | (minor & 0xFF)))
+    entries.append(("init", FILE_MODE, init_binary.read_bytes(), 0))
+    return cpio_newc(entries)
+
+
+def find_kernel(explicit: str | None) -> Path | None:
+    if explicit:
+        path = Path(explicit)
+        return path if path.is_file() else None
+    candidates = sorted(Path("/boot").glob("vmlinuz-*"), key=lambda p: p.name, reverse=True)
+    return candidates[0] if candidates else None
+
+
+def kernel_version(path: Path) -> str:
+    """The kernel's own version string, read out of the bzImage header rather than guessed from the name.
+
+    Offset 0x20e holds the setup-sectors field and 0x211 the `HANDER` signature plus the version at 0x236 in
+    the 32-bit boot protocol; a plain `uname -r` would describe the *host*, which is exactly the confusion
+    this experiment has to avoid — so the number recorded is the one inside the file being run.
+    """
+    data = path.read_bytes()[:0x300]
+    match = re.search(rb"([0-9]+\.[0-9]+\.[0-9]+[^ ]{0,32})", data[0x200:0x280])
+    if match:
+        return match.group(1).decode("ascii", "replace").strip()
+    return "unread-from-bzImage-header"
+
+
+def host_boot_id() -> str:
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+    except OSError:
+        return "unread"
+
+
+
+def read_lines(command: str, count: int, timeout: float = 8.0) -> "list[str]":
+    """Read `count` output lines from a program that is expected to keep running, then stop it.
+
+    Returns fewer lines than asked for when the program exits early, which is itself the answer the caller
+    wants: a payload that dies before printing is the failure mode the boot rule is built around.
+    """
+    import subprocess as _subprocess
+
+    process = _subprocess.Popen(
+        [command], stdout=_subprocess.PIPE, stderr=_subprocess.STDOUT, text=True
+    )
+    collected: list[str] = []
+    deadline = time.monotonic() + timeout
+
+    def pump() -> None:
+        assert process.stdout is not None
+        for _ in range(count):
+            line = process.stdout.readline()
+            if not line:
+                return
+            collected.append(line.rstrip("\n"))
+
+    import threading
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    reader.join(max(0.1, deadline - time.monotonic()))
+    alive = process.poll() is None
+    if alive:
+        process.kill()
+        process.wait(timeout=5)
+    elif not collected:
+        process.wait(timeout=5)
+    if alive and len(collected) < count:
+        # still-alive and only partially read: give the pump a moment to have filled in
+        reader.join(1.0)
+    return collected
+
+
+def build(args: argparse.Namespace) -> int:
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    kernel = find_kernel(args.kernel)
+    if kernel is None:
+        # NOT TESTED, and the reason is printed rather than inferred: no image, no guest, no evidence.
+        log(f"no guest kernel available (looked for {args.kernel or '/boot/vmlinuz-*'})")
+        log("this is the measured state of this host, not a failure of the experiment; the dedicated CI job")
+        log("provisions a distribution kernel and re-runs this tool there")
+        return EXIT_NOT_TESTED
+
+    copied = out / "guest-kernel"
+    shutil.copyfile(kernel, copied)
+    if sha256_file(copied) != sha256_file(kernel):
+        fail("the copied kernel does not match its source byte for byte; nothing here is runnable from that")
+
+    # `os.urandom` first: a nonce derived from the clock and the pid alone is guessable by anything that
+    # knows when the job ran, and its whole job is to be unguessable outside the image.
+    nonce = args.nonce or hashlib.sha256(os.urandom(16) + f"{time.time()}{os.getpid()}".encode()).hexdigest()[:16]
+    init_binary = build_init(nonce, out, args.cc)
+
+    raw = initramfs_bytes(nonce, init_binary)
+    parsed = read_cpio_newc(raw)
+    names = [entry[0] for entry in parsed]
+    for required in ("init", "dev/ttyS0", "dev/console", "proc"):
+        if required not in names:
+            fail(f"the initramfs this tool just wrote does not contain `{required}` (found {names})")
+    if [entry[2] for entry in parsed if entry[0] == "init"][0] != init_binary.read_bytes():
+        fail("the `/init` payload in the archive is not the binary that was compiled")
+
+    archive = out / "guest-initramfs.cpio"
+    archive.write_bytes(raw)
+    gzipped = out / "guest-initramfs.cpio.gz"
+    gzipped.write_bytes(gzip.compress(raw, mtime=0))
+
+    evidence = {
+        "experiment": "EXP-BG",
+        "purpose": "the generic guest image the production emulator backend runs, and its identity",
+        "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "marker": {
+            "prefix": MARKER,
+            "nonce": nonce,
+            "expected_line": f"{MARKER} nonce={nonce} bootid=",
+            "policy": "the nonce is compiled into the payload; the boot id is produced by the running kernel",
+        },
+        "kernel": {
+            "source_path": str(kernel),
+            "path": str(copied),
+            "bytes": copied.stat().st_size,
+            "sha256": sha256_file(copied),
+            "version": kernel_version(copied),
+            "kind": "GenericGuest",
+            "origin": (
+                "the host distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not "
+                "committed, not built by PC5, and not PS5 material"
+            ),
+        },
+        "initramfs": {
+            "path": str(gzipped),
+            "bytes": gzipped.stat().st_size,
+            "sha256": sha256_file(gzipped),
+            "entries": [{"name": name, "mode": oct(mode), "bytes": len(payload)} for name, mode, payload, _ in parsed],
+        },
+        "init": {
+            "source": str(SOURCE.relative_to(ROOT)),
+            "source_sha256": sha256_file(SOURCE),
+            "binary_sha256": sha256_file(init_binary),
+            "binary_bytes": init_binary.stat().st_size,
+            "compiler_version": subprocess.run(
+                [args.cc, "--version"], capture_output=True, text=True, check=False
+            ).stdout.splitlines()[0] if shutil.which(args.cc) else "unavailable",
+        },
+        "host": {
+            "boot_id": host_boot_id(),
+            "uname": " ".join(subprocess.run(["uname", "-s", "-r", "-m"], capture_output=True, text=True,
+                                             check=False).stdout.split()),
+        },
+        "qemu": {
+            # The shape the C# backend builds by default, spelled out here so a reader can compare the two
+            # and so a failure in CI can say which of the two disagreed.
+            "kernel": str(copied),
+            "initrd": str(gzipped),
+            # No nonce on the kernel command line. The first version put it there as well, which meant the
+            # value the guest printed had two possible sources and only one of them was the image; the
+            # compiled-in constant is now the only one, so a marker that matches proves the *binary* ran.
+            "append": "console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init",
+            "serial": str(out / "serial.log"),
+        },
+        "not_claimed": [
+            "no boot is claimed by this file: an image that exists is not a guest that ran",
+            "the kernel is a generic guest, not a PS5 component; nothing in this image is Sony material",
+        ],
+    }
+    (out / "guest-evidence.json").write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    log(f"kernel {copied} {evidence['kernel']['bytes']} B sha256 {evidence['kernel']['sha256'][:16]}…")
+    log(f"initramfs {gzipped} {evidence['initramfs']['bytes']} B sha256 {evidence['initramfs']['sha256'][:16]}…")
+    log(f"expected marker line: {evidence['marker']['expected_line']}<guest boot id>")
+    log(f"host boot id (must NOT be the one printed by the guest): {evidence['host']['boot_id']}")
+    return EXIT_OK
+
+
+def check(args: argparse.Namespace) -> int:
+    out = Path(args.out)
+    record = out / "guest-evidence.json"
+    if not record.is_file():
+        fail(f"{record} does not exist; there is nothing to verify", EXIT_NOT_TESTED)
+    data = json.loads(record.read_text(encoding="utf-8"))
+    problems = []
+    for field in ("path", "bytes", "sha256"):
+        for part in ("kernel", "initramfs"):
+            item = data[part]
+            path = Path(item["path"])
+            if not path.is_file():
+                problems.append(f"{part}.{field}: {path} is missing")
+                continue
+            if field == "bytes" and path.stat().st_size != item["bytes"]:
+                problems.append(f"{part}.bytes: record says {item['bytes']}, file is {path.stat().st_size}")
+            if field == "sha256" and sha256_file(path) != item["sha256"]:
+                problems.append(f"{part}.sha256: the file no longer matches its record")
+    if problems:
+        for problem in problems:
+            print(f"guest-image: {problem}", file=sys.stderr)
+        fail("the built image and its evidence disagree; rebuild rather than editing the record")
+    log(f"guest image verified: {data['kernel']['bytes']} B kernel, "
+        f"{data['initramfs']['bytes']} B initramfs, nonce {data['marker']['nonce']}")
+    return EXIT_OK
+
+
+def self_test(args: argparse.Namespace) -> int:
+    """Run this tool's own logic without a kernel or an emulator, so it is testable anywhere.
+
+    A tool that builds an image no host here can boot still owes a check of its own bytes, and the checks
+    worth having are the ones that catch a silently-wrong archive: field order, 4-byte alignment, the device
+    number for the serial node, the payload surviving gzip, and the nonce actually present in the compiled
+    payload. Each of those is a way to produce an initramfs that parses, boots, and says nothing.
+    """
+    failures: list[str] = []
+    payload = b"\x7fELF fake binary\n" * 3
+    entries = [
+        ("dev", DIR_MODE, b"", 0),
+        ("dev/ttyS0", CHR_MODE, b"", (4 << 8) | 64),
+        ("init", FILE_MODE, payload, 0),
+    ]
+    raw = cpio_newc(entries)
+    try:
+        parsed = read_cpio_newc(raw)
+    except ValueError as exc:
+        parsed = []
+        failures.append(f"the archive this file wrote does not parse back: {exc}")
+    if [entry[0] for entry in parsed] != ["dev", "dev/ttyS0", "init"]:
+        failures.append(f"names came back as {[e[0] for e in parsed]}")
+    if [entry[2] for entry in parsed][2] != payload:
+        failures.append("the payload came back altered")
+    if [entry[1] for entry in parsed][0] != DIR_MODE:
+        failures.append(f"the directory mode came back as {oct([e[1] for e in parsed][0])}")
+    if [entry[3] for entry in parsed][1] != ((4 << 8) | 64):
+        failures.append("the device number for /dev/ttyS0 came back wrong")
+    if len(raw) % 4:
+        failures.append(f"the archive is {len(raw)} bytes, which is not 4-byte aligned")
+    if b"070701" not in raw[:6]:
+        failures.append("the archive does not start with the newc magic")
+
+    # the gzip step is where an initramfs usually dies: the kernel only accepts the uncompressed or
+    # gzip form, so the round trip has to survive both layers
+    packed = gzip.compress(raw, mtime=0)
+    if gzip.decompress(packed) != raw:
+        failures.append("gzip did not round-trip")
+
+    # the nonce has to reach the *binary*, not only the record: that is the whole marker-provenance argument
+    compiled = None
+    if shutil.which(args.cc) and SOURCE.is_file():
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = build_init("selftest00000000", Path(tmp), args.cc)
+            blob = binary.read_bytes()
+            compiled = b"selftest00000000" in blob
+            if not compiled:
+                failures.append("the compiled payload does not contain its own nonce, so the marker "
+                                "would not be a property of the image")
+            # The payload is *meant* to stay alive — an init that exits makes the kernel panic, which would
+            # turn a good boot into a crash — so this reads its two lines and then checks the process is
+            # still there, rather than waiting for an exit that must not come.
+            lines = read_lines(str(binary), 2, timeout=8.0)
+            if len(lines) < 2:
+                failures.append(f"the compiled payload printed {len(lines)} line(s), expected 2: {lines}")
+            elif not lines[1].startswith(f"{MARKER} nonce=selftest00000000 bootid="):
+                failures.append(f"the second line is not the marker the backend looks for: {lines[1]!r}")
+    else:
+        print("guest-image: self-test note: no compiler here, so the payload half was not exercised "
+              "(recorded, not skipped silently)")
+
+    if failures:
+        for failure in failures:
+            print(f"guest-image: self-test: {failure}", file=sys.stderr)
+        return 1
+    log(f"self-test OK: cpio round-trip {len(raw)} B, gzip round-trip {len(packed)} B, "
+        f"nonce-in-binary={'yes' if compiled else 'not exercised'}")
+    return EXIT_OK
+
+
+def print_env(args: argparse.Namespace) -> int:
+    """Emit shell assignments for the values a CI step needs, read out of the image's own record.
+
+    Printed rather than re-derived by the workflow: the second place a path or a digest is written down is
+    the second place it can disagree with the first, and this experiment has already had a run cancelled by
+    a mismatch of that kind. The values come from `guest-evidence.json`, so what the backend is told and
+    what the evidence tool judges are the same numbers by construction.
+    """
+    record = Path(args.out) / "guest-evidence.json"
+    if not record.is_file():
+        fail(f"{record} does not exist; build the image first", EXIT_NOT_TESTED)
+    data = json.loads(record.read_text(encoding="utf-8"))
+    emulator = os.environ.get("PC5_GUEST_QEMU", "qemu-system-x86_64")
+    values = {
+        "PC5_REAL_GUEST": "1",
+        "PC5_GUEST_QEMU": emulator,
+        "PC5_GUEST_KERNEL": data["kernel"]["path"],
+        "PC5_GUEST_INITRD": data["initramfs"]["path"],
+        "PC5_GUEST_APPEND": data["qemu"]["append"],
+        "PC5_GUEST_SERIAL": data["qemu"]["serial"],
+        "PC5_GUEST_NONCE": data["marker"]["nonce"],
+        "PC5_GUEST_SHA256": data["kernel"]["sha256"],
+        "PC5_GUEST_BACKEND_LOG": str(Path(args.out) / "backend.log"),
+    }
+    # only these are paths. The first version absolutized every value that did not start with `/`, which
+    # silently rewrote the nonce and the digest into nonexistent filenames — a bug a test found by printing
+    # the whole env block rather than by asserting one field of it.
+    path_keys = {"PC5_GUEST_KERNEL", "PC5_GUEST_INITRD", "PC5_GUEST_SERIAL", "PC5_GUEST_BACKEND_LOG"}
+    for name, value in values.items():
+        # absolute, because the consumer is `dotnet test`, whose working directory is the test project's
+        # output directory and not the repository root
+        if name in path_keys and not str(value).startswith("/"):
+            value = str((ROOT / str(value)).resolve())
+        quoted = "'" + str(value).replace("'", "'\\''") + "'"
+        print(f"export {name}={quoted}")
+    return EXIT_OK
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", default=str(GUEST_DIR))
+    parser.add_argument("--kernel", default=None, help="path to a distribution kernel (bzImage or ELF)")
+    parser.add_argument("--nonce", default=None, help="16-hex run nonce; generated when omitted")
+    parser.add_argument("--cc", default=os.environ.get("CC", "gcc"))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--build", action="store_true", help="the default action")
+    mode.add_argument("--check", action="store_true", help="verify a previously built image against its record")
+    mode.add_argument("--self-test", action="store_true", help="exercise this file's logic without a kernel")
+    mode.add_argument("--print-env", action="store_true", help="print shell assignments for a built image")
+    args = parser.parse_args(argv)
+
+    if args.print_env:
+        return print_env(args)
+    if args.self_test:
+        return self_test(args)
+    if args.check:
+        return check(args)
+    return build(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
