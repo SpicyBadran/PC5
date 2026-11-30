@@ -552,8 +552,11 @@ jobs:
             watcher=$!
             (
               cd app
-              dotnet test tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release \
-                --filter "Category=RealGuest" \
+              # The gated assembly, not `PC5.Core.Tests`: see the comment in its project file for why a
+              # suite that fails without a provisioned emulator cannot live in the project the Windows job
+              # runs unfiltered. No `--filter` here, because the whole assembly is the gate — a filter that
+              # matches nothing would silently test nothing, which is the failure mode this job forbids.
+              dotnet test tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj -c Release \
                 --logger "trx;LogFileName=real-guest-$boot.trx" \
                 --results-directory "../build/app-trx"
             ) >> "$dir/run.log" 2>&1 || status=$?

@@ -4,7 +4,9 @@ using Pc5.Core.Lifecycle;
 using Pc5.Core.Logging;
 using Xunit;
 
-namespace Pc5.Core.Tests;
+// The namespace matches the assembly's root namespace rather than `Pc5.Core.Tests`: two projects, two
+// identities, and a reader of a stack trace should be able to tell which suite threw.
+namespace Pc5.Core.RealGuest.Tests;
 
 /// <summary>
 /// EXP-BG: the production backend, a real emulator, and a guest that is not PC5's.
