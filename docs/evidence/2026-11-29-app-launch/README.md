@@ -1323,6 +1323,53 @@ satisfiable — they are now *reachable*, which is weaker and the only claim wit
 next `real-guest` run will be green: the tooling is fixed against the defect that was seen, and the defect that
 has not been seen yet is what step 7 will meet next.
 
+## Entry 44 — the assembly that had never been compiled, compiled: `46351448230` / `46351441456` at `bfb9e1e`
+
+**What ran.** Both `real-guest` twins reached `dotnet test`, built `PC5.Core.RealGuest.Tests.dll (net8.0)`, and
+executed it: `Failed! - Failed: 2, Passed: 0, Skipped: 0, Total: 2` in 3 s on the pull-request twin (job
+`141625698590`) and 2 s on the push twin (job `141625677089`, run `46351441456`). `Skipped: 0` is the whole
+point of that line. This assembly was kept out of `PC5.sln`, out of every unprovisioned job and out of the
+portable tally precisely so that it could never be quietly absent; here it was present, refused, and said so.
+
+**What the copy fixed.** §69's `sudo install -m 0644 -o "$(id -u)" -g "$(id -g)"` did its job: `guest_image.py`
+read the kernel it had been refused before, wrote the image, and the step moved on. The failure is no longer in
+this repository's tooling. It is in the guest, and that is a different kind of red.
+
+**What the guest said, which is the finding.** Both tests die on one backend refusal, quoted in full:
+`the guest process exited with code 0 before writing \`PC5-GUEST-BOOT-COMPLETE\`; last guest line:
+[    2.063403] Kernel Offset: 0x2ae00000 from 0xffffffff81000000 (reloca…`. The push twin's boot ended at
+`[    2.055597] Kernel Offset: 0x6800000 …`. Different timestamps, different randomised offsets — two
+independent boots. A kernel prints `Kernel Offset` about two seconds into a successful boot, just before it
+unpacks the rootfs and runs `/init`. So: the emulator ran, the arguments were accepted, the copied kernel
+booted, the serial file captured real console output, and the payload never spoke before QEMU exited 0. That
+retires every hypothesis about provisioning and none about the archive.
+
+**Why the next run will be readable.** Three causes fit a silent `/init` — an initramfs the kernel did not
+unpack, a payload that died before its `pause()`, a console that moved — and a refusal message cannot separate
+them. So step 5 now mirrors the serial's first 40 and last 40 lines into `build/logs/real-guest.log` (which
+`tools/ci_report.py` reads), quotes the backend's `exec.012`–`exec.015` lines, and, when the marker is absent,
+emits the **last twenty serial lines as `::error::boot $boot serial tail: …` annotations**. The head of a boot
+log proves the emulator; the tail names what stopped it. The reporter's line this cycle confirms the mirroring
+is wired: `No gate log held a verdict (real-guest.log=12136B)` — it read 12 KB and found no verdict, which is
+exactly right, because no verdict was earned.
+
+**A correction about my own test, filed here rather than quietly changed.** The negative control began with
+`Assert.Equal(Pc5ErrorCategory.Capability, failure.Category)`. That category is what `EmulatorGuestBackend`
+uses when the *timeout* expires; a process that exits first is refused with `Unknown` and a different sentence,
+by design. With the guest dying at 2 s, the case failed on an assertion that had nothing to do with the rule it
+exists to pin. It now asserts the marker string appears in the refusal, the state is `Failed`, the level stays
+`ApplicationBuilds`, no completion was recorded and no orphan is suspected — and bounds the category to the two
+refusals a marker-less run can honestly produce. Narrowing an assertion because reality disagreed with it is
+defensible only when the assertion that changed is not the claim under test, and the file says so in the
+comment above the line.
+
+**What this entry does not say.** That any guest printed a marker, on any host. That the initramfs is correct —
+it is now the open question, and it is a question about bytes this workspace cannot inspect because the evidence
+lives in a job's own log. And that E2 moved: it did not, and nothing in a kernel reaching its console earns a
+level. The twins' `build and verify` and `UEFI boot` jobs were still running when this was filed; at the
+previous head the pull-request `build and verify` finished `success` and its push twin `cancelled`, which is a
+push overtaking a run and not a defect.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1346,4 +1393,4 @@ has not been seen yet is what step 7 will meet next.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-27 PR runs and 16 push twins, 43 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+28 PR runs and 16 push twins, 44 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.

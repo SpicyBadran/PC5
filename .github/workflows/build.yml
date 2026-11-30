@@ -601,6 +601,42 @@ jobs:
             # the whole run log for the reporter, not just the console's thirty lines: a `dotnet test` failure
             # two dozen lines above its summary is the shape this repository has already had to re-read
             cat "$dir/run.log" >> build/logs/real-guest.log
+            # The serial log goes to the annotations, not only to the log the reporter reads. The second hosted
+            # run of this job failed with `the guest process exited with code 0 before writing
+            # PC5-GUEST-BOOT-COMPLETE` after 2 s — a symptom with at least four causes (a kernel that panicked
+            # on no init, a console that never reached the file, an initramfs the kernel did not unpack, a
+            # qemu that refused its arguments), and the one file that separates them was sitting in an artifact
+            # nobody outside a browser can open. Each line becomes its own annotation, because the workflow
+            # command syntax is line-based and a multi-line message truncates into noise.
+            if [ -f "$PC5_GUEST_SERIAL" ]; then
+              {
+                echo "boot $boot: serial bytes=$(wc -c < "$PC5_GUEST_SERIAL")"
+                echo "boot $boot: marker lines=$(grep -c 'PC5-GUEST-BOOT-COMPLETE' "$PC5_GUEST_SERIAL" || true)"
+                echo "boot $boot: serial, first 40 lines"
+                sed -n '1,40p' "$PC5_GUEST_SERIAL"
+                echo "boot $boot: serial, last 40 lines"
+                tail -n 40 "$PC5_GUEST_SERIAL"
+              } >> build/logs/real-guest.log
+              if ! grep -q 'PC5-GUEST-BOOT-COMPLETE' "$PC5_GUEST_SERIAL"; then
+                # The *tail*, not the head: the second hosted run's last guest line was `Kernel Offset: …`,
+                # which is the line a kernel prints immediately before it either runs /init or complains that it
+                # cannot. Whoever reads the first 40 lines of a boot learns the emulator works; whoever reads
+                # the last 20 learns what stopped it.
+                tail -n 20 "$PC5_GUEST_SERIAL" | sed "s|^|::error::boot $boot serial tail: |" || true
+                echo "::error::boot $boot: the serial log holds no marker. Its last 20 lines are the annotations" \
+                  " above and its first 40 are in build/logs/real-guest.log; that is the whole diagnosis channel" \
+                  " this job has, and the backend's own refusal quotes the same last line."
+              fi
+            else
+              echo "boot $boot: no serial file at $PC5_GUEST_SERIAL" | tee -a build/logs/real-guest.log
+              echo "::error::boot $boot: the backend wrote no serial file at all at $PC5_GUEST_SERIAL"
+            fi
+            # The backend's own lines, quoted rather than summarised: the pid, the completion and the shutdown
+            # classification are what the decider reads, and a reader who cannot see them cannot check it.
+            if [ -f "$dir/backend.log" ]; then
+              grep -E "exec\.01[2-5]|exited with code|marker" "$dir/backend.log" \
+                | sed "s|^|::error::boot $boot backend: |" | head -20 || true
+            fi
           done
 
           args=()

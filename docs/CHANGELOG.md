@@ -11,6 +11,21 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **EXP-BG's second hosted contact: the gated assembly executed, and a booted kernel stopped before its
+  payload spoke.** At `bfb9e1e` the `real-guest` twins (`141625698590`, `141625677089`) copied the kernel with
+  the new `sudo install` step, built the image, and ran `dotnet test` on `PC5.Core.RealGuest.Tests.dll (net8.0)`
+  to `Failed: 2, Passed: 0, Skipped: 0, Total: 2` — the first execution of that assembly anywhere, with no
+  skips. Both failures read `the guest process exited with code 0 before writing
+  `PC5-GUEST-BOOT-COMPLETE`; last guest line: [    2.063403] Kernel Offset: 0x2ae00000 …`, and the twin's
+  second boot reported `[    2.055597] Kernel Offset: 0x6800000 …`: a real Linux kernel, two seconds into a
+  boot, that never heard from `/init`. The job therefore stops guessing — step 5 mirrors the serial's first and
+  last 40 lines into `build/logs/real-guest.log` and annotates its **last 20** as
+  `::error::boot $boot serial tail: …` whenever the marker is absent, plus the backend's own `exec.012`–`exec.015`
+  lines. One correction in the same change is mine: the negative control asserted `Pc5ErrorCategory.Capability`,
+  which is the timeout refusal, while a guest that dies early is refused with `Unknown` by design — so it was
+  testing the runner's kernel instead of the claim, and it now asserts the marker, state, level, completion and
+  orphan count while bounding the category to the two refusals a marker-less run can produce. No level moves.
+
 - **A probe re-filed for EXP-BG corrected the firmware track's central blocker** — the LFS batch API answers
   `HTTP 200` with `objects[0].actions.download` for `PS5UPDATE.PUP`'s `oid sha256:42ea0e5a…063fb`
   (`size 1423697408`) on 2026-11-30, where the same unauthenticated POST on 2026-11-29 answered

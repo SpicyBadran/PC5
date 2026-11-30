@@ -5785,3 +5785,67 @@ the store's change is explained (uploaded since, retention changed, or a probe t
 batch API does not say, and this file does not guess); or that any evidence level moved. The ladder's E3 and above
 still require components identified and validated, and identification by hash of something nobody has read is not
 validation.
+
+## 71. The gated assembly executed for the first time anywhere, and a booted kernel is the finding: `46351448230` / `46351441456` at `bfb9e1e`
+
+**Command:** `gh api repos/SpicyBadran/pc5/check-runs/141625698590/annotations` and the same for `141625677089`
+(the `real-guest` jobs of the pull-request and push twins at the head that carried §69's fixes), read while
+`build and verify` and `UEFI boot under genuine OVMF` were still running on both twins.
+
+**Result.** The `shutil.copyfile` failure is gone: `sudo install -m 0644 -o "$(id -u)" -g "$(id -g)"` produced a
+kernel the unprivileged tool could copy, the image built, and step 7 reached `dotnet test` — which compiled
+`PC5.Core.RealGuest.Tests.dll (net8.0)` and *ran* it, twice over, once per twin:
+
+```
+Failed!  - Failed: 2, Passed: 0, Skipped: 0, Total: 2, Duration: 3 s - PC5.Core.RealGuest.Tests.dll (net8.0)
+Failed!  - Failed: 2, Passed: 0, Skipped: 0, Total: 2, Duration: 2 s - PC5.Core.RealGuest.Tests.dll (net8.0)
+```
+
+Every sentence in this repository that has ever hedged about that assembly — "never compiled", "no `dotnet`
+here, so it is unverified" — is retired by those two lines, and with them the risk the isolation design was
+built around: `Failed: 2`, not `Skipped: 2`, and nothing else in the pipeline moved. Both failures are one
+symptom, quoted in full from the annotation channel:
+
+> the guest process exited with code 0 before writing `PC5-GUEST-BOOT-COMPLETE`; last guest line: [    2.063403] Kernel Offset: 0x2ae00000 from 0xffffffff81000000 (reloca…
+
+and its twin's last line reads `[    2.055597] Kernel Offset: 0x6800000 …` — different timestamps, different
+randomised offsets, so two independent boots of a real kernel rather than one canned message.
+
+**Interpretation.** This is not an emulator failure and not a QEMU argument failure: `Kernel Offset:` is printed
+by a Linux kernel two seconds into a successful boot, immediately before it unpacks the rootfs and runs `/init`.
+So the emulator ran, the guest kernel ran, the serial console ran (which is the whole reason §69's
+`--print-env`/`PC5_GUEST_SERIAL` seam exists), and the *payload* never spoke — after which the guest powered down
+and QEMU exited 0. That is the shape of "the kernel could not execute the init it was given, and the console
+stopped with it": the alternative readings are a payload that exits before its `pause()` and a console that moved
+away from `ttyS0` at that instant, and the three cannot be separated from a refusal message alone. The next
+run's evidence is therefore structural rather than speculative: step 5 now mirrors the serial log's first 40
+lines *and* last 40 into `build/logs/real-guest.log`, and annotates its **last 20 lines** as
+`::error::boot $boot serial tail: …` whenever the marker is absent — the head of a boot log tells you the
+emulator works, the tail tells you what stopped it, and only the tail was missing. The backend's own `exec.012`
+to `exec.015` lines are quoted alongside, so the pid, the completion and the shutdown classification can be
+checked rather than trusted.
+
+**A test-design defect this run found in my own file, filed against me.** The negative control,
+`TheSameRealGuestWithAMarkerItNeverPrintsStaysBelowTheGuestLevel`, opened with
+`Assert.Equal(Pc5ErrorCategory.Capability, failure.Category)` — the category the backend uses for *its timeout*
+refusal. But `EmulatorGuestBackend` refuses an early process exit with `Pc5ErrorCategory.Unknown` and a
+different sentence (`app/src/PC5.Core/Execution/EmulatorGuestBackend.cs`, the `exited with code {code} before
+writing` branch), and a guest that dies at 2 s takes the second path. The case therefore failed with
+`Assert.Equal() Failure: Values differ` for a reason that had nothing to do with the claim it exists to test:
+it was asserting which refusal a *working* boot produces while no boot was working. It now asserts what the case
+is about — the marker string is named, the state is `Failed`, the level stays `ApplicationBuilds`, no completion
+and no orphan — and bounds the category to the two refusals a marker-less run can honestly produce, with the
+reason in the comment above the line. Narrowing an assertion because reality disagreed with it is only legitimate
+when the thing under test is not the assertion that changed, and that is stated in the file rather than assumed.
+
+**The local gate at this tree:** `Ran 1568 tests in 119.162 s`, `OK (skipped=141)`, with `DOCS OK: 103
+Markdown files, 48 make targets, links, anchors, commands, cited paths and the About contract resolve` and
+`CITATIONS OK: 263 commit reference(s) resolve across 11 documents`; an earlier full pass over the same tree,
+before the prose above landed, measured `Ran 1568 tests in 120.523 s`. The count is what the gate is read for,
+and it did not move between the two.
+
+**What is not claimed:** that the guest image is correct, that `init` was reached, that any boot has produced a
+marker on any host, or that E2 is closer than "the last obstacle is one file we cannot read from here". E1
+stands: at this head the PR twin's `build and verify` finished `success` (job `141610878765` at `d14e098`), and
+the push twin's was `cancelled` by the next push at `141610837718` — `cancelled`, not `failed`, and filed as
+such.
