@@ -6498,7 +6498,10 @@ things that then failed on a runner.
 made the build unreadable. The overloads this cycle genuinely uses were each taken from a call that had already
 compiled green on a runner — `Assert.Contains(string, string, StringComparison)`,
 `Assert.DoesNotContain(string, string, StringComparison)`, `Assert.True(bool, string)`, `Assert.Matches` — and
-`Null` was the one I assumed, one commit after the audit that should have caught it. It is now
+`Null` was the one I assumed, one commit after the audit that should have caught it — and the head before that
+(§78, Entry 52) had already been red for precisely this reason, `Assert.Equal(1, count, "…")` binding to xunit's
+three-argument comparer overload, with the same remedy. Two heads, one habit: a message slot is the most natural
+thing to reach for, so natural that the audit commit reached for it. It is now
 `Assert.Null(truncated.Record);`, the sentence demoted to a comment above it. The general lesson is not "check the
 docs", it is that a message argument is the most tempting invention available, because the failure without one is
 genuinely worse to read; the reason an assertion exists belongs in code that runs before it.

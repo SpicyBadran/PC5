@@ -1951,7 +1951,12 @@ build  PR   46392650085   real-guest success 120 s, filing SKIPPED (push-only)
 takes 2 arguments` — I had written `Assert.Null(truncated.Record, "a refusal hands back no image, so there is
 nothing to start by accident")`, because the case above it had just taught me that a failure with no sentence under
 it is unreadable, and I reached for a message form the way the previous cycle reached for `StringComparison`.
-xunit's `Assert.Null` has none. This is the same rule broken the same way one commit later: `Assert.Contains(…,
+xunit's `Assert.Null` has none — and this is the *second* head running that this exact mistake has been made here:
+Entry 52 was red because `Assert.Equal(1, count, "the failure is recorded once…")` bound to xunit's three-argument
+`Equal`, whose third parameter is a comparer, and its remedy was the same one (the sentence moved to a comment
+above the assertion). Two heads, one habit: a message slot is the most natural thing in the world to reach for, so
+natural that I reached for it in the commit whose purpose was auditing a message slot. `Assert.Null` has none.
+This is the same rule broken the same way one commit later: `Assert.Contains(…,
 StringComparison.Ordinal)`, `Assert.DoesNotContain(…, StringComparison.Ordinal)` and `Assert.True(bool, string)` were
 each taken from calls that had already compiled green on a runner, and `Null` was assumed. It is now
 `Assert.Null(truncated.Record);` with the reason moved to a comment above it, and every `Assert.` call this cycle
