@@ -23,7 +23,7 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   the false completion on `Assert.Contains(nonce, completion.ObservedLine)` — a check written to
   tie a marker to an image, which is the only reason the level was not promoted on a progress
   message. Five changes across four tools and the harness, because one layer is how this happened:
-  `EmulatorGuestBackend.CarriesMarker` requires the marker as a whole word (letters, digits, `-`
+  `EmulatedGuestBackend.CarriesMarker` requires the marker as a whole word (letters, digits, `-`
   and `_` extend a token, punctuation does not, so a quoted marker still matches) and the rule is
   stated on `ExecutionConfiguration.BootMarker`; `tools/guest_init.c` prints
   `PC5-GUEST-INIT-RUNNING`, spelled independently, with `tools/real_guest_evidence.py` asserting
@@ -767,6 +767,26 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   reading rule; `EXP-U` records why a guess was not attempted.
 
 ### Fixed
+- **Two defects in the tooling that §74 filed, both found by CI rather than by reading: the type name,
+  and a guard that read the compiler's byte layout as if it were the guest's output.** At `9dc51a9`
+  `app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs:270` said `new EmulatorGuestBackend(` where the
+  type is `EmulatedGuestBackend` (the *file* is `EmulatorGuestBackend.cs`), so `CS0246` reddened
+  `PC5.Core builds and tests cross-platform` and `PC5.exe builds and packages on Windows` before a test
+  could run. On both `real-guest` twins the new builder guard refused a sound image — `guest-image:
+  refusing: … '/procmissingPC5-GUEST-BOOT-COMPLETE'` — because `marker_collisions` cleared its printable
+  accumulator only on a run long enough to matter, so two short literals crossed their NUL separators and
+  were glued onto the marker before the verdict. A printable run in `.rodata` is not a printable string a
+  guest can print: `flush()` now happens on every non-printable byte, the runner's exact layout
+  (`/proc\x00missing\x00` then the bare marker) and a pile of short runs are in
+  `test_the_collision_rule_judges_the_artifact_and_not_a_naming_style`, and the mutation still bites — a
+  stub compiler building the old `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` is refused with exit 2, leaving no
+  archive and no record. `Ran 1578 tests in 124.080 s` over the tree as filed.
+  `real-guest.log=672B` and `No gate log held a verdict` were the *correct*
+  sentences about that log: the decider never ran, so no level moved and E2 stays unearned
+  (`application-builds (E1)`). Locally after the fix: `Ran 1578 tests in 122.306 s`, `OK (skipped=141)`,
+  every gate green. Entry 48 of the launch record and the dated note at the end of
+  `docs/TEST_RESULTS.md` §74 carry both measurements.
+
 - **`tools/guest_image.py` wrote a twelve-field cpio header into a thirteen-field format, which is why no guest
   ever booted.** newc is `070701` followed by `ino, mode, uid, gid, nlink, mtime, filesize, devmajor, devminor,
   rdevmajor, rdevminor, namesize, check` — thirteen — and the writer, its reader and `HEADER_BYTES` all agreed on

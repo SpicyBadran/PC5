@@ -70,7 +70,7 @@ public sealed record ExecutionConfiguration
     ///
     /// It is matched as a whole word, so a guest line bearing it with more letters attached — a progress notice
     /// spelled out of the same prefix — is not taken for the completion event. See
-    /// <see cref="EmulatorGuestBackend"/>, and run 141641674685 for what containment cost.</summary>
+    /// <see cref="EmulatedGuestBackend"/>, and run 141641674685 for what containment cost.</summary>
     public string? BootMarker { get; init; }
 
     /// <summary>How long the backend waits for that line before it calls the attempt a failure. A

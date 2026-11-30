@@ -1497,7 +1497,7 @@ reached `Running` and spoken the E2 sentence about a progress message, and the d
 which tested presence, not precedence — would have agreed with it. That is recorded here as the state of the
 apparatus, not as a near miss to be glad about.
 
-**What changed, at five layers.** `EmulatorGuestBackend` matches the marker as a whole word
+**What changed, at five layers.** `EmulatedGuestBackend` matches the marker as a whole word
 (`CarriesMarker`: letters, digits, `-` and `_` extend a token, punctuation does not);
 `tools/guest_init.c` prints `PC5-GUEST-INIT-RUNNING` , spelled independently, with the non-substring
 relation asserted at import in `tools/real_guest_evidence.py` ; `tools/guest_image.py` gained
@@ -1526,6 +1526,42 @@ this repository has always had to settle for. `docs/TEST_RESULTS.md` §74 is the
 renaming — it is the *naming* that was the defect, and the entry that recorded it is the evidence that the
 defect was real.
 
+## Entry 48 — the guard this cycle added refused the image it was given, wrongly: `46361381311` at `9dc51a9`
+
+**What ran.** Nothing booted. Both `real-guest` twins died one step before the emulator, inside
+`tools/guest_image.py`, on the guard §74 added:
+
+```
+guest-image: refusing: the compiled payload can print a string that the backend would read as the completion
+marker, and the boot it produced would be a false one: '/procmissingPC5-GUEST-BOOT-COMPLETE'
+```
+
+`real-guest.log` was 672 bytes and `No gate log held a verdict` was the true statement about it — the decider
+never ran, so there was no verdict to read, which is the case that reporter note exists for.
+
+**Why the payload was fine and the guard was not.** `marker_collisions` scans the compiled binary for printable
+runs, and its loop cleared the accumulator only when a run was long enough to matter. `/proc` and `missing` — two
+literals in `guest_init.c`, each shorter than the 23-byte marker — were therefore never flushed, crossed their NUL
+separators, and arrived joined to the bare marker. A printable *run* in a compiler's `.rodata` is not a printable
+*string* the guest can print; the guard had confused the two, and this repository has now been bitten twice by
+testing the shape of the source instead of the shape of the artifact.
+
+**What was also wrong at this head.** `app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs:270` said
+`new EmulatorGuestBackend(` and the type is `EmulatedGuestBackend` — the file carries the other spelling — so
+`PC5.Core builds and tests cross-platform` and `PC5.exe builds and packages on Windows` both died on `CS0246`
+before a single test executed. The two new cases this cycle added have therefore still run nowhere.
+
+**Fixes, with their evidence.** `flush()` on every non-printable byte; the runner's byte layout
+(`b"/proc\x00missing\x00" + marker`) added to `test_the_collision_rule_judges_the_artifact_and_not_a_naming_style`,
+plus a pile of short runs before the marker, which is the fixture the first version lacked; the type name
+corrected in the test, in `ExecutionConfiguration.BootMarker`'s `<see cref>`, and in this cycle's prose (older
+sections keep their wording, and §74 carries the dated note). Locally after the fix: `Ran 1578 tests in
+122.306 s`, `OK (skipped=141)`, all gates green, and the mutation still bites — a stub compiler that builds the
+old `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` notice is refused with exit 2 and leaves no archive and no record.
+The gate was run again over this filed tree and measured `Ran 1578 tests in 124.080 s`,
+`OK (skipped=141)`, every gate green.
+No level moved: the decider did not run, so nothing here is evidence about E2 either way.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1549,4 +1585,4 @@ defect was real.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-31 PR runs and 16 push twins, 47 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+32 PR runs and 16 push twins, 48 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.

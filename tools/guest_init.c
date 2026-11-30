@@ -40,7 +40,7 @@
 /* The pre-completion notice, spelled independently of the marker on purpose.
  *
  * It used to be `MARKER_PREFIX "-INIT-RUNNING"`, which looks like a tidy way to say "the same event, not yet
- * finished" and is a defect. The completion rule in `EmulatorGuestBackend.ScanForMarker` was then *a line of the
+ * finished" and is a defect. The completion rule in `EmulatedGuestBackend.ScanForMarker` was then *a line of the
  * guest's output that contains the awaited marker*, so a notice built by appending to the marker contained the
  * marker, and run `141641674685` proved the consequence: the backend logged
  * `completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` and completed on ordinary output, three seconds

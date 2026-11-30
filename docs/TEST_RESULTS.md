@@ -6013,7 +6013,7 @@ has been demonstrated on hardware rather than in a fixture. The failing one is
 
 **What that assertion was refusing.** The awaited marker is `PC5-GUEST-BOOT-COMPLETE`, and the guest had printed
 `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` — a string that *contains* the awaited marker, which is exactly what
-`EmulatorGuestBackend.ScanForMarker` matched on. The completion the backend recorded was therefore the guest's
+`EmulatedGuestBackend.ScanForMarker` matched on. The completion the backend recorded was therefore the guest's
 ordinary "userspace is alive" notice, three seconds before the completion line existed, and the harness refused to
 call that line a boot because it carries no nonce. So the run is red for a reason that has nothing to do with the
 emulator, the kernel, the archive or the guest: **the notice was built by appending to the marker prefix**,
@@ -6027,7 +6027,7 @@ by an accident of purpose, and that is the finding of this contact, not the boot
 
 **The fix, at five layers, because one layer is how this happened.**
 
-1. **The matcher.** `EmulatorGuestBackend` now requires the marker as a whole word: `CarriesMarker` accepts a
+1. **The matcher.** `EmulatedGuestBackend` now requires the marker as a whole word: `CarriesMarker` accepts a
    match only when neither neighbour is a letter, digit, `-` or `_`, so `…-COMPLETE-INIT-RUNNING` extends the
    token and is refused while `…-COMPLETE nonce=… bootid=…` matches. Punctuation is deliberately not a word
    character, so a marker inside backquotes or at the end of a sentence still counts; only an identifier
@@ -6087,3 +6087,26 @@ that the payload printed, which is a boot minus the line that was read in the wr
 PS5 material — the kernel is the runner's distribution package, and the only PC5-authored part of the guest is one
 file that prints a notice, prints a line carrying its compiled-in nonce and the boot id it read from `/proc`, and
 then `pause()`s.
+
+**A correction to this section, filed the same day it was written.** The head this section describes was pushed as
+`9dc51a9`, and the two C# jobs went red before any test ran: `app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs:270`
+carried `CS0246: The type or namespace name 'EmulatorGuestBackend' could not be found`, because the *file* is
+`EmulatorGuestBackend.cs` and the *type* is `EmulatedGuestBackend` — a confusion several earlier sections of this
+file also make in prose, and it costs nothing there and everything in a `new` expression. The `real-guest` job on
+both twins died one step earlier than a boot, at the guard this section introduced:
+
+```
+guest-image: refusing: the compiled payload can print a string that the backend would read as the completion
+marker, and the boot it produced would be a false one: '/procmissingPC5-GUEST-BOOT-COMPLETE'
+```
+
+which is a bug in the guard, not in the image: its scanner flushed a too-short printable run only when the next
+byte was *also* long enough, so the payload's `"/proc"` and `"missing"` literals — each shorter than the marker —
+survived their NUL separators and were glued onto the marker before the verdict was taken. `real-guest.log=672B`,
+and the decider never ran, so `No gate log held a verdict` is the *correct* sentence about that log. Both are fixed
+in the same commit that files this: the type name, and `flush()` on every non-printable byte, with the runner's
+byte layout (`/proc\x00missing\x00` then the bare marker) added to `test_the_collision_rule_judges_the_artifact_and_not_a_naming_style`
+as the fixture the first version did not have. The mutation still bites: a stub compiler that builds
+`PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` is refused with exit 2 and leaves no archive and no record. Two lessons in
+one line: a guard that reads a binary must model the toolchain's layout, not the source's; and a name in a comment
+is not a name in a compiler.

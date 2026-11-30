@@ -311,7 +311,7 @@ class GuestImageTests(unittest.TestCase):
     def test_a_payload_that_could_fake_completion_is_refused_before_the_archive_is_written(self) -> None:
         """The builder refuses an image whose guest could print a second marker-shaped line.
 
-        `EmulatorGuestBackend.ScanForMarker` matches completion by *containment*, which is the rule that made
+        `EmulatedGuestBackend.ScanForMarker` matched completion by *containment*, which is the rule that made
         run `141641674685` complete on `PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING`: a pre-completion notice built by
         appending to the marker prefix contains the marker, so the boot was "observed" three seconds before the
         completion line existed. A naming convention in a comment would not survive that; this does, because it
@@ -372,6 +372,17 @@ class GuestImageTests(unittest.TestCase):
         colliding = payload + b"PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING\x00"
         self.assertEqual(["PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING"],
                          guest_image.marker_collisions(colliding, marker))
+        # The layout a *toolchain* chooses, not the layout the source suggests. The first version of the scanner
+        # carried a too-short run across its separator, so three adjacent short literals — `/proc`, `missing`, and
+        # the marker — reached the verdict as one string and hosted run `46361381311` refused a payload that was
+        # fine: `'/procmissingPC5-GUEST-BOOT-COMPLETE'`. Every non-printable byte has to end a candidate, and this
+        # fixture is that rule with the runner's bytes, because a fixture made of comfortably long strings is how
+        # the bug survived its own test.
+        self.assertEqual([], guest_image.marker_collisions(b"/proc\x00missing\x00" + marker.encode() + b"\x00",
+                                                            marker),
+                          "short literals before the marker may not be glued onto it")
+        self.assertEqual([], guest_image.marker_collisions(b"ab\x00cd\x00ef\x00" + marker.encode(), marker),
+                         "a pile of short runs is not one long printable string")
         # Short strings are not candidates: containment in a two-character fragment is not a printable line.
         self.assertEqual([], guest_image.marker_collisions(b"ok\x00no\x00", "PC5-GUEST"))
 

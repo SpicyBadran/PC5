@@ -224,7 +224,7 @@ class RealGuestEvidenceTests(unittest.TestCase):
     def test_the_notice_and_the_completion_marker_cannot_match_one_another(self) -> None:
         """The relation the whole completion rule rests on, asserted rather than trusted.
 
-        `EmulatorGuestBackend.ScanForMarker` matches a line by *containment*, so a notice that contains the
+        `EmulatedGuestBackend.ScanForMarker` matched a line by *containment*, so a notice that contains the
         marker completes the boot: run `141641674685` logged
         `completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` and earned a completion from ordinary output.
         Both spellings are hard-coded on either side of this assertion — the literal above and the string in

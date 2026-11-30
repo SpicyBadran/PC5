@@ -175,7 +175,8 @@ def read_cpio_newc(raw: bytes) -> "list[tuple[str, int, bytes, int]]":
 def marker_collisions(payload: bytes, marker: str) -> "list[str]":
     """Printable strings in a compiled payload that the backend would read as a completion event.
 
-    `EmulatorGuestBackend.ScanForMarker` matches a line by *containment* of the awaited marker, so every string
+    `EmulatedGuestBackend.ScanForMarker` (the type; `EmulatorGuestBackend.cs` is the file) once matched a line by
+    *containment* of the awaited marker, so every string
     the guest can print that contains the marker is a candidate completion — including a notice, a debug line or
     an error message that someone built out of the marker prefix. The completion line is the one allowed
     candidate, and it is recognised by the shape the record itself promises: `marker` + `" nonce="`.
@@ -193,14 +194,25 @@ def marker_collisions(payload: bytes, marker: str) -> "list[str]":
     needle = marker.encode()
     completion_shape = (marker + " nonce=").encode()
     strings, current = [], bytearray()
+
+    def flush() -> None:
+        if len(current) >= len(needle):
+            strings.append(bytes(current))
+        current.clear()
+
     for byte in payload:
         if 0x20 <= byte < 0x7F:
             current.append(byte)
-        elif len(current) >= len(needle):
-            strings.append(bytes(current))
-            current = bytearray()
-    if len(current) >= len(needle):
-        strings.append(bytes(current))
+        else:
+            # Every non-printable byte ends a candidate, including the ones that end a *short* run. The first
+            # version of this loop only cleared the accumulator when the run was long enough to matter, so
+            # consecutive short literals were carried across their separators and arrived at the verdict glued
+            # together: hosted run `46361381311` refused a perfectly good payload because `/proc` and `missing`
+            # (each too short to be a marker candidate) survived into `PC5-GUEST-BOOT-COMPLETE` and were reported
+            # as one printable string, `'/procmissingPC5-GUEST-BOOT-COMPLETE'`. A refusal that is a bug in the
+            # reader is worse than no refusal, because it sends the next cycle to fix an image that is fine.
+            flush()
+    flush()
     return [found.decode("ascii", "replace") for found in strings
             if needle in found and found != needle and not found.startswith(completion_shape)]
 

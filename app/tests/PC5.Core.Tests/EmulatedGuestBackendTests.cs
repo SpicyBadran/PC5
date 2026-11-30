@@ -267,7 +267,10 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         // collision cannot return from either end.
         var image = await WriteImageAsync(GuestKind.GenericGuest);
         var launcher = new FakeLauncher { GuestLine = Marker + "-INIT-RUNNING" };
-        var backend = new EmulatorGuestBackend(
+        // `EmulatedGuestBackend`, with the d: the *file* is `EmulatorGuestBackend.cs` and the type is
+        // `EmulatedGuestBackend`, and hosted run `46361381311` paid for my mixing them up with a CS0246 that
+        // reddened both C# jobs before a single test could run.
+        var backend = new EmulatedGuestBackend(
             Options() with { GracefulShutdownTimeout = TimeSpan.FromMilliseconds(20), KillWaitTimeout = TimeSpan.FromMilliseconds(20) },
             launcher);
         await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromMilliseconds(120)));
