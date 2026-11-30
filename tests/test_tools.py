@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -432,17 +433,65 @@ class WorkflowTests(unittest.TestCase):
     def test_never_uses_pull_request_target(self):
         self.assertNotIn("pull_request_target", self.text)
 
-    def test_only_the_release_job_can_write(self):
-        # count only real permission lines, not the explanatory comments
-        grants = [
-            line
-            for line in self.text.splitlines()
-            if line.strip().startswith("contents:") and not line.strip().startswith("#")
-        ]
-        self.assertEqual(len(grants), 2, grants)  # top-level read, release write
-        self.assertIn("contents: read", grants[0])
-        self.assertIn("contents: write", grants[1])
-        self.assertGreater(self.text.index(grants[1]), self.text.index("release:"))
+    def test_only_the_release_and_evidence_jobs_can_write(self):
+        """Least privilege, per job, with the list of writers closed by name.
+
+        Two jobs in this workflow may write to the repository, each for a reason stated in the file: `release`
+        publishes assets on a tag, and `file-guest-evidence` commits the text evidence a `real-guest` run
+        produced — the answer to a reader whose network cannot reach an artifact host. The top level stays
+        `contents: read`, so a fork's pull-request run gets a read-only token by default and the two writers ask
+        for write *for themselves*, which is the shape that keeps the request auditable.
+
+        The check is positional rather than textual: the original version counted `contents:` lines and then
+        re-searched the file for the *string* `contents: write`, which found the first writer for both grants. Two
+        identical strings have one first occurrence, so the assertion that "the write comes after `release:`"
+        silently described whichever job was written second. Positions of the lines, mapped back to the job that
+        contains them, cannot drift that way.
+        """
+        lines = self.text.splitlines()
+        grants = [(index, line.strip()) for index, line in enumerate(lines)
+                  if line.strip().startswith("contents:")]
+        # The value of each grant, with a trailing `#` comment stripped: the release job's own line carries a
+        # sentence about publishing, and comparing whole lines would make this case depend on prose.
+        values = [text.split("#")[0].strip() for _, text in grants]
+        self.assertEqual(values, ["contents: read", "contents: write", "contents: write"], grants)
+
+        def job_at(index: int):
+            """The job a line belongs to, by the two-space key above it -- or None, for a workflow-level line.
+
+            Started one line *before* the grant, because a `contents: read` line is itself indented two spaces and
+            would otherwise be read as the key that owns it. A key match therefore requires the line to be nothing
+            but `name:`, which is the shape of a job key and not of a grant.
+            """
+            if index < lines.index("jobs:"):
+                # Everything before the `jobs:` key is workflow-level, and the two-space indentation there means
+                # something else (`on:`'s triggers, `concurrency:`'s keys). Reading `workflow_dispatch:` as a job
+                # name is what a purely textual backward search does, so the boundary is stated instead.
+                return None
+            for scan in range(index - 1, -1, -1):
+                found = re.match(r"^  ([A-Za-z][\w-]*):\s*$", lines[scan])
+                if found:
+                    return found.group(1)
+            return None
+
+        writers = [job_at(index) for (index, _), text in zip(grants, values) if text == "contents: write"]
+        self.assertEqual(sorted(writers), ["file-guest-evidence", "release"], writers)
+        self.assertIsNone(job_at(grants[0][0]),
+                          "the first grant is the workflow's own, above `jobs:` -- the search stops at that line "
+                          "rather than finding `workflow_dispatch:` in the trigger block and reading it as a job")
+        self.assertEqual(values.count("contents: read"), 1,
+                         "one read-only default, and every writer asks for itself")
+        filing = self.text[self.text.index("  file-guest-evidence:"):self.text.index("  release:")]
+        for required in ("if: github.event_name == 'push' && !cancelled()",
+                         "tools/progress_record.py guard",
+                         "evidence_bundle.py verify",
+                         "continue-on-error: true"):
+            self.assertIn(required, filing, f"an evidence writer without `{required}` could write unverified "
+                                            "bytes, or write on an event whose branch it does not own")
+        self.assertNotIn("force", filing, "no automated writer in this repository may force")
+        self.assertIn("persist-credentials: true", filing,
+                      "the push needs the token in the checkout, which is the same trade `progress.yml` makes "
+                      "and the reason the guard below it is not optional")
 
     def test_release_is_restricted_to_tags(self):
         self.assertIn("startsWith(github.ref, 'refs/tags/')", self.text)

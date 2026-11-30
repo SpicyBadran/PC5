@@ -326,6 +326,59 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         Assert.True(launcher.Started.Single().Killed);
     }
 
+    [Fact]
+    public async Task ACancellationAlreadyAskedForBeforeTheStartIsStillACancellation()
+    {
+        // The cooperative half of the boot loop, on its own path. `ACancellationKillsTheEmulatorAndFailsTheLifecycle`
+        // above cancels *during* a wait, so it leaves through `Task.Delay`'s throw; a token that is already
+        // cancelled reaches the loop's own check instead, and that path used to move the shared state machine to
+        // `Failed` and then move it there a second time from the catch below it. A total transition table refuses
+        // an undeclared edge by throwing, so the caller's `OperationCanceledException` was replaced by an
+        // `InvalidOperationException` about lifecycle states: a person reading that would go looking for a bug in
+        // the state machine instead of finding the Stop they had themselves asked for. The application's window
+        // closes over a booting guest, which is this path, and the fix is that both halves record the failure
+        // once.
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        var launcher = new FakeLauncher();
+        var machine = new ExecutionStateMachine();
+        var backend = new EmulatedGuestBackend(Options(), launcher, machine);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromSeconds(30)));
+
+        // The assertion that does the work is this one: before `FailFromBoot` existed, the double move threw an
+        // `InvalidOperationException` out of the catch handler and the task faulted with that instead, which this
+        // `ThrowsAnyAsync` reports as a failure naming the type it got.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await backend.StartAsync(cancellation.Token));
+        Assert.True(launcher.Started.Single().Killed, "a cancelled boot has to leave no emulator behind");
+        Assert.Equal(
+            1,
+            machine.History.Count(change => change.To == ExecutionState.Failed),
+            "the failure is recorded once, by whichever half of the cancellation notices it first");
+    }
+
+    [Fact]
+    public async Task AStopRaceWithACompletedBootRefusesTheSecondMoveAndNotTheFirst()
+    {
+        // Both cancellation halves arriving in the same attempt -- the loop's check, then the awaited delay
+        // throwing -- is the shape that produced the double move. It is driven here directly rather than by a
+        // thread, because a test that needs a race to fail is a test that does not know whether it ran.
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        using var cancellation = new CancellationTokenSource();
+        var launcher = new FakeLauncher { PollUntilCancelled = true };
+        var machine = new ExecutionStateMachine();
+        var backend = new EmulatedGuestBackend(Options() with { PollInterval = TimeSpan.FromMilliseconds(1) },
+            launcher, machine);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromSeconds(30)));
+
+        var starting = backend.StartAsync(cancellation.Token);
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await starting);
+        Assert.Equal(1, machine.History.Count(change => change.To == ExecutionState.Failed));
+        Assert.True(launcher.Started.Single().Killed);
+    }
+
     // ---------------------------------------------------------------- teardown, orphan and the refused pause
 
     [Fact]
@@ -596,6 +649,12 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         public int? ExitCode { get; init; }
         public string? ThrowOnStart { get; init; }
         public bool MonitorOnStdin { get; init; }
+
+        /// <summary>When set, the started process never writes a marker and never dies on its own, so the only
+        /// way out of the boot loop is the caller's cancellation. It exists for the double-path case below it;
+        /// without it the loop's exit conditions race the cancellation and the test cannot say which it took.</summary>
+        public bool PollUntilCancelled { get; init; }
+
         public List<FakeGuestProcess> Started { get; } = new();
 
         public IGuestProcess Start(GuestProcessSpec spec)
@@ -612,8 +671,8 @@ public sealed class EmulatedGuestBackendTests : IDisposable
 
             var process = new FakeGuestProcess(spec.SerialLogPath, MonitorOnStdin || spec.MonitorOnStdin)
             {
-                Alive = !ExitsBeforeMarker,
-                ExitCode = ExitsBeforeMarker ? ExitCode ?? 1 : ExitCode,
+                Alive = !ExitsBeforeMarker || PollUntilCancelled,
+                ExitCode = ExitsBeforeMarker && !PollUntilCancelled ? ExitCode ?? 1 : ExitCode,
             };
             if (GuestLine is not null)
             {

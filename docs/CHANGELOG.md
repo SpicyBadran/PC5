@@ -10,7 +10,56 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 `b207163` (root-level debts), `2ec836b` (governing pages) and `74fa139` (this file's
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
+The two newest `### Added` bullets and the newest `### Changed` bullet are filed by a cycle that
+had no hosted run and no compiler: their own text is the record of what did not happen, and no
+commit id is quoted for them because the commit that files them is the first thing they describe.
+
 ### Added
+
+- **The bytes behind a green guest run got a directory in the repository, and the tool that files
+  them refuses to invent one.** Entry 50 filed `E2` from a step table and recorded that the 70 MB
+  `pc5-real-guest-<sha>` artifact behind it was unreadable here — an artifact download redirects to
+  `productionresultssa*.blob.core.windows.net`, outside this workspace's network allowlist, and
+  `gh run download` answers `EOF` — so the verdict was reported while the evidence was not
+  inspected. `tools/evidence_bundle.py` closes that by refusing to be a second opinion: it *copies*
+  the text a boot writes (`e2-record.json` and `verdict.log`, each boot's `serial-<nonce>.log`,
+  `backend.log`, `guest-evidence.json`, `run.log`, `build.err`/`build.exit`, the host facts, the
+  emulator's `--version`, both `pgrep` witnesses, the gate log) into
+  `docs/evidence/real-guest/<short sha>/`, binds every member to a sha256 and the directory to a
+  run id, job id, commit and event, and caps what may be filed at 512 KiB per member and 4 MiB per
+  bundle, naming anything it excludes. Three rules with teeth: a file the run did not write is
+  recorded absent rather than created, a run directory with no verdict exits 3 with no bundle at all,
+  and `verify` fails on a file in the directory that the manifest does not list — a bundle that
+  cannot notice an addition cannot notice a substitution. `build.yml` gained the filing half:
+  `real-guest` builds and uploads the bundle, and a new `file-guest-evidence` job
+  (`needs: real-guest`, `contents: write`, `if: github.event_name == 'push'`, because a fork's
+  pull-request token is read-only by GitHub's rule and must stay that way) downloads it and commits
+  it through `tools/progress_record.py commit --apply`, so the evidence-marker guard sees every
+  commit that touches `docs/evidence/`. `tests/test_evidence_bundle.py` carries twelve cases, and
+  the tool has a `self-test` that files, tampers with and refuses a bundle in a temporary
+  directory. The directory itself is still absent from this tree, and that is correct: it can only
+  be created by a hosted run of the job that files it.
+
+- **A guest lifecycle that needed a Windows GUI process to exist was a lifecycle no emulator could
+  reach: `GuestSession`, `GuestLaunchPlan`, `GuestEngineFactory` and `GuestSessionRecord` moved from
+  `PC5.App` into `PC5.Core`.** The session's four rules are unchanged — one lifecycle per
+  `SemaphoreSlim`, a live process is not a booted guest so only the engine's `ExecutionStatus`
+  reaches the record, a cancellation kills on the way out (the token is cancelled *before* the gate
+  is taken, which is the difference between "stopped during a boot" and "hung until the boot timed
+  out"), and the record is written in every ending — and its dependencies shrank to four Core
+  contracts plus an optional log and the builder's record read. `HostComposition` now builds it in
+  one expression, `test_app_guest_lifecycle.py` asserts that there is exactly one such expression
+  because two sessions would be two gates, and `--guest-boot` and the window drive the same object.
+  `app/src/PC5.Core/Execution/GuestImageRecord.cs` is the reader that makes the chain non-circular:
+  only a builder's `guest-evidence.json` can supply an image's digest, path and kind — required keys
+  are listed as `(dotted key, refusal reason)` pairs, problems are collected and never thrown, and a
+  `kernel.kind` naming PS5 material is refused at read time citing §6 of
+  `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md` — because an application that hashed the file itself
+  would turn `EmulatedGuestBackend`'s digest comparison into a tautology. Eight
+  `GuestImageRecordTests` cases and two `EmulatedGuestBackendTests` cancellation cases arrived with
+  it. **None of this has been compiled or executed**: there is no `dotnet`, no `qemu` and no Windows
+  in this workspace, so the 26 cases in the latter file are a count of what is written, and the
+  ceiling for the application stays `application-builds (E1)`.
 - **A guest booted for the first time, and what completed the boot was a progress line: the
   matcher, the payload, the builder, the decider and the reporter were all told what a completion
   is.** At `66bebb9` (jobs `141641674685` PR, `141641646091` push) §73's archive fix was confirmed
@@ -502,6 +551,18 @@ neighbours). Every item below is a delivered change on that commit; nothing here
   (closes debt D-6).
 
 ### Changed
+
+- **`permissions: contents: write` on the `release` job lost a comment that had become false.** It
+  read "the only job allowed to publish"; `file-guest-evidence` is a second writer, so the comment
+  now names both and says which half each one owns. The companion gate
+  (`test_tools.py`'s `test_only_the_release_and_evidence_jobs_can_write`) had a worse bug than a
+  stale comment: it searched the file for the string `contents: write` and reported the *first*
+  match's owner, which is the release grant on both of them. It now collects every grant
+  positionally and resolves the owning job by scanning back for a bare two-space `key:` line,
+  stopping at `jobs:` — an earlier version read the grant's own key as a job, then read
+  `workflow_dispatch:` in the trigger block as one. A textual search for "which block is this in"
+  is the shape that produced the wrong answer twice; parse the structure.
+
 - **`E2` moved from "refused" to "earned", and the evidence for it is a step table.** At `c01ef9e`
   (`46368227229` PR / `46368218888` push; jobs `141678787710`, `141678762046`) the `real-guest` job went
   green on both twins for the first time in eight contacts: `Failed: 0, Passed: 2`, and the step whose final

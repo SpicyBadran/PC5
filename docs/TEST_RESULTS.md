@@ -6286,3 +6286,80 @@ two `serial-<nonce>.log` files, `qemu-version.txt`, `host-facts.txt` — are fil
 than read. What this section asserts is the job's own contract: the judgement step's exit code, the harness's
 assertions, and both twins agreeing. A reader with the artifact can check every word of the eleven criteria against
 the record the decider wrote; nobody can check them against a paragraph here, which is why the paragraph is short.
+
+## 77. The lifecycle moved out of the window, and the bundle that files a verdict has no verdict to file: local gates, no run, nothing compiled
+
+**What this section measured, and the one thing it cannot measure: `Ran 1618 tests in 124.434 s`, `OK (skipped=142)`.**
+Every case in that number is a Python gate reading a tree; there is no `dotnet`, no `qemu` and no Windows in this
+workspace, so the C# that moved and the C# that was added — `app/src/PC5.Core/Execution/{GuestSession,GuestEngineFactory,GuestImageRecord,UnsupportedBackend}.cs`,
+`app/src/PC5.Core/Diagnostics/GuestSessionRecord.cs`, `app/src/PC5.App/Diagnostics/GuestBootRun.cs` — has been read,
+brace-balanced and reasoned about, and never compiled. That is stated first because it is the difference between a
+record and a promise, and §76's `c01ef9e` stays the newest measurement of anything about a guest.
+
+**The reason for the move, in the shape of the bug it removes.** `GuestSession` was written into `PC5.App` taking a
+`HostComposition`, and the consequence is worth spelling out: `PC5.Core.RealGuest.Tests` — the only project that
+runs against a real emulator, on Linux, with an image it built — cannot reference a GUI assembly, so the application's
+carefully fenced lifecycle could not be driven where a boot is possible. The type now depends on four Core contracts
+(`IExecutionEngine`, `GuestLaunchPlan`, `Pc5Settings`, `ExecutionStateMachine`) plus an optional `ILog` and the
+builder's record read, and `HostComposition` constructs it in one expression:
+
+```
+public GuestSession GuestLifecycle => session ??= new GuestSession(
+    Services.Resolve<IExecutionEngine>(), GuestPlan, Settings, Machine, Log, GuestRecordLoad);
+```
+
+`test_app_guest_lifecycle.py` asserts that that is the only `new GuestSession(` in `App.xaml.cs` — one count,
+because a second session would be a second `SemaphoreSlim` and the gate is the thing that keeps a start and a stop
+from overlapping — and that no `Pc5.App.Execution` import survives in the app or the headless runner, so a stale
+reference to a namespace that no longer exists fails a gate instead of failing to compile quietly. Four of the
+session's rules were asserted rather than narrated: the cancellation taken before the gate (`active?.Cancel()` ahead
+of `gate.WaitAsync`, with the reason in the comment because the order is the whole point), the refusal of an engine
+that cannot run the image the settings name, the record written in every ending including the refusing one, and the
+`observed` / `after_teardown` pair — two statuses, because one `ExecutionStatus` cannot answer both "what ran" and
+"what is running now", which was a bug in the first draft of the type.
+
+**Why the application may not identify an image, and the tool that enforces it.**
+`app/src/PC5.Core/Execution/GuestImageRecord.cs` reads *only* a `tools/guest_image.py` record: twelve dotted keys
+(`experiment`, `built_at`, `marker.prefix`, `marker.nonce`, `kernel.bytes`, `kernel.sha256`, `kernel.kind`,
+`initramfs.sha256`, `qemu.kernel`, `qemu.initrd`, `qemu.append`, `qemu.serial`) held as `(key, refusal reason)`
+pairs, problems collected rather than thrown, and a `kernel.kind` naming PS5 material refused at read time citing
+`docs/research/PS5_SYSTEM_SOFTWARE_MAP.md` §6. If `PC5.exe` hashed the file itself and handed the digest to
+`EmulatedGuestBackend`, the backend's digest comparison would be a tautology — it would be comparing a number with
+the same program's number — and §75's careful chain (builder records, backend re-hashes, decider judges) would
+collapse into one node. Eight `GuestImageRecordTests` cases cover the reader, including the malformed-JSON and
+size-mismatch refusals; they have never been compiled, like everything else here.
+
+**`tools/evidence_bundle.py`, and the rule that keeps it from being an authority.** Six members at the run's own top level plus eight per-boot ones (`build/guest/boot-<n>/` — the layout the `real-guest` job actually writes, discovered by checking the
+workflow against the member list rather than by remembering it: a top-level `run.log` in the member list had no
+writer, so `run_log` is a per-boot member now, and the fixture moved with it). It copies and binds; it never
+re-decides, and a run directory holding no `e2-record.json` exits 3 with no bundle, which is the same refusal
+`tools/guest_image.py` and `tools/real_guest_evidence.py` use for a host that cannot try. `self-test` is green:
+
+```
+evidence-bundle: self-test OK: filing, binding, tamper refusal and the nothing-to-file exit all behave
+```
+
+and its tamper case is the one to read if the tool's purpose is unclear — `verify` fails with
+`files/extra.txt: present in the directory and not in the manifest` on a file the manifest does not list, because a
+bundle that cannot notice an addition cannot notice a substitution. `docs/evidence/real-guest/` does not exist in
+this tree: the new `file-guest-evidence` job (`needs: real-guest`, `contents: write`, `if: github.event_name ==
+'push'`) creates it from a hosted run's artifact, filing through `tools/progress_record.py commit --apply` so the
+evidence-marker guard sees it. Handwriting a bundle would be the substitution the tool refuses, so this cycle files
+the tool and stops.
+
+**Two gates corrected while they were open.** `test_tools.py`'s writer check had re-searched the workflow for the
+literal `contents: write` and reported the first match's owner — the release grant, on both grants — so the new
+evidence job passed a gate named "only the release job can write"; it now collects grants positionally and resolves
+the owner by scanning back to a bare two-space `key:` line, stopping at `jobs:` after two wrong answers (the grant's
+own key, then `workflow_dispatch:` in the trigger block). And a source-shape gate that asserted
+`assertNotIn("EvidenceLevel.GenericGuest,\n", …)` over the session was wrong in principle: the headless runner
+*legitimately compares* against that level when it checks that an observed status never exceeds the declared
+ceiling, so the ban is now on the object-initialiser form `Level = EvidenceLevel.GenericGuest` — the one shape that
+would be the session handing itself a level. Both are the same failure this repository keeps re-filing: a check that
+reads text instead of structure goes green for the wrong reason.
+
+**Not claimed.** No guest ran because of anything in this section; no window opened; `E2` stays granted to the
+harness at `c01ef9e` and to nothing else; `E3` is unreached; the application's record stays
+`application-builds (E1)`; and the 26 `EmulatedGuestBackendTests` cases the structure gate now enumerates are 26
+cases *written*, of which the ones that need an emulator still run only where one is provisioned.
+

@@ -18,6 +18,11 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         viewModel = host.ViewModel;
         viewModel.Changed += () => DispatcherQueue.TryEnqueue(Redraw);
+        // The orphan rule, in the one place a window can enforce it: a closed window that leaves a guest process
+        // running is a lifecycle the application did not own. `StopOnClose` blocks briefly by design and says so
+        // in the log when its bound expires, because the alternative is an `async void` that loses the race with
+        // process exit and reports nothing.
+        Closed += (_, _) => host.GuestLifecycle.StopOnClose(TimeSpan.FromSeconds(30));
         Subtitle.Text = viewModel.Title;
         Redraw();
     }
@@ -25,8 +30,14 @@ public sealed partial class MainWindow : Window
     private void Redraw()
     {
         LifecycleLine.Text = $"state: {viewModel.State}";
+        // Two sentences, deliberately not merged. The first is the build's *ceiling* -- a limit on what any run
+        // from this binary may claim. The second is what *this session* observed, and it is the engine's own
+        // words, so a guest that ran is visible here and a guest that did not is not hidden. Printing only the
+        // ceiling, as this line used to, made a window that had just booted a guest look identical to one that had
+        // started nothing.
         ClaimLine.Text = $"this build may claim: {Pc5.Core.Versioning.BuildInfo.BuildEvidenceCeiling} " +
-                        $"(application builds). {Pc5.Core.Versioning.BuildInfo.TruthStatement}.";
+                        $"(application builds). {Pc5.Core.Versioning.BuildInfo.TruthStatement}.\n" +
+                        $"this session observed: {viewModel.Observation}";
         FirmwareLine.Text = $"firmware input: {viewModel.Firmware.Status}" +
                             (viewModel.Firmware.DeclaredPayloadBytes is { } size ? $" (declared {size} bytes)" : string.Empty);
         History.Text = string.Join(Environment.NewLine,
@@ -41,13 +52,13 @@ public sealed partial class MainWindow : Window
 
     private async void OnStart(object sender, RoutedEventArgs e)
     {
-        Capabilities.Text = await Run("starting the test backend", viewModel.StartTestBackendAsync);
+        Capabilities.Text = await Run($"starting {viewModel.BackendName}", viewModel.StartAsync);
         Redraw();
     }
 
     private async void OnStop(object sender, RoutedEventArgs e)
     {
-        Capabilities.Text = await Run("stopping", viewModel.StopTestBackendAsync);
+        Capabilities.Text = await Run("stopping", viewModel.StopAsync);
         Redraw();
     }
 

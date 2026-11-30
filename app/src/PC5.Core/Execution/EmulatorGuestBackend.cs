@@ -301,8 +301,13 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
         {
             if (cancellationToken.IsCancellationRequested)
             {
+                // The cooperative half of the same event as the `catch` below, and it has to reach the same
+                // state: kill first, record once. `FailFromBoot` exists because a second `MoveTo(Failed)` from
+                // `Failed` is not a no-op in a total transition table -- it throws, and the caller would read a
+                // lifecycle complaint where it asked for a cancellation.
                 started.Kill();
-                machine.MoveTo(ExecutionState.Failed, "cancelled by request while the guest was booting");
+                FailFromBoot("cancelled by request while the guest was booting; the emulator was killed rather "
+                             + "than left running");
                 log?.Warn("exec.013", "guest start cancelled");
                 cancellationToken.ThrowIfCancellationRequested();
             }
@@ -356,9 +361,29 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
         catch (OperationCanceledException)
         {
             started.Kill();
-            machine.MoveTo(ExecutionState.Failed, "cancelled by request while the guest was booting");
+            FailFromBoot("cancelled by request while the guest was booting; the emulator was killed rather than "
+                         + "left running");
             log?.Warn("exec.013", "guest start cancelled; the emulator was killed rather than left running");
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Record that a boot did not complete, once.
+    ///
+    /// A cancelled boot has two ways to arrive at this method -- the cooperative check inside the poll loop and
+    /// the <see cref="Task.Delay(CancellationToken)"/> that throws -- and on a host where the cancellation lands
+    /// between them, both do. The transition table refuses <c>Failed -&gt; Failed</c> by throwing, so an
+    /// unconditional <c>MoveTo</c> in the second half would replace the caller's
+    /// <see cref="OperationCanceledException"/> with an <see cref="InvalidOperationException"/> about states:
+    /// a person reading that error would go looking for a lifecycle bug instead of finding their own Stop
+    /// request. The refusal is kept, and made idempotent, rather than loosened.
+    /// </summary>
+    private void FailFromBoot(string reason)
+    {
+        if (ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))
+        {
+            machine.MoveTo(ExecutionState.Failed, reason);
         }
     }
 

@@ -50,39 +50,39 @@ public sealed class LifecycleViewModel
         return await File.ReadAllTextAsync(path);
     }
 
-    public async Task<string> StartTestBackendAsync()
+    /// <summary>The engine the settings selected, for a button label that cannot lie about what it starts.</summary>
+    public string BackendName => host.Services.Resolve<IExecutionEngine>().DisplayName;
+
+    /// <summary>
+    /// What this session observed, in the engine's own claim sentence, or the words for having observed nothing.
+    /// The window prints it; this type does not compose it.
+    /// </summary>
+    public string Observation => host.GuestLifecycle.ClaimLine;
+
+    /// <summary>
+    /// Start what the settings selected and return the claim its status supports.
+    ///
+    /// The method used to be called `StartTestBackendAsync` and to build the configuration itself, which were both
+    /// true of the previous build and are both false of this one: the engine is now whichever the settings name, and
+    /// a guest run needs an image, a marker and a timeout that belong to a plan, not to a view model. The
+    /// lifecycle is entered through <see cref="Pc5.Core.Execution.GuestSession"/>, which owns the one-at-a-time gate
+    /// and the cancellation, and this method keeps only what a view model is for: asking, and returning text.
+    /// </summary>
+    public Task<string> StartAsync() => host.GuestLifecycle.StartAsync();
+
+    /// <summary>
+    /// Stop the lifecycle, and report the engine's status afterwards rather than a sentence written here.
+    ///
+    /// The previous version returned the literal <c>"stopped. no guest of any kind is running"</c>. That was true
+    /// of every run this build had ever had, which is exactly why it was safe to hard-code and why it cannot
+    /// survive: after the application has started a guest, the same words would be a falsehood printed by the
+    /// button that stopped it. What is true now is the status's own claim, and the state it was taken in.
+    /// </summary>
+    public async Task<string> StopAsync()
     {
-        var engine = host.Services.Resolve<IExecutionEngine>();
-        if (host.Machine.Current is ExecutionState.Starting or ExecutionState.Running or ExecutionState.Paused)
-        {
-            throw new Pc5Exception(
-                Pc5ErrorCategory.InvalidTransition,
-                $"a lifecycle is already in progress ({host.Machine.Current})",
-                "stop the running lifecycle before starting another; PC5 runs one lifecycle at a time");
-        }
-
-        var configuration = new ExecutionConfiguration
-        {
-            BackendId = engine.Id,
-            GuestMemoryMiB = Settings.GuestMemoryMiB,
-            GuestProcessors = Settings.GuestProcessors,
-            StorageDirectory = Settings.StorageDirectory,
-            FirmwarePath = Settings.FirmwarePath,
-            Label = "interactive test workload from PC5.exe",
-        };
-
-        host.Log.Info("ui.002", $"start requested on backend {engine.Id} (label: {configuration.Label})");
-        await engine.InitializeAsync(configuration);
-        await engine.StartAsync();
-        return (await engine.GetStatusAsync()).AllowableClaim();
-    }
-
-    public async Task<string> StopTestBackendAsync()
-    {
-        var engine = host.Services.Resolve<IExecutionEngine>();
-        await engine.StopAsync();
-        host.Log.Info("ui.003", "lifecycle stopped; no guest of any kind is running");
-        return "stopped. no guest of any kind is running";
+        var claim = await host.GuestLifecycle.StopAsync();
+        Changed?.Invoke();
+        return claim;
     }
 
     public string LogTail(int lines = 40) => host.Log.Tail(lines);

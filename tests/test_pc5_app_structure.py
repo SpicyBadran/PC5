@@ -502,9 +502,19 @@ class BoundaryTests(unittest.TestCase):
         registrations = re.findall(r"Services\.Register<([^>]+)>", composition)
         self.assertEqual(len(registrations), len(set(registrations)),
                          f"a contract is registered twice in the composition root: {registrations}")
-        self.assertIn("new ServiceRegistry()", "x")  if False else None
-        for contract in ("Pc5.Core.Execution.IExecutionEngine", "Pc5.Core.Diagnostics.IHostCapabilityProbe"):
-            self.assertIn(contract, composition, f"{contract} is never registered, so Resolve would refuse at runtime")
+        # The contract names, and the namespace each one is imported from. This used to search for the fully
+        # qualified `Pc5.Core.Execution.IExecutionEngine` inside the registration, which stopped being the file's
+        # shape the day the composition needed the type for more than that one line; what the rule is about is
+        # that the engine registered here is PC5.Core's contract and not a same-named local one, and the import
+        # plus the registration together say exactly that.
+        for contract, namespace in (("IExecutionEngine", "Pc5.Core.Execution"),
+                                    ("IHostCapabilityProbe", "Pc5.Core.Diagnostics")):
+            self.assertIn(f"using {namespace};", composition,
+                          f"{composition} does not import {namespace}, so `{contract}` here is not PC5.Core's")
+            self.assertIn(f"Services.Register<{contract}>(", composition,
+                          f"{contract} is never registered, so Resolve would refuse at runtime")
+            self.assertEqual(1, composition.count(f"Services.Register<{contract}>("),
+                             f"{contract} is registered more than once by the composition root")
 
 
 def APP_WINDOWS_EVIDENCE():
@@ -937,9 +947,18 @@ class LaunchEvidenceTests(unittest.TestCase):
                         "`InitializeComponent()` first would put the failure back where the check "
                         "was supposed to look")
         launched = app[app.index("protected override void OnLaunched"):]
-        self.assertIn("if (headless)", launched[:launched.index("FileLog? log")],
+        # Both headless modes, and the same rule for each: the window is declined explicitly rather than left to
+        # lose a race with `Environment.Exit`. A guard that read only `headless` would let `--guest-boot` fall
+        # through into `new MainWindow(...)`, which is the flake this case was written against.
+        declined = launched[:launched.index("FileLog? log")]
+        self.assertIn("if (headless || guestBoot)", declined,
                       "the window path must be declined explicitly; relying on Environment.Exit to "
                       "win a race with OnLaunched is a flake waiting to be filed as a Windows defect")
+        self.assertIn("GuestBootRun.Requested()", app[:app.index("protected override void OnLaunched")],
+                      "the second headless mode has to be recognised in the constructor, before `InitializeComponent`"
+                      " -- the ordering is the whole property of this file")
+        self.assertIn("GuestBootRun.RunAsync(host).GetAwaiter().GetResult()", app,
+                      "and it has to run to completion inside the constructor, like the first")
 
     def test_the_headless_check_runs_to_completion_before_the_constructor_returns(self):
         """A fire-and-forget self-check is a race, and run `46209871954` lost it.
@@ -1822,6 +1841,8 @@ class GuestEvidenceTests(unittest.TestCase):
             "ALongerWordThatBeginsWithTheMarkerIsNotTheCompletionEvent",
             "TheCompletionItQuotesIsTheMarkerLineAndNotTheNoticeThatGotThereFirst",
             "ACancellationKillsTheEmulatorAndFailsTheLifecycle",
+            "ACancellationAlreadyAskedForBeforeTheStartIsStillACancellation",
+            "AStopRaceWithACompletedBootRefusesTheSecondMoveAndNotTheFirst",
             "PAUSEAndResumeAreRefusedRatherThanSimulated",
             "AStopWithAMonitorIsReportedAsGracefulAndLeavesNothing",
             "AStopWithoutAMonitorIsAKillAndIsNamedAsOne",
@@ -1834,12 +1855,14 @@ class GuestEvidenceTests(unittest.TestCase):
             "TheRealLauncherIsHonestAboutAHostWithNoEmulator",
         ):
             self.assertIn(case, tests, f"the guest contract lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 24,
-                         "24 cases, all of them in the list above; a case that disappears is a rule that "
+        self.assertEqual(tests.count("[Fact]"), 26,
+                         "26 cases, all of them in the list above; a case that disappears is a rule that "
                          "stopped being enforced, and this file has already eaten two edits by ignoring that. "
                          "The two that arrived with the whole-word completion match are the boundary case and "
                          "the ordering case, which is what the collision in run `141641674685` needed and did "
-                         "not have")
+                         "not have; the two that arrived with RUN 28 are the two halves of a cancelled boot, "
+                         "because the application can now cancel a boot of its own and a cancellation that "
+                         "reaches the caller as a lifecycle error is a defect no user could describe")
 
     def test_a_stop_names_which_kind_of_stop_it_was(self):
         backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")

@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml;
 using Pc5.App.Diagnostics;
 using Pc5.App.ViewModels;
 using Pc5.Core.Configuration;
+using Pc5.Core.Diagnostics;
+using Pc5.Core.Execution;
 using Pc5.Core.Lifecycle;
 using Pc5.Core.Logging;
 using Pc5.Core.Services;
@@ -39,12 +41,19 @@ public sealed partial class App : Application
     /// and the exit code the CI step reads must be the self-check's verdict rather than 0.
     /// </summary>
     private static bool headless;
+
+    /// <summary>Set when the process was started with <c>--guest-boot</c>: the other headless path, and the one
+    /// that owns a guest lifecycle instead of only composing the objects that could. Both modes decline the window
+    /// for the same reason and report through the same log, so the difference between them is what they did with
+    /// the composition and not how they were started.</summary>
+    private static bool guestBoot;
     private static int headlessExit = StartupSelfCheck.ExitCrashed;
 
     public App()
     {
         headless = StartupSelfCheck.Requested();
-        if (headless)
+        guestBoot = GuestBootRun.Requested();
+        if (headless || guestBoot)
         {
             // Deliberately before InitializeComponent(), and deliberately synchronous. The argument
             // exists so that a host with no interactive desktop can still exercise the composition,
@@ -89,8 +98,14 @@ public sealed partial class App : Application
             var settings = new SettingsStore(System.IO.Path.GetDirectoryName(settingsPath), log).Load();
             var host = new HostComposition(log, settings);
             Host = host;
-            host.Log.Info("app.004", $"headless self-check requested; settings read from {settingsPath}");
-            headlessExit = StartupSelfCheck.RunAsync(host).GetAwaiter().GetResult();
+            host.Log.Info("app.004", $"headless {(guestBoot ? "guest boot" : "self-check")} requested; "
+                                    + $"settings read from {settingsPath}");
+            // The two headless modes share everything above this line -- the log, the settings, the composition --
+            // and differ only in whether the lifecycle is then driven. Reusing the plumbing is the point: a
+            // headless path with its own composition would be testing an object graph nobody ships.
+            headlessExit = guestBoot
+                ? GuestBootRun.RunAsync(host).GetAwaiter().GetResult()
+                : StartupSelfCheck.RunAsync(host).GetAwaiter().GetResult();
         }
         catch (Exception exception)
         {
@@ -113,7 +128,7 @@ public sealed partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        if (headless)
+        if (headless || guestBoot)
         {
             // The window is the thing a headless host cannot prove, so the proof path declines to
             // ask for it. Returning here is not a pass and not a failure: it leaves the exit code to
@@ -151,6 +166,7 @@ public sealed partial class App : Application
 public sealed class HostComposition
 {
     private LifecycleViewModel? viewModel;
+    private GuestSession? session;
 
     public HostComposition(FileLog log, Pc5Settings settings)
     {
@@ -160,10 +176,51 @@ public sealed class HostComposition
         Services.Register<ILog>(log);
         Services.Register(settings);
         Services.Register(Machine);
-        Services.Register<Pc5.Core.Execution.IExecutionEngine>(
-            new Pc5.Core.Execution.Pc5TestBackend(Machine, log));
-        Services.Register<Pc5.Core.Diagnostics.IHostCapabilityProbe>(new Platform.WindowsHostProbe());
+
+        // One engine per process, chosen by the settings and named by the engine itself. The decision is here and
+        // not inside the view model because this is the only place PC5's object graph is assembled: a second
+        // registration would let two components hold different truths about what is running, which is the failure
+        // the shared `Machine` two lines above already exists to prevent.
+        var (engine, plan, load) = GuestEngineFactory.Compose(log, settings, Machine);
+        Services.Register<IExecutionEngine>(engine);
+        GuestPlan = plan;
+        GuestRecordLoad = load;
+        if (load is { Succeeded: false } unread)
+        {
+            // Filed at composition, before anyone asks for a lifecycle: the reason a guest cannot start is worth
+            // more in the log at startup than in a line of text after a click. The engine stays the real one, so
+            // the window shows the backend that was selected with nothing to run, rather than a stand-in.
+            Log.Warn("app.006", $"no guest image record: {string.Join("; ", unread.Problems)}");
+        }
+
+        Services.Register<IHostCapabilityProbe>(new Platform.WindowsHostProbe());
     }
+
+    /// <summary>The guest this process could run — an image, a marker and a serial path, all from the builder's own
+    /// record — or null when none was readable. The session reads it; the window never does.</summary>
+    public GuestLaunchPlan? GuestPlan { get; }
+
+    /// <summary>The reader's verdict on the configured image record, kept so the refusal a session reports is the
+    /// builder's own list of problems and not a paraphrase of them.</summary>
+    public GuestImageLoadResult? GuestRecordLoad { get; }
+
+    /// <summary>
+    /// The application's ownership of one guest lifecycle. One instance, shared by the window and by the headless
+    /// run, so the gate that keeps a start and a stop from overlapping is the same gate on both paths. Created on
+    /// first use, like the view model, so no constructor of a service sees a half-composed host.
+    ///
+    /// The type lives in PC5.Core and this is the only line that wires it: the composition's job is to hand the
+    /// session the four things it works on, and the session's job is the lifecycle. That split is what lets the
+    /// real-guest job drive the same session over a real image, which no GUI-bound type could do.
+    ///
+    /// It is process-lifetime and never disposed, which is a decision rather than an oversight. The one moment a
+    /// window could ask for the release — <c>Closed</c> — is the moment the guest is already being stopped, and a
+    /// session disposed there would leave the headless run holding a closed gate. <c>Dispose</c> exists for a
+    /// caller that builds its own session and finishes with it, which is what a test and the real-guest harness
+    /// do; nothing that shares this one may call it.
+    /// </summary>
+    public GuestSession GuestLifecycle => session ??= new GuestSession(
+        Services.Resolve<IExecutionEngine>(), GuestPlan, Settings, Machine, Log, GuestRecordLoad);
 
     public ServiceRegistry Services { get; } = new();
 

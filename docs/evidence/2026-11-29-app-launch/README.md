@@ -1670,6 +1670,86 @@ the serial text; that is the point of filing them, and it is why a paragraph her
 **Next.** On the guest track, `E3` needs lawful firmware this project does not have — no run here reaches it, and
 nothing in this entry pretends the rung below E2 was reached by the application rather than by its test harness.
 
+## Where a real-guest run's bytes are filed — `docs/evidence/real-guest/`
+
+**The gap, stated as the size of the hole and not as a complaint.** Entry 50 filed E2 from a step table and said in
+the same breath that the archive behind it could not be opened from this workspace: artifact downloads redirect to
+`productionresultssa*.blob.core.windows.net`, which is outside this sandbox's network allowlist, so `gh run download`
+and `gh api …/logs` both answer `EOF`. What a reader could reach was the API's *verdict* — eleven criteria, each
+`met` — and not the *bytes* those criteria were computed from. A verdict that is only readable through the same API
+that reports it is a verdict a reader has to take on trust, and "the result is reported; the record behind it was not
+independently inspected" is the sentence this section exists to make false.
+
+**What exists now.** `tools/evidence_bundle.py` packs the text a boot produces — the decider's `e2-record.json` and
+its printed twin `verdict.log`, the per-boot serial transcript, the backend's own `exec.012`/`exec.014`/`exec.015`
+log, the image records with their digests, the host facts, the `qemu-version.txt`, both `pgrep` witnesses, the
+per-boot `run.log`, `build.err` and `build.exit`, and the gate log the job mirrors into — into
+`docs/evidence/real-guest/<short sha>/`, with a manifest that binds every member to a sha256 and the whole
+directory to a run id, a job id, a commit and an event. The `real-guest` job builds that bundle and uploads it as
+`pc5-guest-evidence-<sha>`; the `file-guest-evidence` job (`needs: real-guest`, `contents: write`, and
+`if: github.event_name == 'push'` because a pull-request token from a fork is read-only by GitHub's own rule)
+downloads it and commits it to the branch that ran, through `tools/progress_record.py commit --apply` so the
+evidence-marker guard still runs. Nothing about the 70 MB artifact changed: this is an addition, and the binaries
+stay out — a kernel image belongs to a run, its digest belongs to the repository.
+
+**`docs/evidence/real-guest/` does not exist in this tree, and no run is filed for it here.** The directory can only
+be created by a hosted run of the job that files it. Writing one by hand — a manifest assembled from an earlier
+run's numbers — would be the exact substitution the tool is built to refuse, so this cycle files the tool, the job
+and the twelve cases, and stops.
+
+**Three rules, each with a case in `tests/test_evidence_bundle.py`.**
+
+1. **Nothing is invented.** A file the run did not write is recorded as *absent*, with the path it looked for; a run
+   directory with no verdict yields exit 3 and no bundle, which is the same refusal `tools/guest_image.py` and
+   `tools/real_guest_evidence.py` use — "not tested" is never filed as a pass.
+2. **Everything is bound.** `verify` recomputes every digest and refuses a file in the bundle the manifest does not
+   list, because a bundle that cannot notice an addition cannot notice a substitution.
+3. **Size and kind are capped.** A member over 512 KiB, or over 4 MiB in total, or holding a NUL byte, is excluded
+   and *named* in the manifest — the directory has to stay reviewable as text in a pull request, and that is kept by
+   a rule with an exit code rather than by a convention.
+
+Exits: 0 filed or verified, 2 a usage or integrity refusal, 3 nothing to file. To check a filed bundle, once one
+exists: `python3 tools/evidence_bundle.py verify docs/evidence/real-guest/<short sha>`, or `make check`, which
+covers the same behaviour from the test suite. The tool never re-decides anything — the criteria belong to
+`tools/real_guest_evidence.py`, and re-judging them here would put a second opinion where the record needs a copy.
+
+## Entry 51 — the lifecycle moved out of the window so that a host with an emulator could drive it: no run, and nothing here compiled
+
+**What changed.** Three files moved, two were added, and the composition root got one line.
+
+- `GuestSession`, `GuestLaunchPlan` and `GuestSessionOutcome` now live in `app/src/PC5.Core/Execution/GuestSession.cs`,
+  `GuestEngineFactory` in `app/src/PC5.Core/Execution/GuestEngineFactory.cs`, and `GuestSessionRecord` in
+  `app/src/PC5.Core/Diagnostics/GuestSessionRecord.cs`. They had been written into `PC5.App`, and that was the
+  mistake this entry records: a session whose constructor takes a `HostComposition` can only be built by a Windows
+  GUI process, so the most honest sentence the application could make about a guest — "a lifecycle ran, here is
+  what the engine said while it was up and after it was let go" — was unreachable from the one environment that has
+  an emulator and a real image. The session now depends on four Core contracts (`IExecutionEngine`, the plan,
+  `Pc5Settings`, `ExecutionStateMachine`) plus an optional log and the builder's record read, and nothing else.
+  `HostComposition` builds it in a single expression, and a case asserts that there is exactly one such expression,
+  because two sessions would be two gates.
+- The headless run (`app/src/PC5.App/Diagnostics/GuestBootRun.cs`, `--guest-boot`) and the window drive the same
+  session object, so the semaphore that keeps a start and a stop from overlapping is one semaphore.
+- `tools/evidence_bundle.py` and the `file-guest-evidence` job are the section above.
+
+**What did not happen, in the same detail.** No `dotnet` in this sandbox: none of the moved or added C# has been
+compiled, and the two new `EmulatedGuestBackendTests` cancellation cases plus the eight `GuestImageRecordTests`
+cases have never executed — `test_pc5_app_structure.py` now enumerates 26 cases for that file, and 26 is a count of
+what is written, not of what has run. No hosted run: `docs/evidence/real-guest/` is empty of everything, including
+existence. No ceiling moved: `E2` remains granted to the *harness* at `c01ef9e`, `E3` is unreached, and this
+repository's application record stays `application-builds (E1)` — moving a type between projects cannot promote a
+claim, and a session that has never started a process is not evidence about a guest.
+
+**What the local gates say, which is the only measurement this cycle has.** `python3 -m unittest discover -s tests
+-p 'test_*.py'` ended `Ran 1618 tests in 124.434 s` / `OK (skipped=142)`, and `make check` ended
+`make check: suite and all gates passed` over `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263
+commit reference(s) resolve across 11 documents`, `PRESENTATION OK: 7 figures and 9 blocks current, 13 status rows`
+and `BRAND OK: 11 assets current`. `tools/evidence_bundle.py self-test` passes on its own, and
+`tests/test_evidence_bundle.py` is `Ran 12 tests in 0.621 s` / `OK (skipped=1)`. Every one of those is a *Python*
+measurement: they say the gates agree with the tree, and they say nothing at all about whether the moved C# compiles.
+One sentence of this file's own prose was also corrected while adding to it: the closing paragraph had
+"No window, no guest, no package; `application-builds (E1)`." twice, an accident rather than an emphasis, and it
+now appears once.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1693,4 +1773,4 @@ nothing in this entry pretends the rung below E2 was reached by the application 
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-34 PR runs and 16 push twins, 50 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+34 PR runs and 16 push twins, 50 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and has had 22 of its 24 cases executed on two hosts (the two that arrived with the whole-word completion match run only where the emulator does), and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`.

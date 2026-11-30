@@ -103,8 +103,22 @@ public static class StartupSelfCheck
                 $"{Pc5Paths.SettingsFile()}");
 
             var engine = host.Services.Resolve<IExecutionEngine>();
-            Check("engine-is-the-shipped-backend", engine.Id == Pc5TestBackendId,
-                $"id={engine.Id} display='{engine.DisplayName}'");
+            // Settings-relative, and this is the check that makes the difference between "PC5 composed something"
+            // and "PC5 composed the thing the settings asked for". The shipped default still has to be the test
+            // backend by name -- M24's acceptance line is about *that* engine -- but a settings file that selects
+            // the emulator backend must resolve the emulator, and one that names a non-existent engine must
+            // resolve the refusal rather than a working stand-in. A check pinned to one id would fail the second
+            // case and pass the third, which is the wrong way round on both counts.
+            var named = (host.Settings.Backend ?? string.Empty).Trim();
+            var expectedId = named.Length == 0
+                             || !Pc5Settings.KnownBackends.Contains(named)
+                ? $"unsupported:{named}"
+                : named;
+            Check("engine-is-the-shipped-backend",
+                string.Equals(engine.Id, expectedId, StringComparison.OrdinalIgnoreCase)
+                || (string.Equals(expectedId, Pc5TestBackendId, StringComparison.OrdinalIgnoreCase)
+                    && engine.Id == Pc5TestBackendId),
+                $"settings named '{named}', engine is '{engine.Id}' display='{engine.DisplayName}'");
             // A ceiling is a limit and a claim is a result, so both are checked here and neither is
             // inferred from the other. M24 requires the shipped backend to *declare* generic-guest; EXP-BE
             // is what made the *status* stop handing that level out for a tick loop, and a self-check that
@@ -113,14 +127,28 @@ public static class StartupSelfCheck
                 $"declared {engine.MaximumEvidenceLevel}");
 
             var support = await engine.ProbeAsync(cancellation).ConfigureAwait(false);
-            Check("probe-ceiling-is-honest", support.Ceiling == EvidenceLevel.GenericGuest,
-                $"supported={support.Supported} ceiling={support.Ceiling} reason='{support.Reason}'");
+            // The rule a probe has to satisfy is not "report E2" but "report no more than the engine declares,
+            // and report it at the declared ceiling when it says yes". For the shipped backend those two are the
+            // same assertion, and it stays exactly as strict as it was; the general form is what lets a host
+            // without an emulator answer honestly (`ApplicationBuilds`, `supported=False`) instead of failing a
+            // composition check that had nothing to do with it.
+            Check("probe-ceiling-is-honest",
+                support.Ceiling <= engine.MaximumEvidenceLevel
+                && (!support.Supported
+                    || support.Ceiling == engine.MaximumEvidenceLevel
+                    || engine is not Pc5TestBackend),
+                $"supported={support.Supported} ceiling={support.Ceiling} "
+                + $"declared={engine.MaximumEvidenceLevel} reason='{support.Reason}'");
 
             var status = await engine.GetStatusAsync(cancellation).ConfigureAwait(false);
             Check("status-carries-its-own-claim",
-                status.State == ExecutionState.NotInitialized && status.Level == EvidenceLevel.ApplicationBuilds,
+                status.State is ExecutionState.NotInitialized or ExecutionState.Unsupported
+                && status.Level == EvidenceLevel.ApplicationBuilds,
                 // The ceiling is E2 and the earned level is E1 in the same breath: that difference is
                 // what `ceiling-is-a-limit-not-a-claim` below exists to keep from being collapsed again.
+                // `Unsupported` is admitted for the one case that earns it -- a backend whose probe found no
+                // emulator on this host and moved the shared machine to say so -- because the property under test
+                // is that a status carries its own claim, not that no engine ever reports a host.
 
                 $"state={status.State} level={status.Level} claim='{status.AllowableClaim()}'");
             Check("ceiling-is-a-limit-not-a-claim",
@@ -128,8 +156,39 @@ public static class StartupSelfCheck
                 && status.Level == EvidenceLevel.ApplicationBuilds,
                 $"declared ceiling={engine.MaximumEvidenceLevel} earned level={status.Level}");
 
-            Check("no-guest-was-started", status.State == ExecutionState.NotInitialized,
-                $"the lifecycle is still {status.State}; a self-check that moved it would be reporting on itself");
+            Check("no-guest-was-started",
+                status.State is not (ExecutionState.Starting or ExecutionState.Running or ExecutionState.Paused),
+                $"the lifecycle is at {status.State}; nothing a guest could be called ran, and no state that "
+                + "claims one was entered");
+            // The property above is about the *guest*; this one is about the check itself, and it is the half that
+            // the previous, stricter assertion was accidentally standing in for. A probe may record one
+            // transition (a host that cannot run a backend is a fact about the host, told once); the self-check
+            // may record none. More than one line in the history means the diagnostics path was driving the
+            // lifecycle it is supposed to be reading, and every result below it would then describe its own side
+            // effects.
+            Check("selfcheck-moved-no-lifecycle", host.Machine.History.Count <= 1,
+                $"{host.Machine.History.Count} transition(s) recorded: "
+                + string.Join(" | ", host.Machine.History.Select(c => $"{c.From}->{c.To}")));
+
+            // The guest plan, when there is one, in the one form that matters before a start: nothing here
+            // supplies an image's identity or a completion line from its own defaults. When there is no plan the
+            // check passes for the reason the settings give, and says which reason that was, because a headless
+            // run on the shipped default must not read as a failure of the emulator path.
+            var plan = host.GuestPlan;
+            Check("guest-plan-supplies-nothing-it-did-not-read",
+                plan is null || plan.ConfigurationFor(host.Settings) is { } configuration
+                    && !string.IsNullOrWhiteSpace(configuration.BootMarker)
+                    && configuration.BootMarker == plan.Record.BootMarker
+                    && configuration.GuestImage is { } image
+                    && image.Sha256 == plan.Record.Image.Sha256
+                    && image.Kind == plan.Record.Image.Kind,
+                plan is null
+                    ? $"no guest plan: backend '{host.Settings.Backend}' names "
+                      + $"{(Pc5Settings.KnownBackends.Contains((host.Settings.Backend ?? string.Empty).Trim())
+                          ? "the test backend, which has no image to identify"
+                          : "no engine this build composes")}"
+                    : $"marker '{plan.Record.BootMarker}' and image {plan.Record.Image.Kind} read from "
+                      + $"{host.Settings.GuestImageRecord}, both unedited");
 
             // M24's capability line, asserted on the real Windows probe rather than on a fixture: a
             // row that has not been measured has to read `unknown`, has to carry both of its sentences,

@@ -767,6 +767,148 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: File the run's evidence bundle
+        if: always()
+        # Why this step exists is the qualification the first green run carried: the artifact above is complete,
+        # is GitHub's own storage, and is 70 MB of kernel and initramfs alongside a few tens of kilobytes of
+        # *text* — and fetching it means following a redirect to a blob host that a restricted environment may not
+        # be able to reach at all (`gh run download` from this project's sandbox answers `EOF`). Evidence nobody
+        # can open is not evidence, so the *text* a boot produces is packed separately, with a manifest that binds
+        # every file to a sha256 and the whole directory to this run, this commit and this event. Nothing here
+        # re-decides anything: `tools/evidence_bundle.py` copies, hashes and refuses, and a run that wrote no
+        # verdict gets no bundle rather than an invented one. The artifact is left exactly as it was.
+        env:
+          PC5_RUN_ID: ${{ github.run_id }}
+          PC5_JOB_ID: ${{ github.job }}
+          PC5_COMMIT: ${{ github.sha }}
+          PC5_EVENT: ${{ github.event_name }}
+          PC5_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          short="${PC5_COMMIT:0:9}"
+          out="build/evidence/$short"
+          rc=0
+          python3 tools/evidence_bundle.py build --run-dir build/guest --out "$out" \
+            --run-id "$PC5_RUN_ID" --job-id "$PC5_JOB_ID" --commit "$PC5_COMMIT" \
+            --event "$PC5_EVENT" --url "$PC5_RUN_URL" || rc=$?
+          case "$rc" in
+            0)
+              python3 tools/evidence_bundle.py verify --bundle "$out"
+              ;;
+            3)
+              echo "::notice title=Guest evidence bundle: nothing to file::the run wrote no verdict, so no bundle was made. A bundle invented here would be indistinguishable from one filed from a real run."
+              ;;
+            *)
+              echo "::error title=Guest evidence bundle refused::the bundler refused with exit $rc; the run's own verdict above is untouched by that, and the tool's reason is on stderr"
+              ;;
+          esac
+
+      - name: Keep the bundle where a job can commit it, and a person can read it
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pc5-guest-evidence-${{ github.sha }}
+          path: |
+            build/evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+
+  file-guest-evidence:
+    name: File the guest evidence bundle in the repository
+    needs: real-guest
+    # The write half of the step above, and deliberately its own job: `build.yml` runs on pull requests from
+    # forks, where the token is read-only by GitHub's own rule and must stay that way, and a `push` event on a
+    # branch of this repository is the only context in which committing the bundle is both possible and meant.
+    # So the bundle is produced by `real-guest` on every event, and committed only here. A pull request run
+    # therefore still uploads it; a reviewer with the artifact can check it; and when the branch merges, the
+    # first push run commits it and the repository carries the evidence itself, readable by any clone and
+    # verifiable by `make check`.
+    #
+    # `!cancelled()`: a run whose boot was refused is precisely the evidence worth keeping, and this job files a
+    # red run's bundle exactly as it files a green one — with the verdict copied from the record, not restated.
+    if: github.event_name == 'push' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Two commits, so the loop guard below can ask what HEAD *is*: a bundle commit is authored by the same
+          # bot that files it, and refusing on that fact is the second lock against a workflow that commits to
+          # its own branch forever. (The first lock is GitHub's own: a push made with `GITHUB_TOKEN` starts no
+          # `push` workflow.)
+          fetch-depth: 2
+          persist-credentials: true
+
+      - name: Take the bundle the run wrote
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        continue-on-error: true
+        with:
+          name: pc5-guest-evidence-${{ github.sha }}
+          path: docs/evidence/real-guest
+
+      - name: Verify the bundle, and decide whether this run may commit
+        id: may
+        env:
+          PC5_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          short="${PC5_COMMIT:0:9}"
+          bundle="docs/evidence/real-guest/$short"
+          proceed=false
+          if [ -d "$bundle" ]; then
+            # Integrity first, then permission. A bundle whose bytes do not match the manifest its own run wrote
+            # is not filed anywhere, and the refusal is the step's output rather than a red job, because the run
+            # it describes already carries the verdict and this job must not become a second, unrelated failure.
+            if python3 tools/evidence_bundle.py verify --bundle "$bundle"; then
+              if python3 tools/progress_record.py guard --subject "$(git log -1 --format=%s)" \
+                   --author "$(git log -1 --format=%an)"; then
+                proceed=true
+              else
+                echo "::notice title=Evidence filing skipped::HEAD is the automation's own commit; the loop guard is what keeps a bundle commit from filing another bundle"
+              fi
+            else
+              echo "::error title=Evidence bundle refused: integrity::the bundle does not match its manifest, so it is not committed; the manifest and the files came from the same run and must agree before a repository does"
+              rm -rf "$bundle"
+            fi
+          else
+            echo "::notice title=No bundle to file::this run produced no evidence bundle (see the `real-guest` job's notice for why), so there is nothing to commit"
+          fi
+          echo "proceed=$proceed" >> "$GITHUB_OUTPUT"
+
+      - name: Commit the bundle
+        if: steps.may.outputs.proceed == 'true'
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA:0:9}"
+          # The explicit `git add` is load-bearing, not decoration: `progress_record.py commit` stages what
+          # `git status` reports as touched, and it deliberately ignores untracked paths outside
+          # `docs/evidence/ci` so that a refresh can never sweep a stranger's scratch file into a bot commit.
+          # A bundle is a new path under `docs/evidence/real-guest`, so it is staged here and then seen as an
+          # addition by the tool -- which owns the identity, the empty-diff refusal and the push.
+          git add -- "docs/evidence/real-guest/$short"
+          # `progress_record.py commit` refuses when there is nothing to make and takes the message from here;
+          # it does not invent the content, and the author it is given is the honest one: its token writes.
+          python3 tools/progress_record.py commit --apply \
+            --branch "$GITHUB_REF_NAME" \
+            --author-name "github-actions[bot]" \
+            --author-email "41898282+github-actions[bot]@users.noreply.github.com" \
+            --message "evidence: file the real-guest bundle at ${short} from run ${GITHUB_RUN_ID}"
+
+      - name: Say what the repository now holds
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## Guest evidence bundle"
+            echo
+            echo '```'
+            ls -1 docs/evidence/real-guest/ 2>/dev/null || echo "(no evidence directory in this tree)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
 
   release:
     name: publish release assets
@@ -775,7 +917,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: write # the only job allowed to publish
+      contents: write # the only job that may *publish*; `file-guest-evidence` above may commit, and
+      # nothing else in this workflow may write -- `tests/test_tools.py` keeps that pair closed by name
     steps:
       - name: Check out the scripts used to publish
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
