@@ -957,8 +957,29 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
-- **A step that reads a builder's output has to read it, not predict it: the image step's invented nonce width and a
-  backslash that never escaped anything, found on the first run ever to build an image.** `46509046726` (job
+- **A check on a path the application wrote back has to accept the separators the application writes: two launch-step
+  matchers that no correct run could ever satisfy.** `46512416530` (push) and `46512428130` (PR) at `4a3cec8` are the
+  first runs in which step 12 executed at all, and they turned the ladder green from step 1 through step 11: the image
+  built and re-checked, the nonce read from `--print-env`, the three homes honoured by `PC5.exe` itself — each leg's
+  backend read back from that leg's own `settings.json` as the one the step wrote. No guest booted (`exit=4`,
+  `serial-frames=0`, outcome `guest-lifecycle-completed`; the default leg answered nothing and was killed at the limit),
+  and two of the step's nine refusals were false: `$runs[2].record_read_back -notmatch 'build/guest/guest-evidence\.json'`
+  settles a Windows path that .NET writes with backslashes, so the correctly aimed leg was refused for the spelling of
+  the matcher, and the path quoted in the message was right. Both matchers now take either separator, and the case
+  `test_a_check_on_a_path_the_application_wrote_back_accepts_the_separators_it_uses` reads the two record paths out of
+  the homes step, spells each both ways, requires every matcher to answer to both, and asserts the dead
+  single-separator pattern as a counter-example so the gate cannot go vacuous. A third message printed
+  `D:\a\PC5\PC5/build/guest-boot/pc5-emulator/reports`, a mixed-separator path that exists on no operating system,
+  while the file the step had read lay under the leg's own `PC5_HOME`; it now states only what its predicate can see.
+  §93's retraction is filed in the same commit: the doubled backslash §93 blamed the pre-fix pattern for was never in
+  the file (`git show 4d513ab` line 2052 carries one backslash and a working escape class), so the invented width was
+  the only defect there — the assertion stays as a rule for the next editor, and the record of what was inferred rather
+  than read is the part that goes. `LaunchEvidenceTests` is 34 cases, `GuestImageTests` 22, `WiringTests` 16, every
+  figure from the gate that recomputes them. Nothing about the ceiling moved: no guest booted, no marker was observed,
+  `PC5.exe` stays `application-builds (E1)`, and a green `app-guest-boot` would not grant the app `E2` by itself.
+
+- **A step that reads a builder's output has to read it, not predict it: the image step's invented nonce width,
+  found on the first run ever to build an image.** `46509046726` (job
   `142169247608`) and its PR twin `46509032621` (job `142169513783`) are the first executions where step 8 passes —
   `version 6.6.134-0-virt read by the builder out of bzImage-header@0x20e` — where step 9 resolves a cross-compiler
   (`"C:\ProgramData\Chocolatey\bin\zig.exe" cc -target x86_64-linux-musl`), and where `tools/guest_image.py` wrote a
@@ -973,7 +994,9 @@ commit id is quoted for them because the commit that files them is the first thi
   where it is used. The new gate is the correspondence rather than a restatement:
   `test_the_image_step_parses_what_the_builder_actually_prints` extracts the workflow's own regexes, runs the real
   builder, requires both to match real output, forbids an invented width and a doubled backslash, fails rather than
-  skips without a compiler, and was checked for bite by mutating the step back toward its old shape. `LaunchEvidenceTests`
+  skips without a compiler, and was checked for bite by mutating the step back toward its old shape. The doubled
+  backslash was a misreport — the pre-fix pattern carried one backslash and a working `\s`, so the invented width was
+  the only defect, and the assertion now guards the next edit instead of correcting the last. `LaunchEvidenceTests`
   is 33 cases, `GuestImageTests` 22, `WiringTests` 16, every figure from the recomputing gate. Nothing about the ceiling
   moved: no guest booted, no marker printed, `PC5.exe` started nothing, `PC5.exe` stays `application-builds (E1)`, `E2`
   stays the harness's at `c01ef9e`, and the handover row of the ladder is still unreached — one row away, and measured,

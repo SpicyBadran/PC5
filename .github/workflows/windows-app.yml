@@ -2270,11 +2270,18 @@ jobs:
                          "'$($runs[2].backend_read_back)'): PC5 fell back to a default rather than being told, " +
                          "and any refusal it reports is a fact about this job's fixture, not about the product"
           }
-          if ($runs[2].record_read_back -notmatch 'build/guest/guest-evidence\.json') {
+          # Both patterns settle a path the *application* wrote back, and .NET writes a Windows path with
+          # backslashes -- run 46512428130 printed 'D:\a\PC5\PC5\build\guest\guest-evidence.json' into a check
+          # spelled 'build/guest/guest-evidence.json' and called it a wrong aim. The step composed the path itself
+          # with Join-Path and the leg passed it through, so the aim was right and the spelling of the matcher was
+          # not: a forward slash here can never match, on any machine, for any run. `[/\\]` is the smallest change
+          # that lets the check answer its own question -- is this leg aimed at the record this job wrote? --
+          # instead of reporting a difference that does not exist.
+          if ($runs[2].record_read_back -notmatch 'build[/\\]guest[/\\]guest-evidence\.json') {
             $failures += "the guest run's record path is '$($runs[2].record_read_back)', not the image this job " +
                          "built and re-checked, so the guest would belong to some other image"
           }
-          if ($runs[1].record_read_back -notmatch 'build/guest-refused/guest-evidence\.json') {
+          if ($runs[1].record_read_back -notmatch 'build[/\\]guest-refused[/\\]guest-evidence\.json') {
             $failures += "the refusal control is aimed at '$($runs[1].record_read_back)' rather than the " +
                          "hand-made PS5-kind record, so it is not the control this job claims to have run"
           }
@@ -2303,7 +2310,13 @@ jobs:
             $failures += "the session's own record line is absent or names another outcome"
           }
           if ($e.record -notmatch 'booted-held-and-stopped') {
-            $failures += "no guest-session JSON under $root/build/guest-boot/pc5-emulator/reports carrying the outcome"
+            # The message names no directory: this check can only see that `$e.record` holds no such line, and
+            # run 46512428130 proved why guessing one is expensive -- the message printed
+            # 'D:\a\PC5\PC5/build/guest-boot/pc5-emulator/reports', a path that exists on no operating system,
+            # while the file the step had actually read sat under the leg's own PC5_HOME. A refusal that misnames
+            # where it looked sends the next reader to look in the wrong place.
+            $failures += "no guest-session record was read for this leg at all, so the outcome its log claims " +
+                         "has no file behind it"
           }
           if ($e.serial -notmatch ('PC5-GUEST-BOOT-COMPLETE nonce=' + [regex]::Escape($nonce))) {
             $failures += "the serial file under this run's own PC5_HOME does not hold the nonce compiled into the " +

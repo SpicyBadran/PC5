@@ -7373,9 +7373,12 @@ guest to say something other than what the image carries.
 extracts both regexes from the workflow text, runs the real builder (the case fails, rather than skips, when no
 compiler is present, because a skipped correspondence proves nothing), and requires the patterns to match the tool's
 actual `--print-env` output and record file; it also asserts the step contains no `{32}` and that no extracted pattern
-carries a doubled backslash. Its bite was checked, not assumed: rebuilding the step's old shape trips the width
-assertion and the backslash assertion, which is the only difference between a gate that polices a workflow and one
-that recites it. `LaunchEvidenceTests` is 33 cases, `GuestImageTests` 22 and `WiringTests` 16, each number produced by
+carries a doubled backslash. **That second defect was never here, and §94 retracts it:** the assertion was filed on the
+strength of an annotation that printed `\s`, which is the annotation's JSON escaping rather than the file's bytes, and
+the pre-fix line at `4d513ab` carries one backslash and a working escape class. The doubled-backslash check survives as
+a rule for future edits; what does not survive is treating a report about a file as the file. Rebuilding the suspected
+shape trips the width assertion, which is the only difference between a gate that polices a workflow and one that
+recites it — and a lesson this section now teaches twice. `LaunchEvidenceTests` is 33 cases, `GuestImageTests` 22 and `WiringTests` 16, each number produced by
 the gate that recomputes them — it caught this filing at `recorded as 32 cases and the file holds 33`.
 
 **What the ladder says now, and what it still does not.** Steps 1–9 green, step 10 red on its own bookkeeping, 11 and
@@ -7395,3 +7398,67 @@ first in which a nonce exists to compare, and the record-vs-payload tie the C# s
 stays its own commit and is unstarted here. Local totals: `Ran 1639 tests in 137.234s` (the pass on the final tree; 135.569s on the tree one prose fill earlier, same count and same skips) → `OK (skipped=141)`,
 `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`,
 `make check` green.
+
+## 94. The launch step ran for the first time: three homes honoured, three legs executed, no guest booted — and two of the nine reds were this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
+
+Attempt 13 died inside the image step. Attempt 14's fix reached the launch. **Steps 1 through 11 are green for the
+first time on this job**, both twins: the binary chosen by digest, QEMU provisioned and named, the kernel fetched and
+typed, a cross-compiler resolved, the image built and re-checked against its own record, the nonce read from
+`--print-env` and found intact inside the record's completion line (`ef0f488d02676bdd`), and the three PC5 homes
+written as data. Then step 12 — *Start, hold, stop and report: PC5.exe itself, three ways* — ran all three legs, and
+the ladder met the application.
+
+**What the run proved about PC5, stated at the width of the evidence.** Every leg's backend was the one the step wrote:
+read back out of each home's own `settings.json`, the shipped default answered `test-backend`, the emulator leg and the
+refusal control both answered `qemu-generic-guest`. That is the handover working — a headless `PC5.exe` taking its
+backend from a home it was pointed at by environment, on a Windows runner, with no XAML touched. Nothing above it is
+yet proved: the emulator leg and the control exited `4` printing `pc5.guestboot.result failed: guest-lifecycle-completed`
+with `serial-frames=0`, so no guest emitted a single serial line, and the default leg printed no verdict line at all
+and was `killed at the limit`. The distinction matters and is kept: **PC5 started, chose, and refused**; PC5 did not
+start a guest.
+
+**Two of the nine `FAILED:` lines were false, and they were false in a way worth a section.** The step settles each
+leg's aim by matching what the application wrote back — `'build/guest/guest-evidence\.json'` against
+`D:\a\PC5\PC5\build\guest\guest-evidence.json`. `-notmatch` on a forward-slash pattern against a backslash path is
+never satisfiable: not by a wrong run, not by a right one, not on any machine. Both records were aimed correctly, by
+paths the homes step composed with `Join-Path` and passed through `--record`; the split between the two steps is why
+nobody saw it, since each step reads sensibly alone. The fix is `[/\\]` in the two matchers, and
+`test_a_check_on_a_path_the_application_wrote_back_accepts_the_separators_it_uses` now takes the two record paths from
+the homes step, spells each one both ways, and requires every `record_read_back` pattern to answer to both — with the
+dead single-separator pattern asserted as a counter-example, because a check that cannot fail is not a check. The
+third message in that family named `D:\a\PC5\PC5/build/guest-boot/pc5-emulator/reports`, a mixed path that exists on
+no operating system, while the file the step had read sat under the leg's own `PC5_HOME`; it now says only what the
+check can see.
+
+**The retraction §93 asked for, executed.** §93 recorded that the image step's nonce pattern also carried a doubled
+backslash, inferred from an annotation that printed `\\s`. `git show 4d513ab:.github/workflows/windows-app.yml` line
+2052 holds the bytes: `'"nonce":\s*"([0-9a-f]{32})"'` — one backslash, a working escape class, and the invented width
+was the entire defect. The doubled-backslash *assertion* stays, because a single-quoted PowerShell string hands `\\s`
+to .NET verbatim and the next editor can still fall in; what goes is the sentence claiming this one did. The
+mutation experiment that "checked" it rebuilt the shape I suspected and watched the gate trip, which proves an
+assertion bites and says nothing about history. This is now written into the test's docstring, §93, Entry 67, the
+changelog and the record's verdict — five places, corrected in the same commit as the fix, so no reader inherits the
+guess. One loose end from the same pile closes with it: the two `action_required` runs at head `9b9a89ff9` were not an
+unknown branch, they were `9b9a89f` — *`evidence: file the real-guest bundle at 4d513abee from run 46509032545`*, the
+bot's own commit, an ancestor of this branch.
+
+**Where the frontier sits now, without a story attached to it.** `serial-frames=0` on both guest legs, exit `4`,
+outcome `guest-lifecycle-completed`, and a default leg that answered nothing to `--diagnostics --guest-boot` for the
+whole limit. Those are four facts about one question — what does `EmulatorGuestBackend` do between accepting the
+record and the emulator writing bytes — and the only answer this cycle is willing to give is that the artifacts which
+would answer it (the three logs and the record they ran against, uploaded and 18 KB) are unreachable from this
+sandbox: the blob host that serves artifact downloads is outside the egress allowlist, so the run had to be read
+through its annotations. Whatever the next change is, it has to be one this repository can check locally first.
+
+**Ceiling.** No guest booted, no marker was observed, no session record exists, and the two negative controls have not
+yet had their chance to be meaningful — a refusal control that exits `4` for the wrong reason proves nothing about
+refusal design. `PC5.exe` stays `application-builds (E1)`; the harness's `E2` is untouched at `c01ef9e` and still
+re-derivable from the 20 verify-clean bundles. Phase 2 — `initramfs.sha256` verified at handover and the exact-nonce
+comparison in `CarriesMarker` — remains its own commit, unstarted by decision, and this run is the first in which the
+comparison would have had a real nonce and a real serial file to disagree about.
+Both twins said the same thing, which is what makes it a defect rather than a story: the push run's per-leg pids are
+`6776 / 1112 / 2136` where the PR run's are `10148 / 4296 / 2208`, and the ten annotation lines that carry them match
+word for word across the two jobs, including both false reds. The digests differ per builder run by design and are not
+a discrepancy.
+Local totals: `Ran 1640 tests in 132.265s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
+`CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.

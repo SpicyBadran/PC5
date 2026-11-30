@@ -1033,10 +1033,14 @@ class LaunchEvidenceTests(unittest.TestCase):
 
         Run `46509046726` built the image, passed the builder's own `--check`, and then reported that no nonce could
         be read — because the step asked for `[0-9a-f]{32}` where `tools/guest_image.py` derives sixteen hex digits
-        (the width every bundle in `docs/evidence/real-guest/` carries, `bd373591f7400efa` among them), and because
-        its pattern was written with a doubled backslash, which a PowerShell single-quoted string hands to .NET as a
-        literal backslash. Two defects, one symptom, and neither visible from a log: a parser that matches nothing and
-        a parser that matches too little both print an empty string. So the patterns are not restated here — they are
+        (the width every bundle in `docs/evidence/real-guest/` carries, `bd373591f7400efa` among them). That was the
+        whole of the defect. An earlier draft of this case also asserted that the step's pattern had carried a doubled
+        backslash, inferred from an annotation printing `\s` -- which is that annotation's own JSON escaping, not the
+        file's bytes; `git show 4d513ab` line 2052 reads `"nonce":` then one backslash, `s`, a star, and a working
+        escape class. The claim is retracted where it was printed and the check below stays, because a doubled
+        backslash inside a single-quoted PowerShell string is a genuine trap for whoever edits next -- a rule, not a
+        recovered fact. A parser that matches nothing and a parser that matches too little both print an empty string,
+        which is why the patterns are not restated here: they are
         extracted from the workflow and applied to the output of the real tool, which is the only arrangement in which
         an edit to either side breaks a test instead of a hosted run.
         """
@@ -1056,7 +1060,9 @@ class LaunchEvidenceTests(unittest.TestCase):
                          f"expected the nonce and completion-line patterns to be readable in the step, got {patterns}")
         for pattern in patterns:
             self.assertNotIn("\\\\", pattern,
-                             f"a doubled backslash in {pattern!r} is a literal backslash to .NET, not an escape class")
+                             f"a doubled backslash in {pattern!r} is a literal backslash to .NET, not an escape "
+                             f"class; the image step never carried one (see the retraction in §94), and this "
+                             f"assertion guards the next edit rather than correcting the last")
         self.assertIn("PC5_GUEST_NONCE", patterns[0], "the first read is the builder's own export line")
         self.assertIn("expected_line", patterns[1], "the second is the record's completion line")
 
@@ -1351,6 +1357,61 @@ class LaunchEvidenceTests(unittest.TestCase):
             self.assertIn(refusal, gate,
                           "the gate must say so when it cannot see the step, rather than pass quietly: "
                           + refusal)
+
+    def test_a_check_on_a_path_the_application_wrote_back_accepts_the_separators_it_uses(self):
+        """`-notmatch 'build/guest/guest-evidence.json'` could never have matched anything, on any machine, ever.
+
+        Run 46512428130 refused the emulator leg with `the guest run's record path is
+        'D:\\a\\PC5\\PC5\\build\\guest\\guest-evidence.json', not the image this job built and re-checked` — and the
+        aim had been right. The step composes that path with `Join-Path`, hands it to `PC5.exe --record`, reads the
+        value back out of the leg's own `settings.json`, then matches what .NET wrote (`\\` separators) against a
+        pattern spelled with `/` separators. A check like that is not satisfiable by a correct run: it is a red that
+        fires on the spelling of the matcher, and it costs a whole hosted attempt to tell apart from a real
+        mis-aiming — the same family as the nonce width, one step later on the same ladder.
+
+        So the test takes the two record paths the step itself composes, spells each one the way Windows will
+        return it and the way a reader would type it, and requires every `record_read_back` matcher to answer to
+        both. A matcher that satisfies only one spelling is not checking the aim, it is checking the separator, and
+        the run it fails is the run that just succeeded.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        code = self.step_body(run, "Start, hold, stop and report")
+        root = "D:\\a\\PC5\\PC5"  # the checkout root on a hosted Windows runner
+        quoted = []
+        # Scanned over the whole job rather than the launch step: the two paths are composed in the homes
+        # step and matched in the launch step, and that split is precisely why nobody noticed the two sides
+        # spelled the same path differently.
+        for line in run.splitlines():
+            head, tick, rest = line.partition("Join-Path $root '")
+            if tick and "guest-evidence.json" in rest and ("$good =" in head or "$bad =" in head):
+                quoted.append(rest.split("'")[0])
+        paths = quoted
+        self.assertEqual(2, len(paths), "the step must compose exactly two record paths, the guest's and the "
+                                        "control's, and this gate has nothing to check against otherwise")
+        patterns = [m for m in re.findall(r"record_read_back -notmatch '([^']+)'", code)]
+        self.assertEqual(2, len(patterns), "both guest legs must settle the record they were aimed at, or the "
+                                          "launch could belong to an image this job never built")
+        for pattern in patterns:
+            settled = [q for q in paths if re.search(pattern, (root + "\\" + q.replace("/", "\\")))]
+            self.assertEqual(1, len(settled),
+                             "this matcher must settle exactly one of the two records the step composes, as "
+                             "written by Windows: " + pattern)
+            for quote in settled:
+                self.assertNotEqual(
+                    None,
+                    re.search(pattern, root + "/" + quote),
+                    "the same answer has to hold for the path spelled the way a reader types it: " + pattern,
+                )
+        # A matcher that accepts only one separator shape is the defect, so say it in the shape that fails: the
+        # old ones are kept here as the counter-example, and they must still fail.
+        self.assertIsNone(
+            re.search(r"build/guest/guest-evidence\.json", root + "\\" + paths[0].replace("/", "\\")),
+            "if a single-separator pattern ever matched a Windows path, this case would be vacuous",
+        )
+        # The leg's own words come from the file the application writes, and the captured console tail rides in the
+        # per-leg notice, so a refusal that reached only stdout is still visible to whoever reads the red.
+        self.assertIn("logs/pc5.log", code)
+        self.assertIn("stdout/stderr tail", code)
 
     def test_the_headless_path_is_taken_before_any_xaml_is_touched(self):
         app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")

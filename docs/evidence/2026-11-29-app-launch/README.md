@@ -2776,4 +2776,55 @@ digest at handover, and comparing the marker's nonce exactly rather than by pref
 it stays its own commit, unstarted here by decision. The next hosted run is expected to reach the launch step; expected
 means the defect that stopped it is now a test, not that a guest is believed.
 
-41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
+## Entry 68 — the launch step ran: three homes honoured by `PC5.exe`, three legs executed, no guest booted, and two of the nine reds belonged to this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
+
+Fourteen attempts stopped before an emulator was started by `PC5.exe`. This one did not. Steps 1–11 are green on both
+twins — binary by digest, QEMU named, kernel typed, compiler resolved, image built and re-checked, nonce read from
+`--print-env` (`ef0f488d02676bdd`) and found inside the record's completion line, three homes written — and step 12
+executed the default leg, the emulator leg and the refusal control. **The handover works**: each leg's backend, read
+back from that leg's own `settings.json`, is the one the step wrote for it (`test-backend`, `qemu-generic-guest`,
+`qemu-generic-guest`). No `--backend` flag, no clicking, no window.
+
+| rung | this run | what the run itself said |
+| --- | --- | --- |
+| binary identified | **green** | `PC5.exe under test, chosen from the packaged artifact by SHA-256: 4F05F17D…` |
+| emulator, kernel, compiler | **green** | `QEMU emulator version 11.1.0 …`, kernel `be523954ad…`, `zig.exe cc -target x86_64-linux-musl` |
+| image built, re-checked, nonce known | **green** | `record 92339d3e1eeffe66ea1911969adb4e8562bad84933160152b1602ec6b22d4737`, nonce read from the builder |
+| home written and honoured | **green, first time** | backend as read back from its own settings file, per leg |
+| launch, guest init, marker, hold, stop, report | **reached, and failed** | `pid=2208 exit=4 timed_out=False serial-frames=0 … pc5.guestboot.result failed: guest-lifecycle-completed` |
+| the two negative controls | **executed, uninformative** | the control exited `4` too, so it refused for some reason and the run cannot say which |
+
+**Two of the nine refusals were the step refusing a correct run.** `$runs[2].record_read_back -notmatch
+'build/guest/guest-evidence\.json'` compares a forward-slash pattern against the backslash path .NET wrote back into
+`settings.json`, and the path it printed as evidence — `D:\a\PC5\PC5\build\guest\guest-evidence.json` — is the path the
+homes step composed and handed to `--record`. The aim was right; the matcher was spelling. A check like that cannot be
+satisfied by any run, so it converts a correct run into a hosted attempt spent on it, and it did. Both matchers now
+take `[/\\]`, and a case in the structure suite reads the two record paths out of the homes step and requires both
+shapes to satisfy every `record_read_back` pattern — plus the old pattern asserted as a counter-example, since the
+point is that a check which cannot fail is not a check. A third message printed a mixed-separator directory the step
+had never read; it now says only what its own predicate can see.
+
+**§93's open question, closed by the bytes rather than by the annotation.** The pre-fix nonce pattern did **not** carry
+a doubled backslash: `git show 4d513ab:.github/workflows/windows-app.yml` line 2052 reads one backslash and a working
+`\s`, so the invented `{32}` was the entire defect. The assertion forbidding a doubled backslash stays as a rule for
+the next editor; the sentence claiming this one fell into it is retracted from the test docstring, §93, Entry 67, the
+changelog and the record's verdict — five places, one commit. The mutation experiment that had "checked" it rebuilt the
+suspected shape and watched the gate trip, which is evidence about the assertion and none about history. Related
+looseness, also closed: the two `action_required` runs at head `9b9a89ff9` were the evidence bot's own commit
+(`9b9a89f`, *file the real-guest bundle at `4d513abee`*), an ancestor of this branch, not a stray head.
+
+**What is still not true, in plain words.** No guest booted. `serial-frames=0` says nothing came out of the emulated
+serial port on either guest leg, and the default leg answered `--diagnostics --guest-boot` with silence until it was
+killed at the limit — four facts, one question, and this entry refuses to name the cause, because the artifact that
+would answer it (`pc5-app-guest-boot`, 18 KB, uploaded and intact) lives on a blob host outside this sandbox's egress
+allowlist and the annotations do not carry the application's own preceding lines. Reading a launch through annotations
+is the same handicap §92 named from the other side, and it is why the next change is chosen for what can be checked
+locally first. `PC5.exe` stays `application-builds (E1)`; a green `app-guest-boot` would not grant the app `E2` by
+itself, and this run did not grant it anything. Phase 2 stays its own commit, unstarted by decision.
+
+**Ladder, honestly marked.** QEMU **passed**; kernel identity **passed**; compiler **passed**; image build and
+self-re-check **passed**; record handover and backend selection **passed**; **the launch itself is now the frontier** —
+and graceful stop, orphan answer, report, and both negative controls remain unexecuted *as controls*, having been
+entered as runs. `docs/engineering/WINDOWS_VALIDATION.md` still belongs to a person with a screen.
+
+42 PR runs and 25 push twins, 67 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
