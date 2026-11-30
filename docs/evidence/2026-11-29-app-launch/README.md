@@ -1370,6 +1370,56 @@ level. The twins' `build and verify` and `UEFI boot` jobs were still running whe
 previous head the pull-request `build and verify` finished `success` and its push twin `cancelled`, which is a
 push overtaking a run and not a defect.
 
+## Entry 45 — the panic has an address, and the channel has a width: `46352870418` / `46352863548` at `57a36f1`
+
+**What the mirrored serial bought.** §71's fix was to put the guest's own console in a log the reporter reads and
+in annotations, and the third hosted run is the first where this file can quote the guest directly: both twins
+printed the tail of a kernel panic, at `1.782865` on the push twin and `1.815901` on the PR one — different
+timestamps for the same shape, so two boots rather than one string.
+
+```
+CPU: 0 UID: 0 PID: 1 Comm: swapper/0 Not tainted 7.0.0-1018-aws #19~24.04.1-Ubuntu PREEMPTLAZY
+Hardware name: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+Call Trace: dump_stack_lvl → vpanic → panic → mount_root_generic+0x1a4/0x350 → mount_root+0x98/0x100
+```
+
+**What that rules out, which is most of what was on the table.** `PID: 1 Comm: swapper/0` means the idle task was
+still PID 1 when the panic fired: the kernel never executed an init at all. So the payload's own code is out of
+the frame — a program that ran and exited would have been `Comm: init`, and the panic's own words would have
+been `Attempted to kill init! exitcode=…`. The emulator, the machine type, the BIOS, the copied kernel and the
+serial capture are all confirmed working by the `Hardware name` line. What is left standing is whether the
+archive the kernel was handed was ever unpacked.
+
+**`exit 0` was never politeness.** The last entry treated QEMU exiting 0 as a mystery. It is this job's own
+construction: `panic=-1` in the appended command line plus `-no-reboot` in the arguments, which turns a guest
+panic into an emulator exit with status 0. Reading it as a guest that shut down nicely would have been a mistake
+about a flag we set ourselves, and it is filed here so the next reader does not make it twice.
+
+**Ten annotations per step, not twenty.** Twenty lines were emitted per boot and ten arrived — all of them boot
+1's — which left the second boot, the one that decides whether a failure repeats, and the backend's
+`exec.012`–`exec.015` lines with nothing at all. GitHub Actions keeps ten `::error::` annotations per *step*.
+Step 5 therefore annotates by name and by budget now: three serial lines per boot (the appended command line,
+`Unpacking initramfs…`, and whichever of `Failed to execute /init (error -N)`, `No working init found`, `VFS:
+Unable to mount root fs` fired), one backend line per boot, refusals in the remaining slots, and the whole file
+still mirrored into `build/logs/real-guest.log`. The ceiling shapes what is annotated, never what is recorded.
+
+**A second reader for a format with one author.** `tools/guest_image.py` parses its own newc output with
+`read_cpio_newc`; a round trip through the author's own parser cannot distinguish a faithful archive from a
+broken one. So the job asks the host: `gzip -t` on the initramfs and `cpio --newc --list --verbose` on the
+decompressed stream, statuses captured before printing, compared against the entry list in the record. If the
+runner's `cpio` refuses it, the archive is malformed and the kernel's silence about `/init` is explained; if it
+lists `init` at 0755 with the recorded size, the archive is fine and the question moves to QEMU's initrd
+hand-off or to this kernel's `CONFIG_BLK_DEV_INITRD`. `cpio` is installed as a *witness*, not a dependency, so a
+runner that cannot provide it hears "no second reader" rather than a false accusation about its format. Four
+shapes were exercised locally with a stub on `PATH` — absent, agreeing, refusing, truncated gzip — and each
+leaves the step at exit 0 and annotates only a real refusal. One of the local runs also caught the first draft
+killing the step outright: a bare failing pipeline inside a `{ …; } | tee` group is fatal under
+`set -euo pipefail`, which is how a diagnostic turns into an unexplained exit 2.
+
+**What this entry does not say.** That the archive is malformed, or that it is sound — no run has compared the two
+readers yet. That `/init` was reached. That any guest has printed a marker anywhere. And that E2 moved: an
+accurately located failure is still a failure, and the ceiling stays `application-builds (E1)`.
+
 ## Next — a person, a clean host, a green `build`, then firmware
 
 1. **Read the paired `build` job at the host-capability fix, and only then say the suite is green on CI.** The
@@ -1393,4 +1443,4 @@ push overtaking a run and not a defect.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
-28 PR runs and 16 push twins, 44 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.
+29 PR runs and 16 push twins, 45 entries in `record.json`, 7 commits with the marker line filed and 20 with a process creation, a launch step that colours itself, one guest backend that compiles and runs its 22 cases on two hosts, and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — which is the only reason a reader can check it. No window, no guest, no package; `application-builds (E1)`. No window, no guest, no package; `application-builds (E1)`.

@@ -464,6 +464,12 @@ jobs:
             "experiment is about did not get installed"
             exit 1
           }
+          # `cpio` is asked for as a *witness*, not as a dependency of the build: `tools/guest_image.py` writes
+          # the archive itself and needs nothing from the host. A second implementation of newc is how a format
+          # that round-trips through its own author's parser gets audited, so it is installed when the runner
+          # offers it and its absence is reported rather than treated as a failure.
+          sudo apt-get install -y --no-install-recommends cpio \
+            || echo "cpio is not installable on this image: the initramfs will have one reader, this tool"
           # Recorded, not assumed: the version string is what any later reader uses to decide which emulator
           # a boot is attributable to.
           # Both files, because `tools/ci_report.py` reads `build/logs/*.log` and that reporter's output is
@@ -570,6 +576,42 @@ jobs:
               exit 1
             fi
             eval "$(python3 tools/guest_image.py --out "$dir" --print-env)"
+            # The archive gets a second reader here, one this tool did not write: `tools/guest_image.py` parses
+            # its own newc output with `read_cpio_newc`, and a format that round-trips through its own author's
+            # parser is only half-tested. Ubuntu runners ship `cpio` and `gzip`, so the host's independent
+            # implementations can list the same members — names, modes, sizes — and that comparison is what tells
+            # a malformed archive apart from an emulator that failed to hand a well-formed one to the kernel.
+            # The statuses are captured before anything is printed, because a bare failing pipeline inside a
+            # `{ …; } | tee` group ends the *step* at that line under `set -euo pipefail` — which is what the
+            # first draft of this witness did when its `cpio` refused the archive: a diagnostic that reports
+            # nothing and exits 2 is worse than no diagnostic. `&& x=0 || x=$?` is the form that survives `-e`.
+            gzip_status=0
+            gzip -t "$PC5_GUEST_INITRD" >/dev/null 2>&1 || gzip_status=$?
+            if [ "$gzip_status" -eq 0 ]; then gzip_says="ok, the stream is complete"; else gzip_says="FAILED ($gzip_status)"; fi
+            cpio_status=absent
+            listing=""
+            if command -v cpio >/dev/null 2>&1; then
+              listing=$(gzip -dc "$PC5_GUEST_INITRD" | cpio --newc --list --verbose 2>&1) && cpio_status=0 || cpio_status=$?
+            fi
+            {
+              echo "boot $boot: gzip -t $gzip_says"
+              if [ "$cpio_status" = absent ]; then
+                echo "boot $boot: no cpio on this host, so the archive has one reader and its format is unverified"
+              else
+                echo "boot $boot: $(cpio --version 2>&1 | head -1) reads the archive this tool wrote, exit $cpio_status"
+                printf '%s\n' "$listing" | sed -n '1,14p'
+              fi
+            } | tee -a build/logs/real-guest.log
+            # One refusal for both witnesses, naming which one spoke, because a gzip stream that does not close
+            # and an archive the host cannot parse are the same finding about different halves of the same file.
+            # A runner without `cpio` must hear "no second reader", never "your archive is malformed": the one
+            # sends the next cycle to the provisioning step, the other sends it after a format that is fine.
+            if [ "$gzip_status" -ne 0 ] || { [ "$cpio_status" != absent ] && [ "$cpio_status" -ne 0 ]; }; then
+              echo "::error::boot $boot: the host's own tools refused the initramfs (gzip -t exit $gzip_status," \
+                " cpio --newc --list exit $cpio_status), so the archive this tool wrote is malformed and the" \
+                " guest kernel's silence about /init is explained. Its words are above and in" \
+                " build/logs/real-guest.log."
+            fi
             # The C# side derives its per-test serial file inside this directory, named after the nonce that
             # file must contain: one more thing that has to line up rather than merely coexist.
             export PC5_GUEST_SERIAL="$PWD/$dir/serial-$PC5_GUEST_NONCE.log"
@@ -622,10 +664,13 @@ jobs:
                 # which is the line a kernel prints immediately before it either runs /init or complains that it
                 # cannot. Whoever reads the first 40 lines of a boot learns the emulator works; whoever reads
                 # the last 20 learns what stopped it.
-                tail -n 20 "$PC5_GUEST_SERIAL" | sed "s|^|::error::boot $boot serial tail: |" || true
-                echo "::error::boot $boot: the serial log holds no marker. Its last 20 lines are the annotations" \
-                  " above and its first 40 are in build/logs/real-guest.log; that is the whole diagnosis channel" \
-                  " this job has, and the backend's own refusal quotes the same last line."
+                # Curated and counted, because the channel is ten lines wide *per step*: the run at `57a36f1`
+                # emitted twenty lines for boot 1 and GitHub kept ten, which spent the whole budget on one boot's
+                # call trace and left the second boot — the one that decides whether a failure repeats — with
+                # nothing. Three named lines per boot, one backend line per boot, refusals in what is left: ten
+                # in total, and the file itself stays in build/logs/real-guest.log for a reader with a browser.
+                grep -E "Failed to execute|No working init|Unable to mount root|Unpacking initramfs|Run /init|Kernel panic|not syncing|Command line:" \
+                  "$PC5_GUEST_SERIAL" | sed "s|^|::error::boot $boot kernel says: |" | head -3 || true
               fi
             else
               echo "boot $boot: no serial file at $PC5_GUEST_SERIAL" | tee -a build/logs/real-guest.log
@@ -634,8 +679,9 @@ jobs:
             # The backend's own lines, quoted rather than summarised: the pid, the completion and the shutdown
             # classification are what the decider reads, and a reader who cannot see them cannot check it.
             if [ -f "$dir/backend.log" ]; then
-              grep -E "exec\.01[2-5]|exited with code|marker" "$dir/backend.log" \
-                | sed "s|^|::error::boot $boot backend: |" | head -20 || true
+              grep -E "exec\.01[2-5]|exited with code|no marker" "$dir/backend.log" \
+                | tail -1 | sed "s|^|::error::boot $boot backend: |" || true
+              cat "$dir/backend.log" >> build/logs/real-guest.log
             fi
           done
 

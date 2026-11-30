@@ -11,6 +11,26 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
 ### Added
+- **EXP-BG's third contact locates the guest's death, and the job gains two witnesses it can actually be read
+  through.** At `57a36f1` (jobs `141630230102` PR, `141630202783` push) the mirrored serial tail showed the panic
+  trace in both twins with independent timestamps: `PID: 1 Comm: swapper/0 Not tainted 7.0.0-1018-aws`,
+  `Hardware name: QEMU Standard PC (Q35 + ICH9, 2009)`, `Call Trace: … mount_root_generic+0x1a4/0x350`,
+  `mount_root+0x98/0x100` — the kernel reached `mount_root` and panicked there with **no init executed**, which is
+  a different failure from an init that starts and exits, and different again from a silent console. The
+  `exited with code 0` that looked courteous is our own `panic=-1` in `qemu.append` combined with `-no-reboot`.
+  Two facts about the channel came with it: GitHub Actions keeps **ten `::error::` annotations per step**, so the
+  previous cycle's twenty-line dump spent all ten on boot 1 and left the second boot and the backend's
+  `exec.012`–`exec.015` lines with nothing; step 5 now annotates three named serial lines and one backend line
+  per boot, with the refusals in the remaining slots and the full text still mirrored into
+  `build/logs/real-guest.log`. Second, `tools/guest_image.py` had been the only reader of the newc archive it
+  wrote, so the job now runs the host's independent implementations over it — `gzip -t` and
+  `cpio --newc --list --verbose`, statuses captured before printing (a bare failing pipeline inside a
+  `{ …; } | tee` group ends the step under `set -euo pipefail`) — and `cpio` is installed as a witness, not a
+  dependency, so a runner without it reports "no second reader" instead of blaming a format nobody tested.
+  Four shapes of that block were exercised locally with a stubbed `cpio`: absent, agreeing, refusing, and a
+  truncated stream; each leaves the step at exit 0 and annotates only a real refusal. `docs/TEST_RESULTS.md`
+  §72; no evidence level moves, because a located failure is not a booted guest.
+
 - **EXP-BG's second hosted contact: the gated assembly executed, and a booted kernel stopped before its
   payload spoke.** At `bfb9e1e` the `real-guest` twins (`141625698590`, `141625677089`) copied the kernel with
   the new `sudo install` step, built the image, and ran `dotnet test` on `PC5.Core.RealGuest.Tests.dll (net8.0)`

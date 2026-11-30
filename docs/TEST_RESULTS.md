@@ -5849,3 +5849,60 @@ marker on any host, or that E2 is closer than "the last obstacle is one file we 
 stands: at this head the PR twin's `build and verify` finished `success` (job `141610878765` at `d14e098`), and
 the push twin's was `cancelled` by the next push at `141610837718` — `cancelled`, not `failed`, and filed as
 such.
+
+## 72. Where the guest dies, and the ceiling on how much of that a check run can carry: `46352870418` / `46352863548` at `57a36f1`
+
+**Command:** `gh api repos/SpicyBadran/pc5/check-runs/141630230102/annotations?per_page=50` and the same for the
+push twin `141630202783`, read while both twins' `build and verify` and `UEFI boot under genuine OVMF` jobs were
+still `in_progress`. The head was the one whose §71 filing had just landed, and whose step 7 now mirrors the
+serial log.
+
+**Result.** The job's new line came back, and it located the failure exactly. The surviving annotations of the
+mirror run carry the tail of the panic trace in both twins, with independent timestamps — `1.782865` on the
+push twin, `1.815901` on the PR one:
+
+> `[    1.782865] CPU: 0 UID: 0 PID: 1 Comm: swapper/0 Not tainted 7.0.0-1018-aws #19~24.04.1-Ubuntu PREEMPTLAZY`, `[    1.783065] Hardware name: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.16.3-debian-1.16.3-2 04/01/2014`, `Call Trace:`, `dump_stack_lvl+0x27/0xa0`, `vpanic+0x45e/0x550`, `panic+0x5f/0x60`, `mount_root_generic+0x1a4/0x350`, `mount_root+0x98/0x100`
+
+**Interpretation, three claims deep.** First, the emulator story is over as a hypothesis: `Hardware name: QEMU
+Standard PC (Q35 + ICH9, 2009), BIOS 1.16.3-debian-1.16.3-2` is a machine that was built, started and printed;
+`Not tainted 7.0.0-1018-aws` is the runner's own kernel, which also says what `ls -1 /boot/vmlinuz-* | tail -1`
+chose — an *aws* flavour, not `generic`, because the job asked for `linux-image-generic` and took the last glob
+match. Second, `PID: 1 Comm: swapper/0` means the kernel reached `mount_root` with no init *executed*: PID 1 was
+still the idle task when the panic fired, so `rdinit=/init` never became a process, which is a different failure
+from a payload that starts and stops (`Comm` would read `init`, and `Attempted to kill init` would name an exit
+code) and different again from a console that stopped carrying output. Third, the exit code §71 found so
+strange — `the guest process exited with code 0` — is explained by the append string rather than by the guest:
+`panic=-1` in `qemu.append` plus `-no-reboot` in the argument list means a kernel panic is a clean emulator
+exit. Zero is therefore *our* construction, and reading it as "the guest shut down politely" would have been a
+mistake about a flag we set.
+
+**The ceiling, and it is a fact about the channel rather than the guest.** Twenty serial lines were emitted per
+boot as `::error::`; ten arrived, and they were boot 1's trace — so the second boot of the same step, which is
+the one that decides whether a failure repeats, was silent, and the backend's own `exec.012`–`exec.015` lines
+never appeared at all. GitHub Actions keeps **ten error annotations per step**, not per boot and not per check
+run. The job's annotation budget is therefore spent deliberately: three named lines per boot (the appended
+command line, `Unpacking initramfs…`, and whichever of `Failed to execute /init (error -N)` / `No working init
+found` / `VFS: Unable to mount root fs` the kernel printed), one backend line per boot, and the remaining two
+slots for the refusals themselves. All of it still goes to `build/logs/real-guest.log` for anyone who can open
+the artifact; the ceiling shapes what is *annotated*, not what is recorded. Both halves of that budget were
+exercised locally against a panic-shaped log and a marker-bearing one — three lines out, nothing out — and each
+case leaves the step's status at 0, because the decider owns the verdict, not the logger.
+
+**The witness the next run answers with.** `tools/guest_image.py` parses its own newc archive with
+`read_cpio_newc`, so a round trip inside one author's code cannot tell a malformed archive from a faithful one.
+The job now asks the host: `gzip -t` on the initramfs, and `cpio --newc --list --verbose` on the decompressed
+stream, with the tool's exit status captured before anything is printed and compared to the record's entry list
+(names, modes, sizes). If the runner's `cpio` refuses the archive, the initramfs is malformed and the kernel's
+silence about `/init` is explained; if it lists `init` at mode 0755 with the recorded size, the archive is fine
+and the question moves to QEMU's initrd hand-off or to this kernel's `CONFIG_BLK_DEV_INITRD`. `cpio` is
+installed as a *witness*, so a runner that cannot provide it hears "no second reader" rather than "malformed
+archive" — the wrong sentence would send the next cycle after the wrong file. Four shapes of that block were run
+locally with a stub on `PATH` (no `cpio`; `cpio` agreeing; `cpio` refusing; a truncated gzip stream), and every
+one leaves the step at exit 0 while printing the refusal only when a witness actually refused. The first draft
+did not: a bare failing pipeline inside a `{ …; } | tee` group ends the *step* under `set -euo pipefail`, which
+is how a diagnostic becomes an unexplained exit 2.
+
+**What is not claimed:** that the archive is malformed, or sound — no run has yet compared the two readers;
+that `/init` was reached; that any marker has been printed by any guest on any host; or that `exit 0` means the
+guest was polite. E2 stays unearned and E1 stands, with the same caveat as §71 on the twins' unfinished
+`build and verify` jobs, which this push then cancelled.
