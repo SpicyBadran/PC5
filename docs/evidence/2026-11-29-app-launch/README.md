@@ -2633,4 +2633,49 @@ distributor's image: a version read out of the file would be stronger evidence t
 accept, and a continued refusal will carry the window that says why. Phase 2 stays unstarted by decision, and no
 roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
+## Entry 65 — the fix was right and the resource was not: the same payload refused a third time, now with the measurement that says why: `46502020920` / `46502010414` at `60351f0`
+
+**The answer, stated as the runs gave it.** Attempt 11 reached step 8 on both twins — push `46502020920` (job
+`142144841562`) and PR `46502010414` (job `142144897118`) — after steps 1–7 green, `Provision QEMU` among them for a
+fourth consecutive attempt. The binaries were `9920D2707B9B0AF78A7DED9126209A57A448DDBC00502DE09BA5C877E1ADA4DC` and
+`4A2EA42ABC2119818586460AD37C80FEE2EE695FE70C0E73593651E2D0256F9C`, 280,576 bytes each, tied to their packaging jobs by
+one filed digest apiece. The payload was the same as attempts 9 and 10 to the byte — `10863616` bytes, `sha256
+be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e`, leading bytes `4d5a0000000000000000000000000000` —
+and so was the 95-byte boot-protocol window. What changed is what the reader could do with it: `kind` is `bzImage`
+because the signature really is there, and the refusal is still `identity_source: none`, because the
+`kernel_version` pointer (`0x3800`, i.e. a string at `0x3a00`) points at bytes that are not a version.
+
+**What that means, and the limit of it.** A header that decodes and a body that does not match it is what a
+truncated or zero-filled download looks like; a body that is present and merely rejected is what a wrong reader looks
+like; and those two fixes belong in different files, so the difference had to be measured instead of inferred — the
+way §87 inferred a signature and §90 inferred an offset. `--identify-kernel` therefore now reports its own observation
+in the JSON the step quotes: the target it went to, the 48 bytes it read there, and how many non-zero bytes exist in the
+whole setup section, and the refusal sentence says which of the two states it found. Nothing about acceptance moved:
+an unnamed kernel is still a fatal condition, because a boot that cannot be attributed to the guest's own banner is
+not evidence of anything.
+
+**Where the honest reading of the pinned resource stands.** Three consecutive runs pulled the identical digest from
+the URL this workflow pins, so the CDN is stable and the mirror is not flaky; three consecutive runs also found a file
+that is exactly 512-byte aligned, opens with the `MZ` a boot sector legitimately carries, and holds a coherent
+extended setup header. That combination is not an HTML error page and not a permissions failure and not a runner
+limitation — the runner questions are closed, four attempts of QEMU evidence each. It is a resource whose contents do
+not match its own header, and the next run will say whether the body is empty or merely unread by us. Which file the
+fix belongs in is decided by that, not by preference: re-pinning a verifiable resource if the section is hollow,
+correcting the reader here if it is not.
+
+**Counts, by the gate that computes them.** `GuestImageTests` 21 — the twenty-first case builds three files from the
+window a runner actually measured, differing only in what the header's pointer aims at (text, nothing, not-a-version),
+and requires the refusal to distinguish them; `LaunchEvidenceTests` 32 and `WiringTests` 16 did not move. The bundles
+in `docs/evidence/real-guest/` were re-counted and re-verified rather than remembered: eighteen of eighteen at exit 0,
+20 members each, `e2_earned=True` over 11 recorded criteria, newest `60351f025` (run `46502010415`, filed
+2026-11-30T20:05:29Z) — the sixteen §90 recorded was correct for its tree and this is correct for this one, which is
+why the number is measured here instead of carried forward.
+
+**Ceiling.** Eleven attempts, eleven distinct causes, and nothing below the kernel has executed in any of them: no
+compiler, no `/init`, no image, no record re-check, no verified handover, no backend selection, no launch, no guest
+init, no marker, no hold, no graceful stop, no orphan answer, no report, neither negative control. `PC5.exe` stays
+`application-builds (E1)`; `E2` stays the harness's at `c01ef9e`; `E3` unreached; `M23`/`M24` `in_progress`; the
+interactive desktop still belongs to a person and `docs/engineering/WINDOWS_VALIDATION.md`. Phase 2 stays unstarted by
+decision, and no roadmap or `ProbeAsync` text was edited to suggest otherwise.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

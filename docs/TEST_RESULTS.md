@@ -7217,3 +7217,58 @@ green on the head where this job is red, which is why the two verdicts are never
 omission — the two `app/src` gaps stay the next change, on top of an image the builder can describe. Local totals:
 `Ran 1636 tests in 130.726s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`,
 `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.
+
+## 91. The second fix was measured, and it says the resource is at fault rather than the reading of it: `46502020920` / `46502010414` at `60351f0`
+
+**What came back.** Both twins reached step 8 again — push job `142144841562`, PR job `142144897118`, steps 1–7
+green (QEMU `11.1.0` self-identifying at `C:\Program Files\qemu\qemu-system-x86_64.exe` for the fourth running,
+`choco returned 0`, one candidate refused by the banner test), binaries `9920D2707B9B0AF78A7DED9126209A57A448DDBC00502DE09BA5C877E1ADA4DC`
+and `4A2EA42ABC2119818586460AD37C80FEE2EE695FE70C0E73593651E2D0256F9C` at 280,576 bytes, each tied to its packaging
+job by one filed digest — and the refusal was byte-for-byte the same payload as the two attempts before it:
+
+> `{"bytes": 10863616, "identity_source": "none", "kind": "bzImage", "sha256": "be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e", "version": null}`
+> with `its first 16 bytes are 4d5a0000000000000000000000000000 and its boot-protocol window at 0x1f1 is 1f010040…b2a4a400`
+
+The window is identical to attempt 10's, character for character, and the reader that refused it is the one that now
+follows `0x20e`. So the picture is complete and narrow: the header decodes perfectly — `setup_sects` 31, `HdrS`,
+protocol 2.15, `kernel_version` pointer `0x3800` — and **the bytes at the place the header points at are not a version
+string.** Three runs, same digest, same size, same header: the CDN is serving something stably, and it is not a kernel
+whose body matches its own header.
+
+**Why that is a statement about the resource and not yet a proof.** "Not version-shaped at the pointer" has exactly
+two causes, and until this attempt the workflow could not tell them apart: a payload that arrived hollow (a truncated
+or zero-filled body behind an intact header) versus a populated body that this reader's pattern wrongly rejects. The
+distinction decides which file the next change goes to — the pinned URL or `tools/guest_image.py` — and guessing it is
+how §87 and §90 both happened. So the answer is now measured rather than argued: `--identify-kernel` reports, in the
+same JSON line the step already quotes, `pointer_target`, the 48 bytes it read there, and how many non-zero bytes exist
+in the whole setup section. A header pointing into an empty section is a resource that arrived wrong; a populated
+section the pattern rejected is a reader to fix here. The refusal sentence names which of the two it saw, in
+`refusals.txt` and in the annotation, with no change to what is accepted — `identity_source: none` is still fatal.
+
+**Pinned where the claim is made.** `test_a_refusal_says_whether_the_resource_or_the_reader_arrived_empty` builds
+three files from the window this repository actually measured on a runner and differs only in what the pointer aims
+at: text (named, and the line reports the target `14848` it read), nothing (refused, with `nonzero_in_setup_section`
+under 64 — the header's own fields and no body — and the sentence "points into an empty body"), and something that is
+not a version (refused, `nonzero_in_setup_section` over 400, "populated body our pattern rejected"). Each of those
+three states has to be reachable and distinguishable, because the next cycle's decision rests on which one the
+hosted run reports. `GuestImageTests` is 21 cases, `LaunchEvidenceTests` 32 and `WiringTests` 16 unchanged, all
+three recomputed by the gate rather than typed by hand.
+
+**Ladder, unchanged below the kernel.** binary by digest; emulator; `STOPPED AT: no third-party kernel was fetched, so
+there was nothing to boot`; `STOPPED AT: no compiler able to emit a Linux ELF`; `STOPPED AT: no image was built by the
+PC5 builder and re-checked`; the four limits. Eleven attempts, eleven distinct causes, and nothing below the kernel has
+ever executed — no marker, hold, stop, orphan or report claim exists, and neither negative control has run. That
+`PC5.exe` starts no guest is not a change this cycle could have caused and not a claim this cycle is prepared to
+soften: the pinning question is settled only when a named kernel is on disk and the launch steps have run.
+
+**Ceiling and totals.** `PC5.exe` stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`, re-derivable
+from every bundle in `docs/evidence/real-guest/` — eighteen, all verified at exit 0 while filing this section, each with
+20 members and `e2_earned=True` over 11 recorded criteria, newest `60351f025` (run `46502010415`, filed
+2026-11-30T20:05:29Z). §90 recorded sixteen, which was the truth for its own tree: the harness files a bundle after
+every push, so this count is taken from the tree with `tools/evidence_bundle.py verify` and never from the last report.
+That newest bundle is the harness's own green filed at a head where this job is red, and it is the clearest standing
+reason the two verdicts are never merged. `E3` unreached;
+`M23`/`M24` `in_progress`; Phase 2 (initramfs digest, exact nonce comparison) unstarted by decision, not omission —
+those two `app/src` gaps are the next product change once an image exists to verify. Local totals, from the pass taken on the final tree after rebasing over the harness's own bundle
+commit (130.968s on the same code one file edit earlier): `Ran 1637 tests in 129.361s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`,
+`PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.

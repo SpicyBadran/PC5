@@ -269,6 +269,62 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual("bzImage", report["kind"])
         self.assertEqual(10863616, report["bytes"])
 
+    def test_a_refusal_says_whether_the_resource_or_the_reader_arrived_empty(self) -> None:
+        """The one diagnostic that decides where the next fix belongs, and it has to come from the builder.
+
+        Two failures look identical from the workflow: a download whose body never arrived, and a file that arrived
+        complete and is rejected by a reader whose pattern or offset is wrong. The first is fixed by pinning the
+        resource, the second by fixing `tools/guest_image.py`, and a refusal that does not distinguish them sends the
+        next cycle to the wrong file. So the distinction is computed where the layout is known — in the tool, in the
+        same JSON line the step quotes — and this case pins it on three fixtures that differ only in what the header's
+        pointer aims at: text, nothing, and something that is not a version.
+        """
+        window = bytes.fromhex(
+            "1f010040580a000000ffff000055aaeb6a486472530f02000000000010003800010080000010000000000000000000"
+            "000000000051000000000000ffffff7f0000000101153b00ff070000000000000000000000000000c4020000b2a4a400")
+
+        def measured_file(name: str, *, at_target: bytes | None = None, elsewhere: bytes | None = None) -> Path:
+            path = self.root / name
+            with path.open("wb") as handle:
+                handle.truncate(10863616)
+                handle.write(b"MZ" + b"\x00" * 14)
+                handle.seek(0x1f1)
+                handle.write(window)
+                if at_target is not None:
+                    handle.seek(0x200 + 0x3800)
+                    handle.write(at_target)
+                if elsewhere is not None:
+                    handle.seek(0x3000)
+                    handle.write(elsewhere)
+            return path
+
+        named = run_tool("--identify-kernel", "--kernel",
+                         str(measured_file("populated", at_target=b"6.6.41-0-virt\x00")))
+        self.assertEqual(0, named.returncode, named.stdout + named.stderr)
+        good = json.loads(named.stdout.strip().splitlines()[-1])
+        self.assertEqual("6.6.41-0-virt", good["version"])
+        self.assertEqual(14848, good["diagnostic"]["pointer_target"],
+                         "and the line reports where it looked, not merely that it looked")
+
+        hollow = run_tool("--identify-kernel", "--kernel", str(measured_file("hollow")))
+        self.assertEqual(3, hollow.returncode, hollow.stdout + hollow.stderr)
+        empty = json.loads(hollow.stdout.strip().splitlines()[-1])
+        self.assertEqual(0, len(bytes.fromhex(empty["diagnostic"]["target_bytes"]).split(b"\x00", 1)[0]),
+                         "the pointer's target is empty, which is what a resource that never arrived looks like")
+        # 29 non-zero bytes in a 15,872-byte setup section is the header's own fields and nothing else: no body.
+        self.assertLess(empty["diagnostic"]["nonzero_in_setup_section"], 64,
+                        "and the section as a whole is empty, so the refusal can say the resource is at fault")
+        self.assertIn("points into an empty body", hollow.stderr,
+                      "the sentence a reader of the CI log needs, in the refusal itself")
+
+        populated = run_tool("--identify-kernel", "--kernel",
+                             str(measured_file("not-a-version", elsewhere=b"\xff" * 512)))
+        self.assertEqual(3, populated.returncode, populated.stdout + populated.stderr)
+        body = json.loads(populated.stdout.strip().splitlines()[-1])
+        self.assertGreater(body["diagnostic"]["nonzero_in_setup_section"], 400,
+                           "the file has a body, so a refusal here is the reader's problem and the record says so")
+        self.assertIn("populated body our pattern rejected", populated.stderr)
+
     def test_identify_kernel_names_the_same_file_the_builder_names(self) -> None:
         """`--identify-kernel` exists so a CI step can ask *this tool* whether a file is a kernel, and run
         `46483729943` is the price of the alternative: the Windows guest job tested three bytes at 0x202 against

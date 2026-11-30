@@ -362,6 +362,8 @@ def identify_kernel(args) -> int:
              "process cannot open cannot be handed to an emulator either", EXIT_UNREADABLE)
     version, source = kernel_identity(path, path)
     head = path.open("rb").read(4) if size >= 4 else b""
+    with path.open("rb") as handle:
+        diagnostic = kernel_header_diagnostic(handle.read(BOOT_HEADER_BASE + MAX_SETUP_SECTS * SECTOR))
     # `kind` describes the *file*, which the signature answers, and `identity_source` describes what could be
     # read out of it, which the pointer and the window answer separately. Collapsing the two is what made run
     # `46483729943`'s refusal unreadable: a file can be recognisably a bzImage and still have nothing nameable
@@ -371,13 +373,20 @@ def identify_kernel(args) -> int:
         "elf" if head.startswith(b"\x7fELF") else "unknown")
     payload = {"kind": kind,
                "path": str(path), "bytes": size, "sha256": digest,
-               "version": None if source == "none" else version, "identity_source": source}
+               "version": None if source == "none" else version, "identity_source": source,
+               "diagnostic": diagnostic}
     print(json.dumps(payload, sort_keys=True), flush=True)
     if source == "none":
         # `unread-from-bzImage-header` with no filename to fall back on is the tool saying it cannot name this
         # file, which is the refusal the step wants -- and it is now the *builder's* refusal, not a newer one.
-        print(f"guest-image: {path} cannot be named as a kernel: its 32-bit boot protocol header holds no "
-              f"version string and the name {path.name!r} carries none either", file=sys.stderr, flush=True)
+        where = ("the header decodes and points at "
+                 f"{diagnostic.get('pointer_target', 'nowhere')}, inside a setup section holding "
+                 f"{diagnostic.get('nonzero_in_setup_section', 'an unreadable')} non-zero byte(s)"
+                 if diagnostic.get("signature") == "present" else "no boot protocol header was found at all")
+        print(f"guest-image: {path} cannot be named as a kernel: {where}, and the name {path.name!r} carries "
+              "no version either — a header that points into an empty body is a resource that arrived wrong, "
+              "while a populated body our pattern rejected is a reader that has to be fixed here",
+              file=sys.stderr, flush=True)
         return EXIT_NOT_TESTED
     return EXIT_OK
 
@@ -513,6 +522,36 @@ def version_from_header_window(data: bytes) -> "str | None":
         if re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+[\w.+~-]{0,32}", value):
             return value.decode("ascii", "replace")
     return None
+
+
+def kernel_header_diagnostic(data: bytes) -> dict:
+    """What the header asked for and what the file answered, for a refusal that has to be checkable.
+
+    The rule stays the reader's and the verdict stays the reader's — this reports the *observation* the verdict was
+    reached on, in the same JSON line, so a reviewer can tell "a valid pointer into a body of zeros" (the resource
+    is wrong) from "a populated region our pattern rejected" (the reader is wrong) without re-downloading a 10 MB
+    file or trusting this repository's arithmetic. Both are refusals; only one is fixed here.
+    """
+    located = boot_protocol_header(data)
+    out: dict = {"bytes_read": len(data), "signature": "present" if located else "absent"}
+    if located is None:
+        return out
+    sectors, setup_end = located
+    out["setup_sects"] = sectors
+    out["setup_end"] = setup_end
+    if len(data) >= OFFSET_KERNEL_VERSION + 2:
+        pointer = int.from_bytes(data[OFFSET_KERNEL_VERSION:OFFSET_KERNEL_VERSION + 2], "little")
+        out["pointer_at_0x20e"] = pointer
+        target = BOOT_HEADER_BASE + pointer
+        out["pointer_target"] = target
+        if 0 <= target < len(data):
+            out["target_bytes"] = data[target:min(target + 48, len(data))].hex()
+    # A download that lost its body looks exactly like this: a header that decodes perfectly and a setup section
+    # that is empty. Counting non-zero bytes in the region the strings live in distinguishes it from a populated
+    # file whose text merely failed the version pattern, and it costs one pass over 16 KB.
+    region = data[BOOT_HEADER_BASE:min(setup_end, len(data))]
+    out["nonzero_in_setup_section"] = sum(1 for byte in region if byte)
+    return out
 
 
 def kernel_version_and_source(path: Path) -> "tuple[str, str] | None":

@@ -957,6 +957,23 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **The reader was fixed, the resource still refuses, and the refusal now measures which of the two is at fault.**
+  Attempt 11 (`46502020920`, job `142144841562`; PR twin `46502010414`, job `142144897118`, head `60351f0`) reached
+  step 8 with steps 1–7 green for the fourth running and filed the same payload as its two predecessors — `10863616`
+  bytes, `sha256 be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e`, leading bytes `4d5a0000…`, the
+  95-byte boot-protocol window character-for-character identical — this time with `kind: bzImage` and still
+  `identity_source: none`, `version: null`. The header decodes perfectly (`setup_sects` 31, `HdrS`, protocol 2.15, a
+  `kernel_version` pointer of `0x3800`) and what sits at `0x3a00` is not a version string, which is what a resource
+  whose body did not arrive looks like — and, unhelpfully, also what a correct body met by a wrong pattern looks like.
+  Those two fixes belong in different files, so guessing between them is how §87 and §90 happened; the distinction is
+  now measured where the layout is known. `--identify-kernel` reports `pointer_target`, the 48 bytes read there and
+  `nonzero_in_setup_section` in the JSON line the workflow already quotes, and the refusal sentence names the state it
+  saw ("points into an empty body" against "populated body our pattern rejected"). The twenty-first `GuestImageTests`
+  case pins all three outcomes on files assembled from the window a runner actually measured, differing only in what
+  the header's pointer aims at, and asserts the reported target so the diagnostic cannot rot into decoration. No
+  acceptance rule moved — an unnamed kernel is still fatal, because a boot that cannot be attributed to the guest's own
+  banner proves nothing — and the counts are the gate's: 21 / 32 / 16.
+
 - **The kernel the guest job kept refusing was readable all along, at an offset the reader, the fixture and then my
   first fix all had wrong.** `46491203211` (push, job `142106345095`) filed
   `fetched 10863616 bytes from the pinned URL, sha256 be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e`
