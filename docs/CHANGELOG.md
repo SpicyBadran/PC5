@@ -932,6 +932,24 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **An apostrophe ended a PowerShell string, so the step never started, and the run reported a bare exit code.**
+  The first provisioning step of `app-guest-boot` at `aacc214` (`46456886621` push, `46456903427` PR, both
+  `failure`) printed no `::error::` and left no file behind, because its script contained
+  `'… so PC5's own probe would refuse it …'` — in PowerShell a `'` closes a single-quoted string, so the parser
+  rejected the whole block before its first statement executed. The artifact step then filed the louder of the two
+  annotations (`No files were found with the provided path`), which is a red herring about a job that had not
+  provisioned anything. The digest step above it *did* work — `PC5.exe under test: 68B6795E…C077, 280576 bytes,
+  tied to the packaging job by 1 digest(s) filed in app-windows-evidence.json` — so the previous cycle's fix is
+  confirmed on a real runner. Two things follow. The job now parses itself: a third step hands every `run: |`
+  block of `app-guest-boot` to the runner's own
+  `[System.Management.Automation.Language.Parser]::ParseInput` and ends the job with line, column and message
+  before anything is provisioned, refusing to pass if it finds fewer blocks than the job has. And the rule has a
+  portable half — `tests/test_pc5_app_structure.py::LaunchEvidenceTests` now walks every `pwsh` block of both
+  jobs, skipping comments and double-quoted strings, and flags a closing quote followed by a letter; it reports
+  two hazards in `aacc214` and none in the tree that fixes it, which is the only form of proof that a scanner is
+  not decoration. `tests/test_pc5_app_structure.py::LaunchEvidenceTests` is 29 cases, and the record's entry for it
+  was recomputed rather than incremented by hand.
+
 - **`app-guest-boot` refused the `PC5.exe` its own workflow had just built, and the reason was a width.** Run
   `46416934222` (and its PR twin `46416947980`, both at `3507034e6`) died in "Choose the binary by digest, not by
   path": the step required the full 64-hex SHA-256 to appear in `app-hashes.txt`, which the packaging job writes as

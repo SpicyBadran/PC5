@@ -2149,4 +2149,41 @@ gained
 It was then run against `git show 3507034:.github/workflows/windows-app.yml` and **fails** there — three ways, not
 one — which is the only reason a gate over YAML text is worth its maintenance cost. `record.json` gained a
 `gates_added` entry for that class, its `case_names` recomputed by the same regex the understatement gate uses.
+## Entry 57 — the fifth job's second run never started, and the only thing it filed was a red herring: `46456886621` / `46456903427` at `aacc214`
+
+**What the run said, and what it meant.** `app-guest-boot` failed at `Provision QEMU` on both twins, and its whole
+annotation set was three lines: a Node-20 warning, `No files were found with the provided path`, and
+`Process completed with exit code 1`. From the outside that indicts the runner. The real cause was one character
+in this job's own script: a refusal message written as `'… so PC5's own probe would refuse it …'`, where the
+apostrophe closes the single-quoted string, the parser rejects the block, and *no statement in the step runs*. A
+step that never starts files nothing — not its `::error::`, not its log, not the refusal line the previous entry's
+`refusals.txt` was added to carry — so the only substantive annotation came from the artifact step complaining
+about files that had never been created.
+
+**The half of the fix that matters for evidence, and the half that matters for the product question.** The digest
+step, which §82's entry left repaired, was observed working on a runner for the first time:
+`PC5.exe under test: 68B6795E5DAAD3A30CAF651923EBD614DEDB1DEDAE2605B2727F41DDF50FC077, 280576 bytes, tied to the
+packaging job by 1 digest(s) filed in app-windows-evidence.json`. That is the full 64-hex digest re-derived from
+the artifact's bytes and matched against the record the packaging job filed into the same artifact — the tie this
+job needs before any guest claim can be attributed to a binary it built. Nothing after it executed, so the question
+this record exists to answer is untouched: `PC5.exe` started no guest on this run either, and the launch
+sequence's ceiling line is unchanged.
+
+**What was added, in the vocabulary this file uses.** Not a softer expectation — a louder instrument. The job now
+begins with `Parse every PowerShell step of this job before letting any of them run`, which extracts each of
+`app-guest-boot`'s `run: |` blocks out of the checked-out workflow and hands them to the runner's own
+`Parser::ParseInput`, failing with line, column and the parser's message before provisioning, and failing *also*
+if it extracted fewer than six blocks, so a gate cannot certify scripts it did not read. Alongside it, the
+portable half: `LaunchEvidenceTests` (29 cases now) walks every `pwsh` block of both jobs and flags a closing
+single quote followed by a letter, which is what a stray possessive leaves behind. It was checked against
+`aacc214` — where it finds exactly the two lines that broke, both injected in the same edit — and against this
+tree, where it finds none, and it also requires the parse step to precede the provisioning steps.
+`record.json`'s entry for that class went 28 → 29 by recomputation, and the understatement gate reported the
+discrepancy before the commit was made, which is the fourth time that metagate has been the reason a number in
+this file is true.
+
+**What did not move.** No boot, no hold, no shutdown, no orphan check: provisioning never began, so the
+application's own execution path was not exercised and nothing about it is disconfirmed either. `E2` stays the
+harness's at `c01ef9e` (now re-derivable from nine verify-clean bundles, newest `aacc21406` from run
+`46456886561`), `PC5.exe` stays `application-builds (E1)`, and `M23`/`M24` stay `in_progress`.
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

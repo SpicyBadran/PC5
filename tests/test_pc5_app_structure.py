@@ -901,6 +901,102 @@ class LaunchEvidenceTests(unittest.TestCase):
                          "interpolation inside double quotes aborts the parse and the step reports nothing; "
                          "brace it — `${out}` — or move the colon outside the string")
 
+    def test_no_pwsh_single_quoted_string_is_closed_by_a_possessive(self):
+        """A step that cannot parse files nothing at all, so the workflow has to be readable as a script here.
+
+        Run `46456886621` died in the first provisioning step of `app-guest-boot` with one annotation,
+        `Process completed with exit code 1`, and nothing else: the step's script contained
+        `'… so PC5's own probe would refuse it …'`, and in PowerShell a single quote ends a single-quoted
+        string, so the parser rejected the *whole* block before its first statement ran. No `::error::` was
+        written, no file was left in the artifact directory, and the artifact step then reported a second,
+        louder red about missing files. A parse error is invisible from outside a parser, and this sandbox has
+        no `pwsh` — `test_the_launch_script_is_parsed_before_it_is_allowed_to_run` covers the launch step by
+        asking the runner's parser and *skips* here. This is the portable half of the same rule, and it is the
+        half that would have caught this before a runner did.
+
+        The rule is PowerShell's own: a `'` inside `'…'` closes the string unless it is doubled. So the scan
+        walks each `run: |` block, skipping `#` comments and `"…"` strings (where a backtick escapes and an
+        apostrophe is inert), and flags a closing quote with a letter immediately after it — the shape a stray
+        possessive leaves behind. Verified non-vacuous: it flags both lines of `aacc214` and finds nothing in
+        the workflow as it now stands, across every `pwsh` step in both jobs.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+
+        def blocks(text):
+            out, cur, indent = [], None, 0
+            for line in text.splitlines():
+                opener = re.match(r"^(\s*)run: \|\s*$", line)
+                if opener:
+                    if cur is not None:
+                        out.append("\n".join(cur))
+                    cur, indent = [], len(opener.group(1))
+                    continue
+                if cur is None:
+                    continue
+                if line.strip() and len(line) - len(line.lstrip()) <= indent:
+                    out.append("\n".join(cur))
+                    cur = None
+                else:
+                    cur.append(line)
+            if cur is not None:
+                out.append("\n".join(cur))
+            return out
+
+        def hazards(script):
+            found, i, line, n = [], 0, 1, len(script)
+            while i < n:
+                char = script[i]
+                if char == "\n":
+                    line, i = line + 1, i + 1
+                    continue
+                if char == "#" and (i == 0 or script[i - 1] in " \t;("):
+                    end = script.find("\n", i)
+                    i = n if end < 0 else end
+                    continue
+                if char == '"':
+                    j = i + 1
+                    while j < n and script[j] != '"':
+                        if script[j] == "`":
+                            j += 1
+                        if j < n and script[j] == "\n":
+                            break
+                        j += 1
+                    i = j + 1
+                    continue
+                if char == "'":
+                    j = i + 1
+                    while j < n:
+                        if script[j] == "'":
+                            if j + 1 < n and script[j + 1] == "'":
+                                j += 2
+                                continue
+                            break
+                        j += 1
+                    if j < n and script[j + 1:j + 2].isalpha():
+                        found.append(script.splitlines()[line - 1].strip())
+                    i = j + 1
+                    continue
+                i += 1
+            return found
+
+        seen, bad = set(), []
+        for block in blocks(run):
+            for line in hazards(block):
+                if line not in seen:
+                    seen.add(line)
+                    bad.append(line)
+        self.assertEqual([], bad,
+                         "a single-quoted PowerShell string holding an apostrophe closes early and the parser "
+                         "rejects the whole step, so nothing in it runs and nothing is filed: " + bad[0][:120]
+                         if bad else "clean")
+        # And the runner-side half has to exist in this job, in order: parse, then provision.
+        names = re.findall("^      - name: (.+)$", run, re.M)
+        gate = "Parse every PowerShell step of this job before letting any of them run"
+        self.assertIn(gate, names, "app-guest-boot has no parse gate of its own")
+        provision = next(i for i, n in enumerate(names) if n.startswith("Provision QEMU"))
+        self.assertLess(names.index(gate), provision,
+                        "the parse gate runs after the step it was meant to protect")
+
     def test_the_launch_script_is_parsed_before_it_is_allowed_to_run(self):
         """The diagnosis needs the runner's own parser, because a parse error is invisible outside it.
 

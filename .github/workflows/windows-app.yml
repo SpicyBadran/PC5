@@ -1529,6 +1529,13 @@ jobs:
   # by an executable this workflow did not build would be a different experiment, and would be reported
   # as one. (The first draft asked `app-hashes.txt` for all 64 digits, which is a question that file is
   # not written to answer; run `46416934222` is the record of what that cost.)
+  #
+  # The job parses its own scripts before running any of them: `Parse every PowerShell step of this job before
+  # letting any of them run` hands each of this job's `run: |` blocks to the runner's own `Parser::ParseInput` and
+  # ends the job on a syntax error. That step exists because a step that cannot parse files no annotation, writes
+  # no log and leaves no file for the artifact step to carry -- which is how run `46456886621` came to report a
+  # bare `Process completed with exit code 1` for an apostrophe. §83 of `docs/TEST_RESULTS.md` records the
+  # character, and `tests/test_pc5_app_structure.py::LaunchEvidenceTests` holds the portable half of the rule.
   app-guest-boot:
     name: PC5.exe starts, holds and stops a real guest
     runs-on: windows-latest
@@ -1559,6 +1566,74 @@ jobs:
           }
           "PC5.exe was built by the job this one depends on; the digest cross-check below is what ties them."
 
+      - name: Parse every PowerShell step of this job before letting any of them run
+        # Run `46456886621` is why this step exists. A single apostrophe inside a single-quoted message --
+        # `PC5's` -- closes the string, and PowerShell then refuses the *whole* script: no statement executes, so
+        # the step files no annotation, writes no log, leaves no file for the artifact step to carry, and the run
+        # reports one line, `Process completed with exit code 1`. A job that dies before its first statement is
+        # invisible from outside the log body, and the log body is unreachable from here (EXP-T). The launch step
+        # has carried its own parse gate since that lesson was learned; this job now holds one for itself, over
+        # every script it will run rather than one.
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          $file = Join-Path $root '.github/workflows/windows-app.yml'
+          $notes = Join-Path $root 'build/guest-boot/refusals.txt'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $notes) | Out-Null
+          if (-not (Test-Path -LiteralPath $file)) {
+            "::error::the workflow file is not in the checkout, so there is no script text to parse and this " +
+              "gate would report a clean job it had not read"
+            exit 1
+          }
+          $text = Get-Content -Raw -LiteralPath $file
+          $jobMatch = [regex]::Match($text, '(?ms)^  app-guest-boot:.*?(?=^  [a-z][a-z0-9-]*:|\z)')
+          if (-not $jobMatch.Success) {
+            "::error::no app-guest-boot job could be located inside the workflow, which means the extraction " +
+              "below reads nothing and a pass here would certify scripts nobody looked at"
+            exit 1
+          }
+          # `shell: pwsh` and `run: |` sit at eight spaces and their script lines at ten, which is the shape
+          # every step in this job is written in. A step that changes indentation is invisible to this regex --
+          # and the count check below is what turns that invisibility into a failure rather than a pass.
+          $blocks = @([regex]::Matches($jobMatch.Value,
+            '(?m)^        shell: pwsh\r?\n        run: \|\r?\n((?:^          .*(?:\r?\n)?)*)') |
+            ForEach-Object { $_.Groups[1].Value })
+          if ($blocks.Count -lt 6) {
+            "::error::the extraction found $($blocks.Count) PowerShell steps in this job and the job has more: " +
+              "a parse gate that quietly reads a subset is worse than none, because its silence looks like consent"
+            exit 1
+          }
+          $problems = @()
+          $index = 0
+          foreach ($block in $blocks) {
+            $index++
+            $script = (($block -split "`r?`n") | ForEach-Object { $_ -replace '^          ', '' }) -join "`n"
+            if (-not $script.Trim()) {
+              $problems += "step $index produced an empty script, so there is nothing the parser could judge"
+              continue
+            }
+            $tokens = $null
+            $errors = $null
+            # The runner's own parser, not a Python guess about PowerShell: `tests/test_pc5_app_structure.py`
+            # says plainly that a guess about this language was wrong four times over.
+            $null = [System.Management.Automation.Language.Parser]::ParseInput($script, [ref]$tokens, [ref]$errors)
+            foreach ($problem in @($errors)) {
+              if ($null -eq $problem) { continue }
+              $where = '{0}:{1}' -f $problem.Extent.StartLineNumber, $problem.Extent.StartColumnNumber
+              $problems += "step $index at $where -- $($problem.Message)"
+            }
+          }
+          if ($problems.Count -gt 0) {
+            foreach ($problem in $problems) {
+              "::error::parse failure in this job''s own script: $problem"
+              $problem | Add-Content -Path $notes
+            }
+            "::error::this job ends here rather than running a script the host cannot parse, because the " +
+              "alternative is the red herring of a provisioning failure that never started"
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'parsed=' + $blocks.Count
+          "::notice::$($blocks.Count) PowerShell steps of app-guest-boot parse cleanly under the runner parser"
       - name: Fetch the packaged application
         uses: actions/download-artifact@v4
         with:
@@ -1695,7 +1770,7 @@ jobs:
           if (-not $banner) {
             "::error::$qemu answered nothing to --version; PC5's own probe would refuse it for the same " +
               "reason, and a banner this job invents would be a claim about a binary it cannot name"
-            'qemu-system-x86_64 answered nothing to --version, so PC5's own probe would refuse it for the same reason' | Add-Content -Path $notes
+            'the emulator answered nothing to --version, so the PC5 probe would refuse it for the same reason' | Add-Content -Path $notes
             exit 1
           }
           $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot'
@@ -1776,7 +1851,7 @@ jobs:
             "::error::no compiler on this host can emit a Linux ELF for the guest's /init. A Windows gcc " +
               "would build a Windows binary, which the kernel cannot execute, and PC5 does not compile the " +
               "payload for it -- so this is the infrastructure blocker, stated, and not a step to work around"
-            'no compiler on this host can emit a Linux ELF for the guest's /init, and a Windows binary would be unbootable' | Add-Content -Path $notes
+            'no compiler on this host can emit a Linux ELF for the guest payload, and a Windows PE would be unbootable' | Add-Content -Path $notes
             exit 1
             'no compiler on this host can emit a Linux ELF for the guest payload' | Add-Content -Path $notes
           }

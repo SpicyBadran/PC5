@@ -6678,3 +6678,52 @@ bundles in `docs/evidence/real-guest/`; `E3` is unreached; `M23`/`M24` stay `in_
 cannot reach the artifact blob host from this sandbox (`EOF` on
 `productionresultssa5.blob.core.windows.net`), so every fact above comes from the runs' annotations and the
 committed bundle, and the artifact's own contents are checked only by the steps that run inside it.
+
+## 83. The second run of the fifth job ended before it began, on one apostrophe, and the only witness was a red herring about missing files: `46456886621` / `46456903427` at `aacc214`
+
+**What the run looked like from outside.** `app-guest-boot` failed at step 6, `Provision QEMU`, on both twins of
+`aacc214` (push `46456886621`, PR `46456903427`), with three annotations between them: a Node-20 deprecation
+warning, `No files were found with the provided path: build\guest-boot …`, and `Process completed with exit code
+1`. Every step after the failing one reported `skipped`, exactly as a step that never executed should. From the
+outside that reads as "QEMU is not installable on a Windows runner", which is not what happened.
+
+**What actually happened.** The previous cycle's fix landed and worked: the digest step's own notice —
+`PC5.exe under test: 68B6795E5DAAD3A30CAF651923EBD614DEDB1DEDAE2605B2727F41DDF50FC077, 280576 bytes, tied to the
+packaging job by 1 digest(s) filed in app-windows-evidence.json` — is the full-digest tie being made on a runner,
+against the record the packaging job filed in the same artifact. Then the QEMU step never ran a single statement,
+because its script contained `'… so PC5's own probe would refuse it for the same reason'`. In PowerShell a single
+quote closes a single-quoted string, so the apostrophe in `PC5's` ended the literal mid-word and the parser
+rejected the entire block. Nothing in the step executed: no `::error::` was written, no refusal line reached
+`build/guest-boot/refusals.txt`, and the artifact step — correctly asking for files that had never been created —
+supplied the only substantive-looking red. Two lines of my own text produced that, both injected in the same edit
+(`PC5's` in the QEMU step, `guest's` in the cross-compiler step), and both invisible to every gate that ran here.
+
+**The diagnosis channel, fixed in both directions.** The job now parses itself: a step named
+`Parse every PowerShell step of this job before letting any of them run` extracts every `run: |` block belonging
+to `app-guest-boot` out of the checked-out workflow and hands each to the runner's
+`[System.Management.Automation.Language.Parser]::ParseInput`, filing line, column and the parser's own sentence as
+`::error::` before provisioning begins, and failing if it extracts fewer than six blocks — because a parse gate
+that silently reads a subset of the job is worse than none, since its silence reads as consent. The portable half
+is a new case in `tests/test_pc5_app_structure.py::LaunchEvidenceTests`: it walks every `pwsh` block of both jobs,
+skipping `#` comments and double-quoted strings, and flags a closing single quote immediately followed by a letter
+— the residue a stray possessive leaves. Its non-vacuity is measured, not asserted: against
+`git show aacc214:.github/workflows/windows-app.yml` it reports exactly the two broken lines; against this tree,
+zero. That gate also asserts the parse step precedes `Provision QEMU`, so the ordering cannot rot.
+
+**Classification.** *Workflow defect* again, and a different one: §82 was a consumer's assumption about a file
+format, this is a script that never entered the language. The experiment remains **inconclusive** — QEMU was never
+provisioned, no image was built, `PC5.exe` started no guest — and no claim about the product is supported or
+refuted by either run. The `refusals.txt` channel is what the *next* run's artifact will carry, so a named refusal
+now survives the log being unreachable (EXP-T), which is the property the artifact step's condition was rewritten
+to protect.
+
+**Local totals.** `Ran 1627 tests … OK (skipped=141)` at the finished tree, with `DOCS OK: 103 Markdown files,
+48 make targets`, `CITATIONS OK: 263 commit reference(s) across 11 documents`, `PRESENTATION OK`, `BRAND OK`. 1627
+is 1626 plus the parse-hazard case; the record's `LaunchEvidenceTests` entry went from 28 to 29 case names,
+recomputed by the understatement gate's own regex, and it caught the omission before the commit did — the same
+metagate that has caught this class of thing three times now.
+
+**What this section does not claim.** No guest has been started by `PC5.exe` on any host, and `app-guest-boot` has
+still never reached the steps that could find out. The ceiling for the shipped application stays
+`application-builds (E1)`; `E2` is the harness's at `c01ef9e`, re-derivable from the nine verify-clean bundles in
+`docs/evidence/real-guest/`; `E3` is unreached; `M23`/`M24` stay `in_progress`; PR #55 stays open.

@@ -2220,14 +2220,15 @@
   "gates_added": [
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 28,
+      "cases": 29,
       "host": "python3, no .NET",
-      "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome",
+      "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome The twenty-ninth is the portable half of the runner's parser: a single-quoted PowerShell string containing an apostrophe closes early, the whole step fails to parse, and a step that never starts files nothing -- which is how run `46456886621` reported a bare exit code over a stray possessive. It scans every pwsh block of both jobs, was checked against `aacc214` (flags two lines) and against this tree (finds none), and requires app-guest-boot to parse before it provisions.",
       "case_names": [
         "test_a_stack_reading_that_never_happened_cannot_be_filed_as_a_zero",
         "test_an_absent_log_is_a_consequence_and_not_a_mystery",
         "test_an_instrument_never_reports_a_state_it_could_not_have_measured",
         "test_no_pwsh_message_interpolates_a_bare_variable_before_a_colon",
+        "test_no_pwsh_single_quoted_string_is_closed_by_a_possessive",
         "test_no_startup_stage_is_proven_on_a_field_no_run_filed",
         "test_the_application_carries_the_runtime_the_box_asked_to_install",
         "test_the_control_is_written_so_this_host_can_check_it_at_all",
