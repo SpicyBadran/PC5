@@ -31,3 +31,10 @@ app/**/bin/
 app/**/obj/
 app/**/TestResults/
 **/*.user
+
+# The agent-session scratch directory (`.arena/`): the running model's own memory file, its
+# per-cycle patch scripts and its `cycle.sh`. It is local state, never a deliverable, and this
+# repository nearly gained 140 of those files in one `git add -A` at `44c7d72` — the same class of
+# accident as a test method that never runs, in that the tree ends up holding something nobody
+# chose. Ignore it so the choice is not required at all.
+.arena/
