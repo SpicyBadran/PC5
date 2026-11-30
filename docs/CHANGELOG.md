@@ -16,6 +16,13 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Added
 
+- **A verdict step that cannot be read is a verdict that was not filed.** `Say what this job proved, and what it
+  did not` now writes each of its lines as a `::notice::` annotation instead of log output, with `%` escaped for
+  the annotation grammar. Run `46480709648` proved the difference: the derived stage ladder Entry 59 introduced was
+  fully present in the log and wholly absent from the annotations API, which is the one channel this repository's
+  records can cite (EXP-T). Each stage the run reached is now readable from the run itself, and a percent sign in a
+  quoted path cannot silently truncate a line into two annotations.
+
 - **A job's verdict step became a measurement instead of a recitation, and two gates were added to keep it one.**
   The `app-guest-boot` verdict step existed to say what the run proved; run `46461278388` showed it said so from
   string literals, whether or not any stage had run. It now derives each line from the conclusion or output of the
@@ -941,6 +948,26 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+
+- **A provisioning step accepted an emulator on its filename, which let the runner's only QEMU-shaped file shadow
+  the install route.** `46480709648` (push, job `142069288727`) and `46480728559` (PR, job `142069332067`) at
+  `d24dca6` are the first runs in which `Provision QEMU` actually executed -- two and a half minutes of real
+  runner -- and what it reported was that
+  `C:\Program Files (x86)\Android\android-sdk\emulator\qemu\windows-x86_64\qemu-system-x86_64.exe` (the Android
+  emulator's fork, present because the image ships the Android emulator) answered `--version` with nothing. The
+  search had recursed four roots, taken `Select-Object -First 1`, and accepted the result on its *name*; a
+  candidate having been chosen, `choco install qemu` never ran, so the run could not say whether an emulator can be
+  obtained on this image -- it could only say the first file matching a name is unusable, and said it in a sentence
+  that read like the stronger claim. Acceptance is now one test applied to every candidate, before and after the
+  install: the first non-empty line of `--version` must match `QEMU emulator version`, which is exactly what
+  `EmulatorGuestBackend.ProbeAsync` asks, so a binary the step hands on has already survived what the application
+  will do with it. No first-hit exit anywhere; `winget` measured with `Get-Command` instead of assumed in either
+  direction; `choco_exit` filed before any refusal so the next run is a statement about the feed and the runner's
+  permissions rather than about a search; every rejected candidate named in `refusals.txt` and in the error
+  annotation; and a step that finds nothing still ends `exit 1` with a reason. Held by
+  `LaunchEvidenceTests::test_an_emulator_is_accepted_on_its_banner_and_never_on_its_name` (30 to 31 cases), which
+  fails six ways against `d24dca6` and none here. Whether the application can be given a usable emulator on a
+  hosted Windows runner remains **unmeasured** after six attempts, and remains the only question this job answers.
 
 - **The parse gate died of a parse error, and the step that reports proof was found printing it unconditionally.**
   `46461278388` (push, job `142000905853`) and `46461298572` (PR, job `142000474284`) at `48b60d8` failed in

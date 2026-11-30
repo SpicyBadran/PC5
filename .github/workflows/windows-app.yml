@@ -1743,50 +1743,108 @@ jobs:
         id: qemu
         shell: pwsh
         run: |
-          # The job's own refusal log, so a provisioning failure leaves a sentence in the artifact and 
+          # The job's own refusal log, so a provisioning failure leaves a sentence in the artifact and
           # not only an absent upload. Written by the step because each step is a separate process.
           $notes = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/refusals.txt'
           New-Item -ItemType Directory -Force -Path (Split-Path -Parent $notes) | Out-Null
-          function Find-Qemu {
-            $onPath = Get-Command qemu-system-x86_64.exe -ErrorAction SilentlyContinue
-            if (-not $onPath) { $onPath = Get-Command qemu-system-x86_64 -ErrorAction SilentlyContinue }
-            if ($onPath) { return $onPath.Source }
-            $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ChocolateyInstall,
-                       (Join-Path $env:ProgramData 'chocolatey/lib')) | Where-Object { $_ -and (Test-Path $_) }
-            foreach ($r in $roots) {
-              $hit = Get-ChildItem -Path $r -Filter 'qemu-system-x86_64.exe' -Recurse -ErrorAction SilentlyContinue |
-                Select-Object -First 1
-              if ($hit) { return $hit.FullName }
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot'
+          # Run `46480709648` is the first answer this job ever got from the runner, and it is a finding about a
+          # filename. The step searched for `qemu-system-x86_64.exe`, found the copy inside the Android SDK's
+          # emulator directory -- the image documents that emulator, and this is where it lives -- accepted it on
+          # its name, and it answered `--version` with nothing at all. Because a candidate had already been chosen,
+          # the install route was never reached: the run proved only that the first file matching a name is not an
+          # emulator the application can use. So an emulator here is accepted on what it says about itself and on
+          # nothing else, every candidate is asked, and the asking continues until one answers or the list runs
+          # out. The question asked is PC5's own: `EmulatorGuestBackend.ProbeAsync` reads the `--version` banner,
+          # so a binary that survives this step has already survived what the application will do with it, and one
+          # that does not is named in the refusal log with the reason instead of being quietly stepped over.
+          $rejections = [Collections.Generic.List[string]]::new()
+          function Test-QemuCandidate([string]$candidate) {
+            if (-not $candidate) { return $null }
+            if (-not (Test-Path -LiteralPath $candidate)) { return $null }
+            $answer = ''
+            try { $answer = ((& $candidate --version 2>&1) | Out-String).Trim() } catch { $answer = '' }
+            $first = ($answer -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
+            if ($first -and $first -match 'QEMU emulator version') {
+              return [pscustomobject]@{ path = $candidate; banner = $first }
+            }
+            if (-not $first) {
+              $rejections.Add("$candidate exists and answered nothing at all to --version") | Out-Null
+            } else {
+              $shown = $first
+              if ($shown.Length -gt 120) { $shown = $shown.Substring(0, 120) }
+              $rejections.Add("$candidate answered with a first line that does not name a QEMU emulator: $shown") | Out-Null
             }
             return $null
           }
-          $qemu = Find-Qemu
-          if (-not $qemu) {
-            "no qemu-system-x86_64 on PATH; asking the runner's package manager for one"
-            choco install qemu --no-progress -y 2>&1 | ForEach-Object { "$_" }
-            $qemu = Find-Qemu
+          function Find-Qemu {
+            # One list, each entry asked the question above. No early first-hit anywhere, because the first hit is
+            # exactly what went wrong on this run. The search is bounded on purpose -- named install directories
+            # plus the package library to a depth -- since a whole-drive recursion is a timeout, not a method.
+            $candidates = [Collections.Generic.List[string]]::new()
+            foreach ($name in @('qemu-system-x86_64.exe', 'qemu-system-x86_64', 'qemu.exe')) {
+              $cmd = Get-Command $name -ErrorAction SilentlyContinue
+              if ($cmd) { $candidates.Add($cmd.Source) | Out-Null }
+            }
+            $named = @(
+              (Join-Path $env:ProgramFiles 'qemu\qemu-system-x86_64.exe'),
+              (Join-Path ${env:ProgramFiles(x86)} 'qemu\qemu-system-x86_64.exe'),
+              (Join-Path $env:ChocolateyInstall 'bin\qemu-system-x86_64.exe'),
+              (Join-Path ${env:ProgramFiles(x86)} 'Android\android-sdk\emulator\qemu\windows-x86_64\qemu-system-x86_64.exe'),
+              'C:\Program Files\Android\Android-sdk\emulator\qemu\windows-x86_64\qemu-system-x86_64.exe'
+            )
+            foreach ($known in $named) {
+              if ($known -and (Test-Path -LiteralPath $known)) { $candidates.Add($known) | Out-Null }
+            }
+            $libRoot = Join-Path $env:ProgramData 'chocolatey\lib'
+            if (Test-Path -LiteralPath $libRoot) {
+              $hit = Get-ChildItem -Path $libRoot -Filter 'qemu-system-x86_64.exe' -Recurse -Depth 5 -ErrorAction SilentlyContinue
+              foreach ($h in @($hit)) { $candidates.Add($h.FullName) | Out-Null }
+            }
+            foreach ($c in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
+              $tested = Test-QemuCandidate $c
+              if ($tested) { return $tested }
+            }
+            return $null
           }
-          if (-not $qemu) {
-            "::error::qemu-system-x86_64 is not on this runner and installing it did not put it anywhere " +
-              "findable; a guest cannot be started without an emulator, so this job ends here rather than " +
-              "reporting a run that never happened"
-            'qemu-system-x86_64 is not on this runner and installing it did not put it anywhere findable' | Add-Content -Path $notes
+          $pick = $null
+          $chocoExit = 'not-attempted'
+          $winget = Get-Command winget -ErrorAction SilentlyContinue
+          "winget on this host: $(if ($winget) { $winget.Source } else { 'not on PATH, which is what the image documents' })"
+          $pick = Find-Qemu
+          if (-not $pick) {
+            'nothing already on this host named itself as a QEMU emulator, so the install route the image ' +
+              'documents is asked next; its exit code is recorded whatever it says, so the sentence below is a ' +
+              'measurement and not a guess about whether Chocolatey can reach a feed from a hosted runner' |
+              Add-Content -Path $notes
+            choco install qemu --no-progress -y 2>&1 | Tee-Object -FilePath (Join-Path $dir 'choco-install-qemu.log') |
+              ForEach-Object { "$_" }
+            $chocoExit = "$LASTEXITCODE"
+            $pick = Find-Qemu
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_exit=$chocoExit"
+          if (-not $pick) {
+            $seen = 'no qemu-system-x86_64.exe of any kind was found on this host, before or after the install'
+            if ($rejections.Count -gt 0) {
+              $seen = (@($rejections | Select-Object -First 3) -join ' || ')
+              if ($rejections.Count -gt 3) { $seen = "$seen || $($rejections.Count - 3) more named in refusals.txt" }
+            }
+            "::error::this runner offers no emulator that names itself as QEMU (choco exit code $chocoExit). " +
+              'Refused rather than skipped: a guest cannot start without an emulator, and a job that invented a ' +
+              'banner would be making a claim about a binary nobody can name. What was tried and why it was ' +
+              "rejected: $seen"
+            'this runner holds no emulator that names itself as QEMU, before or after the install, so the job ' +
+              'ended here rather than reporting a run that never happened' | Add-Content -Path $notes
             exit 1
           }
-          $banner = (& $qemu --version 2>&1 | Select-Object -First 1)
-          if (-not $banner) {
-            "::error::$qemu answered nothing to --version; PC5's own probe would refuse it for the same " +
-              "reason, and a banner this job invents would be a claim about a binary it cannot name"
-            'the emulator answered nothing to --version, so the PC5 probe would refuse it for the same reason' | Add-Content -Path $notes
-            exit 1
-          }
-          $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot'
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $banner | Set-Content -Path (Join-Path $dir 'qemu-version.txt') -Encoding utf8
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$qemu"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$banner"
-          "::notice::emulator: $banner"
-
+          $pick.banner | Set-Content -Path (Join-Path $dir 'qemu-version.txt') -Encoding utf8
+          foreach ($r in $rejections) { "rejected candidate, and it is why the accepted one was accepted: $r" |
+            Add-Content -Path $notes }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$($pick.path)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$($pick.banner)"
+          "::notice::emulator: $($pick.banner) at $($pick.path) -- accepted for naming itself, the same test " +
+            "PC5's probe applies; $($rejections.Count) candidate(s) were refused for failing it, and choco " +
+            "returned $chocoExit"
       - name: Provision a third-party Linux kernel (fail, never skip, when it cannot)
         id: kernel
         shell: pwsh
@@ -2199,7 +2257,12 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          function Say([string]$text) { Write-Output $text }
+          # Written as annotations rather than as output, because on run `46480709648` every line of this step was
+          # in the log and none of it was readable from where this record is written: the annotations API is the
+          # channel that survives the log being unreachable (EXP-T), which is why the refusal steps use it. A
+          # verdict nobody can read is a verdict that was never filed. `::notice::` text is also the one place a
+          # percent sign has to be escaped, so it is escaped rather than hoped over.
+          function Say([string]$text) { Write-Output "::notice::$($text -replace '%', '%25')" }
           $parseVerdict = '${{ steps.parse.conclusion }}'
           $exeSha = '${{ steps.exe.outputs.sha256 }}'
           $qemuPath = '${{ steps.qemu.outputs.path }}'

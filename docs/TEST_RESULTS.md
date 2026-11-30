@@ -6847,3 +6847,77 @@ stays the harness's at `c01ef9e` re-derivable from the eleven verify-clean bundl
 (newest `48b60d836`, `20 member(s), verdict e2_earned=True (11/11 criteria met)`), `E3` is unreached,
 `M23`/`M24` stay `in_progress`, and Phase 2's initramfs-hash and exact-nonce work is deliberately unstarted until
 the next run says what step 7 does.
+---
+
+## 86. Provisioning ran for the first time, and the runner's answer was about a filename: `46480709648` / `46480728559` at `d24dca6`
+
+**The first sentence this job was ever written to get.** Attempt 5 got past its own plumbing: step 4 reported
+`10 PowerShell steps of app-guest-boot parse cleanly under the runner parser` — the parse gate, green on a runner,
+having been the thing that failed twice — and then `Provision QEMU` **executed** for 2 m 66 s and refused. Both
+twins agree (push `46480709648`, job `142069288727`; PR `46480728559`, job `142069332067`), and the refusal
+arrived as an annotation, which is the channel that reaches this file:
+
+> `C:\Program Files (x86)\Androidndroid-sdk\emulator\qemu\windows-x86_64\qemu-system-x86_64.exe` answered nothing
+> to `--version`; PC5's own probe would refuse it for the same reason, and a banner this job invents would be a
+> claim about a binary it cannot name
+
+Steps 1 to 6 green, 7 red, 8 to 12 skipped, 13 uploaded, 14 green. That is the first time any of this has been a
+**measurement of the runner** rather than of my own workflow.
+
+**What the finding actually is, because it is not "no QEMU".** `windows-2022` carries a QEMU: the one the Android
+emulator ships, in the SDK tree, which is why §85's reading of the image documentation was right in the letter
+("no QEMU in Installed Software") and wrong in the consequence (the emulator arrives as a dependency of something
+else). What the run established is narrower and more useful: that binary is present, it is *not* an emulator this
+application can use, and it does not answer the one question `ProbeAsync` asks it. The refusal is correct in both
+directions — the job refuses to invent a banner, and PC5 would refuse to run a binary that cannot name itself — so
+for the first time the application's identity rule was applied to a real executable on a real host and produced
+the same answer as the shell step written to mirror it.
+
+**What the step did wrong, which is the more transferable defect.** It searched for a file called
+`qemu-system-x86_64.exe`, recursed four roots, took `Select-Object -First 1`, and *accepted the result on its name*.
+Because a candidate had then been chosen, `choco install qemu` was never reached — so the one question the brief
+asks about the environment (can an emulator be *obtained* on a hosted Windows runner, and with what permission and
+what feed result) is still unanswered, and this run answers it no better than the four before it. The step cannot
+say "installation is impossible on this image"; it can only say "the first file matching a name is unusable", which
+is a different sentence and was reported as if it were the same one. Four runs of parse and wiring defects, and the
+fifth still found a way for the harness to overstate: this time not in a message but in a *selection*.
+
+**The fix, and the gate on it.** Acceptance is now one test, applied to every candidate, before and after the
+install: the candidate is run with `--version` and its first non-empty line must match `QEMU emulator version`,
+which is the question PC5 asks. Nothing returns from the search without passing it; the recursion has no first-hit
+exit; the candidates are named install directories plus the Chocolatey library to a bounded depth; `winget` is
+measured with `Get-Command` rather than assumed in either direction, because the image documents Chocolatey 2.7.5
+and does not name `winget` at all; `choco install qemu`'s exit code is written to the step output as `choco_exit`
+*before* any refusal, so the next run can be read as a statement about the feed and the permissions rather than
+about my search; every rejected candidate is appended to `refusals.txt` with its reason and echoed in the error
+annotation; and a step that finds nothing still ends `exit 1` with the reason named. The verdict step's own lines
+are now emitted as `::notice::` annotations rather than log output, because this run confirmed again that the log
+body is unreachable from here (EXP-T) and a verdict nobody can read is a verdict that was never filed.
+`LaunchEvidenceTests::test_an_emulator_is_accepted_on_its_banner_and_never_on_its_name` pins all of that — the
+class is 31 cases now, and the case was checked against `d24dca6`, where it fails six ways (`Test-QemuCandidate`
+absent, no banner pattern, two first-hit selections in the finder, no `choco_exit`, no `winget` measurement, two
+refusal writes instead of three) — and against this tree, where it passes. `record.json`'s entry for the class was
+recomputed by the understatement gate, which reported `30 != 31` before anything was committed: the sixth time that
+metagate, and not memory, is why a number here is true.
+
+**The binary, meanwhile.** `PC5.exe` was chosen by digest on both twins for the second cycle running: 280576 bytes
+each, `30CB5A9531C6824DCB4FCAF5FAFE08A82AFC04F5C41C8CBC41D69B73DDF5E5DF` on the push and
+`4E03095BB9D1F8B19091A005CA1D3D3C7D29CCF4047AC62EDEEF36AD85E5F729` on the PR, each `tied to the packaging job by 1
+digest(s) filed in app-windows-evidence.json` — one commit, two files, again. The size matching while the digest
+differs is the reason `why_full_digest` exists in the record, and it is now demonstrated on the tie itself rather
+than asserted: no stage of this job can be attributed to a commit by a byte count.
+
+**Local totals, from the run that filed this section.** `Ran 1631 tests in 131.849s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48
+make targets`, `CITATIONS OK: 263 commit reference(s) across 11 documents`, `PRESENTATION OK`, `BRAND OK`, `PSM
+conformance: 261/261`; `make check` green. `LaunchEvidenceTests` is 31 cases and `WiringTests` 16, both recomputed
+into `record.json`. Nothing here is a claim about a hosted run beyond the two twins named above, and nothing in
+`app/src` changed: the application was not rebuilt, so its evidence is exactly what §85's ceiling line says.
+
+**What remains unanswered after the first real run.** Everything downstream of the emulator: no kernel fetch, no
+compiler resolution, no image build, no re-check, no binary-identity handover to the application, no production
+backend selection, no app-owned launch, no guest init, no marker observation, no hold, no graceful stop, no orphan
+detection, no report; neither negative control ran. Whether `choco install qemu` reaches a feed on a hosted runner
+is the open question, and only the next run can answer it now that the step is capable of asking. The ceiling is
+unchanged: `application-builds (E1)` for `PC5.exe`; `E2` the harness's at `c01ef9e`, re-derivable from the eleven
+verify-clean bundles in `docs/evidence/real-guest/`; `E3` unreached; `M23`/`M24` `in_progress`. Phase 2 stays
+unstarted: the product's evidence will not be improved while the job that would test it stops before the emulator.

@@ -2268,4 +2268,54 @@ e2_earned=True (11/11 criteria met)`); `M23`/`M24` stay `in_progress`. Phase 2 �
 is handed and comparing the marker's nonce exactly rather than by prefix — is deliberately still unstarted, per the
 rule that the product's evidence may not be improved while the job that would test it cannot yet run.
 
+## Entry 60 — provisioning ran for the first time, and what the runner refused to be was a filename: `46480709648` / `46480728559` at `d24dca6`
+
+**The sentence this record has been paying five cycles for.** `Provision QEMU` executed. The parse gate above it
+reported green — `10 PowerShell steps of app-guest-boot parse cleanly under the runner parser` — the digest step
+named the binary, and step 7 ran for about two and a half minutes and then refused, on both twins (push
+`46480709648`, job `142069288727`; PR `46480728559`, job `142069332067`), with the reason in an annotation:
+
+> `C:\Program Files (x86)\Android\android-sdk\emulator\qemu\windows-x86_64\qemu-system-x86_64.exe` answered
+> nothing to `--version`; PC5's own probe would refuse it for the same reason, and a banner this job invents would
+> be a claim about a binary it cannot name
+
+**Read it precisely, because two sentences are in play and only one is true.** The hosted `windows-2022` runner
+*does* carry a QEMU-shaped executable — the Android emulator's fork, filed inside the SDK, which is what §85's
+reading of the image documentation missed while correctly noticing that the image lists no QEMU of its own. What
+this run establishes is that this executable cannot identify itself on the one question `ProbeAsync` asks it, and
+that both the job and the application refuse it for that reason: the first time in this record that the
+application's identity rule has been applied to a real binary on a real host, and the first time a guest-boot red
+has been a fact about the environment rather than about my script.
+
+**The defect the run exposed is subtler than a parse error, and it is the one that matters.** The step searched for
+a file *named* `qemu-system-x86_64.exe`, recursed four roots, took `Select-Object -First 1`, and accepted what came
+back on the strength of the name. A candidate had then been chosen, so `choco install qemu` never ran: the run
+cannot say "an emulator cannot be installed here", only "the first file matching a name is unusable", and the
+brief's question — can the emulator be *obtained* on this image, with what permissions and what feed result — is
+still open. Accepting a provisioning candidate on a filename is the same family as the last five entries: a check
+that passes for the wrong reason, in this case in the selection rather than in the message.
+
+**What changed, in the vocabulary this file uses.** One acceptance test, applied to every candidate before and after
+the install, asking only what PC5 asks: run it with `--version`, take the first non-empty line, require it to match
+`QEMU emulator version`. No first-hit exit anywhere in the search; candidates from named install directories plus
+the Chocolatey library to a bounded depth; `winget` measured with `Get-Command` rather than assumed, in either
+direction; `choco_exit` filed to the step output *before* any refusal, so the next run reads as a statement about
+the feed and the runner's permissions and not about my search; every rejected candidate appended to
+`refusals.txt` with its reason and named in the error annotation; and the refusal still ends `exit 1`. The verdict
+step's lines became `::notice::` annotations, because this run showed again that its log output — including the
+derived ladder Entry 59 introduced — does not reach the API that reaches this file (EXP-T).
+`LaunchEvidenceTests` gained
+`test_an_emulator_is_accepted_on_its_banner_and_never_on_its_name` (30 to 31 cases), which fails six ways against
+`d24dca6` and not at all here; the understatement gate reported `30 != 31` before the commit, the sixth time it is
+the reason a number in this file is true.
+
+**What this record still has no answer to.** No kernel fetch, no compiler, no image, no record re-check, no
+handover of a verified binary to the application, no backend selection, no launch, no guest init, no marker
+observation, no hold, no graceful stop, no orphan check, no report; neither negative control ran. `PC5.exe` remains
+`application-builds (E1)` — chosen by digest on both twins, 280576 bytes each, `30CB5A95…` and `4E03095B…` for one
+commit, the size agreeing and the digests not, which is the record's own argument for full digests restated on the
+tie itself; `E2` remains the harness's at `c01ef9e`, re-derivable from eleven verify-clean bundles; `M23`/`M24` stay
+`in_progress`; and Phase 2 — the initramfs digest and the exact nonce comparison — stays unstarted until the job
+can reach a guest to verify.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

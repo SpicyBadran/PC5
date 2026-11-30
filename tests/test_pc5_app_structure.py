@@ -1004,6 +1004,62 @@ class LaunchEvidenceTests(unittest.TestCase):
                                "argument ends at the literal and the parser rejects the block -- parenthesise it")
         self.assertEqual([], bad, "; ".join(bad[:8]) if bad else "clean")
 
+    def test_an_emulator_is_accepted_on_its_banner_and_never_on_its_name(self):
+        """Run `46480709648` reached `Provision QEMU` for the first time and came back with a finding about how
+        the step asks the question: it searched for a file called `qemu-system-x86_64.exe`, took the first one the
+        recursion returned -- the copy inside the Android SDK's emulator directory, which is on the runner because
+        the image ships the Android emulator -- accepted it on the name, and it answered `--version` with nothing.
+        A candidate had been chosen, so the install route never ran, and the run could only say that the first
+        file with the right name is unusable. The step now asks every candidate the question `PC5` will ask
+        (`ProbeAsync` reads the banner) and accepts on the answer alone, so these are the properties that make
+        that difference permanent rather than a comment: one banner test, no first-hit acceptance, the package
+        manager's exit code recorded whatever it says, `winget` measured instead of assumed, and every rejected
+        candidate named. A provisioning step that can be satisfied by a filename is a provisioning step that
+        reports the wrong thing green.
+        """
+        run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        m = re.search(r"  - name: Provision QEMU[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(m, "no `Provision QEMU` step")
+        body = m.group(1)
+        self.assertIn("function Test-QemuCandidate", body,
+                      "the acceptance test has to be one function every candidate passes through, not a check "
+                      "written at whichever call site was edited last")
+        test_fn = body[body.index("function Test-QemuCandidate"):]
+        test_fn = test_fn[:test_fn.index("\n          function ") + 1] if "\n          function " in test_fn else test_fn
+        self.assertIn("--version", test_fn, "and what it asks is the banner, which is the only thing the probe reads")
+        self.assertEqual(1, test_fn.count("QEMU emulator version"),
+                         "exactly one banner pattern: the job compares an answer, it never writes one")
+        self.assertIn("$rejections.Add(", test_fn,
+                      "a refusal has to be recorded where a reader can find it, not returned into a variable "
+                      "that nobody prints")
+        self.assertEqual(
+            [], [l.strip() for l in test_fn.splitlines()
+                 if "Select-Object -First 1" in l and "$answer" not in l],
+            "taking the first line of an answer is what a banner is; taking the first hit of a search is the bug")
+        finder = body[body.index("function Find-Qemu"):]
+        finder = finder[:finder.index("\n          $pick")]
+        self.assertIn("Test-QemuCandidate", finder,
+                      "the search must end at the banner test; a finder that returns a path it never asked is "
+                      "the shape that produced this run")
+        self.assertEqual(0, len(re.findall(r"Select-Object -First 1|\[0\]", finder)),
+                         "no first-hit acceptance anywhere in the search")
+        self.assertGreaterEqual(finder.count("$candidates.Add("), 3,
+                                "a candidate list built from the real places an emulator can be, not one path "
+                                "someone remembered")
+        self.assertIn("choco install qemu", body, "the documented installer is asked, not assumed")
+        self.assertIn("Get-Command winget", body,
+                      "and the other one is measured on the host, because the image readme does not name it at all")
+        choco = body[body.index("choco install qemu"):]
+        self.assertIn('choco_exit=', choco,
+                      "its exit code is filed before any refusal, so the next reader knows whether the feed was "
+                      "reached -- that question is why this job exists")
+        refuse = body[body.index("if (-not $pick) {", body.index("choco_exit")):]
+        self.assertIn("$seen", refuse, "the refusal names what was tried")
+        self.assertIn("$rejections", refuse, "and names why each candidate was refused")
+        self.assertIn("exit 1", refuse, "refusing stays fatal: no emulator, no guest claim, no skip")
+        self.assertGreaterEqual(body.count("Add-Content -Path $notes"), 3,
+                                "each of the three ways this step can end writes into the log the upload carries")
+
     def test_no_pwsh_single_quoted_string_is_closed_by_a_possessive(self):
         """A step that cannot parse files nothing at all, so the workflow has to be readable as a script here.
 
