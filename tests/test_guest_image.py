@@ -425,5 +425,129 @@ class GuestImageTests(unittest.TestCase):
         # Short strings are not candidates: containment in a two-character fragment is not a printable line.
         self.assertEqual([], guest_image.marker_collisions(b"ok\x00no\x00", "PC5-GUEST"))
 
+    def test_a_compiler_named_as_a_prefix_is_split_once_and_recorded_whole(self) -> None:
+        """`--cc` may name a command rather than a program, because a Windows host has no Linux gcc.
+
+        The Windows job passes `zig cc -target x86_64-linux-musl`: one *command* that produces a Linux ELF,
+        where `--cc zig cc` would have become the single argv `zig cc` and failed with an error about a
+        program named "zig cc". Two things are pinned here. The split has to happen at every call site — the
+        compile and the version probe — or the record describes a command that never ran; and the record has
+        to carry the whole prefix, because the toolchain a guest payload was built with is part of what makes
+        the image reproducible.
+        """
+        stub = self.root / "stubcc"
+        stub.write_text("#!/bin/sh\n"
+                        "if [ \"$1\" = \"--version\" ] || [ \"$2\" = \"-target\" ]; then\n"
+                        "  :\n"
+                        "fi\n"
+                        "prev=\"\"\n"
+                        "for a in \"$@\"; do\n"
+                        "  if [ \"$prev\" = \"-o\" ]; then printf 'stub-payload' > \"$a\"; chmod +x \"$a\"; fi\n"
+                        "  prev=\"$a\"\n"
+                        "done\n"
+                        "echo \"stub-cc 1.0 (records the prefix, not just the program name)\"\n", encoding="utf-8")
+        stub.chmod(0o755)
+        kernel = self.write_kernel()
+        spec = f"{stub} cc -target x86_64-linux-musl"
+        built = run_tool("--out", str(self.out), "--kernel", str(kernel), "--cc", spec)
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual(spec, record["init"]["compiler"],
+                         "the record files the command that ran, prefix and all; a record naming only "
+                         "`/path/stubcc` would describe a program that cannot build a Linux payload alone")
+        self.assertIn("stub-cc 1.0", record["init"]["compiler_version"],
+                      "the version probe must be run with the same splitting, or it fails to find the program "
+                      "and the record quietly loses the toolchain line")
+
+        # A Windows QEMU or zig lives under a directory with a space *and* backslashes, so the splitter has
+        # to survive both. `shlex.split(..., posix=True)` — the obvious choice — eats `\P` as an escape and
+        # hands the caller a program named `Program Files`. A Linux file name may contain a backslash, so the
+        # fixture below is that shape rather than an imitation of it.
+        weird = self.root / "Program Files"
+        weird.mkdir()
+        spaced = weird / "stub\\cc"
+        shutil.copyfile(stub, spaced)
+        spaced.chmod(0o755)
+        third = run_tool("--out", str(self.root / "g3"), "--kernel", str(kernel),
+                         "--cc", f'\"{spaced}\" cc -target x86_64-linux-musl')
+        self.assertEqual(0, third.returncode, third.stdout + third.stderr)
+        third_record = json.loads((self.root / "g3" / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertIn("stub\\cc", third_record["init"]["compiler"],
+                      "the backslash in the program's own name survived the split; the posix-mode version of "
+                      "this line is a build that silently looks for a program named `Program Files`")
+
+        # And the refusal path: a prefix whose program does not exist is reported, not guessed around.
+        missing = run_tool("--out", str(self.root / "g2"), "--kernel", str(kernel),
+                           "--cc", "no-such-cc -target anything")
+        self.assertNotEqual(0, missing.returncode,
+                            "a compiler that is not there must end the build with a message, not with a "
+                            "half-written image whose payload came from somewhere else")
+
+    def test_a_kernel_this_host_did_not_install_says_so_in_the_record(self) -> None:
+        """`kernel.origin` is the sentence the window prints, so it may not be a constant.
+
+        It used to be unconditional — "the host distribution's Linux kernel" — which was true of every image
+        this tool ever built until a CI job on Windows downloaded one. Overriding it is the caller's job, and
+        the default is kept, because a Linux build that says nothing still means the host's own kernel and the
+        reader's `OriginOf` prefers whatever the builder wrote.
+        """
+        kernel = self.write_kernel()
+        default = run_tool("--out", str(self.out), "--kernel", str(kernel))
+        self.assertEqual(0, default.returncode, default.stdout + default.stderr)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual("the host distribution's Linux kernel, copied into build/guest by "
+                         "tools/guest_image.py; not committed, not built by PC5, and not PS5 material",
+                         record["kernel"]["origin"],
+                         "the default sentence is what the hosted evidence and three documents quote; changing "
+                         "it silently would make those quotations wrong rather than the code")
+
+        override = ("Alpine netboot vmlinuz-virt, downloaded by the CI job, sha256 " + ("0" * 64)
+                    + "; not committed, not built by PC5, and not PS5 material")
+        provisioned = run_tool("--out", str(self.root / "g2"), "--kernel", str(kernel),
+                               "--kernel-origin", override)
+        self.assertEqual(0, provisioned.returncode, provisioned.stdout + provisioned.stderr)
+        other = json.loads((self.root / "g2" / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual(override, other["kernel"]["origin"],
+                         "the override arrives verbatim: PC5 prints this sentence as the guest kernel's "
+                         "provenance, so a paraphrase here is a false statement in a window there")
+
+    def test_host_identity_names_the_instrument_that_produced_it(self) -> None:
+        """`uname(1)` is not portable, and the fallback must not pretend to be it."""
+        import importlib
+        import shutil as _shutil
+        guest_image = importlib.import_module("guest_image")
+        value, source = guest_image.host_identity()
+        self.assertTrue(value.strip(), "an empty host string is a field that reads as a measurement")
+        if _shutil.which("uname"):
+            self.assertEqual("uname(1)", source)
+            self.assertIn(" ".join(subprocess.run(["uname", "-s", "-r", "-m"], capture_output=True,
+                                                  text=True, check=False).stdout.split()), value)
+        else:
+            self.assertIn("platform.uname()", source)
+        kernel = self.write_kernel()
+        built = run_tool("--out", str(self.out), "--kernel", str(kernel))
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual(source, record["host"]["uname_source"],
+                         "the record must agree with the function about which instrument spoke")
+
+    def test_the_builder_assumes_no_unix_only_call_outside_a_guard(self) -> None:
+        """Shape, not behaviour: this tool now runs on a host with no `os.getuid` and no `uname`.
+
+        A `FileNotFoundError` from `uname` and an `AttributeError` from `os.getuid()` are the two ways a
+        portability assumption shows up — not as a wrong verdict but as a crash that replaces one. Both are
+        pinned textually because the sandbox that runs this gate has no Windows to crash on.
+        """
+        source = TOOL.read_text(encoding="utf-8")
+        self.assertNotIn("os.getuid()", source,
+                         "bare `os.getuid()` raises AttributeError where there is no getuid, and the call it "
+                         "sat in was building an error message: the crash hid the refusal it was explaining")
+        self.assertIn("getattr(os, 'getuid', lambda: -1)()", source)
+        self.assertIn('if shutil.which("uname")', source,
+                      "`uname` must be asked for, not assumed; `check=False` does not cover a program that "
+                      "does not exist")
+        self.assertIn("def compiler_command", source,
+                      "one splitter, two call sites — the compile and the probe")
+
 if __name__ == "__main__":
     unittest.main()

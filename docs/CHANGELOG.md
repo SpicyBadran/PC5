@@ -607,6 +607,26 @@ commit id is quoted for them because the commit that files them is the first thi
 - `tools/completion.py` — `tag_facts()` and `publication_facts()`: release state is now
   *derived* from the filed CI record and the tag store, with `unknown` when neither speaks
   (closes debt D-6).
+- `tools/guest_image.py` — three things that make the builder usable on a host that is not the one whose
+  kernel it was told to copy: `--cc` is split by `compiler_command()` (non-POSIX `shlex`, so backslashes in a
+  Windows path survive and `--cc "zig cc -target x86_64-linux-musl"` is one command rather than a program plus
+  arguments the operating system never hears about), `--kernel-origin` replaces `kernel.origin` verbatim for the
+  case where the kernel was downloaded instead of found in `/boot`, and `host_identity()` falls back to
+  `platform.uname()` *labelled as such* when the host has no `uname(1)`. `os.getuid` is reached through
+  `getattr` inside the unreadable-kernel refusal, and `init.compiler` records the command line that produced the
+  payload. Four new gates in `tests/test_guest_image.py` (12 cases → 16), one of which pins the default origin
+  sentence byte for byte because three documents quote it.
+- `.github/workflows/windows-app.yml` — a fifth job, **`app-guest-boot`**, which is the repository's only answer
+  in waiting to the question RUN 29 left open: does `PC5.exe` itself start a guest, observe its completion line,
+  hold the session and stop it? It depends on `app-windows`, re-derives `PC5.exe`'s SHA-256 from the downloaded
+  artifact and refuses unless that digest appears in the packaging job's own `app-hashes.txt`, provisions QEMU /
+  a third-party Alpine netboot kernel / a cross-compiler (refusing, not skipping, when any one of the three is
+  unavailable), builds the guest image with `tools/guest_image.py --kernel-origin`, and then runs the shipped
+  launcher **three times** — the negative control on the shipped `test-backend`, the negative control on a builder
+  record whose `kernel.kind` names PS5 material, and the positive run — before judging its own verdict out of
+  each run's `pc5.log`, its serial file and its `PC5_HOME/reports` JSON. `on.push.paths` and
+  `on.pull_request.paths` gained `tools/guest_image.py` and `tools/guest_init.c`, because the job runs both and a
+  change to either must be able to redden it. It has never run; nothing it will report is claimed here.
 
 ### Changed
 
@@ -901,9 +921,30 @@ commit id is quoted for them because the commit that files them is the first thi
   `Microsoft.Component.MSBuild`. Every finding is emitted as a workflow command, `if: always()` keeps it running
   after a red build, and nothing it does can fail the job. `docs/engineering/WINDOWS_VALIDATION.md` gains the
   reading rule; `EXP-U` records why a guess was not attempted.
+- **`test_the_windows_job_cannot_be_erased_by_the_portable_one` now checks the jobs downstream of the measurement
+  instead of banning them.** Its last assertion was `assertEqual(downstream, [])` — nothing may depend on
+  `app-windows` — which was the right shape when the graph had no consumers and the wrong shape the moment one
+  existed: the reason behind it (`a2a20c8`, a red job elsewhere leaving the Windows half `skipped`) is a reason a
+  consumer must not be able to *inherit silence*, not a reason to forbid consumption. `app-guest-boot` is allowed
+  exactly as far as that reason reaches, and the gate enforces the two things it needs: a job-level `if: always()`
+  read from the four-space `if:` line (not a step-level one, which is what a lazy parse would have matched), and a
+  step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
 
+- **One of the two defects the previous cycle's review reported was the review's own.** The audit of `44c7d72`
+  claimed the bot's commit had filed `docs/evidence/real-guest/44c7d7237/` "with every member file and no
+  `bundle.json`". The commit was fine: `git ls-tree -r origin/arena/5e36f38b-pc5 -- <dir>` listed
+  `bundle.json` beside 20 members, and the *working tree* was simply still at `44c7d72`, which is not the same
+  thing and should not have been reported as one. After `git merge --ff-only`,
+  `tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/44c7d7237` exited 0 with
+  `20 member(s), verdict e2_earned=True (11/11 criteria met)`. The lesson is written where it can bite again: read
+  the ref before judging the commit.
+  The second finding was real and is fixed in the same commit: `windows-app.yml`'s "this job did not prove" block
+  still described the pre-`70ef65e` composition ("the emulator backend is not wired into the shipped application's
+  lifecycle yet") and did not name the one fact that makes the whole block true — no job anywhere passes
+  `--guest-boot`. It now names both, and says that the emulator path is built and unit-tested on Windows but never
+  executed there. `.gitignore` gained `.arena/`, whose absence is how 140 sandbox files entered a previous commit.
 
 - **The fix for the two red assertions did not compile, and its commit forgot a directory.** The runs at
   `b6d959b3c` printed `CS1501: No overload for method 'Null' takes 2 arguments`: the newly added

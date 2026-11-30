@@ -40,7 +40,9 @@ import gzip
 import hashlib
 import json
 import os
+import platform
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -217,11 +219,27 @@ def marker_collisions(payload: bytes, marker: str) -> "list[str]":
             if needle in found and found != needle and not found.startswith(completion_shape)]
 
 
+def compiler_command(spec: str) -> "list[str]":
+    """The compiler as a list, because on a host with no native Linux toolchain it is a *prefix*.
+
+    `--cc gcc` is the case this tool was written for. `--cc "zig cc -target x86_64-linux-musl"` is the
+    same case on a Windows runner, where there is no `gcc` that emits a Linux ELF and zig is one
+    self-contained download away. Splitting once, here, keeps the two call sites below from disagreeing
+    about what the compiler's name is — and the record files the split list, so what a reader checks is
+    what actually ran.
+    """
+    # Not POSIX mode: a Windows path is full of backslashes, and POSIX `shlex` would consume them as
+    # escapes and hand the compiler a mangled program name. Quotes are stripped by hand instead, which is
+    # all the quoting a compiler prefix needs.
+    return [part.strip('"') for part in shlex.split(spec, posix=False)]
+
+
 def build_init(nonce: str, out_dir: Path, compiler: str) -> Path:
     """Compile `tools/guest_init.c` with the nonce baked in, and record the exact command."""
     binary = out_dir / "init"
     command = [
-        compiler, "-O2", "-static", f"-DPC5_GUEST_NONCE=\"{nonce}\"", "-o", str(binary), str(SOURCE),
+        *compiler_command(compiler), "-O2", "-static", f"-DPC5_GUEST_NONCE=\"{nonce}\"",
+        "-o", str(binary), str(SOURCE),
     ]
     log("compiling the guest payload: " + " ".join(command))
     result = subprocess.run(command, capture_output=True, text=True)
@@ -333,7 +351,7 @@ def find_kernel(explicit: str | None) -> Path | None:
         if os.access(candidate, os.R_OK):
             return candidate
     if candidates:
-        fail(f"every kernel in /boot is unreadable to uid {os.getuid()}: "
+        fail(f"every kernel in /boot is unreadable to uid {getattr(os, 'getuid', lambda: -1)()}: "
              + ", ".join(c.name for c in candidates[:4])
              + "; copy one with sudo and pass it to --kernel (the CI job does exactly this)", EXIT_UNREADABLE)
     return None
@@ -367,6 +385,24 @@ def kernel_version(path: Path) -> "str | None":
         if re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+[\w.+~-]{0,32}", value):
             return value.decode("ascii", "replace")
     return None
+
+
+def host_identity() -> "tuple[str, str]":
+    """`uname -s -r -m`, or the nearest honest equivalent — and which one was used.
+
+    `uname(1)` is a Unix binary, and this tool now builds images on a Windows runner too. The fallback is
+    `platform.uname()`, which reports the *Windows* version rather than anything a guest would say, so the
+    record carries which of the two produced the string: a reader comparing two builds must know that one
+    host description came from the kernel and the other from a Win32 API call. Silently synthesising the
+    missing one and labelling it the same is how a provenance field becomes decoration.
+    """
+    if shutil.which("uname"):
+        result = subprocess.run(["uname", "-s", "-r", "-m"], capture_output=True, text=True, check=False)
+        words = " ".join(result.stdout.split())
+        if words:
+            return words, "uname(1)"
+    info = platform.uname()
+    return f"{info.system} {info.release} {info.machine}", "platform.uname() (no uname(1) on this host)"
 
 
 def host_boot_id() -> str:
@@ -503,7 +539,11 @@ def build(args: argparse.Namespace) -> int:
             "version_source": identity[1],
             "version_from": str(kernel),
             "kind": "GenericGuest",
-            "origin": (
+            # The sentence this record's `Origin` becomes, and the one the window's claim line and the backend's
+            # status detail print. It used to be unconditional, which was true while the only kernel was the
+            # host's; a kernel this job downloaded would have been described as the distribution's, and a
+            # provenance field that is wrong is worse than one that is missing.
+            "origin": args.kernel_origin or (
                 "the host distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not "
                 "committed, not built by PC5, and not PS5 material"
             ),
@@ -519,14 +559,17 @@ def build(args: argparse.Namespace) -> int:
             "source_sha256": sha256_file(SOURCE),
             "binary_sha256": sha256_file(init_binary),
             "binary_bytes": init_binary.stat().st_size,
-            "compiler_version": subprocess.run(
-                [args.cc, "--version"], capture_output=True, text=True, check=False
-            ).stdout.splitlines()[0] if shutil.which(args.cc) else "unavailable",
+            "compiler": " ".join(compiler_command(args.cc)),
+            "compiler_version": (
+                subprocess.run(compiler_command(args.cc) + ["--version"], capture_output=True, text=True,
+                               check=False).stdout.splitlines()[0]
+                if shutil.which(compiler_command(args.cc)[0]) else "unavailable"
+            ),
         },
         "host": {
             "boot_id": host_boot_id(),
-            "uname": " ".join(subprocess.run(["uname", "-s", "-r", "-m"], capture_output=True, text=True,
-                                             check=False).stdout.split()),
+            "uname": host_identity()[0],
+            "uname_source": host_identity()[1],
         },
         "qemu": {
             # The shape the C# backend builds by default, spelled out here so a reader can compare the two
@@ -622,7 +665,7 @@ def self_test(args: argparse.Namespace) -> int:
 
     # the nonce has to reach the *binary*, not only the record: that is the whole marker-provenance argument
     compiled = None
-    if shutil.which(args.cc) and SOURCE.is_file():
+    if shutil.which(compiler_command(args.cc)[0]) and SOURCE.is_file():
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -699,7 +742,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=str(GUEST_DIR))
     parser.add_argument("--kernel", default=None, help="path to a distribution kernel (bzImage or ELF)")
     parser.add_argument("--nonce", default=None, help="16-hex run nonce; generated when omitted")
-    parser.add_argument("--cc", default=os.environ.get("CC", "gcc"))
+    parser.add_argument("--cc", default=os.environ.get("CC", "gcc"),
+                        help="the compiler command; may be a prefix, e.g. \"zig cc -target …\"")
+    parser.add_argument("--kernel-origin", default=None,
+                        help="replace the record's kernel.origin sentence, for a kernel that this host did "
+                             "not have installed (a CI job that downloaded one must say so)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--build", action="store_true", help="the default action")
     mode.add_argument("--check", action="store_true", help="verify a previously built image against its record")

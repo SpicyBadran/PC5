@@ -2040,4 +2040,49 @@ cycle that was wrong.
    LFS batch API answers `Object does not exist on the server` for the pointer in the tree, with and without a
    credential, so the analysis resumes where the payload lives and not here.
 
+## Entry 55 — the builder learned to run where the kernel is not its own, and the Windows job that would use it was written: `fbe77c7`, and `app-guest-boot` before its first run
+
+**Why this entry is in a launch-evidence file at all.** `fbe77c7` corrected what the Windows job says it did not
+prove, and the correction named the real limit: no job in this repository passes `--guest-boot`, and the emulator
+backend is built and unit-tested on Windows but never executed there. That sentence is only survivable if some job
+can go and execute it, which needs two things this repository did not have — a builder that runs on a Windows host,
+and a job that provisions an emulator.
+
+**The builder half is measured here, because it can be.** `tools/guest_image.py` had four Linux-only assumptions:
+`$env:CC` on Windows is `zig cc -target x86_64-linux-musl` and `subprocess` would treat the whole string as a
+program name; `uname(1)` does not exist; the unreadable-kernel refusal called `os.getuid`, which is not a Windows
+call at all; and `kernel.origin` asserted "the host distribution's Linux kernel" about a kernel the job had just
+downloaded. The four fixes are `compiler_command()` (one splitter, used by the compile, the `--version` probe and
+`init.compiler`; `shlex` with `posix=False`, because POSIX mode eats the backslashes of a Windows path),
+`host_identity()`, a `getattr(os, "getuid", …)` guard, and `--kernel-origin`. The default origin sentence is
+unchanged and pinned byte-for-byte by a new gate, because §6 of `docs/research/PS5_SYSTEM_SOFTWARE_MAP.md`, this
+file and the window's own `OriginOf` all quote it. `tests/test_guest_image.py` went from 12 cases to 16 and reports
+`Ran 16 tests OK`; `record.json`'s gate entry for it was recomputed by the same regex its own understatement gate
+uses, and that gate passes.
+
+**The job half is not measured, and says so in its own text.** `.github/workflows/windows-app.yml` gains
+`app-guest-boot`: it depends on `app-windows` with `if: always()`, re-derives `SHA-256(PC5.exe)` from the
+downloaded artifact and refuses unless that digest is in the packaging job's own `app-hashes.txt`, provisions QEMU,
+an Alpine netboot kernel and a cross-compiler — each step ending the job with a named reason rather than skipping —
+builds the image with `--kernel-origin`, re-checks it with the builder's own `--check`, and runs the shipped
+launcher three times: `test-backend` (which must refuse `--guest-boot`), a builder record whose `kernel.kind` names
+PS5 material (which `GuestImageRecordReader` must refuse before an emulator is named), and the real run. Every
+judgement is read out of files — each run's own `pc5.log`, `logs/guest-serial.log`, `reports/guest-session-*.json`
+— because `GuestBootRun` writes its verdict through `FileLog` and `PC5.exe` is a `WinExe`. `on.push.paths` and
+`on.pull_request.paths` gained `tools/guest_image.py` and `tools/guest_init.c` so a builder change can redden it,
+and `test_the_windows_job_cannot_be_erased_by_the_portable_one` was rewritten to *check* a consumer of the
+measurement job (`always()` at job level, and a step that reads `needs.app-windows.result`) instead of forbidding
+one.
+
+**Two errors this step caught before a runner had to.** The first was this file's own note claiming `--guest-boot`
+takes `--guest-serial`, `--guest-out`, `--guest-hold` and `--guest-timeout` and prints "after stop: no surviving
+processes" to stdout: none of that exists — `GuestBootRun.Argument` is one flag and the hold is
+`PC5_GUEST_HOLD_SECONDS` — and the draft was rewritten against the 169-line source. The second was a real PowerShell
+parse error in the draft (`"$art: …"` inside double quotes reads as a scoped variable), caught by
+`test_pc5_app_structure`'s existing colon-interpolation gate on its first use against code nobody had compiled.
+
+**What did not move.** `app-guest-boot` has never run, so nothing it will print is claimed here; no `record.json`
+run entry was added or edited, and this file's `windows_guest_boot` measurement is left as the measurement of the
+run that filed it. `make check` reports `Ran 1625 tests … OK (skipped=141)` — 1621 plus the four builder gates —
+and every hosted head at `fbe77c7` is still being read.
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

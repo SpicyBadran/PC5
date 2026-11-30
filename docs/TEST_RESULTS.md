@@ -6557,3 +6557,71 @@ accident, and only the first is filed as a verdict.
 `E2` is the harness's at `c01ef9e`, re-derivable from four filed bundles; `E3` is unreached; the application stays
 `application-builds (E1)`. Both failures this section describes are about the record — a message argument and a path
 list — and neither touches what the product does.
+
+## 81. One of the two defects the last review reported was the review's own, and the other was a sentence about a backend that had already been wired up: `46397580560` / `46397162158` at `44c7d7237`, and the Windows guest job filed to answer what is left
+
+**Local, first, because both halves of this section are about the difference between a tree and a ref.**
+`timeout 1400 make check` at the finished tree: `Ran 1625 tests in 128.355s` → `OK (skipped=141)`, then
+`DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) resolve across 11
+documents`, `PRESENTATION OK`, `BRAND OK`, `audit: OK`, `PSM conformance: 261/261`. 1625 is 1621 plus the four
+gates this cycle added to `tests/test_guest_image.py`, and the whole suite has now run twice over this workflow
+file's fifth job, which it can read and no host can execute.
+
+**"The commit forgot a directory" was false, and the way it was false is the finding.** The review of `44c7d72`
+reported that the bot's bundle had been committed "with every member file and no `bundle.json`". It was read off
+the *working tree*, which was still at `44c7d72` and had never received the bot's commit. `git ls-tree -r
+origin/arena/5e36f38b-pc5 -- docs/evidence/real-guest/44c7d7237` listed `bundle.json` beside twenty members from
+the start. After `git merge --ff-only` the same command in the tree, and
+`python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/44c7d7237`
+→ `verified … 20 member(s), verdict e2_earned=True (11/11 criteria met), run 46397580560 at 44c7d7237 on push`,
+exit 0. Seven bundles sit there now — `3e71258ab 44c7d7237 704f3defc 70ef65eab 937d48b3d b6d959b3c fbe77c70d` —
+and the seventh arrived while this section was being written: `fbe77c70d` was filed by run `46413541238`, and the
+push of the commit you are reading was *rejected* by it, which is the same lesson as the first paragraph wearing a
+different hat — the remote had a directory the local tree did not, and the tree was the thing that was behind. The
+launch README's tally gate recomputes the count from `docs/evidence/real-guest/*/bundle.json` instead of restating
+it, so nothing in the documents needed repairing for the seventh, and every bundle verifies.
+
+**The second finding was real, and smaller than the fix.** `windows-app.yml` closed with a "did not prove" block
+whose first four lines were written before `70ef65e` wired `EmulatorGuestBackend` into the shipped composition: it
+called the backend "not wired into the shipped application's lifecycle yet" and asked for "a Linux image", while
+the true limit was that no job anywhere passes `--guest-boot` and that the emulator path is built and unit-tested
+on Windows but never executed there. Two stale lines became four honest ones, and `.gitignore` gained `.arena/` —
+the absence behind 140 sandbox files in a previous commit. `fbe77c7`.
+
+**Then the portability step, because "the image has to be built on the Windows host" is only a plan if something
+can build it.** `tools/guest_image.py` had four Linux-only assumptions and each was separately fatal on a Windows
+runner: `"gcc"` came from `$env:CC` and Windows splits `zig cc -target x86_64-linux-musl` into a program named
+`zig cc -target …`; `uname -a` does not exist; `/boot` is unreadable but `os.getuid` does not exist at all; and
+`kernel.origin` asserted "the host distribution's Linux kernel" about a kernel that had just been downloaded. So
+`compiler_command()` now splits once (with `posix=False`, because POSIX `shlex` eats the backslashes of a Windows
+path — a case the new gate writes into the record and reads back), `host_identity()` prefers `uname(1)` and falls
+back to `platform.uname()` *with the instrument named in the field*, `os.getuid` is reached through `getattr`, and
+`--kernel-origin` replaces the provenance sentence while the default stays byte-identical — pinned, because the
+system-software map, the launch README and the window's own `OriginOf` quote it. `Ran 16 tests OK` for that module
+alone.
+
+**What this cycle actually filed is a job, and the job's first run is the experiment.** `app-guest-boot` depends
+on `app-windows` with `if: always()`, re-derives `SHA-256(PC5.exe)` from the downloaded artifact and refuses unless
+that digest appears in the packaging job's own `app-hashes.txt`, provisions QEMU, an Alpine netboot `vmlinuz-virt`
+and a cross-compiler (each step ends the job with a named reason rather than skipping), builds the image with
+`--kernel-origin`, re-checks it with the builder's own `--check`, and runs the shipped launcher three times: the
+negative control on `test-backend`, the negative control on a record whose `kernel.kind` names PS5 material, and
+the positive. Every one of those runs is judged from files — `pc5.log`, the serial log, the reports JSON — and not
+from a narration.
+
+**Writing it caught two errors before it caught a bug, and both are worth keeping in the record.** The first was
+mine and is the same mistake RUN 29 made: `--guest-boot` was described in this file's notes as taking
+`--guest-serial`, `--guest-out`, `--guest-hold` and `--guest-timeout`, and as reporting "after stop: no surviving
+processes" to stdout. `app/src/PC5.App/Diagnostics/GuestBootRun.cs` is 169 lines and defines exactly **one**
+argument, a hold controlled by `PC5_GUEST_HOLD_SECONDS`, a serial file at `Pc5Paths.Root()/logs/guest-serial.log`
+and a verdict written to the **log** because `PC5.exe` is a `WinExe`. The draft was rewritten against the source.
+The second was caught by a gate that already existed: `test_pc5_app_structure`'s check that no PowerShell string
+interpolates `$name:` refused the draft's `"$art: the packaging job's layout changed"` — a real parse error, on a
+host that would have had no way to explain it.
+
+**What this section does not claim.** `app-guest-boot` has never run; its verdict is unknown, and a job that has
+only been read is not a job that has been measured. No ceiling moved: `PC5.exe` stays at
+`application-builds (E1)`, `E2` is the harness's at `c01ef9e` and re-derivable from the six filed bundles, `E3` is
+unreached, and the launch record's own `windows_guest_boot` line stays untouched because it is a measurement of the
+run that filed it. `make check` says nothing about whether the new job works — its gates read the workflow's text,
+and the workflow's text is exactly what a runner is needed to execute.

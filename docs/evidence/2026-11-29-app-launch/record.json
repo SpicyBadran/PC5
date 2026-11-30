@@ -2376,23 +2376,27 @@
     },
     {
       "gate": "tests/test_guest_image.py::GuestImageTests",
-      "cases": 12,
+      "cases": 16,
       "case_names": [
         "test_a_build_end_to_end_records_the_bytes_it_actually_wrapped",
+        "test_a_compiler_named_as_a_prefix_is_split_once_and_recorded_whole",
         "test_a_flavour_kernel_name_is_named_by_the_module_tree_holding_the_same_bytes",
         "test_a_host_with_no_kernel_at_all_is_not_tested_rather_than_failed",
         "test_a_kernel_that_cannot_be_read_is_not_reported_as_absent",
+        "test_a_kernel_this_host_did_not_install_says_so_in_the_record",
         "test_a_kernel_whose_header_lacks_the_field_falls_back_to_a_named_source",
         "test_a_payload_that_could_fake_completion_is_refused_before_the_archive_is_written",
         "test_check_notices_a_kernel_that_changed_after_the_record_was_written",
+        "test_host_identity_names_the_instrument_that_produced_it",
         "test_print_env_passes_a_digest_through_untouched_and_paths_as_absolute",
         "test_the_archive_is_read_by_an_implementation_this_file_did_not_write",
+        "test_the_builder_assumes_no_unix_only_call_outside_a_guard",
         "test_the_collision_rule_judges_the_artifact_and_not_a_naming_style",
         "test_the_compiled_payload_carries_the_nonce_and_two_separate_lines",
         "test_the_tools_self_test_exercises_the_format_it_writes"
       ],
       "host": "python3 + gcc, no emulator, no kernel in /boot — a fake bzImage is the fixture",
-      "verdict": "the builder's refusals, pinned after the first hosted run showed that a refusal and a crash read the same from outside. Exit 4 for a kernel that exists but cannot be read, with its mode, its uid and the remedy in the message and the word `Traceback` absent from it; exit 3 and no output directory at all for a host with no kernel; `--check` noticing a kernel that changed after its record was written; `--print-env` passing the digest, nonce and append string through byte-for-byte while absolutising only the four path keys; a build whose version string is *equal* to the header's and contains no NUL, because a reader that swallows the padding after the version field records a string the guest's serial log can never contain; the same builder falling back to the file name with `version_source: \"filename\"` and `version_from` naming the file a reviewer can look at; and the payload compiled from `tools/guest_init.c` carrying its nonce in the binary, printing its two lines as two lines, and still running when the test kills it. Two of the eight were written by breaking the tool on purpose — the NUL case and the fallback case — which is the only way a fixture over a format reader finds out whether it reads the format or reads its own fixture; and the case that reads the archive by the format rather than by the tool — thirteen field names spelled out a second time inside the test, a walk that must consume the file to the last byte, `init` at 0o100755, `dev/console` at 0o20666 with its numbers split across rdevmajor and rdevminor, and busybox listing the members where the host has it. It was added because twelve fields passed every check this repository owned and booted nothing for four hosted runs, and it is proven to bite by putting twelve back, which turns it red with `bad cpio magic at byte 104`"
+      "verdict": "the builder's refusals, pinned after the first hosted run showed that a refusal and a crash read the same from outside. Exit 4 for a kernel that exists but cannot be read, with its mode, its uid and the remedy in the message and the word `Traceback` absent from it; exit 3 and no output directory at all for a host with no kernel; `--check` noticing a kernel that changed after its record was written; `--print-env` passing the digest, nonce and append string through byte-for-byte while absolutising only the four path keys; a build whose version string is *equal* to the header's and contains no NUL, because a reader that swallows the padding after the version field records a string the guest's serial log can never contain; the same builder falling back to the file name with `version_source: \"filename\"` and `version_from` naming the file a reviewer can look at; and the payload compiled from `tools/guest_init.c` carrying its nonce in the binary, printing its two lines as two lines, and still running when the test kills it. Two of the eight were written by breaking the tool on purpose — the NUL case and the fallback case — which is the only way a fixture over a format reader finds out whether it reads the format or reads its own fixture; and the case that reads the archive by the format rather than by the tool — thirteen field names spelled out a second time inside the test, a walk that must consume the file to the last byte, `init` at 0o100755, `dev/console` at 0o20666 with its numbers split across rdevmajor and rdevminor, and busybox listing the members where the host has it. It was added because twelve fields passed every check this repository owned and booted nothing for four hosted runs, and it is proven to bite by putting twelve back, which turns it red with `bad cpio magic at byte 104`. Four more at the Phase-3 portability step, when the same tool learned to build on a host with no gcc and no `uname`: a compiler named as a command prefix (`zig cc -target …`) must be split once at both call sites, a kernel the host did not install must say where it came from instead of inheriting the sentence about the distribution's own, `host_identity` must label which instrument spoke, and the unix-only calls are pinned absent because a crash on a foreign host replaces a verdict rather than changing it"
     }
   ],
   "not_proven": [

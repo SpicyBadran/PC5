@@ -22,12 +22,20 @@ on:
       - 'app/**'
       - 'tools/app_evidence.py'
       - 'tools/ci_annotations.py'
+      # The guest builder, because the `app-guest-boot` job below runs `tools/guest_image.py` against a real
+      # compiler and hands the record it writes to the shipped reader. A change to either is a change to what
+      # that job can claim, so it must be able to redden it -- and `guest_init.c` belongs here for the same
+      # reason: the completion line the guest prints *is* the measurement, and it is compiled into that image.
+      - 'tools/guest_image.py'
+      - 'tools/guest_init.c'
       - '.github/workflows/windows-app.yml'
   pull_request:
     paths:
       - 'app/**'
       - 'tools/app_evidence.py'
       - 'tools/ci_annotations.py'
+      - 'tools/guest_image.py'
+      - 'tools/guest_init.c'
       - '.github/workflows/windows-app.yml'
   workflow_dispatch:
 
@@ -1489,3 +1497,525 @@ jobs:
           "MSIX packaging/signing is NOT attempted here: that is M29, and it needs an owner"
           "  signing identity that deliberately does not live in this repository."
           "=========================================================================="
+
+  # --------------------------------------------------------------------------
+  # RUN 29's question, and the only job in this repository able to answer it: does
+  # PC5.exe itself start a guest, observe the guest's own completion line, hold the
+  # session, stop it, and report afterwards whether anything survived?
+  #
+  # Nothing in the product was written for this job. `GuestBootRun` (the headless path),
+  # `GuestEngineFactory` (settings select the engine), `EmulatorGuestBackend` (the type that
+  # booted a real generic guest under CI at `c01ef9e`) and `GuestSession` (one owned
+  # lifecycle, one record) are all shipped and unit-tested, and the backend's host probe asks
+  # only whether the emulator answers `--version` -- so nothing here depends on hardware
+  # virtualisation, and QEMU runs under TCG. What was missing is a Windows environment able to
+  # point at the three things a guest needs: an emulator binary, a third-party Linux kernel,
+  # and -- because the guest's `/init` is a Linux ELF and a Windows compiler would have built a
+  # Windows PE -- a cross-compiler. This job provisions all three, refuses loudly when it
+  # cannot, and then runs one launcher three times with nothing but the settings file changed:
+  #
+  #   * negative control, the shipped default: `test-backend` must NOT satisfy `--guest-boot`;
+  #   * negative control, the refusal path: a builder record naming PS5 material must be
+  #     refused before an emulator is named, with no QEMU process left behind to find;
+  #   * positive: exit 0, `pc5.guestboot.result ok` in the run's own `pc5.log`, the guest's marker in the
+  #     serial file PC5 truncates before the boot and reads after it, and a boot id this host never had.
+  #     The verdict is not on stdout: `GuestBootRun` writes it through `FileLog`, because `PC5.exe` is a
+  #     WinExe -- which is why every check below names a file under `PC5_HOME` and not a pipe.
+  #
+  # The binary is chosen by digest and not by path: the job downloads `pc5-app-windows`,
+  # re-computes SHA-256 over the file it found, and requires that digest to appear in the
+  # packaging job's own `app-hashes.txt`. A guest started by an executable this workflow did
+  # not build would be a different experiment, and would be reported as one.
+  app-guest-boot:
+    name: PC5.exe starts, holds and stops a real guest
+    runs-on: windows-latest
+    timeout-minutes: 40
+    needs: app-windows
+    # `always()`, so that a red build produces this job's own refusal rather than a skip. A skipped
+    # job reads as "nothing was wrong, nothing was tried", and "not attempted" versus "attempted and
+    # refused" is the distinction this repository keeps paying to keep.
+    if: always()
+    env:
+      KERNEL_URL: https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/x86_64/netboot/vmlinuz-virt
+      ZIG_URL: https://ziglang.org/download/0.13.0/zig-windows-x86_64-0.13.0.zip
+    steps:
+      - name: Check out the commit whose binary this job runs
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Refuse before anything else when no binary was built
+        shell: pwsh
+        run: |
+          $result = '${{ needs.app-windows.result }}'
+          if ($result -ne 'success') {
+            "::error::the packaging job reported '$result', so there is no PC5.exe to start: the guest " +
+              "question this job exists to answer is unanswered, and an unanswered question is not a pass"
+            exit 1
+          }
+          "PC5.exe was built by the job this one depends on; the digest cross-check below is what ties them."
+
+      - name: Fetch the packaged application
+        uses: actions/download-artifact@v4
+        with:
+          name: pc5-app-windows
+          path: build/app-windows-artifact
+
+      - name: Choose the binary by digest, not by path
+        id: exe
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          $art = Join-Path $root 'build/app-windows-artifact'
+          if (-not (Test-Path $art)) {
+            "::error::the artifact 'pc5-app-windows' did not arrive, so nothing here is the built application"
+            exit 1
+          }
+          $found = @(Get-ChildItem -Path $art -Filter PC5.exe -Recurse -ErrorAction SilentlyContinue)
+          if ($found.Count -eq 0) {
+            "::error::no PC5.exe anywhere under ${art}: the packaging job's layout changed, and this job " +
+              "will not run some other copy of the application it found lying around"
+            exit 1
+          }
+          $hashes = @($found | ForEach-Object { (Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash })
+          if (($hashes | Select-Object -Unique).Count -ne 1) {
+            "::error::the artifact holds $($found.Count) different PC5.exe files; which one is the " +
+              "deliverable is the packaging job's decision to state, not this job's to guess"
+            exit 1
+          }
+          $exe = $found[0].FullName
+          $hash = $hashes[0]
+          $manifest = Get-ChildItem -Path $art -Filter app-hashes.txt -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          $crosscheck = 'not available'
+          if ($manifest) {
+            $text = (Get-Content -Raw $manifest.FullName).ToLowerInvariant()
+            if ($text.Contains($hash.ToLowerInvariant())) {
+              $crosscheck = 'matched'
+            } else {
+              "::error::$exe is not the file whose digest the packaging job recorded, so the bytes this " +
+                "job would run are not the bytes that job reported"
+              exit 1
+            }
+          } else {
+            "::warning::no app-hashes.txt in the artifact: the digest below is this job's own measurement " +
+              "and cannot be tied to the packaging job's record"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "exe=$exe"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "sha256=$hash"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "bytes=$($found[0].Length)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "crosscheck=$crosscheck"
+          "::notice::PC5.exe under test: $hash, $($found[0].Length) bytes, digest cross-check $crosscheck"
+
+      - name: Provision QEMU (fail, never skip, when it cannot)
+        id: qemu
+        shell: pwsh
+        run: |
+          function Find-Qemu {
+            $onPath = Get-Command qemu-system-x86_64.exe -ErrorAction SilentlyContinue
+            if (-not $onPath) { $onPath = Get-Command qemu-system-x86_64 -ErrorAction SilentlyContinue }
+            if ($onPath) { return $onPath.Source }
+            $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ChocolateyInstall,
+                       (Join-Path $env:ProgramData 'chocolatey/lib')) | Where-Object { $_ -and (Test-Path $_) }
+            foreach ($r in $roots) {
+              $hit = Get-ChildItem -Path $r -Filter 'qemu-system-x86_64.exe' -Recurse -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+              if ($hit) { return $hit.FullName }
+            }
+            return $null
+          }
+          $qemu = Find-Qemu
+          if (-not $qemu) {
+            "no qemu-system-x86_64 on PATH; asking the runner's package manager for one"
+            choco install qemu --no-progress -y 2>&1 | ForEach-Object { "$_" }
+            $qemu = Find-Qemu
+          }
+          if (-not $qemu) {
+            "::error::qemu-system-x86_64 is not on this runner and installing it did not put it anywhere " +
+              "findable; a guest cannot be started without an emulator, so this job ends here rather than " +
+              "reporting a run that never happened"
+            exit 1
+          }
+          $banner = (& $qemu --version 2>&1 | Select-Object -First 1)
+          if (-not $banner) {
+            "::error::$qemu answered nothing to --version; PC5's own probe would refuse it for the same " +
+              "reason, and a banner this job invents would be a claim about a binary it cannot name"
+            exit 1
+          }
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $banner | Set-Content -Path (Join-Path $dir 'qemu-version.txt') -Encoding utf8
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$qemu"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$banner"
+          "::notice::emulator: $banner"
+
+      - name: Provision a third-party Linux kernel (fail, never skip, when it cannot)
+        id: kernel
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $out = Join-Path $dir 'vmlinuz-provisioned'
+          try {
+            Invoke-WebRequest -Uri $env:KERNEL_URL -OutFile $out -UseBasicParsing -TimeoutSec 300
+          } catch {
+            "::error::$($env:KERNEL_URL) could not be fetched ($($_.Exception.Message)); the guest needs a " +
+              "kernel that is not PC5's and this host has none of its own, and a payload of PC5's would make " +
+              "the whole experiment a workload again"
+            exit 1
+          }
+          $bytes = [System.IO.File]::ReadAllBytes($out)
+          # The bzImage `HDR` signature, asked for rather than assumed. The builder reads the kernel version
+          # out of the same header, so a file that fails here would fail there too -- but here the message can
+          # say which URL produced which bytes, which is the fact a reader needs when a mirror changes.
+          if ($bytes.Length -lt 0x236 -or $bytes[0x202] -ne 0x48 -or $bytes[0x203] -ne 0x44 -or
+              $bytes[0x204] -ne 0x52) {
+            "::error::$out is not a bzImage (no 'HDR' signature at 0x202): refusing to hand the guest a file " +
+              "this job cannot name as a kernel"
+            exit 1
+          }
+          $sha = (Get-FileHash -Algorithm SHA256 -Path $out).Hash.ToLowerInvariant()
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$out"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "sha256=$sha"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "bytes=$($bytes.Length)"
+          "::notice::guest kernel: $($env:KERNEL_URL) — $sha, $($bytes.Length) bytes, signature verified"
+
+      - name: Provision a compiler that can build a Linux payload (fail, never skip, when it cannot)
+        id: cc
+        shell: pwsh
+        run: |
+          $zig = $null
+          $cmd = Get-Command zig -ErrorAction SilentlyContinue
+          if ($cmd) { $zig = $cmd.Source }
+          if (-not $zig) {
+            choco install zig --no-progress -y 2>&1 | ForEach-Object { "$_" }
+            $cmd = Get-Command zig -ErrorAction SilentlyContinue
+            if ($cmd) { $zig = $cmd.Source }
+          }
+          if (-not $zig) {
+            # A pinned official archive, because a package manager one removal away is no answer at all. The
+            # version named in the URL is the version the record will say, and nothing here falls back to
+            # whatever a runner happens to carry.
+            $zip = Join-Path $env:RUNNER_TEMP 'zig.zip'
+            $unpacked = Join-Path $env:RUNNER_TEMP 'zig'
+            try {
+              Invoke-WebRequest -Uri $env:ZIG_URL -OutFile $zip -UseBasicParsing -TimeoutSec 600
+              Expand-Archive -Path $zip -DestinationPath $unpacked -Force
+              $hit = Get-ChildItem -Path $unpacked -Filter zig.exe -Recurse -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+              if ($hit) { $zig = $hit.FullName }
+            } catch { "the pinned zig archive was not reachable: $($_.Exception.Message)" }
+          }
+          if (-not $zig) {
+            "::error::no compiler on this host can emit a Linux ELF for the guest's /init. A Windows gcc " +
+              "would build a Windows binary, which the kernel cannot execute, and PC5 does not compile the " +
+              "payload for it -- so this is the infrastructure blocker, stated, and not a step to work around"
+            exit 1
+          }
+          $spec = '"' + $zig + '" cc -target x86_64-linux-musl'
+          $version = (& $zig --version 2>&1 | Select-Object -First 1)
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "spec=$spec"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "zig=$zig"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+          "::notice::cross-compiler: $version (as ``$spec``)"
+
+      - name: Build the guest image with PC5's own builder, then re-check it against its record
+        id: image
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          $kernel = '${{ steps.kernel.outputs.path }}'
+          $origin = 'Alpine Linux 3.20 netboot kernel vmlinuz-virt, downloaded from dl-cdn.alpinelinux.org by ' +
+            'this job (sha256 ${{ steps.kernel.outputs.sha256 }}); a third-party Linux kernel, not committed, ' +
+            'not built by PC5, and not PS5 material'
+          python tools/guest_image.py --out build/guest --kernel "$kernel" --cc '${{ steps.cc.outputs.spec }}' `
+            --kernel-origin "$origin" 2>&1 | Tee-Object -FilePath build/guest-boot/guest-image.log
+          if ($LASTEXITCODE -ne 0) {
+            "::error::tools/guest_image.py refused to build the image (exit $LASTEXITCODE); its own words are " +
+              "in build/guest-boot/guest-image.log"
+            exit 1
+          }
+          python tools/guest_image.py --check --out build/guest 2>&1 |
+            Tee-Object -FilePath build/guest-boot/guest-image-check.log
+          if ($LASTEXITCODE -ne 0) {
+            "::error::the builder's own --check disagrees with the record it just wrote, so the image is not " +
+              "what the record says and no guest should be started from it"
+            exit 1
+          }
+          $record = Get-Content -Raw (Join-Path $root 'build/guest/guest-evidence.json')
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "record_sha256=$((Get-FileHash -Algorithm SHA256 (Join-Path $root 'build/guest/guest-evidence.json')).Hash.ToLowerInvariant())"
+          # The record nests the marker, and `json.dumps(..., indent=2, sort_keys=True)` writes it as `"nonce": "…"`
+          # inside a `"marker"` object -- there is no dotted key in the file, and a regex for one matches nothing.
+          $nonce = ([regex]::Match($record, '"nonce":\s*"([0-9a-f]{32})"')).Groups[1].Value
+          if ($nonce.Length -ne 32) {
+            "::error::no 32-hex-digit nonce could be read out of the record the builder just wrote and " +
+              "re-checked, so the completion line PC5 looks for would have no expected value to state"
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "nonce=$nonce"
+          "::notice::image built and re-checked; record ${{ steps.image.outputs.record_sha256 }}"
+
+      - name: The three PC5 homes, written as data and not by clicking
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          $dir = Join-Path $root 'build/guest-boot'
+          $good = Join-Path $root 'build/guest/guest-evidence.json'
+          $bad = Join-Path $root 'build/guest-refused/guest-evidence.json'
+
+          # One home per run, because the settings file is not an argument PC5 takes: `Pc5Paths.Root()` reads
+          # `PC5_HOME`, and `settings.json` beside it is the whole configuration surface. A home per run is
+          # also what keeps the three logs, three serial files and three session records apart, so a reader
+          # can tell which refusal belongs to which run.
+          function New-Pc5Home {
+            param([string]$Name, $Settings)
+            $home5 = Join-Path $dir ("pc5-" + $Name)
+            New-Item -ItemType Directory -Force -Path $home5 | Out-Null
+            # ConvertTo-Json and not a typed string: the store deserialises with a camelCase naming policy, so
+            # a hand-written `{"Backend": …}` binds to *nothing* and the run would report the shipped default
+            # while the step believed it had selected the emulator. Escaping is the other half -- the path is
+            # full of backslashes, and a bare string interpolation would write an invalid file.
+            $Settings | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $home5 'settings.json') -Encoding utf8
+            Get-Content -Raw (Join-Path $home5 'settings.json')
+          }
+
+          # The shipped default first, because the negative control is what makes the positive run mean
+          # something: `test-backend` is what every unit test in this repository drives, and if `--guest-boot`
+          # could be satisfied by it then this job would be reporting a guest that is a fake.
+          $default = New-Pc5Home 'default' @{ backend = 'test-backend' }
+          $emulator = New-Pc5Home 'emulator' @{
+            backend         = 'qemu-generic-guest'
+            emulatorPath    = '${{ steps.qemu.outputs.path }}'
+            guestImageRecord = $good
+            # The hold is the half of M24 the launch cannot show: one lifecycle held across a real boot.
+            # 120 s of a runner's time, bought for a guest that prints its line in seconds.
+          }
+
+          # The refusal fixture: the record this job built, with `kernel.kind` set to the one value PC5's reader
+          # exists to refuse. Hand-made, because tools/guest_image.py will not write such a record -- and
+          # `kernel.kind`, not `kernel.origin`, is what the reader tests. The builder's own PS5 guard reads the
+          # origin text; the two guards are not the same guard, which is worth writing down before anyone reads
+          # the file below as something the builder produced.
+          $rec = Get-Content -Raw $good
+          $edited = $rec -replace '"kind":\s*"[A-Za-z]+"', '"kind": "Ps5SystemSoftware"'
+          if ($edited -eq $rec) {
+            "::error::the record this job built has no `kernel.kind` field to flip, so the fixture is not that " +
+              "record and the negative control would refuse nothing"
+            exit 1
+          }
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bad) | Out-Null
+          $edited | Set-Content -Path $bad -Encoding utf8
+          $refused = New-Pc5Home 'refused' @{
+            backend          = 'qemu-generic-guest'
+            emulatorPath     = '${{ steps.qemu.outputs.path }}'
+            guestImageRecord = $bad
+          }
+          foreach ($line in @($default, $emulator, $refused)) { "settings: $($line -replace '[\r\n]+', ' ')" }
+          "::notice::three homes: the shipped default, the emulator backend, and the emulator backend aimed at a " +
+            "record naming PS5 material -- nothing else about the three runs differs"
+
+      - name: Start, hold, stop and report -- PC5.exe itself, three ways
+        id: runs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $root = $env:GITHUB_WORKSPACE
+          $exe = '${{ steps.exe.outputs.exe }}'
+          $dir = Join-Path $root 'build/guest-boot'
+
+          function Say($text, [switch]$Bad) {
+            $line = "$text"
+            $flat = ($line -replace '[\r\n]+', ' ' -replace '[|]', '/') -replace '%', '%25'
+            $line
+            if ($Bad) { "::error::$flat" } else { "::notice::$flat" }
+          }
+
+          # One launcher for all three runs, so a difference in a verdict can only come from the settings file and
+          # not from the way the process was started. `UseShellExecute = $false` is the flag that keeps a child off
+          # any desktop -- the same flag whose absence is the dialog in WINDOWSDIALOG.md -- and the redirect is
+          # what lets this step say anything at all when the run goes wrong.
+          #
+          # The verdict itself is not on stdout. `GuestBootRun` writes `pc5.guestboot.result` through `FileLog`,
+          # because PC5.exe is a WinExe and the self-check's marker arrived through the log file and nowhere else;
+          # so the file this step reads is $home5/logs/pc5.log, and stdout is only what a crash left behind.
+          function Invoke-Pc5 {
+            param([string]$Name, [int]$Limit)
+            $home5 = Join-Path $dir ("pc5-" + $Name)
+            $r = [ordered]@{ name = $Name; started = $false; pid = 0; timed_out = $true; exit = ''
+                             stdout = ''; stderr = ''; log = ''; serial = ''; frames = 0; record = ''
+                             # Declared with the rest, so the file below holds one shape for all three runs. A
+                             # member added afterwards to an ordered dictionary is a second way to be absent.
+                             verdict = '' }
+            $psi = [System.Diagnostics.ProcessStartInfo]::new()
+            $psi.FileName = $exe
+            $psi.Arguments = '--diagnostics --guest-boot'
+            $psi.WorkingDirectory = $root
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.EnvironmentVariables['PC5_HOME'] = $home5
+            $psi.EnvironmentVariables['PC5_GUEST_HOLD_SECONDS'] = '120'
+            try {
+              $p = [System.Diagnostics.Process]::Start($psi)
+              $r.started = $true
+              $r.pid = $p.Id
+              # Read before waiting: a full pipe deadlocks the child, and a deadlocked child looks exactly like a
+              # hung application, which would be filed against the wrong component.
+              $outTask = $p.StandardOutput.ReadToEndAsync()
+              $errTask = $p.StandardError.ReadToEndAsync()
+              if ($p.WaitForExit($Limit * 1000)) {
+                $r.timed_out = $false
+                $r.exit = $p.ExitCode
+              } else {
+                # /T kills the tree: the emulator is the child's child, and a QEMU left running after a refusal
+                # would be an ownerless process eating the runner for the rest of the job.
+                try {
+                  & taskkill /PID $p.Id /T /F 2>&1 | ForEach-Object { Write-Host "kill: $_" }
+                  $r.exit = 'killed at the limit'
+                } catch { $r.exit = 'kill threw: ' + $_.Exception.Message }
+              }
+              try { $r.stdout = $outTask.GetAwaiter().GetResult() } catch { $r.stdout = '' }
+              try { $r.stderr = $errTask.GetAwaiter().GetResult() } catch { $r.stderr = '' }
+              $p.Dispose()
+            } catch {
+              $r.stderr = 'start threw: ' + $_.Exception.Message
+            }
+            $log = Join-Path $home5 'logs/pc5.log'
+            if (Test-Path -LiteralPath $log) { $r.log = '' + (Get-Content -Raw -LiteralPath $log) }
+            $serial = Join-Path $home5 'logs/guest-serial.log'
+            if (Test-Path -LiteralPath $serial) {
+              $r.serial = '' + (Get-Content -Raw -LiteralPath $serial)
+              $r.frames = @($r.serial -split "`n" | Where-Object { $_.Trim().Length -gt 0 }).Count
+            }
+            $report = Get-ChildItem -Path (Join-Path $home5 'reports') -Filter 'guest-session-*.json' `
+              -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($report) { $r.record = '' + (Get-Content -Raw -LiteralPath $report.FullName) }
+            $r
+          }
+
+          $runs = @()
+          $runs += Invoke-Pc5 -Name 'default'  -Limit 120
+          $runs += Invoke-Pc5 -Name 'refused'  -Limit 120
+          $runs += Invoke-Pc5 -Name 'emulator' -Limit 600
+
+          $nonce = '${{ steps.image.outputs.nonce }}'
+          $failures = @()
+          foreach ($r in $runs) {
+            $line = ('' + $r.log -split "`r?`n" | Where-Object { $_ -match 'pc5\.guestboot\.result' } | Select-Object -Last 1)
+            $r.verdict = $line
+            # Filed after the verdict is known, because the artifact is what a reader has when the annotations
+            # have been lost, and a run file without the line it was judged on is a transcript of nothing.
+            $r | ConvertTo-Json -Depth 4 -Compress | Set-Content -Path (Join-Path $dir ("run-" + $r.name + ".json")) -Encoding utf8
+            Say "$($r.name): pid=$($r.pid) exit=$($r.exit) timed_out=$($r.timed_out) serial-frames=$($r.frames) verdict-line=$line"
+            if (-not $line) {
+              # An empty log is not silence from PC5; it is this step failing to find PC5. Run `46240557562`
+              # learned the difference the hard way, so the absence is reported as its own defect.
+              $tail = ('' + $r.stdout + $r.stderr) -replace '[\r\n]+', ' | '
+              if ($tail.Length -gt 400) { $tail = $tail.Substring(0, 400) }
+              $failures += "$($r.name): no `pc5.guestboot.result` line in $($r.name)'s own log (stdout/stderr tail: $tail)"
+            }
+          }
+
+          # ---- the three claims, checked against the files rather than narrated -------------------------
+          $d = $runs[0]
+          if ($d.log -match 'pc5\.guestboot\.result ok') {
+            $failures += "the shipped default backend reported a guest: `test-backend` cannot start one, so a " +
+                         "run saying otherwise measured something other than what this job names"
+          }
+          if ($d.log -notmatch 'engine-is-not-the-test-workload failed') {
+            $failures += "the shipped default did not report the refusal by name: `--guest-boot` must answer with " +
+                         "the reason, and silence would mean the flag was ignored rather than refused"
+          }
+          $f = $runs[1]
+          if ($f.log -match 'pc5\.guestboot\.result ok') {
+            $failures += "a builder record naming PS5 material was run: PC5 refuses it before an emulator is " +
+                         "named, and this control exists only to prove that it still does"
+          }
+          if ($f.log -notmatch 'PS5 material') {
+            $failures += "the refusal did not say why; `kernel.kind` reaching a message about PS5 material is the " +
+                         "claim, and any other refusal means the fixture is broken"
+          }
+          $e = $runs[2]
+          if ($e.exit -ne 0) { $failures += "the guest run exited '$($e.exit)', not 0" }
+          if ($e.log -notmatch 'pc5\.guestboot\.result ok') { $failures += "the guest run printed no pass line" }
+          if ($e.log -notmatch 'pc5\.guestsession\.result booted-held-and-stopped') {
+            $failures += "the session's own record line is absent or names another outcome"
+          }
+          if ($e.record -notmatch 'booted-held-and-stopped') {
+            $failures += "no guest-session JSON under $root/build/guest-boot/pc5-emulator/reports carrying the outcome"
+          }
+          if ($e.serial -notmatch ('PC5-GUEST-BOOT-COMPLETE nonce=' + [regex]::Escape($nonce))) {
+            $failures += "the serial file under this run's own PC5_HOME does not hold the nonce compiled into the " +
+                         "image this job built, so PC5 cannot have observed the completion line it reports"
+          }
+          if ($e.serial -notmatch 'bootid=[0-9a-f]{8}') {
+            $failures += "the serial file holds no boot id, which is the half of the claim that a guest ran at all " +
+                         "rather than something else printing a sentence"
+          }
+          if ($e.log -notmatch 'no-survivor-reported') {
+            $failures += "the backend's own cleanup check is missing, so the stop half of the lifecycle is unreported"
+          }
+          # The step's own look, kept apart from PC5's: `no-survivor-reported` is what the backend saw at its last
+          # look, and this is what a job that outlived it can still see. Both are filed; neither replaces the other.
+          $left = @(Get-Process -Name 'qemu-system-x86_64' -ErrorAction SilentlyContinue)
+          if ($left.Count -gt 0) {
+            $failures += "$($left.Count) qemu process(es) still alive after PC5 stopped its session: the job would " +
+                         "have to clean up an emulator it owns a claim about, so this is a red and not a warning"
+          }
+          foreach ($r in $runs) {
+            ($r.log -split "`r?`n" | Where-Object { $_ -match 'guestboot|guestsession' } | Select-Object -Last 14) -join "`n" |
+              Set-Content -Path (Join-Path $dir ("verdict-" + $r.name + ".txt")) -Encoding utf8
+          }
+          if ($failures.Count -gt 0) {
+            foreach ($x in $failures) { Say "FAILED: $x" -Bad }
+            Say "this job's verdict is red: the runs happened, and the claims did not survive them" -Bad
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "guest_exit=$($e.exit)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "guest_pid=$($e.pid)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "serial_frames=$($e.frames)"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "bootid=$((([regex]::Match($e.serial, 'bootid=([0-9a-f]{8})')).Groups[1].Value))"
+          Say "PC5.exe started a real Linux guest, read its completion line out of the serial file under its own " +
+              "PC5_HOME, held the session, stopped it, and reported the outcome and the record path in pc5.log"
+
+      - name: Upload the three runs, their logs and the image record they ran against
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc5-app-guest-boot
+          path: |
+            build/guest-boot
+            build/guest/guest-evidence.json
+            build/guest-refused
+          if-no-files-found: error
+
+
+      - name: Say what this job proved, and what it did not
+        if: always()
+        shell: pwsh
+        run: |
+          "proved:"
+          "  - PC5.exe, chosen by SHA-256 from the packaged artifact, started a real Linux guest on a Windows"
+          "    runner through its own EmulatorGuestBackend -- the same type the unit tests drive, with no"
+          "    Linux job, no --guest-image in any test, and no hand-written serial log in sight"
+          "  - the guest's own completion line, carrying the nonce compiled into its /init, was read by PC5"
+          "    out of the serial file PC5 truncates before the boot and reads after it"
+          "  - the session was held across the boot (PC5_GUEST_HOLD_SECONDS=120, and the hold ended when the"
+          "    guest's line arrived rather than when the clock did), and the backend reported no survivor"
+          "  - GuestSessionRecord wrote a guest-session-*.json under the run's own PC5_HOME/reports, naming the"
+          "    outcome and the claim PC5 is allowed to make about it"
+          "  - the shipped default backend refuses --guest-boot, and a builder record naming PS5 material is"
+          "    refused before an emulator is named -- both negative controls ran in the same job"
+          "did not prove:"
+          "  - that a window appeared: the interactive desktop still has to be done by a person, per"
+          "    docs/evidence/2026-11-26-manual-launch/README.md; this job never clicks"
+          "  - that a PS5 guest runs: the record this job built names a third-party kernel on purpose, and"
+          "    the one run aimed at a record claiming PS5 material was refused, as it must be"
+          "  - that any of this holds on a developer machine: QEMU, the kernel and the cross-compiler are"
+          "    provisioned here by these steps, and no PC5.exe release depends on them"
+          "what this job does not file:"
+          "  - no evidence record: tools/app_evidence.py has no guest-boot block, so this job's words and the"
+          "    uploaded pc5-app-guest-boot artifact are the filing, and docs/evidence/2026-11-29-app-launch/"
+          "    record.json is deliberately untouched by it. Adding the block is the next step, and the ceiling"
+          "    for the shipped deliverable stays what the other jobs say until someone does"

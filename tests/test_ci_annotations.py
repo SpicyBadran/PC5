@@ -450,6 +450,7 @@ class WiringTests(unittest.TestCase):
         # a check that quietly stops running. The job graph is three lines per job; this reads them.
         body = (REPO / ".github/workflows/windows-app.yml").read_text()
         needs = {}
+        job_if = {}
         current = None
         for line in body.splitlines():
             job = re.match(r"^  ([a-z][a-z0-9-]*):$", line)
@@ -457,6 +458,11 @@ class WiringTests(unittest.TestCase):
                 current = job.group(1)
                 needs.setdefault(current, [])
                 continue
+            # Only a job-level `if:` -- four spaces, next to `needs:` -- because every consumer's steps are
+            # full of step-level `if: always()` and a gate that read those would pass a job that skips.
+            guard = re.match(r"^    if:\s*(.*)$", line)
+            if guard and current is not None:
+                job_if.setdefault(current, guard.group(1).strip())
             edge = re.match(r"^\s+needs:\s*(.*)$", line)
             if edge and current is not None:
                 value = edge.group(1).strip()
@@ -472,9 +478,21 @@ class WiringTests(unittest.TestCase):
                                  f"{name} must not depend on a job whose verdict it is not allowed to "
                                  "inherit; if the ordering seems useful, say what it protects instead")
         downstream = [n for n, parents in needs.items() if "app-windows" in parents]
-        self.assertEqual(downstream, [],
-                         "nothing may sit downstream of the only job that can measure PC5.exe "
-                         f"(found: {downstream})")
+        # "Nothing may sit downstream of the only job that can measure `PC5.exe`" was the rule while the graph
+        # had no consumers of that measurement, and the reason behind it -- `a2a20c8`, where a red job elsewhere
+        # left the Windows half reporting `skipped` -- is not a reason to forbid consumers. It is a reason to
+        # require that a consumer cannot inherit the silence. So each one is checked, not banned:
+        self.assertEqual([n for n in downstream if n != "app-guest-boot"], [],
+                         f"an unexpected job gates on the measurement: {sorted(set(downstream) - {'app-guest-boot'})}")
+        for name in downstream:
+            self.assertIn("always()", job_if.get(name, ""),
+                          f"{name} depends on app-windows without a job-level `if: always()`, so a red "
+                          "build would leave it `skipped` -- and a job that never ran cannot tell 'no binary "
+                          "was built' from 'the binary refused to run', which is the distinction it exists to make")
+            tail = body[body.index("  " + name + ":"):]
+            self.assertIn("needs.app-windows.result", tail,
+                          f"{name} must read the verdict of the job it depends on and refuse on it, or its "
+                          "own step is running against a binary that may not exist")
         # The comment is the record of why, so a future editor cannot re-add the edge as cleanup.
         body = (REPO / ".github/workflows/windows-app.yml").read_text()
         i = body.index("  app-windows:")
