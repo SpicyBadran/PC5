@@ -2571,4 +2571,66 @@ hosted run is its first measurement, and either answer will be legible: a versio
 than the `filename` source the E2 bundles had to accept, and a continued refusal will carry the header window that
 says why. Phase 2 stays unstarted by decision, and no roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
+## Entry 64 — the kernel was on disk all along, readable at an offset the reader had wrong: `46491203211` and `46495407219`
+
+**What the two runs measured.** Attempt 9 (`46491203211`, job `142106345095`, head `3ac0977`) answered the question the
+diagnostics were added to ask: `fetched 10863616 bytes from the pinned URL, sha256
+be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e, before any identity test`, then
+`{"bytes": 10863616, "identity_source": "none", "kind": "unknown", "version": null}` with leading bytes
+`4d5a0000000000000000000000000000` — a payload that is an exact multiple of 512 bytes, that begins the way an x86 boot
+sector does, and that this repository's reader could not describe. Steps 1–7 were green for the third consecutive
+attempt, `Provision QEMU` among them: `QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) at
+C:\Program Files\qemu\qemu-system-x86_64.exe`, `choco returned 0`, one candidate refused for failing the banner test.
+Attempt 10 (`46495407219`, job `142121201006`; PR twin `46495395107`, job `142121235003`) carried my first fix —
+follow the pointer at `0x236` — and reported the same size and digest, `kind: bzImage` this time, and the same exit 3:
+the fix was wrong, and the job said so while quoting the 95 bytes that proved it.
+
+**The header, decoded against the kernel's own table.** The window the step files covers `0x1f1..0x24e`, which is the
+entire setup header: `setup_sects` = `0x1f` (31 sectors, an extended section of 15,872 bytes), `0x202` = `48647253`
+(`HdrS`), `0x206` = `0f02` (protocol 2.15), **`0x20e` = `0038` — the `kernel_version` pointer, `0x3800`, so the string
+lives at `0x3a00`** — `0x211` = `01` (`LOADED_HIGH`), and `0x236` = `3b00`, which is `xloadflags`, the field both the
+original docstring and my fix had mistaken for the version. Per
+[Documentation/arch/x86/boot.rst](https://github.com/torvalds/linux/blob/master/Documentation/arch/x86/boot.rst), the
+field is `0x20e/2`, its value is "less 0x200", and it "should be less than (0x200 * setup_sects)". Alpine's kernel was
+never unreadable; it was unreadable *by this reader*, at an offset sixty-eight times past the end of the window the
+scan reached. The document was walked to through the git trees API (`master` → `Documentation` → `arch` → `x86` →
+`boot.rst`, blob
+[dca3875a24351e5bebc1622ce3aaf7576e1bec77](https://github.com/torvalds/linux/blob/dca3875a24351e5bebc1622ce3aaf7576e1bec77))
+because the Contents API 404s on that repository and the raw host is unreachable from this sandbox — the reading had to
+come from a source, not from recollection, and the sentence is now quoted in the reader's own docstring.
+
+**The correction, and the third telling of the same mistake.** `tools/guest_image.py` now locates the header with
+`HdrS` as a locator and never a verdict, follows `0x20e`, honours a zero pointer as "no pointer", bounds the read by
+`0x200 × setup_sects`, cuts at the NUL and requires a version shape — labelled `bzImage-header@0x20e` — while the
+window scan survives as the explicitly weaker `bzImage-header-window-scan@0x200-0x280`, so nothing named before is
+unnamed now and every record says which rule spoke. `run 46483729943` had typed its own signature test (§87); the
+builder's fixture had stored the version *text* at `0x236` with no signature and no pointer, so it certified a
+mistaken reader (§89's diagnosis, right about the window and wrong about the field); and this cycle's fix read the wrong
+offset and was caught by the hosted job rather than by me. The lesson is filed with the fix: `kernel_bytes()` is built
+from the table above and fills `0x236` with `xloadflags` = `0x003b` on purpose, so a reader that goes back to that
+offset reads 59 and fails `test_a_version_beyond_the_window_is_named_and_a_wild_pointer_is_not`, which also pins the two
+refusals the documentation licenses. `--identify-kernel` keeps refusing: `identity_source: none` is still fatal, because
+a boot from an unnamed kernel fails E2's attribution criterion in the guest's own serial log, and no acceptance rule,
+criterion or evidence level moved anywhere in this entry.
+
+**Counts, by the gate that computes them.** `GuestImageTests` 20 — nineteen at this entry's first filing, when the
+counting gate caught it mid-flight with `tests/test_guest_image.py::GuestImageTests is recorded as 18 cases and the file
+holds 19`, and twenty with the case that quotes a runner's own measured header instead of a reconstruction — while
+`LaunchEvidenceTests` 32 and `WiringTests` 16 did not move. Reconciling the record through that gate is the only reason
+a number in this entry can be trusted rather than remembered. The
+bundles were re-counted rather than recalled too: sixteen in `docs/evidence/real-guest/`, sixteen at exit 0 under
+`tools/evidence_bundle.py verify`, 20 members each, `e2_earned=True` over 11 recorded criteria, newest `3ac097713` from
+run `46491203151` — the harness's own green filed at the head where this job is red, which is exactly the separation
+this record keeps refusing to collapse.
+
+**Ceiling, and what the next run can still show.** Ten attempts, ten distinct causes, nothing below the kernel ever
+executed: no compiler, no `/init`, no image, no record re-check, no verified handover, no backend selection, no
+launch, no guest init, no marker, no hold, no graceful stop, no orphan answer, no report, neither negative control.
+`PC5.exe` stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`; `E3` unreached; `M23`/`M24`
+`in_progress`; the interactive desktop still belongs to a person and `docs/engineering/WINDOWS_VALIDATION.md`. This
+sandbox holds no real kernel bytes, so the next hosted run is the first test of the `0x20e` read against a
+distributor's image: a version read out of the file would be stronger evidence than the `filename` source the E2 bundles
+accept, and a continued refusal will carry the window that says why. Phase 2 stays unstarted by decision, and no
+roadmap or `ProbeAsync` text was edited to suggest otherwise.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

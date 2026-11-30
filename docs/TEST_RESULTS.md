@@ -7118,80 +7118,102 @@ the answer ends up being the tool's `filename` fallback rather than its header r
 repository accepts. Phase 2 stays unstarted until a guest exists to harden evidence for.
 ---
 
-## 90. The kernel refusal was auditable at last, and the cause was inside this repository: `46491203211` / `46491213063` at `3ac0977`
+## 90. Two attempts on one kernel, and the offset that was wrong in the reader, in its fixture and then in my fix: `46491203211` and `46495407219`
 
-**The answer attempt 9 was run to obtain, in the numbers it filed.** Steps 1 to 7 green — `Provision QEMU` for the
-third consecutive attempt (`QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) at
-C:\Program Files\qemu\qemu-system-x86_64.exe`, `choco returned 0`, `1 candidate(s) were refused for failing it`) —
-then step 8, with the new instrumentation:
+**Attempt 9 asked the question the instrument was built to ask.** `46491203211` (push, job `142106345095`) reached
+step 8 with steps 1–7 green for the third running (`QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) at
+C:\Program Files\qemu\qemu-system-x86_64.exe`, `choco returned 0`, `1 candidate(s) were refused for failing it`) and
+filed: `fetched 10863616 bytes from the pinned URL, sha256
+be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e, before any identity test`, then
+`{"bytes": 10863616, "identity_source": "none", "kind": "unknown", …, "version": null}` with
+`its first 16 bytes are 4d5a0000000000000000000000000000`. So no mirror, permission or network explanation
+survives: 10,863,616 bytes — an exact multiple of 512, which is how a bzImage's setup section is padded — arrived and
+`kernel_identity` could name none of it.
 
-> `fetched 10863616 bytes from the pinned URL, sha256 be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e,
-> before any identity test`
->
-> `the PC5 builder cannot name D:\a\PC5\PC5\build\guest\vmlinuz-provisioned as a kernel (its own exit 3). What is on
-> disk: {"bytes": 10863616, "identity_source": "none", "kind": "unknown", "sha256": "be523954ad67…", "version": null}
-> -- and its first 16 bytes are 4d5a0000000000000000000000000000`
+**Attempt 10 is what my first fix was worth, and the run reported it honestly.** The head carrying
+"follow the pointer at `0x236` instead of scanning a window" pushed as `46495407219` (job `142121201006`; PR twin
+`46495395107`, job `142121235003`, binaries `1AD950758C837DF213DFA0642875D60EC754CF87E7AFC26AB2636F383541CC82` and
+`60E253CF57F12A87A42A333F2553FA19AB7ACC9494A2FE6E756FB3C9EF13D3D4`). Same size, same digest, and one more field
+earned — `kind` is now `bzImage`, because the step's diagnostic window shows a real signature — but still
+`identity_source: none`, still exit 3, still red at step 8. That is the instrument working: the fix was wrong, and the
+run said so with the bytes that prove it.
 
-So §89's open question resolves against the mirror and against every runner excuse: the download was complete (an
-exact multiple of 512, which is how a bzImage's setup section is padded), it is not an HTML error page, and it
-begins `4d5a` (`MZ`) — which for an x86 kernel image is *expected*, since a boot sector starts with that signature so
-that the file can also be a PE. A named kernel never appeared because the thing that had to name it misreads the
-format.
+**The window decodes, and the kernel's own documentation does the decoding.** The 95 bytes the step now quotes cover
+`0x1f1..0x24e`, which is the whole setup header, and read against the field table in
+[Documentation/arch/x86/boot.rst](https://github.com/torvalds/linux/blob/master/Documentation/arch/x86/boot.rst)
+they say this:
 
-**The comparison that showed the reader was the problem was already filed in this repository.**
-`docs/evidence/real-guest/981a2733f`, `boot-1/guest-evidence.json`: the kernel that carried the harness's E2 guest
-to completion — certified by all eleven criteria — is recorded as `/boot/vmlinuz-7.0.0-1020-azure`, 17,217,928
-bytes, `version: 7.0.0-1020-azure`, **`version_source: filename`**. A real distribution kernel that the same
-`kernel_identity` could only name from its file name. That was never reported as a defect because the fallback made
-the record usable; attempt 9 removed the fallback by saving the file as `vmlinuz-provisioned`, and the refusal that
-came out looked like a missing kernel.
+| offset | value | field | reading |
+|---|---|---|---|
+| `0x1f1` | `1f` | `setup_sects` | 31 sectors — a 15,872-byte setup section, an extended header |
+| `0x202` | `48647253` | `header` | `HdrS`: a Linux 32-bit boot protocol image, not an error page |
+| `0x206` | `0f02` | `version` | protocol 0x020f, i.e. 2.15 |
+| `0x20e` | `0038` | `kernel_version` | **pointer `0x3800`, so the string is at `0x3a00`** |
+| `0x211` | `01` | `loadflags` | `LOADED_HIGH` set, as every distributor builds it |
+| `0x236` | `3b00` | `xloadflags` | a bitfield — the field I had just been reading as a pointer |
 
-**What `0x236` actually is.** Reading the builder's own code against the protocol it cites turned up the mistake that
-mattered: `kernel_version()` regex-searched the fixed window `data[0x200:0x280]` for anything version-shaped, and its
-docstring described `0x236` as holding the version — when `Documentation/x86/boot.txt` defines `0x236` as a 16-bit
-*offset* (measured from `0x200`) to the NUL-terminated string, inside a setup section of `setup_sects` sectors
-(`0x1f1`, where zero means four). Any kernel with an extended setup section — a signing key blob, an IMA policy, a
-sorted extable — has its strings pushed far past `0x280` and is unnamed by a window scan no matter how well-formed
-the image is. The tool's own test fixture had the same misconception written into it: `kernel_bytes()` stored the
-version text *at* `0x236` with no signature and no pointer, so the test passed by agreeing with the reader instead of
-checking it. That is the §87 failure mode again, one layer down: an invented rule about a format, green because
-nothing external contradicted it.
+So the file on the runner is a well-formed x86 bzImage whose version string sits 14,848 bytes into the image, sixty-eight
+times past the end of the window `kernel_version` scanned. What the same table says about the field is the whole rule,
+quoted in the code so the number cannot be re-typed from memory: *"Field name: kernel_version · Offset/size: 0x20e/2 ·
+Protocol: 2.00+ — If set to a nonzero value, contains a pointer to a NUL-terminated human-readable kernel version
+number string, less 0x200. … This value should be less than (0x200 × setup_sects)."* `0x236`, which both the original
+docstring and my first fix believed, is `xloadflags`.
 
-**The fix, and what it does not claim.** `kernel_version_and_source()` now reads the layout: locate the header, require
-`HdrS` at `0x202` as a *locator* and never as a verdict (an ELF `vmlinuz` has no such header and must not be refused
-for that reason), follow the pointer, and accept a string only inside the section its own header describes. The
-window scan is kept — nothing that was named before is unnamed now — but as the labelled weaker source
-`bzImage-header-window-scan@0x200-0x280`, while a pointer read keeps `bzImage-header@0x236`, so the record says which
-rule spoke. `--identify-kernel` reports `kind: bzImage` whenever the signature is present, even when no version
-follows, because that is a truer sentence about the file than `unknown`: the verdict (`exit 3`) is unchanged, since a
-kernel that cannot be named is still a kernel that cannot be attributed to a guest banner. The tests were rewritten to
-the format rather than to the reader — the fixture now builds a conformant header and hides the string at `0x200 +
-0x210`, three sectors past the old window, so a pass is only possible by following the pointer — plus a case pinning
-both halves of trusting an offset: a valid extended-section kernel is named, and a header whose pointer aims outside
-its own setup section names nothing and exits 3. `GuestImageTests` is 19 cases; `LaunchEvidenceTests` 32 and
-`WiringTests` 16 are unchanged, and the understatement gate — which caught this filing mid-flight with
-`recorded as 18 cases and the file holds 19` — is what reconciled the record.
+(Where earlier sections of this file say the version was unreadable at `0x236`, they are reporting what the tool
+believed at the time and is superseded here: `0x236` is `xloadflags`.)
 
-**The honest limit on that claim.** This sandbox cannot test a reader against a real kernel: there is no `/boot`, no
-`/usr/lib/modules`, and no path from here to the CDN attempt 9 fetched from (raw https closes on TLS, which is also
-why the harness's bundles are the only real-kernel bytes available to consult). The fix is verified against the
-documented layout, encoded independently in a fixture, and nothing more; the next hosted run is the first test
-against a distributor's bytes. If it names the kernel, that name came from the image itself — stronger evidence than
-the `filename` source the E2 bundles carry. If it still refuses, the header window the step now quotes will say
-whether the signature is absent at all, and that answer is worth exactly as much.
+**How that was established from a sandbox with no kernel and no internet to the mirror.** The Contents API 404s on
+`torvalds/linux`, and `raw.githubusercontent.com` is not reachable from here, so the doc was walked to through the git
+trees — `master` → `Documentation` → `arch` → `x86` → `boot.rst`, blob
+[dca3875a24351e5bebc1622ce3aaf7576e1bec77](https://github.com/torvalds/linux/blob/dca3875a24351e5bebc1622ce3aaf7576e1bec77)
+— and read through the blobs endpoint, which returns content, not a claim about content. Nothing in this section is a
+memory of a table; the table is in the file, and the quoted sentence is in the reader's docstring.
 
-**Ladder, unchanged below the kernel.** binary by digest (`262DD7C5BAA6472F6137A5787C98CEAEDF1FCE39E74EF07AD3A8A337FDF325F1`,
-280,576 bytes, one filed digest); emulator; `STOPPED AT: no third-party kernel was fetched, so there was nothing to
-boot`; `STOPPED AT: no compiler able to emit a Linux ELF`; `STOPPED AT: no image was built by the PC5 builder and
-re-checked`; the four limits. Nine attempts, nine distinct causes, and nothing below the kernel has ever executed: no
-marker, hold, stop, orphan or report claim exists, and neither negative control has run.
+**The fixture was the third telling of the same mistake, and that is the part worth keeping.** Run `46483729943`
+invented a signature test at `0x202` in PowerShell (§87); the builder's own fixture stored the version *text* at
+`0x236` with no signature and no pointer, so the test passed by agreeing with the reader instead of checking it
+(§89's diagnosis, right about the window and wrong about the field); and my fix then read `0x236` as the pointer and
+the hosted run refused a kernel that had been perfectly readable all along. A fixture written from the same belief as
+the code it tests certifies nothing — the check has to come from outside, which is what the header window in the
+annotation finally supplied. `kernel_bytes()` now assembles the header to the table above and deliberately fills
+`0x236` with `xloadflags` = `0x003b`: a reader that still went looking there would read 59 as an offset and name
+garbage, and `test_a_version_beyond_the_window_is_named_and_a_wild_pointer_is_not` fails on it. The other half of
+that case pins the two refusals the documentation licenses — a zero pointer means "no pointer", and a pointer at or
+beyond `0x200 × setup_sects` is a corrupt image — so the reader is not simply believing any number it finds.
+
+**What changed in the code.** `tools/guest_image.py` gained `OFFSET_KERNEL_VERSION = 0x20e` alongside the locator and
+bounds constants, `boot_protocol_header()` (signature as locator, `setup_sects` as the section bound),
+`version_from_setup_header()` (follow the pointer, cut at the NUL, require a version shape) and
+`version_from_header_window()` (the old scan, kept so that no file named before this change is unnamed now), behind
+`kernel_version_and_source()`, which labels the two reads differently: `bzImage-header@0x20e` for the documented
+pointer and `bzImage-header-window-scan@0x200-0x280` for the fallback, so every record says which rule spoke.
+`--identify-kernel` reports `kind: bzImage` whenever the signature is present even if no version follows, because
+that is truer than `unknown`; the refusal is untouched — `identity_source: none` is still fatal, since a boot from an
+unnamed kernel fails E2's attribution criterion against the guest's own banner. No acceptance rule moved, and
+`GuestImageTests` is 20 cases — the twentieth abandoning invention entirely, pasting the 95-byte window run
+`46495407219` quoted into its own refusal into a sparse file of the size and leading bytes that step filed and
+asserting that the reader reaches `0x3a00` at all, with the fixture's own anchors checked first so an edit cannot
+quietly move them — while `LaunchEvidenceTests` 32 and `WiringTests` 16 did not move. Both counts came from the gate
+that recomputes them, which caught this cycle's first filing at `recorded as 18 cases and the file holds 19`.
+
+**The honest limit.** This sandbox has no real kernel to test against — no `/boot`, no `/usr/lib/modules`, no path to
+the CDN — so the next hosted run is the first measurement of the `0x20e` read against a distributor's bytes. It should
+name Alpine's kernel `6.x.y` out of the image itself, which is stronger evidence than the `filename` source the E2
+bundles had to accept; if it refuses again, the annotation carries the window and this section's decode is the check to
+re-run. What is already settled, twice over and at the same digest, is that the runner can provision QEMU and that the
+pinned URL delivers a genuine Linux boot image.
+
+**Ladder, unchanged below the kernel.** binary by digest; emulator; `STOPPED AT: no third-party kernel was fetched, so
+there was nothing to boot`; `STOPPED AT: no compiler able to emit a Linux ELF, so no /init and no image record`;
+`STOPPED AT: no image was built by the PC5 builder and re-checked, so the guest half never began`; then the four
+limits. Ten attempts, ten distinct causes. Nothing below the kernel has executed: no marker, hold, stop, orphan or
+report claim exists, and neither negative control has run.
 
 **Ceiling and totals.** `PC5.exe` stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`, re-derivable
 from all sixteen bundles in `docs/evidence/real-guest/` (16 of 16 verified at exit 0 while filing this section, 20
-members each, `e2_earned=True` over 11 recorded criteria). The newest, `3ac097713`, is worth naming because it is the
-same head this section is about: run `46491203151`, filed 2026-11-30T19:06:59Z by the harness's `real-guest` job,
-which went green on the commit where the application's `app-guest-boot` job was red — the two verdicts are separate
-measurements and this pair is the cleanest illustration of that in the whole record; `E3` unreached; `M23`/`M24` `in_progress`; Phase 2 (initramfs
-digest, exact nonce comparison) still unstarted by decision, not by omission — the two `app/src` gaps stay the next
-change, on top of an image the builder can now describe. Local totals: `Ran 1635 tests in 132.894s` (the pass taken on this filing's final tree, after rebasing over the bundle commit the harness filed at `3ac097713`; an earlier pass on the same code minus that commit measured 128.848s, and the suite count is 1635 in both) →
-`OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.
+members each, `e2_earned=True` over 11 recorded criteria; newest `3ac097713`, run `46491203151` — the harness's own
+green on the head where this job is red, which is why the two verdicts are never merged). `E3` unreached;
+`M23`/`M24` `in_progress`; Phase 2 (initramfs digest, exact nonce comparison) still unstarted by decision, not by
+omission — the two `app/src` gaps stay the next change, on top of an image the builder can describe. Local totals:
+`Ran 1636 tests in 130.726s` → `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`,
+`PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`, `make check` green.

@@ -266,11 +266,11 @@ MODULES_ROOT = Path("/usr/lib/modules")
 
 def kernel_identity(path: Path, name_source: "Path | None" = None,
                     modules_root: "Path | None" = None) -> "tuple[str, str]":
-    """The version string and *where it came from*: `bzImage-header@0x236`, `filename`, or
+    """The version string and *where it came from*: `bzImage-header@0x20e`, `filename`, or
     `module-directory-digest`.
 
     The header is the better source and the filename the usable one, and the difference shows up only in the
-    failure case: a distribution kernel whose version the header read cannot reach would
+    failure case: a kernel whose version sits outside the bytes a fixed read could reach would
     otherwise record the literal `unread-from-bzImage-header`, and the CI verdict's attribution criterion ("the
     version this image records appears in the guest's own serial output") would then be comparing the guest's
     real banner against a placeholder — failing a boot that happened. Deriving the string from the filename is
@@ -412,26 +412,32 @@ def find_kernel(explicit: str | None) -> Path | None:
     return None
 
 
-# The 32-bit boot protocol layout, as documented in the kernel's own `Documentation/x86/boot.txt`, expressed as
-# the four offsets a reader needs to *follow* rather than to guess at. A kernel whose version field this reader
-# cannot name is a kernel that cannot be attributed to anything, so the offsets here are load-bearing evidence
-# and not decoration: `0x236` holds a 16-bit offset, and the string it points at is what gets recorded.
+# The 32-bit boot protocol layout, taken from the kernel's own documentation rather than from a reader's memory:
+# `Documentation/arch/x86/boot.rst` upstream (blob `dca3875a24351e5bebc1622ce3aaf7576e1bec77` of
+# `torvalds/linux@master`, read through the GitHub blob API on 2026-11-30), field table quoted below. The offsets
+# are load-bearing evidence and not decoration: a kernel this reader cannot name is a kernel that cannot be
+# attributed to the guest's own serial banner, and every one of them was misbelieved here at some point — run
+# `46483729943` invented a signature test at 0x202, and run `46495407219` followed a pointer at 0x236, which the
+# table says is `xloadflags`. What the table says about the version is quoted verbatim in
+# `version_from_setup_header`, because the sentence, not the number, is what makes the read correct.
 BOOT_HEADER_BASE = 0x200          # the header block begins after the 512-byte boot sector
-OFFSET_SETUP_SECTS = 0x1f1        # u8; a zero means four, per the documented legacy encoding
-OFFSET_HEADER_SIGNATURE = 0x202   # four bytes, `HdrS`
-OFFSET_KERNEL_VER = 0x236         # u16 offset from BOOT_HEADER_BASE to the NUL-terminated version string
-MAX_SETUP_SECTS = 63              # boot.txt: a setup section of 1..63 sectors
+OFFSET_SETUP_SECTS = 0x1f1        # u8: "The size of the setup in sectors"; a zero means four, per legacy encoding
+OFFSET_HEADER_SIGNATURE = 0x202   # 4 bytes: Magic signature "HdrS"
+OFFSET_PROTOCOL_VERSION = 0x206   # u16: "Boot protocol version supported"
+OFFSET_KERNEL_VERSION = 0x20e     # u16: "Pointer to kernel version string"
+OFFSET_LOADFLAGS = 0x211          # u8: boot protocol option flags (0x236 is xloadflags — NOT a pointer)
+MAX_SETUP_SECTS = 63              # a setup section of 1..63 sectors; the header itself is 4 sectors at minimum
 SECTOR = 512
 
-# Which of the two reads produced the number, recorded so a reader can weigh it. Following the pointer is the
-# documented read; finding version-shaped text inside the header window is a weaker one, because that window also
-# holds numbers that merely look like versions.
-HEADER_POINTER_SOURCE = "bzImage-header@0x236"
+# Which of the two reads produced the number, recorded so a reader can weigh it. Following the documented pointer
+# is the strong read; finding version-shaped text inside the header window is the weaker one, because that window
+# also holds numbers that merely look like versions.
+HEADER_POINTER_SOURCE = "bzImage-header@0x20e"
 HEADER_WINDOW_SOURCE = "bzImage-header-window-scan@0x200-0x280"
 
 
 def boot_protocol_header(data: bytes) -> "tuple[int, int] | None":
-    """Locate the setup header: its signature and the size of the section its strings live in.
+    """Locate the setup header: the size of the section its strings live in, and where it ends.
 
     `None` means "this does not look like the documented layout", which is *not* the same claim as "this is not a
     kernel": ELF-format `vmlinuz` files carry no such header at all, and a kernel image truncated mid-boot-sector
@@ -449,31 +455,41 @@ def boot_protocol_header(data: bytes) -> "tuple[int, int] | None":
 
 
 def version_from_setup_header(data: bytes) -> "str | None":
-    """The version string the header points at, following `kernel_ver` instead of searching for text.
+    """The version string the header points at, following `kernel_version` at 0x20e.
 
-    This is the read the field is designed for and the one that survives a modern distribution kernel: a build
-    with an extended setup section (certificates, an IMA policy, a module signing key — all of which the Alpine
-    and Ubuntu kernels a runner downloads carry) pushes its strings past the end of the block a fixed window can
-    reach, which is why `docs/evidence/real-guest/981a2733f` records the runner's own
-    `/boot/vmlinuz-7.0.0-1020-azure` with `version_source: filename` rather than as a header read. Trusting the
-    offset is what makes a header read available at all; the window scan below is kept as the fallback it
-    deserves to be — used, labelled, and not passed off as the pointer.
+    The documentation's own words, which are the whole rule and are quoted because the number alone is not
+    enough to get it right: *"Field name: kernel_version · Type: read · Offset/size: 0x20e/2 · Protocol: 2.00+ —
+    If set to a nonzero value, contains a pointer to a NUL-terminated human-readable kernel version number
+    string, less 0x200. … This value should be less than (0x200 \* setup_sects)."* So the value is an offset
+    measured from 0x200, the string is NUL-terminated, and the setup section bounds it.
+
+    Following the pointer is what makes a header read available at all on a modern distribution kernel. A build
+    with an extended setup section — a signing key blob, an IMA policy, a sorted extable, any of which pushes the
+    strings out — keeps its version far beyond the header's own 0x80 bytes, and run `46495407219` measured the
+    case exactly: Alpine's `vmlinuz-virt` declared `setup_sects` 31 (a 15,872-byte setup section) with a pointer
+    of 0x3800, so its string sat at 0x3a00, sixty-eight times past the end of the window this tool used to scan.
+    The harness's own E2 bundle at `docs/evidence/real-guest/981a2733f` had already recorded
+    `/boot/vmlinuz-7.0.0-1020-azure` with `version_source: filename`, which is the same fact seen from a runner
+    that happened to have a readable name to fall back on. Trusting the offset is the documented read; the window
+    scan below survives as the fallback it deserves to be — used, labelled, and not passed off as the pointer.
     """
     located = boot_protocol_header(data)
     if located is None:
         return None
-    _, setup_end = located
-    if len(data) < OFFSET_KERNEL_VER + 2:
+    sectors, setup_end = located
+    if len(data) < OFFSET_KERNEL_VERSION + 2:
         return None
-    offset = int.from_bytes(data[OFFSET_KERNEL_VER:OFFSET_KERNEL_VER + 2], "little")
+    offset = int.from_bytes(data[OFFSET_KERNEL_VERSION:OFFSET_KERNEL_VERSION + 2], "little")
+    # The documented validity test, applied literally: zero means "no pointer", and anything at or beyond
+    # 0x200 * setup_sects is not a version string but a wild number — reading whatever sat at the other end of
+    # it in a 10 MB file and recording that as the version of a kernel that never said it is the failure this
+    # bound exists to prevent, and it is what E2's attribution criterion would have to catch three steps later.
+    if offset == 0 or offset >= BOOT_HEADER_BASE * sectors:
+        return None
     start = BOOT_HEADER_BASE + offset
-    # Bounds both ways: a header whose pointer runs past the setup section, or past the file, is a corrupt or
-    # shortened image, and reading a wild offset and calling whatever comes back a version is how a garbage
-    # string would enter the record that a guest banner is later compared against.
-    limit = min(setup_end, len(data))
-    if not (BOOT_HEADER_BASE < start < limit):
+    if start >= min(setup_end, len(data)):
         return None
-    value = data[start:limit].split(b"\x00", 1)[0].strip()
+    value = data[start:min(setup_end, len(data))].split(b"\x00", 1)[0].strip()
     if re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+[\w.+~-]{0,32}", value):
         return value.decode("ascii", "replace")
     return None
@@ -504,7 +520,8 @@ def kernel_version_and_source(path: Path) -> "tuple[str, str] | None":
 
     A plain `uname -r` would describe the *host*, which is exactly the confusion this experiment has to avoid —
     the number recorded is the one inside the file being run, fetched from the documented pointer first and from
-    the header window second, and read from enough of the file to cover a 63-sector setup section.
+    the header window second, and read from enough of the file to cover a 63-sector setup section — Alpine's
+    pointer at 0x3800 is not inside the first kilobyte, which is the entire point of reading a pointer.
     """
     try:
         with path.open("rb") as handle:

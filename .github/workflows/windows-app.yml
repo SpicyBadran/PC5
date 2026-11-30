@@ -1897,12 +1897,15 @@ jobs:
           if ($identityExit -ne 0) {
             # The first 16 bytes say whether a download is a Linux boot image at all (`4d5a` is the MZ a
             # PE-formatted kernel begins with); the 0x1f1 window says something narrower and more useful, because
-            # it is where the 32-bit boot protocol puts the `HdrS` signature and the version field, and the
-            # harness's own E2 record at `981a2733f` shows `version_source: filename` for the runner's
-            # `vmlinuz-7.0.0-1020-azure` -- a real distribution kernel whose header field this reader does not
-            # reach either. So the two candidate explanations of a refusal here are separated by these bytes: a
-            # window carrying `48647253` at 0x202 is a Linux bzImage with an empty version field, and a window of
-            # zeros or of PE section headers is a file whose name is all the identity anything could claim.
+            # it spans the whole 32-bit boot protocol header: `HdrS` at 0x202 and, at 0x20e, the `kernel_version`
+            # pointer whose value is measured from 0x200 and bounded by 0x200 times setup_sects (0x236 in that
+            # range is `xloadflags`, which is what an earlier revision of this job mistook for the version, and
+            # `Documentation/arch/x86/boot.rst` is what settled it). So the two readings of a refusal are separated
+            # by these bytes: a window carrying `48647253` with a pointer is a Linux bzImage whose version the
+            # builder could not follow, and a window of zeros or of PE section headers is a file whose name is all
+            # the identity anything could claim. The builder's record at `981a2733f` shows `version_source:
+            # filename` for the runner's `vmlinuz-7.0.0-1020-azure`, which is the first case on a host that had a
+            # readable name to fall back on; this job has no name to fall back on, which is why it says so.
             $head = ''
             $window = ''
             try {

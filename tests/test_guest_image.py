@@ -38,27 +38,31 @@ def run_tool(*argv: str, cwd: Path | None = None, env: dict[str, str] | None = N
                           cwd=str(cwd or ROOT), env={**os.environ, **(env or {})})
 
 
-def kernel_bytes(tag: str = "6.8.0-1003-generic", *, setup_sects: int = 4,
-                 ver_offset: int = 0x90, signature: bool = True, size: int | None = None) -> bytes:
-    """A file in the shape the x86 32-bit boot protocol documents, for a reader that has to follow it.
+def kernel_bytes(tag: str = "6.8.0-1003-generic", *, setup_sects: int = 31, ver_offset: int = 0x3800,
+                 pointer: int | None = None, signature: bool = True, xloadflags: int = 0x003b,
+                 protocol: int = 0x020f) -> bytes:
+    """A file in the shape `Documentation/arch/x86/boot.rst` documents, for a reader that has to follow it.
 
-    It is not a kernel and boots nothing, which is the point — the builder's job is packaging and identity, and
-    a test of it must not depend on a real kernel being present, because the absence of one is the state this
+    It is not a kernel and boots nothing, which is the point — the builder's job is packaging and identity, and a
+    test of it must not depend on a real kernel being present, because the absence of one is the state this
     repository's sandbox is actually in. What the fixture *does* have to get right is the layout, because a
-    fixture that encodes the wrong protocol tests the wrong reader: the version string is not stored at 0x236,
-    it is stored where the 16-bit field at 0x236 says to find it, measured from 0x200, inside a setup section of
-    `setup_sects` sectors. The default puts it at 0x290 — deliberately past the 0x280 the window scan reached —
-    so a pass here can only come from following the pointer.
+    fixture that encodes the same invention as the reader certifies nothing at all: the numbers here are the ones
+    run `46495407219` measured in Alpine's `vmlinuz-virt` (`setup_sects` 31, protocol 0x020f, pointer 0x3800, so
+    the string at 0x3a00 — far outside any fixed window), and 0x236 is filled with `xloadflags`, the field that
+    actually lives there, so a reader that still went looking for a pointer at 0x236 would read 0x003b and name
+    the wrong bytes.
     """
     setup_end = 0x200 + setup_sects * 512
-    body = bytearray(b"\x00" * (size or max(0xA00, setup_end + 0x100)))
+    body = bytearray(b"\x00" * max(0x4000, setup_end + 0x100))
     body[0x1f1] = setup_sects
     if signature:
         body[0x202:0x206] = b"HdrS"
+        body[0x206:0x208] = protocol.to_bytes(2, "little")
+        body[0x236:0x238] = xloadflags.to_bytes(2, "little")
     version = tag.encode() + b"\x00"
     start = 0x200 + ver_offset
     body[start:start + len(version)] = version
-    body[0x236:0x238] = ver_offset.to_bytes(2, "little")
+    body[0x20e:0x210] = (ver_offset if pointer is None else pointer).to_bytes(2, "little")
     return bytes(body)
 
 
@@ -124,12 +128,13 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual((self.out / "guest-initramfs.cpio.gz").stat().st_size, record["initramfs"]["bytes"])
         self.assertEqual("6.8.0-1003-generic", record["kernel"]["version"],
                          "the version is read by following the header's own pointer, and the fixture hides the "
-                         "string at 0x290 — outside the window a scan could reach — so a pass here proves the "
-                         "reader went to the bytes `uname` could never describe and not to a lucky window — equality, not "
+                         "string at 0x3a00, sixty-eight sectors' worth past the window a scan could reach, so a pass here proves the "
+                         "reader went to the bytes `uname` could never describe and not to a lucky offset. "
+                         "Equality, not "
                          "containment, is the assertion: the field is NUL-terminated, and a reader that "
                          "swallowed the padding recorded a string the guest's serial log can never contain")
         self.assertNotIn("\x00", record["kernel"]["version"])
-        self.assertEqual("bzImage-header@0x236", record["kernel"]["version_source"],
+        self.assertEqual("bzImage-header@0x20e", record["kernel"]["version_source"],
                          "and the record says where the number came from, because the fallback is weaker")
         self.assertNotIn(str(self.root), json.dumps(record["qemu"]["append"]),
                          "the nonce is compiled into the payload and must not also ride in on the command"
@@ -181,16 +186,19 @@ class GuestImageTests(unittest.TestCase):
         in a 10 MB file would have been recorded as the version of a kernel that never said it.
         """
         extended = self.root / "vmlinuz-extended"
-        extended.write_bytes(kernel_bytes("6.6.41-0-virt", setup_sects=16, ver_offset=0x210))
+        extended.write_bytes(kernel_bytes("6.6.41-0-virt", setup_sects=31, ver_offset=0x3800))
         found = run_tool("--identify-kernel", "--kernel", str(extended))
         self.assertEqual(0, found.returncode, found.stdout + found.stderr)
         report = json.loads(found.stdout.strip().splitlines()[-1])
         self.assertEqual("6.6.41-0-virt", report["version"],
-                          "the string sits 0x210 bytes into a 16-sector setup section, well past the 0x280 the window reached")
-        self.assertEqual("bzImage-header@0x236", report["identity_source"])
+                          "the string sits 0x3800 bytes into a 31-sector setup section — 0x3a00, sixty-eight times "
+                          "past the 0x280 the window scan reached, which is what run `46495407219` measured")
+        self.assertEqual("bzImage-header@0x20e", report["identity_source"])
         self.assertEqual("bzImage", report["kind"], "and the signature is what makes it a bzImage, named or not")
 
         wild = self.root / "vmlinuz-wild-pointer"
+        # setup_sects 4 bounds a legal pointer at 0x200*4 = 0x800; 0x7f00 is inside the *file* (10 MB of it,
+        # here 16 KB) and outside the section, which is the case the documented bound is written for.
         wild.write_bytes(kernel_bytes("6.6.41-0-virt", setup_sects=4, ver_offset=0x7f00))
         refused = run_tool("--identify-kernel", "--kernel", str(wild))
         self.assertEqual(3, refused.returncode, refused.stdout + refused.stderr)
@@ -200,6 +208,17 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual("bzImage", denied["kind"],
                           "and the file is still described correctly while it is refused: `kind` answers what "
                           "this is, `identity_source` answers what could be read from it")
+
+        zeroed = self.root / "vmlinuz-no-pointer"
+        # the string is where a real kernel keeps it, at 0x3a00, but the pointer field reads 0. The doc gives
+        # that value a meaning — "if set to a nonzero value" — so the reader has to honour the absence instead of
+        # going shopping for version-shaped bytes elsewhere in the header, which is how a jump instruction or a
+        # segment table entry would end up recorded as a kernel's self-description.
+        zeroed.write_bytes(kernel_bytes("6.6.41-0-virt", pointer=0))
+        unnamed = run_tool("--identify-kernel", "--kernel", str(zeroed))
+        self.assertEqual(3, unnamed.returncode, unnamed.stdout + unnamed.stderr)
+        self.assertIsNone(json.loads(unnamed.stdout.strip().splitlines()[-1])["version"],
+                          "a zero pointer names nothing, and the file is still described as what it is")
 
         legacy = self.root / "vmlinuz-legacy-window"
         legacy.write_bytes(kernel_bytes_legacy_window())
@@ -212,6 +231,43 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual("bzImage-header-window-scan@0x200-0x280", weak["identity_source"],
                          "and it says which of the two reads it used, in the same field a reviewer weighs")
 
+
+    def test_the_header_a_runner_actually_measured_is_named_without_inventing_its_bytes(self) -> None:
+        """The regression test for the whole kernel blocker, built only from bytes a hosted job reported.
+
+        The 95 bytes below are the boot-protocol window that run `46495407219` (job `142121201006`) quoted into
+        its own refusal — the header of the Alpine `vmlinuz-virt` it fetched, as that job measured it, which is
+        the only real-kernel header this repository can consult from a sandbox with no `/boot`, no
+        `/usr/lib/modules` and no path to the CDN. The string it points at is *not* reproduced here (nothing in
+        this repository has those bytes); the version is placed at the offset the header's own `0x20e` pointer
+        claims, and the assertion is about the reader reaching that offset at all. That is the honest shape of
+        this case: what was wrong was not knowledge of the string, it was looking at `0x236`, which the
+        documentation calls `xloadflags`, and at a window that ends at `0x280` in an image whose setup section
+        runs to `0x4000`.
+        """
+        window = bytes.fromhex(
+            "1f010040580a000000ffff000055aaeb6a486472530f02000000000010003800010080000010000000000000000000"
+            "000000000051000000000000ffffff7f0000000101153b00ff070000000000000000000000000000c4020000b2a4a400")
+        measured = self.root / "vmlinuz-as-the-runner-saw-it"
+        with measured.open("wb") as handle:
+            handle.truncate(10863616)          # the size the step filed, sparse so nothing is invented in it
+            handle.write(b"MZ" + b"\x00" * 14)  # the first 16 bytes the step filed, likewise
+            handle.seek(0x1f1)
+            handle.write(window)
+            handle.seek(0x200 + 0x3800)
+            handle.write(b"6.6.41-0-virt\x00")  # where this header says its version lives
+        self.assertEqual(window[0x202 - 0x1f1:0x206 - 0x1f1], b"HdrS", "the fixture's own anchor: HdrS at 0x202")
+        self.assertEqual(int.from_bytes(window[0x236 - 0x1f1:0x238 - 0x1f1], "little"), 0x003b,
+                         "and the field at 0x236 is 0x003b, which a reader mistaking it for a pointer would "
+                         "follow into the header itself")
+        result = run_tool("--identify-kernel", "--kernel", str(measured))
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual("6.6.41-0-virt", report["version"])
+        self.assertEqual("bzImage-header@0x20e", report["identity_source"],
+                         "named by following the documented pointer, not by a name or a lucky window")
+        self.assertEqual("bzImage", report["kind"])
+        self.assertEqual(10863616, report["bytes"])
 
     def test_identify_kernel_names_the_same_file_the_builder_names(self) -> None:
         """`--identify-kernel` exists so a CI step can ask *this tool* whether a file is a kernel, and run
@@ -227,7 +283,7 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         report = json.loads(result.stdout.strip().splitlines()[-1])
         self.assertEqual("6.8.0-1003-generic", report["version"])
-        self.assertEqual("bzImage-header@0x236", report["identity_source"])
+        self.assertEqual("bzImage-header@0x20e", report["identity_source"])
         self.assertEqual("bzImage", report["kind"])
         self.assertEqual(len(data), report["bytes"], "the size a reader can stat, not a size someone typed")
         self.assertEqual(hashlib.sha256(data).hexdigest(), report["sha256"],
