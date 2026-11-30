@@ -2463,4 +2463,109 @@ weaker evidence labelled as weaker evidence rather than weaker evidence sold as 
 initramfs the emulator is handed and comparing the marker's nonce exactly — remains deliberately unstarted while the
 job cannot reach a guest whose evidence would be hardened by it.
 
+
+## Entry 64 — the kernel refusal became auditable, and the file that caused it was named by a mirror rather than by a reader: `46491203211` / `46491213063` at `3ac0977`
+
+**What one more number bought.** Nine attempts in, `app-guest-boot` reached step 8 on the push twin (job
+`142106345095`) and filed a refusal a reader can actually judge: `{"bytes": 10863616, "identity_source": "none",
+"kind": "unknown", "sha256": "be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e", "version": null}`,
+its first sixteen bytes `4d5a0000…`, and `fetched 10863616 bytes from the pinned URL … before any identity test`.
+Steps 1 to 7 were green, including `Provision QEMU` for the third consecutive attempt — same
+`QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) at C:\Program Files\qemu\qemu-system-x86_64.exe`,
+`choco returned 0`, one candidate refused for failing the banner test — and the binary named by digest
+(`262DD7C5BAA6472F6137A5787C98CEAEDF1FCE39E74EF07AD3A8A337FDF325F1`, 280576 bytes, one filed digest tying it to the
+packaging job).
+
+**The comparison that settles the reading is already in this repository.** `docs/evidence/real-guest/981a2733f`,
+`boot-1/guest-evidence.json`: the kernel that booted a guest to completion under the harness's E2 criteria was
+`/boot/vmlinuz-7.0.0-1020-azure`, 17,217,928 bytes, `version: 7.0.0-1020-azure`, `version_source: filename`. A real
+Ubuntu distribution kernel that the same `kernel_identity` could not name from its header either. So
+`identity_source: none` here is not evidence that the mirror served junk — 10.8 MB of `MZ`-prefixed bytes arrived —
+it is evidence that this job saved the file under a name carrying nothing (`vmlinuz-provisioned`) *and* that the
+header field this reader prefers is unreliable on modern distro builds, which is why the fallbacks exist at all. The
+blocker is a naming problem at the source, not a QEMU problem, not a permissions problem, and not a check to be
+loosened.
+
+**What was not done, deliberately.** No acceptance rule changed: `--identify-kernel` still refuses exactly where
+`--build` would have recorded `unread-from-bzImage-header`, and E2's attribution criterion compares the recorded
+version with the guest's own serial banner, so a boot from an unnamed kernel would have failed later and said less.
+Renaming the download to satisfy a gate would have been the same error as §87's invented signature test, mirrored:
+a name treated as a measurement. The next cycle's decision is the *source* — a kernel arriving under the name its
+distributor gives it, recorded as `identity_source: filename`, which is precisely the labelled weaker evidence the
+harness's own bundles already carry; or a version read from something that is not a name, which would be stronger
+than anything filed so far.
+
+**What was added, then.** The refusal quotes the boot-protocol window (the 95 bytes from 0x1f1, where `HdrS` and the
+version field live) beside the leading bytes, the size and the digest, in the annotation and in `refusals.txt`: `48647253` (`HdrS`) with an empty version at 0x236 is "a Linux bzImage its packer left unlabelled", a window of PE tables is "not a
+boot-protocol image", and the next run will say which. `test_the_kernel_step_asks_the_builder_instead_of_reading_bytes_itself`
+was refined, not relaxed: an offset literal may describe and may not decide, so `.Seek(0x1f1…)` and the message
+quoting it pass while `if ($bytes[0x202] -ne 0x48)` — the shape behind §87's false refusal — is still rejected.
+`LaunchEvidenceTests` stays 32 cases and `WiringTests` 16; the understatement gate had nothing to correct, and the
+counts in this entry are the file's, not memory's.
+
+**Ceiling.** Nothing below the kernel has executed in nine attempts: no image, no record re-check, no verified
+handover, no backend selection, no launch, no guest init, no marker, no hold, no graceful stop, no orphan answer, no
+report, neither negative control. `PC5.exe` stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`,
+re-derivable from every bundle in `docs/evidence/real-guest/` (all of them re-verified at exit 0 while filing this
+entry, 20 members each, `e2_earned=True (11/11 criteria met)`); `E3` unreached; `M23`/`M24` `in_progress`; the
+interactive desktop still belongs to a person and `docs/engineering/WINDOWS_VALIDATION.md`. Phase 2 — the initramfs
+digest and the exact nonce comparison — stays unstarted while the job cannot reach a guest, and no roadmap or
+`ProbeAsync` text was edited to suggest otherwise.
+
+## Entry 64 — the kernel that attempt 9 refused was fully downloaded and unreadable only because the reader misread the format: `46491203211` / `46491213063` at `3ac0977`
+
+**What the attempt was for, and what it returned.** `app-guest-boot` (push job `142106345095`, head `3ac0977`) ran
+steps 1 to 7 green — including `Provision QEMU` for a third running, `QEMU emulator version
+11.1.0 (v11.1.0-12130-ge470268ff4) at C:\Program Files\qemu\qemu-system-x86_64.exe`, `choco returned 0`, `1
+candidate(s) were refused for failing it` — and step 8 finally answered the question §89 could only narrow:
+`fetched 10863616 bytes from the pinned URL, sha256 be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e,
+before any identity test`, then
+`{"bytes": 10863616, "identity_source": "none", "kind": "unknown", "sha256": "be523954…", "version": null}` with
+`first 16 bytes … 4d5a0000000000000000000000000000`. The binary the job started from was
+`262DD7C5BAA6472F6137A5787C98CEAEDF1FCE39E74EF07AD3A8A337FDF325F1`, 280,576 bytes. Nothing here is a runner fault: 10,863,616
+bytes is an exact multiple of 512 (bzImage setup padding), the file is not an error page, and `MZ` is what an x86
+boot sector starts with.
+
+**Why `identity_source: none` describes this repository and not the mirror.** `kernel_version()` searched
+`data[0x200:0x280]` for version-shaped text and its own docstring called `0x236` the version field, but
+`Documentation/x86/boot.txt` defines `0x236` as a 16-bit offset from `0x200` to the string, inside a setup section of
+`setup_sects` (`0x1f1`) sectors, zero meaning four. A kernel with an extended setup section — signing key, IMA policy,
+sorted extable — keeps its strings beyond any fixed window. The proof that this is not a theory about Alpine is filed
+under E2: `981a2733f`'s `boot-1/guest-evidence.json` records the kernel that booted a guest to completion as
+`/boot/vmlinuz-7.0.0-1020-azure` with `version_source: filename`. The header read had never worked on a modern
+distribution kernel; the filename fallback had always been what made the record usable, and attempt 9 deleted the
+fallback by naming the download `vmlinuz-provisioned`.
+
+**The change, and the shape of the reasoning.** `tools/guest_image.py` gained `boot_protocol_header()`,
+`version_from_setup_header()` and `version_from_header_window()`, behind `kernel_version_and_source()`: `HdrS` at
+`0x202` locates the header and never judges it, the pointer is followed, and the string is accepted only inside the
+section the header itself describes — a pointer aimed elsewhere names nothing, which is the difference between
+reading a format and mining bytes for something that looks like an answer. The window scan is retained as
+`bzImage-header-window-scan@0x200-0x280`, so a file named last week is still named and a reader can see which rule
+spoke; a pointer read keeps `bzImage-header@0x236`. `--identify-kernel` now files `kind: bzImage` on the signature
+even when no version follows it, while `exit 3` — the refusal — stays exactly where a build would record `none`. No
+acceptance criterion moved, and `identity_source: none` is still fatal: the gate that could have made attempt 9 green
+was the one that would have booted an unnamed kernel and lost the attribution criterion in the guest's own serial log.
+
+**The fixture was wrong in the same direction, so it was rewritten rather than extended.** `kernel_bytes()` had
+stored the version text at `0x236` with no signature and no pointer — a fixture that agrees with a mistaken reader
+certifies nothing — so it now assembles a conformant header and hides the string at `0x200 + 0x210`, inside a
+16-sector setup section and three sectors past the window the old scan could see. `GuestImageTests` is 19 cases:
+extended-section named by the pointer, wild pointer refused with exit 3 and `kind` still truthful, legacy window file
+still named under its own weaker label. The counting gate caught this entry mid-flight —
+`tests/test_guest_image.py::GuestImageTests is recorded as 18 cases and the file holds 19` — and reconciling the
+record is the only reason the number here can be trusted; `LaunchEvidenceTests` 32 and `WiringTests` 16 did not move.
+
+**What is still true about the ceiling.** Nine attempts, nine distinct causes, and nothing below the kernel has ever
+run: no compiler, no `/init`, no image, no record re-check, no verified handover, no backend selection, no launch, no
+guest init, no marker, no hold, no graceful stop, no orphan answer, no report, neither negative control. `PC5.exe`
+stays `application-builds (E1)`; `E2` stays the harness's at `c01ef9e`, re-derivable from every bundle in
+`docs/evidence/real-guest/` (fifteen of fifteen re-verified at exit 0 while filing this, 20 members each,
+`e2_earned=True (11/11 criteria met)`); `E3` unreached; `M23`/`M24` `in_progress`; the interactive desktop still belongs
+to a person and `docs/engineering/WINDOWS_VALIDATION.md`. This sandbox could not test the new reader against real
+kernel bytes — no `/boot`, no `/usr/lib/modules`, and no path to the CDN (raw https closes on TLS) — so the next
+hosted run is its first measurement, and either answer will be legible: a version read out of the image is stronger
+than the `filename` source the E2 bundles had to accept, and a continued refusal will carry the header window that
+says why. Phase 2 stays unstarted by decision, and no roadmap or `ProbeAsync` text was edited to suggest otherwise.
+
 41 PR runs and 24 push twins, 65 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

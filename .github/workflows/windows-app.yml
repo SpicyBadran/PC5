@@ -1895,24 +1895,38 @@ jobs:
           # tool's reading rule does not reach it, and those are different blockers with different fixes. So the
           # numbers go into the annotation.
           if ($identityExit -ne 0) {
+            # The first 16 bytes say whether a download is a Linux boot image at all (`4d5a` is the MZ a
+            # PE-formatted kernel begins with); the 0x1f1 window says something narrower and more useful, because
+            # it is where the 32-bit boot protocol puts the `HdrS` signature and the version field, and the
+            # harness's own E2 record at `981a2733f` shows `version_source: filename` for the runner's
+            # `vmlinuz-7.0.0-1020-azure` -- a real distribution kernel whose header field this reader does not
+            # reach either. So the two candidate explanations of a refusal here are separated by these bytes: a
+            # window carrying `48647253` at 0x202 is a Linux bzImage with an empty version field, and a window of
+            # zeros or of PE section headers is a file whose name is all the identity anything could claim.
             $head = ''
+            $window = ''
             try {
               $stream = [System.IO.File]::OpenRead($out)
+              $null = $stream.Seek(0, [System.IO.SeekOrigin]::Begin)
               $buffer = New-Object byte[] 16
               $read = $stream.Read($buffer, 0, 16)
-              $stream.Close()
               $head = (($buffer[0..([Math]::Max($read - 1, 0))]) | ForEach-Object { $_.ToString('x2') }) -join ''
+              $null = $stream.Seek(0x1f1, [System.IO.SeekOrigin]::Begin)
+              $wide = New-Object byte[] 95
+              $got = $stream.Read($wide, 0, 95)
+              $window = (($wide[0..([Math]::Max($got - 1, 0))]) | ForEach-Object { $_.ToString('x2') }) -join ''
+              $stream.Close()
             } catch { $head = 'unreadable' }
             $reported = ($identify -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') } |
               Select-Object -First 1)
             $said = 'the builder printed no JSON at all, so nothing about this file was learned'
             if ($reported) { $said = $reported }
             "::error::the PC5 builder cannot name $out as a kernel (its own exit $identityExit). What is on " +
-              "disk: $said -- and its first 16 bytes are $head. Refusing here rather than starting an emulator " +
-              "on a file nothing can describe, which is the difference between a guest that booted and a " +
-              "process that ran"
+              "disk: $said -- its first 16 bytes are $head and its boot-protocol window at 0x1f1 is $window. " +
+              "Refusing here rather than starting an emulator on a file nothing can describe, which is the " +
+              "difference between a guest that booted and a process that ran"
             "the builder refused to name the downloaded file as a kernel (exit $identityExit): $said, " +
-              "leading bytes $head" | Add-Content -Path $notes
+              "leading bytes $head, header window $window" | Add-Content -Path $notes
             exit 1
           }
           $identity = ($identify -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') } |

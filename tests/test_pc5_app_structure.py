@@ -1024,11 +1024,21 @@ class LaunchEvidenceTests(unittest.TestCase):
         # Comments stay: the sentence "this step used to compare bytes at 0x202 against `HDR`" is the reason
         # the rule exists, and a gate that deletes the record of a mistake is how the mistake comes back. The
         # code is what must not read offsets.
-        code = "\n".join(l for l in body.splitlines() if not l.strip().startswith("#"))
-        for offset in ("0x202", "0x201", "0x1f1", "0x236", "0x1FF"):
-            self.assertNotIn(offset, code,
-                             f"the step reads bytes at {offset} itself, which is a second rule about the same "
-                             "header and the exact shape that refused a good kernel on run `46483729943`")
+        code = [l for l in body.splitlines() if not l.strip().startswith("#")]
+        code_text = "\n".join(code)
+        # An offset literal may *describe* and may not *decide*. The step must not carry a second identity rule
+        # (that is what run `46483729943` was: bytes at 0x202 compared against a mistyped signature, refusing a
+        # file the builder never judges that way), and it must be allowed to quote the boot-protocol window into a
+        # refusal, because the harness's own E2 record at `981a2733f` names the runner's kernel by `filename`
+        # rather than by the header -- so a header that says nothing is a common fact about real kernels and the
+        # bytes, not the reader's confidence, are what a reviewer needs to see to judge a refusal.
+        decides = re.compile(r"-eq\b|-ne\b|-match\b|-lt\b|-gt\b|-le\b|-ge\b|-and\b|-or\b|-not\b|if\s*\(")
+        for line in code:
+            for offset in ("0x202", "0x201", "0x1f1", "0x236", "0x1ff"):
+                if offset in line.lower():
+                    allowed = (".Seek(" in line or line.strip().startswith('"') or "+=" in line)
+                    self.assertTrue(allowed and not decides.search(line),
+                                    f"an offset literal is used to decide, not to describe: {line.strip()[:100]}")
         for field in ("version=", "identity_source=", "sha256=", "bytes=", "path="):
             self.assertIn(field, body, f"the step must file the {field[:-1]} it was given, not display it")
         self.assertIn("Get-FileHash", body, "and read the file once more itself, so a change between the two "
@@ -1043,9 +1053,18 @@ class LaunchEvidenceTests(unittest.TestCase):
                                      "are the difference between a mirror that served HTML and a kernel that this "
                                      "tool cannot name")
         self.assertIn("::notice::fetched", body, "and the size is filed on arrival, before any verdict is reached")
+        # The window is the half that separates "a Linux kernel whose version field is empty" from "not a Linux
+        # kernel", which the leading bytes alone cannot do -- and the harness's own E2 record at `981a2733f` names
+        # the runner's kernel by *filename*, proving the header field is not a reliable source on modern distro
+        # builds, so a refusal must show the bytes rather than argue about them.
+        self.assertIn("0x1f1", code_text,
+                      "the refusal must quote the boot-protocol window, not only the file's start")
+        self.assertIn("$window", code_text,
+                      "and carry it into both the annotation and the refusal log")
         self.assertGreaterEqual(body.count("Add-Content -Path $notes"), 3,
                                 "every way this step can end writes into the log the upload carries")
-        self.assertIn("exit 1", code, "and each refusal is fatal: an unreadable kernel is a red, never a skip")
+        self.assertIn("exit 1", code_text,
+                      "and each refusal is fatal: an unreadable kernel is a red, never a skip")
         tool = (REPO / "tools/guest_image.py").read_text(encoding="utf-8")
         self.assertIn("def identify_kernel(", tool, "the mode the step calls has to exist")
         self.assertIn('"--identify-kernel"', tool, "and be reachable by name, not by an accident of argparse")

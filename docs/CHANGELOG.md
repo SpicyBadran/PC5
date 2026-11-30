@@ -957,6 +957,31 @@ commit id is quoted for them because the commit that files them is the first thi
 
 ### Fixed
 
+- **The kernel the guest job refused was complete, kernel-shaped, and unnamed by our own reader: the offset `0x236`
+  holds a pointer, not a string.** `46491203211` (push, job `142106345095`) filed
+  `fetched 10863616 bytes from the pinned URL, sha256 be523954ad673a78c9cdfd3d473a8d39609f5901adfcc68402c67dc037a64c7e,
+  before any identity test` and then `{"bytes": 10863616, "identity_source": "none", "kind": "unknown", "version":
+  null}` with leading bytes `4d5a0000…` — 10.8 MB that is an exact multiple of 512 (bzImage setup padding) beginning
+  with the `MZ` a boot sector legitimately carries, so no mirror, permission or network explanation survives. What
+  does survive is inside this repository: `kernel_version()` scanned the fixed window `0x200..0x280` for
+  version-shaped text and its docstring called `0x236` the version field, while `Documentation/x86/boot.txt` defines
+  `0x236` as a 16-bit *offset* from `0x200` to the string, inside a setup section of `setup_sects` (`0x1f1`) sectors —
+  so any kernel with an extended setup section (signing key, IMA policy, sorted extable) is unnamed by a window scan
+  however well-formed it is. The harness's own E2 bundle said the same thing quietly all along: `docs/evidence/
+  real-guest/981a2733f` records the kernel that booted a guest to completion as `/boot/vmlinuz-7.0.0-1020-azure`,
+  `version_source: filename`. The builder now locates the header with `HdrS` as a locator and never a verdict,
+  follows the pointer, and accepts a string only inside the section the header describes — a wild pointer names
+  nothing and exits 3 — while the window scan survives as the labelled weaker source
+  `bzImage-header-window-scan@0x200-0x280`, so nothing named before is unnamed now and the record says which rule
+  spoke. The test fixture was wrong in the same direction (it stored the text *at* `0x236` with no signature), so it
+  was rebuilt to the documented layout with the string three sectors past the old window: `GuestImageTests` is 19
+  cases, and the count arrived by the gate that caught this filing mid-flight, not by hand. No criterion was loosened
+  — `identity_source: none` is still fatal, because a boot from an unnamed kernel fails E2's attribution criterion in
+  the guest's own serial log — and this sandbox holds no real kernel bytes to test against (no `/boot`, no
+  `/usr/lib/modules`, no path to the CDN), so the next hosted run is the fix's first measurement either way.
+  `Provision QEMU` was green for a third running (choco 0, QEMU 11.1.0 self-identifying, the Android fork refused),
+  closing the emulator side of the runner question as a measured fact.
+
 - **A refusal that does not describe what it refused cannot be audited.** `46489234210` (push, job
   `142099614136`) reached step 8 and stopped with `the PC5 builder cannot name
   D:\a\PC5\PC5\build\guest\vmlinuz-provisioned as a kernel (its own exit 3)` — a correct, tool-derived refusal,

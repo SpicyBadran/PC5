@@ -270,7 +270,7 @@ def kernel_identity(path: Path, name_source: "Path | None" = None,
     `module-directory-digest`.
 
     The header is the better source and the filename the usable one, and the difference shows up only in the
-    failure case: a distribution kernel built without the version field in its 32-bit boot protocol header would
+    failure case: a distribution kernel whose version the header read cannot reach would
     otherwise record the literal `unread-from-bzImage-header`, and the CI verdict's attribution criterion ("the
     version this image records appears in the guest's own serial output") would then be comparing the guest's
     real banner against a placeholder — failing a boot that happened. Deriving the string from the filename is
@@ -284,9 +284,9 @@ def kernel_identity(path: Path, name_source: "Path | None" = None,
     without reading a name. It is still recorded as its own source, since "byte-identical to the copy the
     installer filed under this version" is a different claim from "the version field said so".
     """
-    header = kernel_version(path)
-    if header:
-        return header, "bzImage-header@0x236"
+    found = kernel_version_and_source(path)
+    if found:
+        return found
     name = (name_source or path).name
     stem = name[len("vmlinuz-"):] if name.startswith("vmlinuz-") else name
     if re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", stem):
@@ -362,8 +362,14 @@ def identify_kernel(args) -> int:
              "process cannot open cannot be handed to an emulator either", EXIT_UNREADABLE)
     version, source = kernel_identity(path, path)
     head = path.open("rb").read(4) if size >= 4 else b""
-    payload = {"kind": "bzImage" if source == "bzImage-header@0x236"
-               else ("elf" if head.startswith(b"\x7fELF") else "unknown"),
+    # `kind` describes the *file*, which the signature answers, and `identity_source` describes what could be
+    # read out of it, which the pointer and the window answer separately. Collapsing the two is what made run
+    # `46483729943`'s refusal unreadable: a file can be recognisably a bzImage and still have nothing nameable
+    # in it, and saying "unknown" about that file is a smaller truth than saying "bzImage, unnamed".
+    located = boot_protocol_header(head + path.read_bytes()[4:BOOT_HEADER_BASE + MAX_SETUP_SECTS * SECTOR])
+    kind = "bzImage" if located is not None or source.startswith("bzImage-header") else (
+        "elf" if head.startswith(b"\x7fELF") else "unknown")
+    payload = {"kind": kind,
                "path": str(path), "bytes": size, "sha256": digest,
                "version": None if source == "none" else version, "identity_source": source}
     print(json.dumps(payload, sort_keys=True), flush=True)
@@ -406,34 +412,123 @@ def find_kernel(explicit: str | None) -> Path | None:
     return None
 
 
-def kernel_version(path: Path) -> "str | None":
-    """The kernel's own version string, read out of the bzImage header rather than guessed from the name.
+# The 32-bit boot protocol layout, as documented in the kernel's own `Documentation/x86/boot.txt`, expressed as
+# the four offsets a reader needs to *follow* rather than to guess at. A kernel whose version field this reader
+# cannot name is a kernel that cannot be attributed to anything, so the offsets here are load-bearing evidence
+# and not decoration: `0x236` holds a 16-bit offset, and the string it points at is what gets recorded.
+BOOT_HEADER_BASE = 0x200          # the header block begins after the 512-byte boot sector
+OFFSET_SETUP_SECTS = 0x1f1        # u8; a zero means four, per the documented legacy encoding
+OFFSET_HEADER_SIGNATURE = 0x202   # four bytes, `HdrS`
+OFFSET_KERNEL_VER = 0x236         # u16 offset from BOOT_HEADER_BASE to the NUL-terminated version string
+MAX_SETUP_SECTS = 63              # boot.txt: a setup section of 1..63 sectors
+SECTOR = 512
 
-    Offset 0x20e holds the setup-sectors field and 0x211 the `HANDER` signature plus the version at 0x236 in
-    the 32-bit boot protocol; a plain `uname -r` would describe the *host*, which is exactly the confusion
-    this experiment has to avoid — so the number recorded is the one inside the file being run.
+# Which of the two reads produced the number, recorded so a reader can weigh it. Following the pointer is the
+# documented read; finding version-shaped text inside the header window is a weaker one, because that window also
+# holds numbers that merely look like versions.
+HEADER_POINTER_SOURCE = "bzImage-header@0x236"
+HEADER_WINDOW_SOURCE = "bzImage-header-window-scan@0x200-0x280"
+
+
+def boot_protocol_header(data: bytes) -> "tuple[int, int] | None":
+    """Locate the setup header: its signature and the size of the section its strings live in.
+
+    `None` means "this does not look like the documented layout", which is *not* the same claim as "this is not a
+    kernel": ELF-format `vmlinuz` files carry no such header at all, and a kernel image truncated mid-boot-sector
+    carries none either. So the signature is used as a locator and never as a verdict — the mistake run
+    `46483729943` made was the opposite one, refusing a good kernel because a hand-typed three-byte test disagreed
+    with what the builder's own reader would have said about the same bytes.
     """
-    try:
-        data = path.read_bytes()[:0x300]
-    except OSError:
-        # Only ever reached through a path the caller was allowed to read, so a failure here is a race with a
-        # mount or a permission change rather than a mistake in the record; say which, and let the digest
-        # check carry the refusal if the file is really gone. `None` and not the placeholder: this function
-        # reports what the header says, and a header that could not be opened says nothing — `kernel_identity`
-        # is where the fallbacks live, and returning a string here would let a failed read claim the source
-        # `bzImage-header@0x236`.
+    if len(data) < OFFSET_HEADER_SIGNATURE + 4:
         return None
+    if data[OFFSET_HEADER_SIGNATURE:OFFSET_HEADER_SIGNATURE + 4] != b"HdrS":
+        return None
+    sectors = data[OFFSET_SETUP_SECTS] or 4
+    sectors = min(max(sectors, 1), MAX_SETUP_SECTS)
+    return sectors, BOOT_HEADER_BASE + sectors * SECTOR
+
+
+def version_from_setup_header(data: bytes) -> "str | None":
+    """The version string the header points at, following `kernel_ver` instead of searching for text.
+
+    This is the read the field is designed for and the one that survives a modern distribution kernel: a build
+    with an extended setup section (certificates, an IMA policy, a module signing key — all of which the Alpine
+    and Ubuntu kernels a runner downloads carry) pushes its strings past the end of the block a fixed window can
+    reach, which is why `docs/evidence/real-guest/981a2733f` records the runner's own
+    `/boot/vmlinuz-7.0.0-1020-azure` with `version_source: filename` rather than as a header read. Trusting the
+    offset is what makes a header read available at all; the window scan below is kept as the fallback it
+    deserves to be — used, labelled, and not passed off as the pointer.
+    """
+    located = boot_protocol_header(data)
+    if located is None:
+        return None
+    _, setup_end = located
+    if len(data) < OFFSET_KERNEL_VER + 2:
+        return None
+    offset = int.from_bytes(data[OFFSET_KERNEL_VER:OFFSET_KERNEL_VER + 2], "little")
+    start = BOOT_HEADER_BASE + offset
+    # Bounds both ways: a header whose pointer runs past the setup section, or past the file, is a corrupt or
+    # shortened image, and reading a wild offset and calling whatever comes back a version is how a garbage
+    # string would enter the record that a guest banner is later compared against.
+    limit = min(setup_end, len(data))
+    if not (BOOT_HEADER_BASE < start < limit):
+        return None
+    value = data[start:limit].split(b"\x00", 1)[0].strip()
+    if re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+[\w.+~-]{0,32}", value):
+        return value.decode("ascii", "replace")
+    return None
+
+
+def version_from_header_window(data: bytes) -> "str | None":
+    """The first version-shaped string inside the header window: the reader this tool had before the pointer.
+
+    Kept because it works on the images that were built to be read this way, and because dropping it would turn a
+    file named yesterday into a file named nothing today — but it is a scan for text, so `kernel_identity`
+    records which of the two produced the answer.
+    """
     # The field is NUL-terminated, and the bytes after it are whatever the builder left: `[^ ]{0,32}` happily
     # swallowed the padding, so a *real* bzImage recorded a version string ending in NUL bytes. The CI verdict
     # asks whether the recorded version appears in the guest's serial output, and a string carrying NULs never
     # appears anywhere — the boot would have been called unattributable while printing its own banner
     # correctly. Cut at the NUL, then insist the remainder still looks like a version.
-    match = re.search(rb"([0-9]+\.[0-9]+\.[0-9]+[^ \x00]{0,32})", data[0x200:0x280])
+    match = re.search(rb"([0-9]+\.[0-9]+\.[0-9]+[^ \x00]{0,32})", data[BOOT_HEADER_BASE:0x280])
     if match:
         value = match.group(1).split(b"\x00", 1)[0].strip()
         if re.fullmatch(rb"[0-9]+\.[0-9]+\.[0-9]+[\w.+~-]{0,32}", value):
             return value.decode("ascii", "replace")
     return None
+
+
+def kernel_version_and_source(path: Path) -> "tuple[str, str] | None":
+    """The kernel's own version string and the read that produced it, or `None`.
+
+    A plain `uname -r` would describe the *host*, which is exactly the confusion this experiment has to avoid —
+    the number recorded is the one inside the file being run, fetched from the documented pointer first and from
+    the header window second, and read from enough of the file to cover a 63-sector setup section.
+    """
+    try:
+        with path.open("rb") as handle:
+            data = handle.read(BOOT_HEADER_BASE + MAX_SETUP_SECTS * SECTOR)
+    except OSError:
+        # Only ever reached through a path the caller was allowed to read, so a failure here is a race with a
+        # mount or a permission change rather than a mistake in the record; say which, and let the digest
+        # check carry the refusal if the file is really gone. `None` and not the placeholder: this function
+        # reports what the header says, and a header that could not be opened says nothing — `kernel_identity`
+        # is where the fallbacks live, and returning a string here would let a failed read claim a header.
+        return None
+    pointed = version_from_setup_header(data)
+    if pointed:
+        return pointed, HEADER_POINTER_SOURCE
+    scanned = version_from_header_window(data)
+    if scanned:
+        return scanned, HEADER_WINDOW_SOURCE
+    return None
+
+
+def kernel_version(path: Path) -> "str | None":
+    """The version string alone, for a caller that does not care which header read produced it."""
+    found = kernel_version_and_source(path)
+    return found[0] if found else None
 
 
 def host_identity() -> "tuple[str, str]":

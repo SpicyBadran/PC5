@@ -38,16 +38,40 @@ def run_tool(*argv: str, cwd: Path | None = None, env: dict[str, str] | None = N
                           cwd=str(cwd or ROOT), env={**os.environ, **(env or {})})
 
 
-def kernel_bytes(tag: str = "6.8.0-1003-generic") -> bytes:
-    """A file shaped like a bzImage enough for the version reader: the version string lives near 0x236.
+def kernel_bytes(tag: str = "6.8.0-1003-generic", *, setup_sects: int = 4,
+                 ver_offset: int = 0x90, signature: bool = True, size: int | None = None) -> bytes:
+    """A file in the shape the x86 32-bit boot protocol documents, for a reader that has to follow it.
 
-    It is not a kernel and boots nothing, which is the point — the builder's job is packaging and identity,
-    and a test of it must not depend on a real kernel being present, because the absence of one is the state
-    this repository's sandbox is actually in.
+    It is not a kernel and boots nothing, which is the point — the builder's job is packaging and identity, and
+    a test of it must not depend on a real kernel being present, because the absence of one is the state this
+    repository's sandbox is actually in. What the fixture *does* have to get right is the layout, because a
+    fixture that encodes the wrong protocol tests the wrong reader: the version string is not stored at 0x236,
+    it is stored where the 16-bit field at 0x236 says to find it, measured from 0x200, inside a setup section of
+    `setup_sects` sectors. The default puts it at 0x290 — deliberately past the 0x280 the window scan reached —
+    so a pass here can only come from following the pointer.
+    """
+    setup_end = 0x200 + setup_sects * 512
+    body = bytearray(b"\x00" * (size or max(0xA00, setup_end + 0x100)))
+    body[0x1f1] = setup_sects
+    if signature:
+        body[0x202:0x206] = b"HdrS"
+    version = tag.encode() + b"\x00"
+    start = 0x200 + ver_offset
+    body[start:start + len(version)] = version
+    body[0x236:0x238] = ver_offset.to_bytes(2, "little")
+    return bytes(body)
+
+
+def kernel_bytes_legacy_window(tag: str = "5.15.0-25-generic") -> bytes:
+    """The shape the tool used to assume: version text inside the header window, no signature, no pointer.
+
+    Named by the fallback scan and labelled as such, which is the whole argument for keeping two sources — a file
+    that reads as a version under the weak rule must not silently claim the strong rule's label, and must not stop
+    being named either.
     """
     body = bytearray(b"\x00" * 0x400)
-    version = tag.encode()
-    body[0x236:0x236 + len(version) + 1] = version + b"\x00"
+    version = tag.encode() + b"\x00"
+    body[0x236:0x236 + len(version)] = version
     return bytes(body)
 
 
@@ -99,8 +123,9 @@ class GuestImageTests(unittest.TestCase):
                          record["kernel"]["sha256"], "the record must describe the copy that is booted")
         self.assertEqual((self.out / "guest-initramfs.cpio.gz").stat().st_size, record["initramfs"]["bytes"])
         self.assertEqual("6.8.0-1003-generic", record["kernel"]["version"],
-                         "the version is read from the bzImage header, so a fake with the string at 0x236 "
-                         "proves the reader is really looking there and not at `uname` — and equality, not "
+                         "the version is read by following the header's own pointer, and the fixture hides the "
+                         "string at 0x290 — outside the window a scan could reach — so a pass here proves the "
+                         "reader went to the bytes `uname` could never describe and not to a lucky window — equality, not "
                          "containment, is the assertion: the field is NUL-terminated, and a reader that "
                          "swallowed the padding recorded a string the guest's serial log can never contain")
         self.assertNotIn("\x00", record["kernel"]["version"])
@@ -143,6 +168,50 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual("none", other["kernel"]["version_source"],
                          "no header string and no version in the name is reported as `none`, which is a "
                          "fact about the input rather than a guess dressed as one")
+
+    def test_a_version_beyond_the_window_is_named_and_a_wild_pointer_is_not(self) -> None:
+        """The two halves of following a pointer: it is trusted inside the section, refused outside it.
+
+        The first case is the Alpine one that stopped run `46491203211`: a kernel built with an extended setup
+        section — a signing key, an IMA policy, a sorted extable, any of which pushes the strings out — carries a
+        perfectly good version the fixed-window reader never saw, and the only honest fix for that is to read the
+        field where the protocol says it is. Refusing to *name* such a kernel is what made this job red when the
+        bytes on disk were fine. The second case is the reason a pointer is not simply believed: a header that
+        points outside its own setup section is a corrupt or truncated image, and whatever text sat at that offset
+        in a 10 MB file would have been recorded as the version of a kernel that never said it.
+        """
+        extended = self.root / "vmlinuz-extended"
+        extended.write_bytes(kernel_bytes("6.6.41-0-virt", setup_sects=16, ver_offset=0x210))
+        found = run_tool("--identify-kernel", "--kernel", str(extended))
+        self.assertEqual(0, found.returncode, found.stdout + found.stderr)
+        report = json.loads(found.stdout.strip().splitlines()[-1])
+        self.assertEqual("6.6.41-0-virt", report["version"],
+                          "the string sits 0x210 bytes into a 16-sector setup section, well past the 0x280 the window reached")
+        self.assertEqual("bzImage-header@0x236", report["identity_source"])
+        self.assertEqual("bzImage", report["kind"], "and the signature is what makes it a bzImage, named or not")
+
+        wild = self.root / "vmlinuz-wild-pointer"
+        wild.write_bytes(kernel_bytes("6.6.41-0-virt", setup_sects=4, ver_offset=0x7f00))
+        refused = run_tool("--identify-kernel", "--kernel", str(wild))
+        self.assertEqual(3, refused.returncode, refused.stdout + refused.stderr)
+        denied = json.loads(refused.stdout.strip().splitlines()[-1])
+        self.assertIsNone(denied["version"], "a pointer outside its section names nothing, and the text at the "
+                                             "other end of it is not the kernel's version")
+        self.assertEqual("bzImage", denied["kind"],
+                          "and the file is still described correctly while it is refused: `kind` answers what "
+                          "this is, `identity_source` answers what could be read from it")
+
+        legacy = self.root / "vmlinuz-legacy-window"
+        legacy.write_bytes(kernel_bytes_legacy_window())
+        scanned = run_tool("--identify-kernel", "--kernel", str(legacy))
+        self.assertEqual(0, scanned.returncode, scanned.stdout + scanned.stderr)
+        weak = json.loads(scanned.stdout.strip().splitlines()[-1])
+        self.assertEqual("5.15.0-25-generic", weak["version"],
+                         "the fallback still names what it always named, so a file named yesterday is not "
+                         "unnamed today")
+        self.assertEqual("bzImage-header-window-scan@0x200-0x280", weak["identity_source"],
+                         "and it says which of the two reads it used, in the same field a reviewer weighs")
+
 
     def test_identify_kernel_names_the_same_file_the_builder_names(self) -> None:
         """`--identify-kernel` exists so a CI step can ask *this tool* whether a file is a kernel, and run
@@ -210,7 +279,9 @@ class GuestImageTests(unittest.TestCase):
         """The case neither the header nor the file name answers, and the hosted job kept running into it.
 
         GitHub's Ubuntu runners carry the distribution kernel as `/boot/vmlinuz-aws`: the flavour is the whole
-        name, and this fixture's zeros kernel is the hosted header — no version readable at 0x236 either. The
+        name, and the hosted header was a kernel whose version this tool's window scan could not reach at all (the
+        real one has an `HdrS` header with the string past 0x280, which is the case §90 of `docs/TEST_RESULTS.md`
+        records, and whose fixture stands in for the *unreadable* half of it here). The
         build before this one therefore recorded the placeholder, and run `46363632540` failed its attribution
         criterion on a boot that had happened. What the package manager leaves behind answers it:
         `modules/<version>/vmlinuz` is the copy the installer filed, so a byte-identical digest names the
@@ -250,13 +321,17 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual(0, run_tool("--out", str(self.out), "--kernel", str(kernel)).returncode)
         self.assertEqual(0, run_tool("--out", str(self.out), "--check").returncode,
                          "a fresh build must verify against its own record before anything is blamed on drift")
+        before = (self.out / "guest-kernel").stat().st_size
         (self.out / "guest-kernel").write_bytes((self.out / "guest-kernel").read_bytes() + b"appended")
         drift = run_tool("--out", str(self.out), "--check")
         self.assertNotEqual(0, drift.returncode)
         printed = drift.stderr + drift.stdout
         # named by field and by both numbers, not by a generic "mismatch": a reader of the CI log has to be
-        # able to tell which of the two measurements moved without re-running anything.
-        self.assertIn("kernel.bytes: record says 1024, file is 1032", printed, printed)
+        # able to tell which of the two measurements moved without re-running anything. Both numbers are
+        # measured here rather than typed, because the fixture's size is a property of the boot-protocol layout
+        # and not of this assertion — pinning a literal made this case fail for a change in the other direction,
+        # when a longer fixture is exactly what the pointer read needs to be exercised at all.
+        self.assertIn(f"kernel.bytes: record says {before}, file is {before + len(b'appended')}", printed, printed)
         self.assertIn("kernel.sha256: the file no longer matches its record", printed, printed)
 
     def test_print_env_passes_a_digest_through_untouched_and_paths_as_absolute(self) -> None:
