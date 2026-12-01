@@ -2967,4 +2967,54 @@ included, on both twins, with the `FAILED:` count unchanged at eight. Six amputa
 whole sentences across two runs: the assignment-before-speaking shape is confirmed by observation, and the fix cost
 the verdict nothing.
 
-47 PR runs and 29 push twins, 76 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
+## Entry 72 — QEMU said the sentence that ended twenty-one attempts: the emulator was handed a path relative to a directory it was not started in: `46552859422` / `46552852155` at `7c27999`
+
+**What was asked of this attempt, and what came back.** Entry 71 left one instrument in front of the next run: the
+emulator's own stdout/stderr, held by the job for every leg and printed for none of them. Both twins printed it, and
+the emulator leg said, byte-identically on both:
+
+> `QEMU 11.1.0 monitor - type 'help' for more information / qemu: could not open kernel file 'build\guest\guest-kernel': No such file or directory /`
+
+Read the two halves together. The monitor banner means the emulator was started, was reachable on stdin, and was
+talked to — the hand-off this campaign spent attempts 16–19 proving exists. The second half means it then declined to
+load the kernel it was pointed at. `build\guest\guest-kernel` is the record's own string: relative to the workspace,
+because `tools/guest_image.py` records the `--out` it is handed and CI hands it a relative one. QEMU resolves such a
+path against *its* working directory, which `ProcessGuestLauncher.Start` sets to the serial log's directory — the
+leg's `logs` folder, not the workspace. The reader had hashed the same file against the record's digest seconds
+earlier and accepted it.
+
+**Why no test could have seen it, which is the part worth keeping.** The xunit cases over this reader have always
+written absolute paths into the fixture record — `Path.Combine(directory, "vmlinuz-7.0.0-generic")`. The builder in
+CI writes relative ones. The argv passed the record's value straight through, as it should for a file the reader
+just verified. All three are individually defensible and the defect lives in the gap between them, which is why
+reading the child's stderr was worth more than another look at the code.
+
+**The change.** `GuestImageRecord.BuildArguments` resolves `-kernel` and `-initrd` with `Path.GetFullPath` in the
+process that verified the bytes, so the argument carries the tie instead of inheriting a directory. `-serial file:`
+is left exactly as the caller named it: `Pc5Paths.Root()` already returns `Path.GetFullPath(PC5_HOME)`, so the
+destination cannot drift the same way, and widening a fix past what the evidence names is how this campaign has
+burned attempts before.
+
+**Tests, both sides of a toolchain this sandbox cannot cross.** `ARecordWithRelativePathsStillHandsTheEmulatorAbsoluteOnes`
+(`GuestImageRecordTests.cs`) is the behaviour case: a record with relative image paths, both arguments asserted
+rooted and equal to the full path, the serial argument asserted unchanged. It runs where a compiler exists —
+`Test the core on Windows` and the cross-platform core job. `test_the_emulator_is_never_handed_a_path_it_has_to_resolve_itself`
+(`GuestEvidenceTests`, now 14 cases) is the shape gate that runs here: the two `GetFullPath` calls inside
+`BuildArguments`, the resolved values in the list, the raw record value gone from it, and the xunit case present as
+a `[Fact]`. The mutation was checked: pointing `-kernel` back at `Image.Path` turns the gate red. The reader's
+enumeration gate moved to nine cases with it, because its rule is that a new case is written down to be kept.
+
+**What is still not claimed.** No boot. The fix removes the reason QEMU gave for refusing; whether the guest then
+reaches `/init`, prints the nonce, and lets PC5 read it back is the next attempt's answer, and until it prints, the
+application's ceiling is `application-builds (E1)` and the eight `FAILED:` lines stay on the record as the state of
+the launch, not of the emulator's willingness. The refused leg still reaches `GuestSession` and is refused there by
+`kernel.kind`, untouched by this change — deliberately, because that leg's purpose is to prove the session-level
+guard bites, and a shorter path to the same red would have quietly removed the control.
+
+**And the default leg, kept separate.** `default: … killed at the limit timed_out=True` with
+`[guestboot] engine-is-not-the-test-workload failed: backend 'test-backend'` in its log and no result line is a
+fixture collision, not a second defect: `PC5_GUEST_HOLD_SECONDS=120` inside a step whose `-Limit` is also 120. It is
+filed as its own question, in its own section with its own proposal, because folding it in here would have made one run answer
+two things and one commit fix two things.
+
+48 PR runs and 30 push twins, 78 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

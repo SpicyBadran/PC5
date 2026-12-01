@@ -2396,7 +2396,7 @@ class GuestEvidenceTests(unittest.TestCase):
         """The reader that refuses to invent an image is only as good as the cases that make it refuse.
 
         The enumeration exists because of run `937d48b3d`, the first head on which this project compiled at all:
-        two of these eight cases failed, and both were the *tests* asserting sentences the reader had never
+        two of the then-eight cases failed, and both were the *tests* asserting sentences the reader had never
         written — an origin string that named a filename instead of the builder's declaration, and a digest
         fixture that was invalid JSON rather than an invalid digest. A case list pinned here is what makes the
         next deletion or silent weakening cost somebody a red gate.
@@ -2411,11 +2411,16 @@ class GuestEvidenceTests(unittest.TestCase):
             "ARecordNamingPs5MaterialIsRefusedBeforeAnEmulatorIsNamed",
             "AnAbsentUnreadableOrUnparsableFileGivesThreeDifferentSentences",
             "ARecordCarriesThePairTheBackendComparesAndEditsNeitherHalf",
+            # The ninth, added by the run that finally read QEMU's own stderr: a rule not about what the reader may
+            # refuse but about what it may hand over. A path the emulator has to resolve for itself is a second
+            # resolution of the same file, and a second resolution is how a verified kernel became "No such file or
+            # directory" on both twins of 46552859422.
+            "ARecordWithRelativePathsStillHandsTheEmulatorAbsoluteOnes",
         ):
             self.assertIn(case, tests, f"the reader lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 8,
-                         "8 cases, all named above; the ninth would be a new rule about what this reader may "
-                         "not do, and it has to be written down to be kept")
+        self.assertEqual(tests.count("[Fact]"), 9,
+                         "9 cases, all named above; a tenth is a new rule about what this reader may refuse or "
+                         "pass on, and it has to be written down to be kept")
         for needle in ("\"the xunit fixture itself\"", "declared by the record at", "`kernel.sha256`",
                        "`kernel.bytes`"):
             self.assertIn(needle, tests, f"the case list no longer pins `{needle}`: the origin is the builder's "
@@ -2511,6 +2516,41 @@ class GuestEvidenceTests(unittest.TestCase):
         self.assertIn("a generic guest ran under {BackendId}; this is not PS5 execution", contracts,
                       "the E2 claim string is unchanged: EXP-BF made the sentence harder to earn, it did "
                       "not soften it")
+
+    def test_the_emulator_is_never_handed_a_path_it_has_to_resolve_itself(self):
+        """The argv must name files outright, because QEMU resolves a relative path from its own directory.
+
+        The cause that twenty-one attempts could not see and one printed sentence settled: the guest image builder
+        records the `--out` it is handed, CI hands it a relative one, and `ProcessGuestLauncher.Start` starts the
+        emulator in the serial log's directory rather than the workspace. So `-kernel build\\guest\\guest-kernel`
+        pointed at nothing while the reader had verified that very file seconds earlier — QEMU's own words, on both
+        twins of run 46552859422: `could not open kernel file 'build\\guest\\guest-kernel': No such file or
+        directory`. The fix is one resolution applied where the command is composed, and this gate holds the shape
+        of it because a C# case cannot be compiled here: the behaviour case
+        `ARecordWithRelativePathsStillHandsTheEmulatorAbsoluteOnes` is pinned to exist so the day the suite runs on
+        a host with dotnet, it is the one that bites.
+        """
+        source = self._read(Path("Execution") / "GuestImageRecord.cs")
+        start = source.index("public IReadOnlyList<string> BuildArguments(")
+        body = source[start:source.index("return arguments;", start)]
+        self.assertIn("Path.GetFullPath(Image.Path)", body,
+                      "the kernel path has to be resolved before it is handed over, or the emulator decides "
+                      "which file was meant")
+        self.assertIn("Path.GetFullPath(InitrdPath)", body, "and the initramfs with it, for the same reason")
+        for pair in ('"-kernel", kernelPath', '"-initrd", initrdPath'):
+            self.assertIn(pair, body, f"the argv must carry the resolved value ({pair}); a `Path.GetFullPath` "
+                                      "call whose result is never used is a comment with a semicolon")
+        self.assertNotIn('"-kernel", Image.Path', body,
+                        "the raw record value must not reach the argument list again")
+
+        fixture = (REPO / "app" / "tests" / "PC5.Core.Tests" / "GuestImageRecordTests.cs").read_text(
+            encoding="utf-8")
+        self.assertIn("[Fact]\n    public void ARecordWithRelativePathsStillHandsTheEmulatorAbsoluteOnes()",
+                      fixture,
+                      "the behaviour case has to be a Fact the runner executes, not a method that exists")
+        self.assertIn("kernelOverride: Path.Combine(\"from-the-cwd\"", fixture,
+                      "and it has to exercise the relative shape the builder actually writes, since every other "
+                      "record in that file is absolute -- which is why the defect survived twenty-one runs")
 
 
 

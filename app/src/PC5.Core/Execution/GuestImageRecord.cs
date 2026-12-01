@@ -63,13 +63,26 @@ public sealed record GuestImageRecord
         string serialLogPath,
         bool monitorOnStdin)
     {
+        // QEMU resolves a relative path against *its own* working directory, and `ProcessGuestLauncher.Start`
+        // deliberately starts it in the directory holding the serial log — not in the directory this process read
+        // the record from. So a builder record written from a relative `--out` handed the emulator a path to a
+        // file the reader had verified seconds earlier somewhere else, and the run died with QEMU's own sentence
+        // while every digest check had passed: both twins of hosted run 46552859422 printed `qemu: could not open
+        // kernel file 'build\guest\guest-kernel': No such file or directory`, which is what nineteen red launches
+        // and one instrumented notice finally turned up. Nothing here is invented and nothing is widened: the
+        // resolution applied is the one this process already used for the bytes it compared, written into the
+        // argument so the file the emulator is told to load and the file whose digest was checked cannot be two
+        // files, whatever directory either of them is started from.
+        var kernelPath = Path.GetFullPath(Image.Path);
+        var initrdPath = Path.GetFullPath(InitrdPath);
+
         var arguments = new List<string>
         {
             "-machine", "q35",
             "-m", configuration.GuestMemoryMiB.ToString(CultureInfo.InvariantCulture),
             "-smp", configuration.GuestProcessors.ToString(CultureInfo.InvariantCulture),
-            "-kernel", Image.Path,
-            "-initrd", InitrdPath,
+            "-kernel", kernelPath,
+            "-initrd", initrdPath,
             "-append", KernelCommandLine,
             "-serial", $"file:{serialLogPath}",
             "-display", "none",

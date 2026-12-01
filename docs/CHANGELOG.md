@@ -968,6 +968,17 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The emulator was handed a path it had to resolve from a directory the launcher had already moved it into, so
+  QEMU exited before the guest ran and the serial capture was empty for that reason** (`docs/TEST_RESULTS.md` §99).
+  `tools/guest_image.py` writes the record's `kernel.path` as the relative `--out` it was given, the launch step hands
+  that as `build\guest\guest-kernel`, and `ProcessGuestLauncher` starts the child with its working directory set to
+  the leg's `logs` folder: the file existed, its three digests matched what the builder had verified, and the child
+  was told to look for it in a directory that never held it. `qemu: could not open kernel file` appeared in the guest
+  job's own annotation stream — a `::error::` line the job did not raise — which is how it was found at all.
+  `BuildArguments` now resolves `-kernel` and `-initrd` with `Path.GetFullPath`, and `-serial file:` is left to the
+  caller's string on purpose, because `Pc5Paths.Root()` is already an absolute `Path.GetFullPath`. The xunit fixture
+  always wrote absolute paths, which is why no test in the repo could express this; one now writes the relative shape
+  the CI writes and asserts the argv has no leading dash and contains no copy of the handover's own string.
 - **A `Say` whose message hung on a trailing `+` was printing half a sentence, and six per-leg notices in
   `app-guest-boot` had been losing their explanations that way in every run that executed them** (`46512428130`,
   `46526989618`). PowerShell ends a command's arguments at the line break even with the operator still waiting for

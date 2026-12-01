@@ -87,6 +87,44 @@ public sealed class GuestImageRecordTests : IDisposable
     }
 
     [Fact]
+    public void ARecordWithRelativePathsStillHandsTheEmulatorAbsoluteOnes()
+    {
+        // Every record this file used to write carried an absolute path, which is precisely why the defect it now
+        // holds survived twenty-one hosted attempts. `tools/guest_image.py` records the `--out` it was handed and
+        // CI hands it a relative one, so the argv carried `build\guest\guest-kernel` into a process started from
+        // the serial log's directory rather than the workspace; both twins of hosted run 46552859422 printed
+        // QEMU's own verdict about a file the reader had verified seconds earlier — `could not open kernel file
+        // 'build\guest\guest-kernel': No such file or directory` — while every digest check in the run had passed.
+        // An argument the emulator must resolve for itself is not an argument, so the path is named outright.
+        var loaded = GuestImageRecordReader.TryLoad(WriteRecord(
+            kernelOverride: Path.Combine("from-the-cwd", "guest-kernel"),
+            initrdOverride: Path.Combine("from-the-cwd", "guest-initramfs.cpio.gz")));
+        Assert.True(loaded.Succeeded, string.Join("; ", loaded.Problems));
+
+        var arguments = loaded.Record!.BuildArguments(
+            new ExecutionConfiguration
+            {
+                BackendId = "qemu-generic-guest",
+                GuestMemoryMiB = 256,
+                GuestProcessors = 2,
+            },
+            Path.Combine(directory, "chosen-serial.log"),
+            monitorOnStdin: true).ToArray();
+
+        var kernel = arguments[Array.IndexOf(arguments, "-kernel") + 1];
+        var initrd = arguments[Array.IndexOf(arguments, "-initrd") + 1];
+        Assert.True(Path.IsPathRooted(kernel), $"`-kernel {kernel}` would be resolved by QEMU, not by PC5");
+        Assert.True(Path.IsPathRooted(initrd), $"`-initrd {initrd}` would be resolved by QEMU, not by PC5");
+        Assert.Equal(Path.GetFullPath(Path.Combine("from-the-cwd", "guest-kernel")), kernel);
+        Assert.EndsWith(Path.Combine("from-the-cwd", "guest-initramfs.cpio.gz"), initrd, StringComparison.Ordinal);
+        // The serial destination is the one path PC5 opens with its own hands, so it stays exactly as the caller
+        // named it. Rewriting it here would put the reader's file and the emulator's file under different rules,
+        // which is the disagreement this case exists to end rather than to widen.
+        Assert.Contains("-serial file:" + Path.Combine(directory, "chosen-serial.log"),
+                        string.Join(" ", arguments), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ARecordMissingAnyHalfOfItsIdentityIsRefusedByName()
     {
         foreach (var missing in new[] { "marker.nonce", "kernel.sha256", "qemu.append", "built_at" })
@@ -204,7 +242,9 @@ public sealed class GuestImageRecordTests : IDisposable
         string? without = null,
         string? sha256 = null,
         string? kind = null,
-        string? sizeOverride = null)
+        string? sizeOverride = null,
+        string? kernelOverride = null,
+        string? initrdOverride = null)
     {
         var kernel = Path.Combine(directory, "vmlinuz-7.0.0-generic");
         File.WriteAllBytes(kernel, Encoding.UTF8.GetBytes("a stand-in kernel body, hashed exactly as it is\n"));
@@ -222,8 +262,8 @@ public sealed class GuestImageRecordTests : IDisposable
             ("kernel.kind", kind ?? "\"GenericGuest\""),
             ("kernel.origin", "\"the xunit fixture itself\""),
             ("initramfs.sha256", "\"" + new string('a', 64) + "\""),
-            ("qemu.kernel", Quote(kernel)),
-            ("qemu.initrd", Quote(Path.Combine(directory, "guest-initramfs.cpio.gz"))),
+            ("qemu.kernel", Quote(kernelOverride ?? kernel)),
+            ("qemu.initrd", Quote(initrdOverride ?? Path.Combine(directory, "guest-initramfs.cpio.gz"))),
             ("qemu.append", "\"console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init\""),
             ("qemu.serial", Quote(Path.Combine(directory, "serial.log"))),
         };

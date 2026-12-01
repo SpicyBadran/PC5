@@ -7747,3 +7747,68 @@ Local files this section: `make check` → `Ran 1643 tests` / `OK (skipped=141)`
 `PRESENTATION OK`, `BRAND OK`. `record.json` carries the four runs of this cycle (`cbf3bb0` × 2, `1a05ba2` × 2) as
 entries 73–76, and entry 71 beside them in the evidence README; its closing count line is the gate's regenerated
 figure, not a remembered one.
+
+## 99. QEMU's own sentence named the defect, and it was never in the serial stream: a path the emulator had to resolve for itself, resolved from the wrong directory
+
+**The read the previous section aimed, and what it returned.** Both twins of attempt 22 — `46552859422` /
+`46552852155` at `7c27999` — printed the new notice, and the emulator leg carried QEMU's own words, identical on
+both:
+
+> `emulator: emulator stdout/stderr -- QEMU 11.1.0 monitor - type 'help' for more information / qemu: could not open
+> kernel file 'build\guest\guest-kernel': No such file or directory`
+
+The monitor banner arriving is itself information: the hand-shake PC5 uses to stop the emulator worked, so the
+process was started, was talkable-to, and then declined to load the kernel it was pointed at. `could not open kernel
+file 'build\guest\guest-kernel'` is a path **relative to the workspace** — which is where the file is — handed to a
+process whose working directory `ProcessGuestLauncher.Start` deliberately sets to `ParentOf(spec.SerialLogPath)`, the
+leg's `logs` directory. Two resolutions of one string. The reader had hashed the same file against the record's
+digest moments earlier and accepted it, which is why every check in the job was green right up to the launch, and
+why the serial log was empty: the guest never existed to write to it.
+
+**Why twenty-one attempts could not see this, in one sentence each.** Three separate blind spots lined up, and each
+of them was individually reasonable. The builder records the `--out` it is handed, and CI hands it a relative one —
+`python tools/guest_image.py --out build/guest` — so the record legitimately contains relative paths.
+`GuestImageRecord.BuildArguments` passed the record's value straight through, which is the right instinct for a file
+the reader has just verified: re-resolving it would be a second opinion about which file was meant. And the xunit
+fixture that covers that reader has always written **absolute** paths into its records
+(`Path.Combine(directory, "vmlinuz-7.0.0-generic")`), so the one suite that could have caught it was structurally
+unable to express the shape. A defect that lives in the gap between a fixture and a builder is not found by reading
+either one alone; it was found by printing the child's stderr, which is the second time this campaign's progress has
+come from a reading instrument rather than a hypothesis.
+
+**The fix, at the one place it can be made safe.** `BuildArguments` now resolves both image paths with
+`Path.GetFullPath` before composing `-kernel`/`-initrd`. Not the launcher's working directory, and not the record's
+stored string: `Path.GetFullPath` in this process is the same resolution the reader used for the bytes it compared,
+so the argument carries the digest tie with it instead of depending on where the emulator happens to be started
+from. The serial destination is deliberately untouched — it is the one path PC5 opens with its own hands, and the
+existing case pins `-serial file:` to the caller's string exactly as it was. `Pc5Paths.Root()` returns
+`Path.GetFullPath(PC5_HOME)`, so the destination is already absolute and the same class of bug cannot arise there;
+that is a fact to check before widening a fix, not a reason to widen it.
+
+**Tests on both sides of a toolchain this sandbox cannot cross.**
+`ARecordWithRelativePathsStillHandsTheEmulatorAbsoluteOnes` in `GuestImageRecordTests.cs` writes a record with
+relative `qemu.kernel`/`qemu.initrd`, asserts both arguments come back rooted and equal to `Path.GetFullPath` of the
+record's value, and that the serial argument is unchanged. That is the behaviour, and it runs under `dotnet test` on
+both hosts. Because no compiler exists here,
+`test_the_emulator_is_never_handed_a_path_it_has_to_resolve_itself` in `GuestEvidenceTests` holds the shape locally:
+the two `Path.GetFullPath` calls are inside `BuildArguments`, the resolved values are what the list carries, the raw
+record value no longer reaches the argv, and the xunit case exists as a `[Fact]` rather than as a method nobody
+runs. The mutation was checked — pointing `-kernel` back at `Image.Path` turns the gate red. The reader's case
+enumeration grew to nine with it, because that gate's own rule is that a new case has to be written down to be kept.
+
+**What this does not claim.** No boot has been observed, and this section does not predict one. The fix removes the
+reason QEMU gave for refusing; whether the guest then reaches `/init`, writes the nonce, and lets PC5 read it back
+is attempt 23's business, and until it prints, the application's ceiling is `application-builds (E1)` exactly as §98
+left it. The refused leg still reaches `GuestSession` and is refused there by `kernel.kind`, untouched by this
+change, and the default leg's timeout is its own question — filed separately, in its own commit, rather than folded
+in here, because one commit that fixes two things makes one run answer nothing.
+
+Local files this section, measured in the tree that files them: `make check` → `Ran 1644 tests` /
+`OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s)`,
+`PRESENTATION OK`, `BRAND OK`; `GuestEvidenceTests` at fourteen, `LaunchEvidenceTests` at thirty-five,
+`WiringTests` at eighteen, `HeadlessModeTests` untouched, the reader's case enumeration at nine, `record.json` at
+78 runs. A sibling fix in the same push gets its own section and its own figures, because a number copied across a
+boundary it was not measured on is how §96 started. One intermediate step of this cycle was in fact red --
+`test_the_record_understates_no_gate_of_its_own`, between adding the xunit case and bumping the record -- and that
+was the gate doing its job, not a defect in the product.
+

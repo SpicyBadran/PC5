@@ -1769,6 +1769,20 @@
       "job": 142314053968,
       "at": "1a05ba275",
       "outcome": "the push twin of the answering head. It carries the same emulator sentence -- counted from its annotation stream, one occurrence, the emulator leg -- which is what turns a cause into a defect rather than a one-run story. No guest session, no boot, no level moved; the red is the launch's own and now it has a name."
+    },
+    {
+      "id": 46552859422,
+      "kind": "pull_request",
+      "job": 142322295046,
+      "at": "7c2799930",
+      "outcome": "the attempt Phase 3 asked for, and it answered: the new per-leg notice carried QEMU's own stderr, and the emulator leg read `qemu: could not open kernel file 'build\\guest\\guest-kernel': No such file or directory`. That is a path relative to the workspace handed to a process started in the leg's `logs` directory -- two resolutions of one string -- while the reader had verified the same bytes moments earlier, which is why every check before the launch was green and the serial log was empty. The monitor banner in the same notice proves the emulator was reached and talkable-to, so nothing about the hand-off failed except the file it was told to load. Eight `FAILED:` annotations, unchanged; still no guest; still `application-builds (E1)`."
+    },
+    {
+      "id": 46552852155,
+      "kind": "push",
+      "job": 142322412651,
+      "at": "7c2799930",
+      "outcome": "the push twin of the answering head, and the twin is what makes it a defect: the same QEMU sentence, byte-identical, on a different event and a different runner instance. The default leg printed its refusal line and no result line -- the 120 s hold inside a 120 s step -- which is the collision entry 72 records separately rather than folding into this one. No boot, no session, no level moved, and both twins are red on the same eight annotations."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
@@ -2295,7 +2309,7 @@
     }
   },
   "gates_added": [
-        {
+                {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
       "cases": 35,
       "host": "python3, no .NET",
@@ -2403,23 +2417,24 @@
         "test_the_internal_marks_never_reach_the_record"
       ]
     },
-    {
+        {
       "gate": "tests/test_pc5_app_structure.py::GuestEvidenceTests",
-      "cases": 13,
+      "cases": 14,
       "case_names": [
-        "test_a_ps5_image_through_this_backend_is_refused_not_promoted",
-        "test_a_stop_names_which_kind_of_stop_it_was",
-        "test_no_backend_can_volunteer_a_boot",
-        "test_the_completion_is_an_observation_and_not_a_flag",
-        "test_the_emulator_version_is_read_or_left_null",
-        "test_the_guest_tests_exist_and_name_their_own_cases",
-        "test_the_image_record_reader_has_its_own_cases_enumerated",
-        "test_the_ladder_words_and_the_code_sentence_still_match",
-        "test_the_promotion_rule_lives_in_exactly_one_place",
-        "test_the_readmes_closing_count_line_is_recomputed_not_remembered",
-        "test_the_shipped_app_checks_the_ceiling_and_the_earned_level",
-        "test_the_shutdown_vocabulary_is_not_filed_twice",
-        "test_the_test_backend_earns_less_than_it_is_capped_at"
+            "test_a_ps5_image_through_this_backend_is_refused_not_promoted",
+            "test_a_stop_names_which_kind_of_stop_it_was",
+            "test_no_backend_can_volunteer_a_boot",
+            "test_the_completion_is_an_observation_and_not_a_flag",
+            "test_the_emulator_is_never_handed_a_path_it_has_to_resolve_itself",
+            "test_the_emulator_version_is_read_or_left_null",
+            "test_the_guest_tests_exist_and_name_their_own_cases",
+            "test_the_image_record_reader_has_its_own_cases_enumerated",
+            "test_the_ladder_words_and_the_code_sentence_still_match",
+            "test_the_promotion_rule_lives_in_exactly_one_place",
+            "test_the_readmes_closing_count_line_is_recomputed_not_remembered",
+            "test_the_shipped_app_checks_the_ceiling_and_the_earned_level",
+            "test_the_shutdown_vocabulary_is_not_filed_twice",
+            "test_the_test_backend_earns_less_than_it_is_capped_at"
       ],
       "host": "python3, no .NET — the same constraint that made the hosted run the only compiler",
       "verdict": "10 gates, counted from the file rather than remembered, and the count is the same invariant that caught this record's own bookkeeping three times before. They pin *shape*, because shape is what can be checked where no compiler exists: the promotion conjunction in one place, the old `? EvidenceLevel.GenericGuest :` conditional asserted *absent* from the test backend, no `booted = true` anywhere under `PC5.Core/Execution`, the version banner read from `--version` or left `null`, the self-check demanding the ceiling *and* the earned level, the three-way shutdown clause, the two claim sentences quoted verbatim, and the 22 named xunit cases. The `run 46310451956` entry supplies the behaviour these gates cannot reach. 12 cases as of `937d48b3d`, when the builder-record reader got its own enumeration alongside the guest backend's (26 xunit cases named there, not 22) — added because the first head on which `GuestImageRecordTests` compiled produced two failures, both of them in the assertions rather than the reader, which is precisely what a name-level invariant is for. 13 as of `3e71258ab`, when Entry 54 found this record's own counts out of step with the file they claim to derive from and added the gate that recomputes the README's closing sentence rather than trusting it — the same mistake, one costume over: a number written once and then left while the file grew"
