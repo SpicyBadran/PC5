@@ -3457,6 +3457,18 @@
       "cases": 11,
       "host": "python3, no .NET",
       "verdict": "passed locally, and the three cases Campaign 31 added were mutation-proved twice over because the first run lied: a trailing `0x90` in the boot catalog is reported as `final: False` with the entry list byte-identical to the well-formed image's, a BIOS-only catalog carries no `final` key at all, and the catalog sector is walked as raw bytes with only the five format indicators accepted \u2014 a case written deliberately without calling `iso_manifest.boot_catalog`, since the parser cannot be the authority on what it parsed. Inverting the `0x90`/`0x91` pair again, and making `tools/mkiso.py` emit `0x90` for its only section, both appeared to *survive* \u2014 because `python3 -m unittest` reuses a cached `.pyc` whose source mtime matches to the whole second, so a mutant written and tested inside one second never ran. Re-run with `python3 -B`: the first turned 2 cases red here, the second 3 here and 2 in `tests/test_uefi.py`, whose `cat[64] == 0x91` is the independent assertion this audit was asked to find. The rule is now step 5 of `docs/engineering/PUP_INSPECTION_PIPELINE.md`, beside the restore-from-`/tmp` rule."
+    },
+    {
+      "gate": "tests/test_pc5_app_structure.py::HostCpuSurfaceGateTests",
+      "cases": 4,
+      "case_names": [
+        "test_the_boot_map_prose_describes_the_measurement_that_exists",
+        "test_the_probe_adds_a_measured_row_without_weakening_the_unknown_one",
+        "test_the_surface_owns_one_ceiling_string",
+        "test_the_surface_tests_pin_shape_rather_than_a_host"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "passed locally and on the runner's structure leg at the head that shipped the CPU surface. Four cases over the seam between a measurement and the prose allowed to describe it: the surface declares its ceiling exactly once and the probe quotes that constant rather than paraphrasing it; `cpu-features` keeps `Supported = null` and its `not queried` sentence while the new `host-instruction-sets` row is `false` because the runtime was actually asked; the boot map's `cpu` row may not claim a guest-facing flag check and must cite `HostInstructionSetSurface.cs` rather than the ceiling writer it used to point at; and the xUnit cases may assert shape but never a host's feature set. All four mutation-proved with `python3 -B`, and the map mutation turned a second case red through the generator's currency check."
     }
   ],
   "not_proven": [

@@ -1648,6 +1648,119 @@ class PupContainerGateTests(unittest.TestCase):
                          "`cfd229f67` printed four times on the head whose whole job was to fix a sentence")
 
 
+class HostCpuSurfaceGateTests(unittest.TestCase):
+    """The CPU row of the report must be a measurement, and the boot map must describe exactly that.
+
+    Until this cycle the map's `cpu` row said the host reports "the flags PC5's own guest needs" while the
+    shipped probe's evidence line said *not queried*, and the row's `implemented_in_pc5` evidence pointed at
+    `tools/app_evidence.py` — a file that writes ceilings and has nothing to do with a CPU. Both halves are
+    pinned here: the code that measures, and the prose that is allowed to describe it. The direction of the
+    fix matters and is part of the rule: the measurement was written, the claim was narrowed, and neither was
+    reconciled by deleting the other.
+    """
+
+    ROOT = REPO
+    SURFACE = REPO / "app" / "src" / "PC5.Core" / "Diagnostics" / "HostInstructionSetSurface.cs"
+    PROBE = REPO / "app" / "src" / "PC5.Core" / "Diagnostics" / "RuntimeHostProbe.cs"
+    SURFACE_TESTS = REPO / "app" / "tests" / "PC5.Core.Tests" / "HostInstructionSetSurfaceTests.cs"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        for path in (cls.SURFACE, cls.PROBE, cls.SURFACE_TESTS):
+            if not path.is_file():
+                raise AssertionError(f"missing file the CPU gate reads: {path.relative_to(cls.ROOT)}")
+        cls.surface = cls.SURFACE.read_text(encoding="utf-8")
+        cls.probe = cls.PROBE.read_text(encoding="utf-8")
+        cls.surface_tests = cls.SURFACE_TESTS.read_text(encoding="utf-8")
+        cls.map_json = json.loads((REPO / "docs" / "architecture" / "PS5_BOOT_DEPENDENCIES.json")
+                                  .read_text(encoding="utf-8"))
+
+    def _row(self, component_id: str) -> dict:
+        for row in self.map_json["components"]:
+            if row["id"] == component_id:
+                return row
+        raise AssertionError(f"no {component_id} row in the boot map")
+
+    def test_the_surface_owns_one_ceiling_string(self):
+        """One const, referenced by the report rather than restated: the same rule the container ceilings follow."""
+        declarations = re.findall(r"public const string Ceiling =\s*(.*?);\s*$", self.surface, re.S | re.M)
+        self.assertEqual(1, len(declarations),
+                         "the CPU surface must declare its ceiling exactly once, found "
+                         f"{len(declarations)}: a second copy is a second sentence in waiting")
+        text = "".join(re.findall(r'"([^"]*)"', declarations[0]))
+        self.assertIn("CPUID", text)
+        self.assertIn("guest", text)
+        for borrowed in ("container", "pointer", "was not read"):
+            self.assertNotIn(borrowed, text,
+                             f"the CPU ceiling has grown the container reader's wording ({borrowed!r}); the "
+                                  "two findings bound different things and a reader cannot tell them apart once "
+                                  "the sentences match")
+        self.assertIn("Ceiling = Ceiling,", self.surface,
+                      "`Read()` no longer hands the record the constant, so a report could print a ceiling that "
+                        "drifted from the one the tests quote")
+        self.assertIn("NotProven = HostInstructionSetSurface.Ceiling,", self.probe,
+                      "the finding prints its own paraphrase of the ceiling instead of the surface's constant")
+
+    def test_the_probe_adds_a_measured_row_without_weakening_the_unknown_one(self):
+        """Two rows, two answers: what the runtime says about this process, and that no guest CPUID exists.
+
+        `cpu-features` keeps `Supported = null` — it is the row the hosted suite asserts sits in `Unknowns`,
+        and it is the honest answer to the guest-facing question. `host-instruction-sets` is `false`, not
+        `null`, because the runtime *was* asked: writing `null` there would tell a reader to run the probe
+        later, when the truth is that PC5 has no CPUID surface to give a guest at all.
+        """
+        self.assertIn('Name = "host-instruction-sets",', self.probe)
+        self.assertIn('Name = "cpu-features",', self.probe)
+        self.assertLess(self.probe.index('Name = "cpu-features",'),
+                        self.probe.index('Name = "host-instruction-sets",'),
+                        "the measured row now prints before the unknown one, so a reader meets a number "
+                        "before the question it does not answer")
+        cpu_features = self.probe[self.probe.index('Name = "cpu-features",'):
+                                  self.probe.index('Name = "host-instruction-sets",')]
+        self.assertIn("Supported = null,", cpu_features,
+                      "cpu-features stopped declaring itself unestablished, and the hosted assertion that it "
+                      "is in `Unknowns` is the thing that will break first")
+        self.assertIn("not queried: PC5 exposes no CPUID surface in this build", cpu_features,
+                      "the absence was deleted rather than bounded: the row has to keep saying there is no "
+                      "CPUID surface, even now that something else was measured")
+        measured = self.probe[self.probe.index('Name = "host-instruction-sets",'):]
+        self.assertIn("Supported = false,", measured[:900],
+                      "the measured row became `null`, which reads as 'ask me later' about a mechanism that "
+                      "does not exist")
+
+    def test_the_boot_map_prose_describes_the_measurement_that_exists(self):
+        """The map may not claim a guest-facing flag check, and its evidence must name the file that reads."""
+        row = self._row("cpu")
+        observed = row["capability"]["observed_here"]
+        row = row["attributes"]
+        self.assertNotIn("PC5's own guest needs", observed,
+                         "the map is back to describing a measurement of guest needs nobody takes")
+        self.assertIn("CPUID", observed,
+                      "the map's own ceiling sentence has to say what is still unmeasured, or it reads as a "
+                      "completed comparison")
+        implemented = row["implemented_in_pc5"]
+        self.assertTrue(any(entry.endswith("HostInstructionSetSurface.cs") for entry in implemented["evidence"]),
+                        "the row that describes the surface no longer cites it")
+        self.assertNotIn("app_evidence.py", implemented["evidence"],
+                         "the CPU row's evidence is back to citing the ceiling writer, which is about "
+                         "evidence levels and not about a CPU")
+        self.assertIn("host-instruction-sets", implemented["note"],
+                      "the note no longer names the finding a reader can go and look for")
+
+    def test_the_surface_tests_pin_shape_rather_than_a_host(self):
+        """No assertion may depend on which CPU runs the suite, and the shape still has to be checked."""
+        for needle in ("EveryClassTheSurfaceClaimsToQueryIsAccountedForExactlyOnce",
+                       "TheCeilingNamesCpuidAndBorrowsNoOtherSubsystemsCaveat",
+                       "TheEvidenceLineIsTheSameOnTwoReadsOfOneProcess"):
+            self.assertIn(needle, self.surface_tests, f"the surface lost {needle}, which is the case that "
+                                                       "keeps a composed report line honest")
+        self.assertNotIn('Assert.Equal(true, report.X86BaseSupported', self.surface_tests,
+                         "a case now asserts a feature the runner happens to have, which fails on the other "
+                         "kind of host and means nothing on this one")
+        self.assertNotIn("DoesNotContain(", re.sub(r"//[^\n]*", "", self.surface_tests),
+                         "an xUnit overload that varies by image version is back: §113")
+
+
 class BootDependencyMapTests(unittest.TestCase):
     """The per-component dependency map, gated as data.
 

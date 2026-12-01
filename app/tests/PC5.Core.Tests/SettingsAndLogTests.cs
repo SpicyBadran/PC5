@@ -84,9 +84,13 @@ public class SettingsAndLogTests : IDisposable
         {
             Assert.False(Pc5Settings.IsExpectedDigestShape(malformed), $"accepted as a digest: {malformed}");
             var rejected = new Pc5Settings { FirmwareExpectedSha256 = malformed };
-            Assert.Contains(rejected.Problems(),
-                problem => problem.Contains("firmwareExpectedSha256", StringComparison.Ordinal),
-                $"a malformed expectation reached the report instead of the boundary: {malformed}");
+            // `Assert.Contains(IEnumerable<T>, Predicate<T>)` has no custom-message overload in the xUnit
+            // this image ships (run `46715292240` said so twice: CS1660 on the lambda and CS1503 on the
+            // string, which is the compiler trying to bind the third argument as an equality comparer), so
+            // the refusal is asserted as a predicate over the list. Same claim, one overload the image has.
+            Assert.True(rejected.Problems().Any(problem =>
+                            problem.Contains("firmwareExpectedSha256", StringComparison.Ordinal)),
+                        $"a malformed expectation reached the report instead of the boundary: {malformed}");
             Assert.False(File.Exists(store.FilePath),
                 $"Save() wrote a settings file past a rejection: {malformed}");
         }

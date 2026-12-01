@@ -9157,10 +9157,9 @@ reads the call, the ordering and the ceiling assignment rather than the API. On 
 `TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart` walks the four configurations a settings file can
 produce and asserts four distinct states with four distinct ceilings, none of them `CeilingContainer`; and
 `AFirmwareExpectationRoundTripsAndAMalformedOneIsRefusedAtTheBoundary` puts seven malformed spellings through
-the store. Local tally after the change: **`Ran 1760 tests`, `OK (skipped=141)`** — 1751 before it, plus
-exactly the nine Python cases this campaign added (three `WiringCoverageTests`, three `PupContainerGateTests`,
-three catalog cases) — with `make check` green on all five gates (DOCS 108/50, CITATIONS 263, PRESENTATION,
-BRAND). The figure is quoted from the runner's own line rather than from summing `countTestCases()` over
+the store. Local tally after the change: **`Ran 1764 tests`, `OK (skipped=141)`** — 1751 before it, plus the
+nine Python cases above and the four in `HostCpuSurfaceGateTests` — with `make check` green on all five gates
+(DOCS 108/50, CITATIONS 263, PRESENTATION, BRAND). The figure is quoted from the runner's own line rather than from summing `countTestCases()` over
 modules, and it is deliberately *not* reconciled with the hosted `Ran 1773 tests` at `6bfbcb218`: those two
 trees differ by exactly these nine cases, so 22 cases are collected on a runner that are not collected in this
 sandbox, which direction that gap runs is not established here, and adjusting a total until it matches another
@@ -9192,6 +9191,47 @@ plus two in `tests/test_uefi.py`. The rule now sits in `docs/engineering/PUP_INS
 next to the restore-from-`/tmp` rule that Campaign 30 learned the hard way. A false survivor costs a wasted
 test-strengthening; a false *pass* is not what this failure mode produces, so the record's earlier mutation
 claims stand and are not being retracted by this paragraph.
+
+**The CPU row, written between the two filings of this campaign.** `docs/architecture/PS5_BOOT_DEPENDENCIES.json`
+claimed the host reports "the flags PC5's own guest needs"; `RuntimeHostProbe`'s `cpu-features` evidence said the
+opposite — `not queried: PC5 exposes no CPUID surface in this build` — and the row's `implemented_in_pc5` evidence
+list carried `tools/app_evidence.py`, a file about evidence ceilings and not about CPUs, which survived the
+generator's citation check because that check only asks whether a path exists. The claim was not deleted and the
+code was not left alone: `HostInstructionSetSurface` now reads `System.Runtime.Intrinsics` for this process
+(`X86Base`, SSE2, SSE4.2, Popcnt, AES, AVX, AVX2, BMI1, BMI2, and `AdvSimd`/`Aes` on an ARM process), reports
+classes it did not test as *not applicable* rather than as thirteen refusals, and publishes one `Ceiling` constant
+that both the report and the gate quote. The new finding is `Supported = false` — the runtime was asked, and the
+answer to "what would a guest read from CPUID" is that PC5 has no surface to answer with — while `cpu-features`
+keeps its null, its "not queried" sentence, and its place in `Unknowns`, which is what the hosted
+`SettingsAndLogTests` assertion depends on. Five xUnit cases assert shape rather than host (eleven names
+accounted for exactly once, the ceiling's wording, two reads producing one evidence line, a vector width of
+0/16/32/64, no `Assert.Equal(true, X86BaseSupported)` anywhere), because a suite that asserts AVX2 is present
+fails on the other kind of runner and proves nothing on this one. Four gate cases in
+`HostCpuSurfaceGateTests` read the surface, the probe and the generated map together; all four were
+mutation-proved with `python3 -B` (M11 a paraphrased ceiling, M12 the measured row softened back to unknown,
+M13 the map's old claim restored, M14 the absence deleted), and M13 turned *two* cases red — this gate and the
+generator's currency check — which is the pair that makes a rotted map line hard to land. The hosted
+consequences are deliberately unquoted: this paragraph was written while the runs at `79a16b0dd` were still in
+flight, so the next section says what the compiler said, not what this one expects.
+
+**What the compiler then said about `79a16b0dd`, and what it said first.** The head filed above was built on
+Windows and on Linux, and both `windows app` runs — `46715292240` on the pull request and `46715276849` on the
+push — came back `completed failure` with four diagnostics between them: `CS1660: Cannot convert lambda
+expression to type 'IEnumerable<IReadOnlyList<string>>' because it is not a delegate type` and
+`CS1503: Argument 3: cannot convert from 'string' to
+'System.Collections.Generic.IEqualityComparer<System.Collections.Generic.IReadOnlyList<string>>'`, both at
+`app/tests/PC5.Core.Tests/SettingsAndLogTests.cs:88-89`. The cause was this campaign's own new case asking
+xUnit for `Assert.Contains(collection, predicate, message)`, an overload the shipped image does not have; the
+same three-argument shape exists for the `IEqualityComparer` form, and that is what the compiler said it was
+trying to bind. Fixed by asserting the predicate over `Problems().Any(…)`, with a scan of every `.cs` file in
+`app/` for the same mistake (none left). Two details of that run are worth keeping next to the red: the
+`Application structure gates (no .NET required)` job was **success on both triggers**, so the 1760-case Python
+suite and every record recount filed in that commit passed on the runner, and `Real emulator guest
+integration` `142885600203` went green while its `File the guest evidence bundle in the repository`
+`142887081248` was `skipped` — a head whose *test project* does not compile still proves the guest pipeline,
+because the guest job builds `PC5.Core` and the real-guest project, not the suite that was broken. That
+asymmetry is why the guest evidence and the xUnit tally are separate claims in this file, and it is the same
+reason §113 was written.
 
 **Two stale sentences in this project's own documents, found on the way.** `docs/research/PUP_FORMAT_FINDINGS.md`
 still described "one of exactly three sentences" bounding a verdict — written before the not-read pair was split

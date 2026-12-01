@@ -29,6 +29,17 @@ and an inverted `final` byte in a manifest writer (`### Fixed`). Each names `§1
 later cycle that inserts above them invalidates nothing.
 
 ### Added
+- **The CPU row became a measurement** (§115). `app/src/PC5.Core/Diagnostics/HostInstructionSetSurface.cs`
+  reads the instruction-set classes the runtime has enabled for *this process* — `X86Base`, SSE2, SSE4.2,
+  Popcnt, AES, AVX, AVX2, BMI1/2, and the ARM pair on an ARM process — and `RuntimeHostProbe` reports them as
+  `host-instruction-sets` with `Supported = false`: not "unmeasured, ask later" but "asked, and PC5 has no
+  CPUID surface to give a guest". `cpu-features` keeps its null and its sentence that CPUID is not queried, now
+  naming the measurement beside it. The ceiling is one `const` quoted by the report and the gate alike, and a
+  foreign architecture is reported as not-applicable rather than as thirteen refusals. Five xUnit cases pin
+  shape, not host: coverage of the eleven names, the ceiling's wording, evidence-line stability, and no
+  assertion that any particular flag is present. Four new gate cases in `HostCpuSurfaceGateTests` read the
+  probe, the surface and the boot map together, and all four were mutation-proved with `python3 -B` — including
+  the map's prose, which the same run turned red a second time through the generator-currency gate.
 - **The boot catalog's last-section indicator, audited against three sources that are not the reader** (§115).
   `tests/test_iso_manifest.py` gained three cases around the `0x90`/`0x91` pair whose inversion §110 filed: a
   trailing `0x90` is reported as `final: False` with the entry list unchanged (the reader reports a malformed
@@ -1152,7 +1163,23 @@ later cycle that inserts above them invalidates nothing.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
-- **A directory was two different findings in two different languages** (§114). `os.path.exists` answers
+### Fixed
+- **A three-argument `Assert.Contains` that the shipped xUnit does not have** (§115). The settings-boundary
+  case asked for `Contains(collection, predicate, message)` and the compiler answered `CS1660` and `CS1503` on
+  both `windows app` runs at `79a16b0dd` — the third argument binding to an `IEqualityComparer` overload that
+  takes no lambda — so the refusal is now asserted as `Problems().Any(…)`, and every `.cs` file under `app/`
+  was scanned for the same shape. An earlier cycle's lesson, applied to assertions: the overload set is a
+  property of the runner's image, and this sandbox has none.
+
+- **The boot map cited a CPU measurement that did not exist, and cited the wrong file for the one it meant**
+  (§115). `cpu.capability.observed_here` claimed "the host reports the x86-64 long mode and the flags PC5's own
+  guest needs" while the shipped probe's evidence said `not queried`, and `implemented_in_pc5` carried
+  `tools/app_evidence.py` — the ceiling writer for hosted records, which has nothing to do with a CPU and
+  passed the generator's check because the check only asks whether a path exists. Both halves now describe the
+  code: the prose says what is read and what is still unestablished, the evidence names
+  `HostInstructionSetSurface.cs` and `RuntimeHostProbe.cs`, and a gate refuses the old sentence and the old
+  citation by name. The claim was narrowed and the measurement was written; neither was reconciled by deleting
+  the other.
   `True` for a folder and `File.Exists` answers `False`, so `FirmwarePath` aimed at a directory read as
   `unreadable` from the analyst and `absent` from the app: one path, two findings, and the app's version sent
   the reader to their configuration about a file that was plainly there. `PupContainer.Probe` now checks

@@ -4097,6 +4097,7 @@ now sits in `docs/engineering/PUP_INSPECTION_PIPELINE.md` step 5, beside the res
 | gate | cases | what it holds |
 | --- | --- | --- |
 | `tests/test_pc5_app_structure.py::PupContainerGateTests` | 14 | the three-argument call, the ordering that prints structure before integrity, `NotProven = integrity.Ceiling`, and one meaning arm per `PupIntegrityState` parsed from the enum declaration — so a sixth state cannot be printed by accident |
+| `tests/test_pc5_app_structure.py::HostCpuSurfaceGateTests` | 4 | the CPU surface's one ceiling constant, the two rows' opposite `Supported` values and the boot map's prose and citations — the half that keeps a measurement and the sentence describing it from drifting apart |
 | `tests/test_pup_format.py::WiringCoverageTests` | 3 | that `expect_oid` is keyword-only with no default, that the app's expectation chain is present as source, and that the repository's own `PS5UPDATE.PUP` inspected against its own declared digest still reports `not_a_payload` with no `computed_sha256` key at all |
 | `app/tests/PC5.Core.Tests/PupContainerTests.cs` | +1 | `TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart`: four settings configurations, four distinct states, four distinct ceilings, none of them the container caveat |
 | `app/tests/PC5.Core.Tests/SettingsAndLogTests.cs` | +1 | round-trip of `firmwareExpectedSha256`, and seven malformed spellings refused at the boundary without a file being written |

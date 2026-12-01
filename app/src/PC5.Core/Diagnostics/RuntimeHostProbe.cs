@@ -41,9 +41,28 @@ public sealed class RuntimeHostProbe : IHostCapabilityProbe
             {
                 Name = "cpu-features",
                 Supported = null,
-                Evidence = "not queried: PC5 exposes no CPUID surface in this build",
-                Meaning = "unknown. A guest may depend on exact CPUID, topology or page-size behaviour",
+                Evidence = "not queried: PC5 exposes no CPUID surface in this build; "
+                           + HostInstructionSetSurface.Read().EvidenceLine
+                           + " is what this process can be asked instead",
+                Meaning = "unknown. A guest may depend on exact CPUID, topology or page-size behaviour, and "
+                          + "the row beside it (`host-instruction-sets`) is the nearest measurement this "
+                          + "runtime offers -- a statement about this process, not about a virtual CPU",
                 NotProven = "nothing either way -- this finding exists to record the absence of a measurement",
+            },
+            new()
+            {
+                Name = "host-instruction-sets",
+                // `false`, and deliberately not `null`: this is not an unmeasured row. The runtime was asked
+                // and answered, and the answer to the only question a guest would care about -- "what does
+                // CPUID report" -- is that PC5 has nothing to report it from. A `null` here would read as
+                // "run the probe later"; the measured truth is that there is no probe to run.
+                Supported = false,
+                Evidence = HostInstructionSetSurface.Read().EvidenceLine,
+                Meaning = "the instruction-set classes the JIT has enabled for this process were read from "
+                          + "System.Runtime.Intrinsics, which is the runtime's own decision and not a CPU "
+                          + "identification; PC5 models no CPU for a guest, so there is no feature mask here "
+                          + "for a guest to read",
+                NotProven = HostInstructionSetSurface.Ceiling,
             },
             new()
             {

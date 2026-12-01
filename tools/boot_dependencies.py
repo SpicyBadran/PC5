@@ -213,9 +213,13 @@ ROWS = [
                                  "PC; the kernel's platform expectations are not public",
                                  ["docs/research/PS5_FIRMWARE_AND_PUP.md"]),
         "implemented_in_pc5": ("partial",
-                               "PC5 selects an x86-64 target and asks the host CPU for the flags the *guest it "
-                               "builds* needs; it does not model the console's cores",
-                               ["tools/app_evidence.py", "app/src/PC5.Core/Execution/EmulatorGuestBackend.cs"]),
+                               "PC5 selects an x86-64 target and reads the instruction-set classes its own "
+                               "process may use (`HostInstructionSetSurface`, reported as "
+                               "`host-instruction-sets`); it asks the host CPU for nothing a *guest* needs, "
+                               "and it does not model the console's cores",
+                               ["app/src/PC5.Core/Diagnostics/HostInstructionSetSurface.cs",
+                                "app/src/PC5.Core/Diagnostics/RuntimeHostProbe.cs",
+                                "app/src/PC5.Core/Execution/EmulatorGuestBackend.cs"]),
         "missing": ("named",
                     "the kernel's own CPUID and feature expectations, which are inside the encrypted payload",
                     []),
@@ -240,7 +244,9 @@ ROWS = [
                                                 "expectations are met",
                                                 []),
         "capability": {
-            "observed_here": "the host reports the x86-64 long mode and the flags PC5's own guest needs",
+            "observed_here": "the host reports the x86-64 long mode, and this process's runtime reports the "
+                           "instruction-set classes it has enabled for itself; nothing here reports what a "
+                           "guest's CPUID would read",
             "required_by_the_genuine_system": "unknown: the kernel's CPU requirements are inside an encrypted "
                                               "payload PC5 has not read, so no specific flag set may be named "
                                               "as required",
