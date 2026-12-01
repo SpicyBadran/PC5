@@ -7689,3 +7689,61 @@ the application is still `application-builds (E1)`, `startup`, `window`, `generi
 Local files this section: `make check` → `Ran 1643 tests` / `OK (skipped=141)`, `DOCS OK`, `CITATIONS OK: 263`,
 `PRESENTATION OK`, `BRAND OK`. §96's `1642` is the tree one commit earlier — the case this section added is the
 difference, and the figure is written per section rather than carried forward.
+
+## 98. Attempt 21 answered the question §97 aimed it at, and the answer is not in the serial stream: the emulator PC5 started exited 1 without writing anything, and the sentence that says why is in a handle nobody prints
+
+**What the run printed, in PC5's own words.** The new notice fired on all three legs of `46550496570` /
+`46550485010` at `1a05ba2`, and the two guest legs answered the campaign's question directly:
+
+> `refused: … failed: Pc5Exception: no guest can be started: `kernel.kind` is `Ps5SystemSoftware`: PC5 cannot run PS5 material and will not try; see docs/research/PS5_SYSTEM_SOFTWARE_MAP.md §6`
+>
+> `emulator: … failed: Pc5Exception: the guest process exited with code 1 before writing `PC5-GUEST-BOOT-COMPLETE`; last guest line: the serial log is empty`
+
+Two different causes, both named, neither guessed — which is the whole argument for reading a file instead of
+proposing a mechanism. The refused leg is the negative control **working**: PC5's own PS5 guard fired from
+`PC5.exe`, through the production composition, on a hosted Windows runner, against a record this job built by editing
+`kernel.kind`, and it refused *by kind* while citing the map that draws the boundary. The emulator leg says what
+actually happened: the child process PC5 started exited with code 1 **before** any marker existed to lose, and the
+serial log was empty at that moment. So `serial-frames=0` is a consequence and not a defect — nothing was ever
+written, because nothing booted — and every class of "the annotation stream loses the guest's output" (truncation,
+decoding, the reader's pattern, the destination file) is closed by the very absence it was blamed for producing.
+
+**Where §97's own prediction failed, stated plainly.** §97 expected the default leg to print
+`nothing: the log holds no [guestboot] failure line`. It did not: it printed
+`ERROR [guestboot] engine-is-not-the-test-workload failed: backend `test-backend` (PC5 test backend (not PS5))`,
+dated `01:13:16`, and was then killed at the step's limit with no result line at all — the hold ran out before the
+verdict was written, so `pc5.log` holds a failure line and not the closing one. The shipped default therefore does
+not refuse `--guest-boot` in a shape this job can finish: it names the mismatch and then sits in the hold until it is
+killed. That is a fact about `--guest-boot` on `test-backend` and it belongs to the application, not to the emulator
+and not to the job's reading of it; the `FAILED:` line about the default leg's missing result line stays exactly as
+true as it was.
+
+**The trace continues one level down, and it needs no hypothesis.** QEMU exited 1 having printed something to its own
+stderr, which `ProcessGuestLauncher.Start` deliberately does not redirect — a pipe nobody drains wedges a long boot —
+so that sentence arrives in this job inside `$r.stdout + $r.stderr`, where it has sat for every leg of every run while
+the step printed the tail only for the leg whose verdict line was missing. The tail is now hoisted above that branch
+and emitted per leg as `leg: emulator stdout/stderr -- …`, with the `FAILED:` text beside it left byte-identical so
+the eight-line shape stays comparable across attempts. The case that pins it
+(`test_the_launch_step_files_the_reason_and_not_only_the_failed_names`) asserts three things: the notice exists,
+`$tail` is computed *before* the branch rather than inside it, and the existing message still reads the same
+variable. The next read is that notice.
+
+**What this cycle also settled, by observation rather than by argument.** `46548785276` / `46548780185` at
+`cbf3bb0` — the run the §96 fix triggered — printed the per-leg notices complete: `default: … is 'test-backend',
+image record ''`, `refused: … image record 'D:\a\PC5\PC5\build\guest-refused\guest-evidence.json'`, `emulator: …
+image record 'D:\a\PC5\PC5\build\guest\guest-evidence.json'`. The `image record` half that had been amputated from six
+notices across two runs is present on all three legs in both twins, and the `FAILED:` count is unchanged at eight:
+the fix works and it cost the verdict nothing, which is the second half of what a reporting change has to prove. The
+push twin at `1a05ba2` carries the same emulator sentence, counted once in its own annotation stream, which is what
+turns a cause into a defect rather than a one-run story.
+
+**The line kept where the campaign keeps it.** Attempt 21 established that an emulator process was started by
+`PC5.exe` and exited 1, and that no guest output existed to lose. It did not establish a boot, a guest session, or
+any level above `application-builds (E1)`; a refusal is a behaviour and not a guest. `startup`, `window`,
+`generic-guest`, `genuine PS5 OS` and `usable state` remain five separate statements, and after QEMU's own exit
+reason is read, a change to the command line or to the image can be called a fix rather than another guess.
+
+Local files this section: `make check` → `Ran 1643 tests` / `OK (skipped=141)`, `DOCS OK`, `CITATIONS OK`,
+`PRESENTATION OK`, `BRAND OK`. `record.json` carries the four runs of this cycle (`cbf3bb0` × 2, `1a05ba2` × 2) as
+entries 73–76, and entry 71 beside them in the evidence README; its closing count line is the gate's regenerated
+figure, not a remembered one.

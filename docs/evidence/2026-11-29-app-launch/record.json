@@ -1741,6 +1741,34 @@
       "job": 142232809488,
       "at": "9152094fa",
       "outcome": "the push twin of the same head, filed because it is what turns the eight into a defect rather than a story: it prints the same eight `FAILED:` annotations, and the same two missing halves of the per-leg notices, on the same commit reached by a different event. Nothing in either run says the backend selection failed; the selection is proven consumed, each leg having read back its own `settings.json`. Neither run establishes a guest session or a boot, so both stay blocked on one question: where the guest's serial output goes when the host reports `serial-frames=0`."
+    },
+    {
+      "id": 46548785276,
+      "kind": "pull_request",
+      "job": 142308300888,
+      "at": "cbf3bb054",
+      "outcome": "the confirmation run for the annotation fix, and it is a confirmation: all three per-leg notices printed complete, `image record 'D:\\a\\PC5\\PC5\\build\\guest-refused\\guest-evidence.json'` and its two siblings included, where six notices across two earlier runs had stopped at the comma. The `FAILED:` count is unchanged at eight, which is the half that matters for the launch: the fix cost the verdict nothing and the launch is still red for the same reasons it was red before. The red is the guest job's own, 142308300888, whose annotations are the channel every figure in this entry was counted from."
+    },
+    {
+      "id": 46548780185,
+      "kind": "push",
+      "job": 142308374506,
+      "at": "cbf3bb054",
+      "outcome": "the push twin of the confirmation head, filed because twins are what separate a reading from an event: it prints the same three complete notices and the same eight `FAILED:` lines, so the annotation fix is confirmed on both triggers and the launch's red is not a property of which event started the run. Nothing about the guest changed: no session, no boot, ceiling unchanged at `application-builds (E1)`."
+    },
+    {
+      "id": 46550496570,
+      "kind": "pull_request",
+      "job": 142314508058,
+      "at": "1a05ba275",
+      "outcome": "the attempt that answered the question entry 70 left open, with the reason notice as its only new instrument. The emulator leg reported `Pc5Exception: the guest process exited with code 1 before writing `PC5-GUEST-BOOT-COMPLETE`; last guest line: the serial log is empty`, and the refused leg reported PC5's own PS5 guard refusing by `kernel.kind`. So `serial-frames=0` is the consequence of a failed emulator start rather than a lost annotation stream, and every class about the serial path losing the marker is closed by the absence itself. The default leg contradicted the previous section's prediction in the informative direction: it printed `engine-is-not-the-test-workload failed: backend `test-backend` (PC5 test backend (not PS5))` and was then killed inside the hold, so its log holds a failure line and no result line. Eight `FAILED:` annotations, unchanged; still no guest; still E1."
+    },
+    {
+      "id": 46550485010,
+      "kind": "push",
+      "job": 142314053968,
+      "at": "1a05ba275",
+      "outcome": "the push twin of the answering head. It carries the same emulator sentence -- counted from its annotation stream, one occurrence, the emulator leg -- which is what turns a cause into a defect rather than a one-run story. No guest session, no boot, no level moved; the red is the launch's own and now it has a name."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",

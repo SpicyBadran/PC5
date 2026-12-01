@@ -2234,6 +2234,20 @@ class LaunchEvidenceTests(unittest.TestCase):
                       "prints is how `verdict-<leg>.txt` stayed unread for nineteen attempts")
         self.assertIn('"verdict-" + $r.name + ".txt"', body,
                       "and the artifact copy stays, so the full log is still filed for whoever can open it")
+        # The second half of the same lesson, learned from what attempt 21 answered: naming the exception is not
+        # the end of the trace, because the emulator's own sentence travels on the child's unredirected stderr.
+        # It has been held for every leg and printed for none of them; a notice per leg is the whole change.
+        self.assertIn('Say ' + '"$($r.name): emulator stdout/stderr -- ', body,
+                         "QEMU's words have to reach the annotation stream for every leg, not only the one whose "
+                         "verdict line is missing")
+        tail_at = body.index("$tail = ('' + $r.stdout")
+        gate_at = body.index("if (-not $line) {")
+        self.assertLess(tail_at, gate_at,
+                        "$tail must be computed outside the missing-verdict branch, or it exists only for the leg "
+                        "that never needed it")
+        self.assertIn("(stdout/stderr tail: $tail)", body,
+                      "and the existing failure message must keep using the same value, so the eight-line shape "
+                      "a reader compares across runs does not drift")
 
 
 

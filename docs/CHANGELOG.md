@@ -15,6 +15,18 @@ had no hosted run and no compiler: their own text is the record of what did not 
 commit id is quoted for them because the commit that files them is the first thing they describe.
 
 ### Added
+- **The launch step now prints PC5's own reason lines, and the emulator's stdout/stderr tail for every leg, which is
+  how `serial-frames=0` stopped being a mystery about the serial stream** (`docs/TEST_RESULTS.md` §97, §98, entry
+  71). For nineteen attempts the step selected `pc5.guestboot.result` out of `pc5.log`, printed the failed check
+  *names*, and filed the sentences beside them into `verdict-<leg>.txt` — a path in an artifact this project has
+  never been able to open. One notice per leg turned the next attempt into an answer: the emulator leg reported
+  `the guest process exited with code 1 before writing PC5-GUEST-BOOT-COMPLETE; last guest line: the serial log is
+  empty`, so the empty serial log is the consequence of a failed emulator start rather than a lost marker, and the
+  refused leg reported PC5 refusing a record by `kernel.kind` in its own name. The tail is hoisted out of the
+  missing-verdict branch so QEMU's own words reach the annotation stream on all three legs, and the `FAILED:` text
+  beside it is byte-identical, so the eight-line shape stays comparable across attempts. The `Say` fix was
+  confirmed by the run that carried it: `46548785276` / `46548780185` print all three notices whole, `image record
+  'D:\a\PC5\PC5\build\guest\guest-evidence.json'` included, with the eight reds unchanged.
 
 - **A kernel identity mode, so that "is this file a kernel?" has exactly one answerer.** `--identify-kernel` in
   `tools/guest_image.py` prints one JSON line naming the file handed to `--kernel`: the version and source

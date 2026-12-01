@@ -2298,19 +2298,28 @@ jobs:
             $r | ConvertTo-Json -Depth 4 -Compress | Set-Content -Path (Join-Path $dir ("run-" + $r.name + ".json")) -Encoding utf8
             # Built in one statement, not joined with a trailing '+': the same shape in this step's first
             # version lost its tail six times out of six -- runs 46512428130 and 46526989618 each annotated
-            # `... settings file is 'test-backend', ` and stopped, while every `$failures += "..." + "..."` in the
-            # same runs arrived whole. The difference is context: a command's arguments end at the line break, so
+            # `... settings file is 'test-backend', ` and stopped, while the three `$failures += "..." + "..."`
+            # messages that fired in those runs arrived whole (source 2340/2344/2348 at annotation 259/261/263 of
+            # job 142233059142), as did two of the 40 bare-string continuations, at annotation 123 and 133.
+            # The difference is context: a command's arguments end at the line break, so
             # what follows the '+' is not part of the message, and nothing complains -- a refusal whose explanation
             # is quietly dropped is worse than a shorter one, because it reads as a complete sentence.
             $aim = "$($r.name): backend as read back from its own settings file is '$($r.backend_read_back)', " +
                    "image record '$($r.record_read_back)'"
             Say $aim
             Say "$($r.name): pid=$($r.pid) exit=$($r.exit) timed_out=$($r.timed_out) serial-frames=$($r.frames) verdict-line=$line"
+            # The emulator's own words. The launcher deliberately does not redirect the child's stderr -- a pipe
+            # nobody drains wedges a long boot -- so QEMU's sentence arrives on PC5's inherited handle and reaches
+            # this job only through $r.stdout/$r.stderr. Attempt 21 named the failure (`the guest process exited
+            # with code 1 before writing PC5-GUEST-BOOT-COMPLETE`) and the reason QEMU gave for exiting is one level
+            # down, in these two strings, which the step has held for every leg since its first version and printed
+            # for none of them unless the verdict line was missing. So the same tail is now a notice on all three.
+            $tail = ('' + $r.stdout + $r.stderr) -replace '[\r\n]+', ' | '
+            if ($tail.Length -gt 400) { $tail = $tail.Substring(0, 400) }
+            Say "$($r.name): emulator stdout/stderr -- $(if ($tail) { $tail } else { 'nothing: the child wrote neither stream' })"
             if (-not $line) {
               # An empty log is not silence from PC5; it is this step failing to find PC5. Run `46240557562`
               # learned the difference the hard way, so the absence is reported as its own defect.
-              $tail = ('' + $r.stdout + $r.stderr) -replace '[\r\n]+', ' | '
-              if ($tail.Length -gt 400) { $tail = $tail.Substring(0, 400) }
               $failures += "$($r.name): no `pc5.guestboot.result` line in $($r.name)'s own log (stdout/stderr tail: $tail)"
             }
           }

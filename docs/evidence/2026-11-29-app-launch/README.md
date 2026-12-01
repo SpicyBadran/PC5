@@ -2925,4 +2925,46 @@ validated inside the repository, where it can be. Nothing moved a level — `sta
 `serial-frames=0`: the answer will come from the argv the production launcher composes and the destination the host
 attaches to the UART, read here in the repository, before a runner is asked again.
 
-45 PR runs and 27 push twins, 72 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
+## Entry 71 — the attempt that named the cause: PC5 started an emulator that exited 1 with nothing in the serial log, and the negative control refused PS5 material in PC5's own words: `46550496570` / `46550485010` at `1a05ba2`
+
+**The question this attempt was aimed at, and its answer.** Twenty attempts reported `serial-frames=0` and nothing
+beside it. Entry 70 established from the result line's shape (one failed check name, where a completed-but-unbooted
+session must list three) that PC5's session had thrown *before* completing, and that the sentence naming the throw was
+already in `pc5.log` and being filed only into `verdict-<leg>.txt`, which no reader here has ever opened. So the only
+change before the next attempt was a notice carrying PC5's own reason lines. It answered on the first try:
+
+- `emulator: … failed: Pc5Exception: the guest process exited with code 1 before writing `PC5-GUEST-BOOT-COMPLETE`;
+  last guest line: the serial log is empty`
+- `refused: … failed: Pc5Exception: no guest can be started: `kernel.kind` is `Ps5SystemSoftware`: PC5 cannot run PS5
+  material and will not try; see docs/research/PS5_SYSTEM_SOFTWARE_MAP.md §6`
+
+**What follows from those two lines.** For the launch: the emulator child PC5 started exited 1 before any guest
+output existed, so `serial-frames=0` is the *consequence* of a failed emulator start and not a property of the serial
+path, the reader, the parser, or the annotation stream. Every "the marker is being lost on the way" class is closed by
+the absence itself, and the campaign stops optimising a channel that was never the problem. For the guard: the
+refused leg is the negative control doing its job through the production route — `PC5.exe`, `settings.json`,
+`GuestEngineFactory`, `GuestSession` — refusing a record by `kernel.kind` and citing the map that draws the boundary.
+That is a behaviour of the shipped application, observed on a hosted Windows runner, and it is filed as such: it is
+not a guest, not a boot, and not evidence about PS5 material beyond the fact that PC5 will not touch it.
+
+**The prediction this run falsified, in §97.** The default leg was expected to print `nothing: the log holds no
+[guestboot] failure line`. It printed a real one — `engine-is-not-the-test-workload failed: backend `test-backend`
+(PC5 test backend (not PS5))` — and then sat in the hold until the step's limit killed it, so `pc5.log` has an ERROR
+line and no result line. The shipped default does not refuse `--guest-boot` in a shape this job can finish; it names
+the mismatch and hangs in the hold. That belongs to the application's own behaviour and is recorded here rather than
+folded into the emulator's story.
+
+**What is held but not yet printed, and now is.** `ProcessGuestLauncher.Start` does not redirect the child's stderr
+(a pipe nobody drains wedges a long boot), so QEMU's own sentence about *why* it exited 1 has been arriving in
+`$r.stdout + $r.stderr` for every leg of every run, printed only for the leg whose verdict line was missing. The tail
+is hoisted out of that branch and emitted per leg as `leg: emulator stdout/stderr -- …`, the `FAILED:` text beside it
+left byte-for-byte identical so the eight-line shape stays comparable, and the gate pins the notice, the hoisting,
+and the unchanged message. The next read is that notice.
+
+**Confirmation carried from the previous commit.** `46548785276` / `46548780185` at `cbf3bb0` — the run the `Say` fix
+triggered — printed all three per-leg notices complete, `image record 'D:\a\PC5\PC5\build\guest\guest-evidence.json'`
+included, on both twins, with the `FAILED:` count unchanged at eight. Six amputated tails across two runs became three
+whole sentences across two runs: the assignment-before-speaking shape is confirmed by observation, and the fix cost
+the verdict nothing.
+
+47 PR runs and 29 push twins, 76 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
