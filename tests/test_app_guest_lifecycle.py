@@ -334,6 +334,39 @@ class HeadlessModeTests(unittest.TestCase):
         self.app = source("app", "src", "PC5.App", "App.xaml.cs")
         self.selfcheck = source("app", "src", "PC5.App", "Diagnostics", "StartupSelfCheck.cs")
 
+    def test_the_default_backend_refuses_in_its_own_name_before_the_hold(self) -> None:
+        """`--guest-boot` on the shipped default must answer, and not run out of the caller's patience.
+
+        In every run of the launch job that reported this leg, it ran a whole lifecycle: probe, start, then a hold of exactly
+        `PC5_GUEST_HOLD_SECONDS` (120 s) inside a step whose own limit was also 120 s, so it was killed before
+        `pc5.guestboot.result` existed and the job reported the absence as a mystery about the emulator. The prompt
+        refusal is the same verdict reached without the collision. What it must NOT do is move the guard: a selected
+        emulator with a refused record has no plan either, and that leg has to reach `GuestSession`, whose own
+        refusal of PS5 material before an emulator is named is the control the run exists to demonstrate.
+        """
+        session = source("app", "src", "PC5.Core", "Execution", "GuestSession.cs")
+        refusal = body(self.boot, "if (engine is Pc5TestBackend)", "GuestSessionOutcome? finished = null;")
+        self.assertIn("refused before a lifecycle was owned", refusal,
+                      "the refusal has to say what it refused, in the leg's own words")
+        self.assertLess(self.boot.index("if (engine is Pc5TestBackend)"),
+                        self.boot.index("host.GuestLifecycle"),
+                        "the refusal belongs before the lifecycle is owned, or the hold is already running")
+        self.assertIn("ResultMarker", refusal, "and it still writes the verdict line, because that line is what "
+                                               "the job reads the leg on")
+        self.assertIn("StartupSelfCheck.ExitCheckFailed", refusal)
+        self.assertNotIn("HoldFromEnvironment", refusal,
+                         "a refusal that consults the hold has already accepted the collision")
+        # The comment in that block names the predicate it rejects, in backquotes, on purpose; what must not exist
+        # is a *condition* that uses it. So the assertion is about the `if`, and an assertion written against the
+        # whole file would be a test of the prose.
+        self.assertNotIn("if (host.GuestPlan", self.boot,
+                         "gating on the missing plan would short-circuit the emulator leg too and bypass the "
+                         "session-level PS5 guard the run exists to prove")
+        self.assertIn("if (engine is Pc5TestBackend)", self.boot)
+        self.assertIn("no guest can be started:", session,
+                      "the session's own guard stays where it was: this gate adds a refusal in front of a wasted "
+                      "hold, it does not move the one that bites")
+
     def test_the_mode_shares_the_composition_and_the_exit_vocabulary(self) -> None:
         self.assertIn('public const string Argument = "--guest-boot"', self.boot)
         self.assertIn('public const string ResultMarker = "pc5.guestboot.result"', self.boot)

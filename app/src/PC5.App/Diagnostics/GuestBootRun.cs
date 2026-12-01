@@ -92,6 +92,28 @@ public static class GuestBootRun
             engine is not Pc5TestBackend,
             $"backend `{engine.Id}` ({engine.DisplayName})");
 
+        if (engine is Pc5TestBackend)
+        {
+            // Refused here, in this diagnostic's own name, before a lifecycle is owned. The shipped default has no
+            // guest image plan, so asking the session to run one meant probing a workload, starting it, and then
+            // sitting in the hold for exactly `PC5_GUEST_HOLD_SECONDS` -- 120 s, which is also the deadline the
+            // launch job gave this leg -- so the process was killed before it could write the verdict it was being
+            // judged on, and the job read that silence as a fact about the emulator. A control has to answer, not
+            // run out of time.
+            //
+            // The predicate is the engine and deliberately not `host.GuestPlan is null`: a selected emulator whose
+            // record was refused has no plan either, and that leg must still reach `GuestSession`, because the
+            // session's own guard -- refusing PS5 material before an emulator is named -- is the thing the run is
+            // there to prove. Short-circuiting on the missing plan would have replaced a control with a check on
+            // the way past it, which is how a green job starts meaning less without meaning anything falsely.
+            Report("guest-lifecycle-completed", false,
+                "refused before a lifecycle was owned: the shipped default backend owns no guest image plan, and "
+                + "--guest-boot is not satisfied by a workload that only looks like a chosen lifecycle");
+            host.Log.Error("guestboot",
+                $"{ResultMarker}{StartupSelfCheck.FailedPrefix} {string.Join("; ", failures)}");
+            return StartupSelfCheck.ExitCheckFailed;
+        }
+
         GuestSessionOutcome? finished = null;
         string? refusal = null;
         try

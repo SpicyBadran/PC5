@@ -2199,7 +2199,7 @@ jobs:
           # because PC5.exe is a WinExe and the self-check's marker arrived through the log file and nowhere else;
           # so the file this step reads is $home5/logs/pc5.log, and stdout is only what a crash left behind.
           function Invoke-Pc5 {
-            param([string]$Name, [int]$Limit)
+            param([string]$Name, [int]$Limit, [int]$Hold = 120)
             $home5 = Join-Path $dir ("pc5-" + $Name)
             $r = [ordered]@{ name = $Name; started = $false; pid = 0; timed_out = $true; exit = ''
                              stdout = ''; stderr = ''; log = ''; serial = ''; frames = 0; record = ''
@@ -2219,7 +2219,13 @@ jobs:
             $psi.RedirectStandardOutput = $true
             $psi.RedirectStandardError = $true
             $psi.EnvironmentVariables['PC5_HOME'] = $home5
-            $psi.EnvironmentVariables['PC5_GUEST_HOLD_SECONDS'] = '120'
+            # A hold is asked for, not baked in, because the hold belongs to the question each leg asks and the
+            # leg's deadline has to outlast it. The default leg's `timed_out=True` had one cause and it was
+            # arithmetic: `PC5_GUEST_HOLD_SECONDS` was 120 and `-Limit` was 120, so the session could not finish
+            # holding before the step stopped waiting, and the leg that exists to answer in its own name answered
+            # with a tail of stdout instead of a verdict. A negative control has nothing to hold, so it holds
+            # nothing.
+            $psi.EnvironmentVariables['PC5_GUEST_HOLD_SECONDS'] = "$Hold"
             try {
               $p = [System.Diagnostics.Process]::Start($psi)
               $r.started = $true
@@ -2284,8 +2290,11 @@ jobs:
           }
 
           $runs = @()
-          $runs += Invoke-Pc5 -Name 'default'  -Limit 120
-          $runs += Invoke-Pc5 -Name 'refused'  -Limit 120
+          # Both negative legs run with no hold on purpose: their verdict is a refusal, and a refusal is worth
+          # nothing if the step kills it before it is written. The emulator leg keeps the 120 s hold, because a
+          # lifecycle held across a real boot is the half M24 asks for, and its limit is 600 s for that reason.
+          $runs += Invoke-Pc5 -Name 'default'  -Limit 120 -Hold 0
+          $runs += Invoke-Pc5 -Name 'refused'  -Limit 120 -Hold 0
           $runs += Invoke-Pc5 -Name 'emulator' -Limit 600
 
           $nonce = '${{ steps.image.outputs.nonce }}'
@@ -2361,6 +2370,20 @@ jobs:
           if ($d.log -notmatch 'engine-is-not-the-test-workload failed') {
             $failures += "the shipped default did not report the refusal by name: `--guest-boot` must answer with " +
                          "the reason, and silence would mean the flag was ignored rather than refused"
+          }
+          # The refusal has to arrive as a verdict and not as a kill. The default leg ran a full lifecycle on its
+          # workload and sat in `PC5_GUEST_HOLD_SECONDS` (120 s) inside a step whose own limit was also 120 s, so no
+          # result line was ever written, and the absence was read as a fact about the emulator. This is the
+          # control's own claim, stated positively: it refuses, it says so, and it finishes inside the patience it
+          # was given.
+          if ($d.log -notmatch 'pc5\.guestboot\.result failed: engine-is-not-the-test-workload') {
+            $failures += "the shipped default refused, but not as a verdict: `pc5.guestboot.result` does not lead " +
+                         "with `engine-is-not-the-test-workload`, so the leg was still cut off rather than answered"
+          }
+          if ($d.timed_out) {
+            $failures += "the shipped default's leg was still alive at the limit: a refusal that has to be killed " +
+                         "is not a refusal, and a hold equal to the step's own limit is how a fixture collision " +
+                         "gets read as a mystery about the guest"
           }
           $f = $runs[1]
           if ($f.log -match 'pc5\.guestboot\.result ok') {

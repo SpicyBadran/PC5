@@ -7811,4 +7811,69 @@ Local files this section, measured in the tree that files them: `make check` →
 boundary it was not measured on is how §96 started. One intermediate step of this cycle was in fact red --
 `test_the_record_understates_no_gate_of_its_own`, between adding the xunit case and bumping the record -- and that
 was the gate doing its job, not a defect in the product.
+## 100. The default leg never hung: it was asked to hold for exactly as long as the step was willing to wait
 
+**What the "120-second hang" actually was.** Nothing in PC5.exe stalled. `GuestBootRun` takes its patience from
+`PC5_GUEST_HOLD_SECONDS` and the launch step sets that to 120 for **all three** homes, while the two negative legs are
+started with `-Limit 120`. A lifecycle that is told to hold for 120 s inside a window of 120 s can only end two ways,
+and it ended the second one: `default: pid=2712 exit=killed at the limit timed_out=True`, with the refusal
+`[guestboot] engine-is-not-the-test-workload failed: backend 'test-backend' (PC5 test backend (not PS5))` present in
+the leg's own tail and no `pc5.guestboot.result` line reaching the file, because that verdict is written *after* the
+lifecycle the deadline cut short. The absence of that line was one of the eight reds, and it was read as
+something the application or the emulator was doing. It was a fixture's arithmetic.
+
+**Where the sign is recorded.** In every run of this job whose entry reports the default leg's fate, the fate
+is the same: `46512428130` says the leg "printed no verdict line at all and was killed at the limit";
+`46526989618` prints `pid=3276 exit=killed at the limit timed_out=True serial-frames=0 verdict-line=`;
+and both twins of `7c2799930` print `default: pid=2712 exit=killed at the limit timed_out=True` with the
+refusal line present and no result line. Four entries, three heads, one shape. No attempt count is claimed:
+the earlier runs of the campaign did not report a per-leg fate at all, so "it was always like this" is a
+statement this record cannot support, and §96 is the reason it does not get made anyway.
+
+**Why the app is right to be patient, and why the job was wrong to ask.** `HoldFromEnvironment` is documented as a
+patience setting and not a claim, it accepts `0 <= seconds <= 600`, and its own docstring says a hold of zero "proves
+a start and a stop" — so zero is a value the application admits on purpose, not one the step sneaks past it. Nothing
+in the app was made quicker for the default leg's convenience. What changed is that the hold is now asked for per leg
+(`[int]$Hold = 120`), the two negative legs run `-Hold 0`, because a control whose verdict is a refusal has nothing to
+hold, and the emulator leg keeps its 120 s inside a 600 s limit, because a lifecycle held across a real boot is the
+half of M24 that a start-and-stop pair cannot show. The rule the section exists for is the arithmetic itself: a
+step's deadline has to outlast the patience it asks of the child, and the four entries quoted above are what
+happens when it does not.
+
+**The refusal, in the application's own name.** The prompt-failure behaviour the campaign asked for is here rather
+than proposed: `GuestBootRun`, immediately after it has named the engine, reports `guest-lifecycle-completed` as
+false with `refused before a lifecycle was owned: the shipped default backend owns no guest image plan, and
+--guest-boot is not satisfied by a workload that only looks like a chosen lifecycle`, writes the same
+`pc5.guestboot.result` line the step reads the leg on, and returns `ExitCheckFailed` — before `RunAsync`, and so
+before any hold exists. It is keyed on `engine is Pc5TestBackend` and deliberately not on `host.GuestPlan is null`:
+a selected emulator whose record was refused has no plan either, and that leg must still reach `GuestSession`, whose
+own guard refusing PS5 material before an emulator is named is the control the run exists to demonstrate.
+`HeadlessModeTests.test_the_default_backend_refuses_in_its_own_name_before_the_hold` pins both halves — the refusal
+exists and precedes the lifecycle, and no condition anywhere in the file gates on the missing plan — with the
+comment-versus-code distinction drawn in the gate itself, because the block's comment names that predicate on
+purpose.
+
+**What that costs, stated rather than glossed.** With the block in place the default leg no longer demonstrates that
+a lifecycle was *entered* on the shipped backend; it demonstrates that the composed engine identity reaches the
+diagnostic and that the diagnostic refuses in its own words. That is a smaller claim, and the honest account is that
+it is also now the only claim the leg makes — before this section the leg entered the lifecycle and was killed inside
+it, which proved nothing either. The ceiling is unaffected in both readings: `application-builds (E1)` comes from
+what the *evidence* supports, not from how far a control got before a timeout, and the "must not report ok" clause
+and `GuestSession`'s guard are untouched. If the owner wants the wider claim back, the revert is the block alone:
+`-Hold 0` already lets a leg that does enter the lifecycle finish writing its verdict in milliseconds, so the two
+changes are independent and this section files the choice as a decision, not as a defect.
+
+**Two hosted assertions were added, and none moved.** The default leg's log must now contain
+`pc5.guestboot.result failed: engine-is-not-the-test-workload` — the refusal arriving as a verdict and not as a kill —
+and `$d.timed_out` must be false, with a message saying why that matters. Nothing that passed before passes less
+strictly. Locally, `test_no_leg_is_asked_to_hold_as_long_as_the_step_is_willing_to_wait` holds the general rule as
+arithmetic over all three legs — effective hold, explicit or default, strictly below the leg's limit — and it refuses
+to let the hold become a constant again, because a constant inside a per-leg limit is the collision itself. The
+mutation was run: dropping `-Hold 0` produces `120 not less than 120 : leg 'default' is asked to hold for 120 s
+inside a 120 s wait`.
+
+**Numbers for the tree that files both fixes in this push, measured in this tree:** `make check` → `Ran 1646 tests`
+/ `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s)`,
+`PRESENTATION OK`, `BRAND OK`; `record.json` at 78 runs with `LaunchEvidenceTests` recorded at 36 cases,
+`GuestEvidenceTests` at fourteen and the reader's enumeration at nine. What attempt 23 shows — an absolute `-kernel`
+and a default leg that answers in its own name — is the next section's business, not this one's prediction.

@@ -968,6 +968,21 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The launch job asked its two negative legs to hold for exactly as long as it was willing to wait for them, so
+  their verdicts were being killed before they were written** (`docs/TEST_RESULTS.md` §100). `PC5_GUEST_HOLD_SECONDS`
+  was 120 for all three homes while the default and refused legs ran under `-Limit 120`: `GuestBootRun` writes its
+  result line after the lifecycle, so the leg that exists to answer in its own name answered with a stdout tail and a
+  kill, and the missing `pc5.guestboot.result` line was filed against the application instead of the fixture. The hold
+  is now a parameter (`[int]$Hold = 120`), the negative legs run `-Hold 0` — a control with nothing to hold holds
+  nothing — and the emulator leg keeps its 120 s inside 600 s, because a lifecycle held across a real boot is M24's
+  question. `HoldFromEnvironment` accepts 0 by design (`0 <= seconds <= 600`, and its docstring says a hold of zero
+  proves a start and a stop), so nothing in the application was made quicker for the step's convenience. The prompt
+  refusal the campaign asked for is in the same commit — `GuestBootRun` reports
+  `refused before a lifecycle was owned` when the engine is `Pc5TestBackend`, before `RunAsync`, keyed on the engine
+  and not on the missing plan so the emulator leg still reaches `GuestSession`'s own guard — and §100 states plainly
+  that this narrows what the default leg demonstrates, with the block named as the half to revert if the wider claim
+  is wanted. Two hosted assertions were *added* rather than moved, and
+  `test_no_leg_is_asked_to_hold_as_long_as_the_step_is_willing_to_wait` holds the arithmetic over every leg.
 - **The emulator was handed a path it had to resolve from a directory the launcher had already moved it into, so
   QEMU exited before the guest ran and the serial capture was empty for that reason** (`docs/TEST_RESULTS.md` §99).
   `tools/guest_image.py` writes the record's `kernel.path` as the relative `--out` it was given, the launch step hands

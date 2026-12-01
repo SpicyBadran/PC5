@@ -2205,6 +2205,38 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn('--artifact "sha256:$((Get-Content build/app-sha256.txt', run,
                       "the record carries the digest too, so prose and JSON cannot disagree about it")
 
+    def test_no_leg_is_asked_to_hold_as_long_as_the_step_is_willing_to_wait(self):
+        """A deadline equal to the hold is how a refusal gets filed as a mystery.
+
+        The default leg spent twenty-one attempts reporting nothing: `PC5_GUEST_HOLD_SECONDS` was 120 and its
+        `-Limit` was 120, so the session could not finish holding before the step stopped waiting, and the leg that
+        exists to answer in its own name answered with a stdout tail and a kill. The rule is general and it is
+        arithmetic: for every leg, the hold asked of the application has to be strictly less than the patience asked
+        of the process. The two negative controls hold nothing at all, because their verdict is a refusal and a
+        refusal that is killed before it is written proves only that the clock was set wrong; the emulator leg keeps
+        its hold, since a lifecycle held across a real boot is M24's question, inside a 600 s limit.
+        """
+        body = self.step_body(WORKFLOW.read_text(encoding="utf-8"), "Start, hold, stop and report")
+        default_hold = re.search(r"\[int\]\$Hold = (\d+)", body)
+        self.assertIsNotNone(default_hold, "the hold has to be a parameter with a default, not a constant: a "
+                                          "constant hold inside a per-leg limit is the collision this case exists "
+                                          "to prevent")
+        self.assertIn('$psi.EnvironmentVariables[\'PC5_GUEST_HOLD_SECONDS\'] = "$Hold"', body,
+                      "and it has to reach the child through the parameter, or the default is the only value that "
+                      "is ever honoured")
+        calls = re.findall(r"Invoke-Pc5 -Name '([\w-]+)'\s+-Limit (\d+)(?:\s+-Hold (\d+))?", body)
+        self.assertEqual(3, len(calls), "the three legs are what this job runs; a fourth needs its own deadline")
+        for name, limit, hold in calls:
+            effective = int(hold if hold else default_hold.group(1))
+            self.assertLess(effective, int(limit),
+                            f"leg {name!r} is asked to hold for {effective} s inside a {limit} s wait: it can only "
+                            "finish by being killed, and a killed leg reports nothing about why it was refused")
+        self.assertIn("$failures += \"the shipped default's leg was still alive at the limit", body,
+                      "the collision is also a hosted assertion, so a future edit that re-shares the number shows "
+                      "up as a red and not as another silent timeout")
+        self.assertIn("if ($d.log -notmatch 'pc5\\.guestboot\\.result failed: engine-is-not-the-test-workload')",
+                      body, "and the control is stated positively: the refusal has to arrive as a verdict")
+
     def test_the_launch_step_files_the_reason_and_not_only_the_failed_names(self):
         """`pc5.guestboot.result failed: <names>` says which checks failed; the sentence beside it says why.
 
