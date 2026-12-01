@@ -430,7 +430,13 @@ public sealed class PupContainerTests : IDisposable
         Assert.Null(pastTheCeiling.ComputedSha256);
         Assert.Null(pastTheCeiling.DeclarationAgrees);
         Assert.Equal(4096L, matched.HashedBytes);
-        Assert.True(matched.DeclarationAgrees);
+        // `DeclarationAgrees` is a *pointer* field: it reports whether the declaration inside the file matches
+        // what the caller expected, and a hashed payload has no declaration to agree with. Run `46718014586`
+        // failed here on `Assert.True(matched.DeclarationAgrees)` — xUnit's `Assert.True(bool?)` treats a null
+        // as a failure, so the case was asserting a fourth fact the reader deliberately does not hold, in a
+        // head where everything else compiled and 210 other cases passed. The Python analyst omits the key in
+        // this state; the C# report now has to, and this line is what pins that.
+        Assert.Null(matched.DeclarationAgrees);
         Assert.Null(againstDeclaration.ComputedSha256);
         Assert.True(againstDeclaration.DeclarationAgrees);
 

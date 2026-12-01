@@ -2654,6 +2654,42 @@
       "outcome": "**`in_progress`** when this was read, and the run had no conclusion of its own. The `Real emulator guest integration` leg had no result yet, so no guest claim rests on this head either way.",
       "what_it_established": "nothing about the code",
       "what_it_does_not_prove": "that the guest pipeline is unchanged at this head: it is \u2014 no guest-facing file was touched \u2014 but that is a reading of the diff, not a measurement"
+    },
+    {
+      "id": 46718014586,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "0488525f8",
+      "outcome": "**failure** \u2014 `completed failure`, and the red is a *verdict* rather than a build error: `Failed: 2, Passed: 210, Skipped: 0, Total: 212, Duration: 507 ms - PC5.Core.Tests.dll (net8.0)`. Every file this campaign added compiled \u2014 the CPU surface, its five cases, the integrity wiring, the settings property \u2014 and 210 of the 212 cases ran green. The two that failed are `SettingsAndLogTests.AFirmwareExpectationRoundTripsAndAMalformedOneIsRefusedAtTheBoundary` (`Save() wrote a settings file past a rejection: 42ea0e5aad\u2026b063f`) and `PupContainerTests.TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart` (`Assert.True() Failure`). Both are the tests, not the product: the first asserted `!File.Exists` about a file its own earlier valid write had created, and the second asked `Assert.True(matched.DeclarationAgrees)` about a hashed payload, where the field is a *pointer* fact and the reader holds it null \u2014 which is what the Python analyst does too, by omitting the key.",
+      "what_it_established": "that the campaign's C# compiles on both TFMs and that `PC5.Core.Tests` stands at 212 cases, and that two of them were wrong in a way only an executed assertion can show",
+      "what_it_does_not_prove": "that any of the 210 passing cases says something about a PlayStation; `Application structure gates` 142895363696 and `which app milestones this touches` 142895362804 went green, `PC5.exe builds and packages on Windows` 142895363452 and the guest leg 142897549939 failed on the same two assertions"
+    },
+    {
+      "id": 46717999145,
+      "kind": "push",
+      "job": "windows app",
+      "at": "0488525f8",
+      "outcome": "**failure** \u2014 `completed failure`, the twin of the row above on the same two assertions. Filed because the pair is what makes \"a flaky runner\" a dead hypothesis here, exactly as at `b8808e67f`.",
+      "what_it_established": "that both triggers measured the same thing",
+      "what_it_does_not_prove": "that a twin is a second sample of anything"
+    },
+    {
+      "id": 46717999072,
+      "kind": "push",
+      "job": "build",
+      "at": "0488525f8",
+      "outcome": "**`in_progress`** when this was read, and the run had no conclusion of its own: no job had reported yet. Its guest and UEFI legs will be superseded by the head that fixes the two assertions, and that is recorded as a queue outcome, not as an avoided verdict.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that an unfinished run said anything either way"
+    },
+    {
+      "id": 46718015016,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "0488525f8",
+      "outcome": "**`in_progress`** when this was read, and no conclusion of its own.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the next head inherits a verdict from this one"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",

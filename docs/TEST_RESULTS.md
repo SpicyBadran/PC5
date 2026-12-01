@@ -9158,7 +9158,8 @@ reads the call, the ordering and the ceiling assignment rather than the API. On 
 produce and asserts four distinct states with four distinct ceilings, none of them `CeilingContainer`; and
 `AFirmwareExpectationRoundTripsAndAMalformedOneIsRefusedAtTheBoundary` puts seven malformed spellings through
 the store. Local tally after the change: **`Ran 1764 tests`, `OK (skipped=141)`** — 1751 before it, plus the
-nine Python cases above and the four in `HostCpuSurfaceGateTests` — with `make check` green on all five gates
+nine Python cases above, the four in `HostCpuSurfaceGateTests` and the fifth that refuses
+the vector types (`Ran 1765`) — with `make check` green on all five gates
 (DOCS 108/50, CITATIONS 263, PRESENTATION, BRAND). The figure is quoted from the runner's own line rather than from summing `countTestCases()` over
 modules, and it is deliberately *not* reconciled with the hosted `Ran 1773 tests` at `6bfbcb218`: those two
 trees differ by exactly these nine cases, so 22 cases are collected on a runner that are not collected in this

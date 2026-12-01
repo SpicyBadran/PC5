@@ -91,8 +91,14 @@ public class SettingsAndLogTests : IDisposable
             Assert.True(rejected.Problems().Any(problem =>
                             problem.Contains("firmwareExpectedSha256", StringComparison.Ordinal)),
                         $"a malformed expectation reached the report instead of the boundary: {malformed}");
-            Assert.False(File.Exists(store.FilePath),
-                $"Save() wrote a settings file past a rejection: {malformed}");
+            // The file on disk is the one the valid write above produced, and it has to stay exactly that:
+            // `Save()` validates before it touches anything, so a rejected write leaves the previous settings
+            // alone rather than deleting or truncating them. Asserting `!File.Exists` here — which is what the
+            // first version of this case did, copying the shape of `InvalidSettingsAreRefusedAtTheBoundary`,
+            // whose store has never had a successful write — failed on `46718014586` for the best reason a
+            // test can fail for: the file was there, and it was right.
+            Assert.True(File.Exists(store.FilePath), "the settings file the valid write produced is gone");
+            Assert.Equal($"sha256:{Oid}", store.Load().FirmwareExpectedSha256);
         }
 
         // And the absence stays legal. A default that invented an expectation — or a reader who assumed that

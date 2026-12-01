@@ -4153,4 +4153,34 @@ original PlayStation 5 operating system running inside `PC5.exe` on Windows 11 r
 project does not hold.
 
 
-116 PR runs, 73 push twins and 2 dispatched runs, 191 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 93 — the head that compiled, two assertions that were wrong, and the first xUnit tally this campaign owns
+
+**Filed at `0488525f8`, on 2026-12-01.** The third head in a row to answer a hosted compiler, and the first to
+be answered *by tests instead of by the build*: `Failed: 2, Passed: 210, Skipped: 0, Total: 212` in
+`PC5.Core.Tests.dll (net8.0)`. Everything Campaign 31 added compiled — `HostInstructionSetSurface`, its five
+cases, the `ps5-container-integrity` finding, `FirmwareExpectedSha256`, `IsExpectedDigestShape` — and the two
+reds were both this campaign's own assertions overreaching: a `!File.Exists` about a file the same case had
+written successfully two statements earlier, and `Assert.True(matched.DeclarationAgrees)` about a hashed
+payload, where `DeclarationAgrees` is a pointer fact and both readers hold it null (the Python analyst omits
+the key outright, which is the behaviour the C# case now pins instead of contradicting). Neither fix touched
+the product, and that is the point of filing them: the API's semantics were right, and the test was the
+overstatement.
+
+**What the three reds add up to, said without rounding.** `79a16b0dd` an xUnit overload the image does not
+have; `b8808e67f` `CS0117` for `Vector128`/`Vector256`/`Vector512`.`IsSupported`, three members that do not
+exist, now refused locally by `test_the_surface_asks_the_runtime_and_not_the_vector_types`; `0488525f8` two
+assertions. Three heads, three different classes of mistake, each removed by the head after it, and each one
+found by a runner because this sandbox has no .NET SDK — `app/Dockerfile` installs one and nothing in this
+session builds that image. The number that will not be guessed at: `Total: 212` is a hosted measurement of
+`PC5.Core.Tests`, and the fix's own tally is whatever the next run prints.
+
+**Ceiling.** `application-builds (E1)`. 210 passing cases, four `Application structure gates` greens and a
+green `which app milestones this touches` measure a Windows application that reads a container honestly,
+reports one CPU finding it can defend, and refuses a malformed digest at its own settings boundary. The
+genuine original PlayStation 5 operating system running inside `PC5.exe` on Windows 11 is still unmeasured:
+the payload remains 1,423,697,408 bytes that nobody has, `pup_format` still answers `pointer-only`, and no
+CPUID value has been read by anything in this repository.
+
+
+118 PR runs, 75 push twins and 2 dispatched runs, 195 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+
