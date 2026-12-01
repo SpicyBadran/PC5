@@ -9058,8 +9058,10 @@ ten boot-map cases landed); `test_pc5_app_structure.py` alone 135,
 `test_pup_format.py` 50 (38 → 50), `PupContainerGateTests` 11 (was 9), `BootDependencyMapTests` 10,
 `IntegrityTests` 7, `CoverageTests` 2, `CeilingTests` 6, `CrossLanguageAgreement` 6; the fixture went 21
 cases to 22. `DOCS OK: 108 Markdown files, 50 make targets`, `CITATIONS OK` green, PRESENTATION and BRAND
-green. `docs/evidence/real-guest/` is **45** bundles, **43** with `e2_earned: true`, and the pair is stated
-because a count of green bundles reads as a count of boots. The launch record is **159** runs (96 PR, 61
+green. `docs/evidence/real-guest/` is **46** bundles, **44** with `e2_earned: true`, and the pair is stated
+because a count of green bundles reads as a count of boots. The forty-sixth arrived at `f10231783`, a head whose
+`windows app` workflow was red; the paragraph below explains how both can be true, and it was written after
+the bundle existed rather than in the same breath as the push, which is the discipline §112 is about. The launch record is **159** runs (96 PR, 61
 push, 2 dispatched), and its closing line was recomputed rather than edited — which caught two things: a
 `gates_added` count frozen at 9 while the file held 11, and a `case_names` list stale for three classes, both
 of which are the record lying by being merely out of date.
@@ -9069,13 +9071,24 @@ came back `Failed: 1, Passed: 204` — the C# compiled, all five new cases but o
 failed was `APointerCanMatchADigestWithoutVerifyingAnything` with `System.IO.DirectoryNotFoundException` for
 `…\pc5-pup-8d6b…\pointer.PUP`: the case wrote a file into its scratch directory without creating it first.
 The compile was not the problem this time; the *test* was, and it still reddened three jobs, because
-`PC5.Core` is on the boot path — so §113's rule held in the reverse direction, and a missing
-`Directory.CreateDirectory` cost a real-guest reading. The remedy is general rather than local: the scratch
-directory is now made when the test class is constructed, so no case can depend on a sibling call. What the
-head `f10231783` leaves behind in `docs/evidence/real-guest/` is that run's to file and the next read's to
-report; nothing here is written as though a bundle had arrived, because the `build` workflow was still
-`in_progress` when this paragraph was committed — which is the rule §112 was about, applied on the day it was
-written.
+`PC5.Core` is on the boot path. The remedy is general rather than local: the scratch directory is now made
+when the test class is constructed, so no case can depend on a sibling call, and the per-test calls stay as
+harmless idempotent noise.
+
+**And then the reading split, which is the part worth keeping.** The first draft of this paragraph said the
+missing `CreateDirectory` "cost a real-guest reading", inferred from §113's rule. It was wrong, and the
+bundle in the tree says so: `docs/evidence/real-guest/f10231783/bundle.json` reads `criteria_met: 11`,
+`criteria_total: 11`, `e2_earned: true`, `unmet: []`, filed by that head's `build` push run 46683763151 —
+whose `Real emulator guest integration` job went `success` in 15:49:42 → 15:51:23 while the same head's
+`windows app` workflow was red, its Core leg printing `Failed: 1, Passed: 204, Skipped: 0, Total: 205` and
+its own guest leg refusing to answer with `the packaging job reported 'failure', so there is no PC5.exe to
+start … an unanswered question is not a pass`. So §113's rule is narrower than I had written it, and the
+narrower form is the true one: a **compile** error in `PC5.Core` is an evidence event on both workflows,
+because both build that project to drive a guest; a **test** failure in `PC5.Core.Tests` is an evidence event
+only where the tests are run, which is `windows app` and not the `build` workflow's guest leg. The distinction
+is not cosmetic — it decides which future red you should expect to explain a missing bundle and which you
+should not, and it was obtained by reading the artifact instead of trusting the inference two paragraphs
+above it.
 
 **What this section refuses to conclude.** `level` remains `application-builds (E1)`: the E2 dimension is
 earned for the guest pipeline by the tool designed to grant it, and the promotion is the owner's call, not a

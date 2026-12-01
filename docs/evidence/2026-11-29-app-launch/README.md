@@ -3942,4 +3942,50 @@ it is PC5's pipeline working, which is the precondition for ever measuring the r
 inside it.
 
 
-96 PR runs, 61 push twins and 2 dispatched runs, 159 entries in `record.json`, 14 of them quoting `pc5.selfcheck.result ok` (12 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 89 — a head that compiled, a test that forgot its own directory, and two workflows that disagree on purpose
+
+**Read at `f10231783`, `3d12e9e4b` and `53009ce99`, on 2026-12-01.** Six more runs are filed above: the
+`windows app` pair at `f10231783`, both **failure**; the `build` push at the same head, **`in_progress`** with
+two of four jobs concluded; its PR twin, also **`in_progress`**; and the pair at the bot's
+`3d12e9e4b`, both **`completed action_required`** with zero jobs. `53009ce99`, the head that fixes the defect,
+was `in_progress`/`queued`/`pending` across its four runs when this entry was committed, so it is named here
+and not counted: nothing in this record calls a `queued` run an answer.
+
+**What the red was.** Not a compile error this time. `PC5.Core` built, the structure gates passed, and the
+hosted xUnit tally read `Failed: 1, Passed: 204, Skipped: 0, Total: 205` on both the Windows and the
+cross-platform leg. The single failure was one of the five cases Campaign 30 had just written:
+`APointerCanMatchADigestWithoutVerifyingAnything` did `File.WriteAllText` into its per-test scratch directory
+without first creating that directory, and the platform returned
+`System.IO.DirectoryNotFoundException : Could not find a part of the path '…\pc5-pup-05501fdab1214a0d9fedba7f7789f617\pointer.PUP'`.
+The remedy did not add the missing call to that case; it moved directory creation into the test class's field
+initialiser, so no case can depend on a sibling call again and the seven existing `CreateDirectory` calls are
+harmless rather than load-bearing.
+
+**The part that changes how this record should be read.** The same head that is red in `windows app` is green
+in `build`: `Real emulator guest integration` ended `success` in 15:49:42 → 15:51:23, the filing job wrote
+`docs/evidence/real-guest/f10231783/bundle.json`, and that bundle reads `criteria_met: 11`,
+`criteria_total: 11`, `e2_earned: true`, `unmet: []`. That is not a contradiction and not a loophole. The
+`build` workflow's guest leg *builds* `PC5.Core` to obtain a backend and does not run the test project; the
+`windows app` workflow does, and its own guest leg then correctly refused to answer —
+`the packaging job reported 'failure', so there is no PC5.exe to start: the guest question this job exists to
+answer is unanswered, and an unanswered question is not a pass`. So §113's rule, which this campaign stated too
+broadly in `docs/TEST_RESULTS.md` §114 and corrected there once the bundle had arrived, is: **a compile error
+in `PC5.Core` is an evidence event on both workflows; a test failure in `PC5.Core.Tests` is an evidence event
+only where the tests run.** The distinction is worth having in writing because it decides which future red
+owes this record an explanation for a missing bundle.
+
+**Counts, as the tree gives them.** `docs/evidence/real-guest/` is 46 bundles, 44 with `e2_earned: true`; the
+two without are still `cfd229f67` and `ddfb01efd`, the `CS0103` heads, and the new green bundle is not counted
+as progress towards the objective in any sense — it is one more head at which PC5.exe started a real generic
+guest, held it, read its serial file, classified its shutdown and left no orphan. Locally the suite is
+`Ran 1751 tests … OK (skipped=141)`, `DOCS OK: 108 Markdown files, 50 make targets`, `CITATIONS OK: 263`,
+PRESENTATION and BRAND green.
+
+**Ceiling, stated with the count that tempts.** `level` in this record and in
+`docs/architecture/roadmap.json` remains `application-builds (E1)`: 44 green bundles and a 205-case hosted
+xUnit suite measure PC5's own pipeline, and the objective — the genuine original PlayStation 5 operating
+system running inside `PC5.exe` on Windows 11 — is unmeasured by every one of them. Promotion of the level is
+the owner's decision, not a run's.
+
+
+100 PR runs, 63 push twins and 2 dispatched runs, 165 entries in `record.json`, 14 of them quoting `pc5.selfcheck.result ok` (12 distinct heads) and 27 recording `process created=True` (25 distinct heads)

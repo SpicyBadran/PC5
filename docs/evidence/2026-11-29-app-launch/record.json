@@ -2364,6 +2364,60 @@
       "outcome": "**no conclusion** \u2014 `completed action_required`, zero jobs, same cause as its twin above. The bundle this head adds was already verified against the tree by reading `docs/evidence/real-guest/6224b5569/bundle.json` directly, which is where the 11 of 11 figures in the rows above come from.",
       "what_it_established": "nothing about the build: an `action_required` run measured nothing",
       "what_it_does_not_prove": "that the evidence head needs a green run to be true; it is a copy of a bundle the runner already filed and the tree already holds"
+    },
+    {
+      "id": 46683763034,
+      "kind": "push",
+      "job": "windows app",
+      "at": "f10231783",
+      "outcome": "**failure** \u2014 `completed failure` on three of five jobs: `PC5.exe builds and packages on Windows` and `PC5.Core builds and tests cross-platform` both red, `PC5.exe starts, holds and stops a real guest` red behind them, while `Application structure gates (no .NET required)` and `which app milestones this touches` were `success`. The compile succeeded \u2014 that was this head's purpose \u2014 and the xUnit tally reads `Failed: 1, Passed: 204, Skipped: 0, Total: 205`.",
+      "what_it_established": "the C# that Campaign 30 wrote compiles on both legs and 204 of its 205 cases pass, including the four new integrity cases and the directory verdict; the one failure is a test's own setup, filed verbatim in the annotations: `PupContainerTests.APointerCanMatchADigestWithoutVerifyingAnything: System.IO.DirectoryNotFoundException : Could not find a part of the path '\u2026\\pc5-pup-05501fdab1214a0d9fedba7f7789f617\\pointer.PUP'",
+      "what_it_does_not_prove": "that the guest question is answered at this head by this workflow: the guest job's own line is `the packaging job reported 'failure', so there is no PC5.exe to start: the guest question this job exists to answer is unanswered, and an unanswered question is not a pass` \u2014 which is the ceiling sentence doing its job, not a regression in it"
+    },
+    {
+      "id": 46683784752,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "f10231783",
+      "outcome": "**failure** \u2014 `completed failure`, the PR twin, and the second copy of the same single cause: one missing `Directory.CreateDirectory` in a test written hours earlier. The two legs print the identical tally `Failed: 1, Passed: 204` on Windows and on the cross-platform Core job, which is what makes it safe to call this one defect rather than a platform difference.",
+      "what_it_established": "that the defect is host-independent, so no `windows-latest` quirk is being blamed for it",
+      "what_it_does_not_prove": "anything about the shipped binary: no `PC5.exe` was produced by this run"
+    },
+    {
+      "id": 46683763151,
+      "kind": "push",
+      "job": "build",
+      "at": "f10231783",
+      "outcome": "**`in_progress`** when this row was written, with two of four jobs finished: `Real emulator guest integration` `success` (15:49:42 \u2192 15:51:23) and `File the guest evidence bundle in the repository` `success` (15:51:26 \u2192 15:51:42); `build and verify` and `UEFI boot under genuine OVMF` had no conclusion yet. Not a pass and not a failure: the run's own word is the sentence filed here.",
+      "what_it_established": "the split that matters for how this record reads every earlier one. The same head that is red above is green here: its guest leg passed and the bundle it filed, `docs/evidence/real-guest/f10231783/bundle.json`, reads `criteria_met: 11, criteria_total: 11, e2_earned: true, unmet: []`. A compile error in `PC5.Core` reaches both workflows because both build it to drive a guest; a failure in `PC5.Core.Tests` reaches only the workflow that runs the tests.",
+      "what_it_does_not_prove": "that the head is healthy, which it is not: `windows app` failed on both triggers, and an E2 for the pipeline says nothing about PlayStation 5 system software in either workflow"
+    },
+    {
+      "id": 46683784830,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "f10231783",
+      "outcome": "**`in_progress`** when this row was written; no conclusion had been reached, and its head's twin push run is the one whose guest leg filed the bundle above.",
+      "what_it_established": "nothing yet \u2014 a row recorded so that the run is not later mistaken for a missing one",
+      "what_it_does_not_prove": "either direction: `in_progress` is not a pass and not a failure"
+    },
+    {
+      "id": 46684193360,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "3d12e9e4b",
+      "outcome": "**no conclusion** \u2014 `completed action_required` with zero jobs, the standing platform answer to an evidence-only head on a PR branch. The head is the filing bot's own commit, `evidence: file the real-guest bundle at f10231783 from run 46683763151`, and the bundle it carries is the one quoted in the row above.",
+      "what_it_established": "nothing about the code; the bundle was verified against the tree instead",
+      "what_it_does_not_prove": "that the evidence head needs a green run to be true"
+    },
+    {
+      "id": 46684193193,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "3d12e9e4b",
+      "outcome": "**no conclusion** \u2014 `completed action_required`, zero jobs, same cause as its twin. The `windows app` workflow is path-gated on `app/**`, and an approval this workspace cannot grant is recorded as an approval not granted rather than rewritten as a skip.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that anything is broken"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
