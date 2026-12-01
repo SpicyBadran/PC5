@@ -202,7 +202,11 @@ def boot_catalog(image: bytes) -> list[dict]:
             entries.append({
                 "role": "section-header",
                 "platform": platform,
-                "final": head == 0x90,
+                # 0x90 announces that further section headers follow; 0x91 says this is the last one.
+                # Reading the pair the other way round was this tool's own defect for a whole cycle: the
+                # writer in tools/mkiso.py emits 0x91 for a single UEFI section, so every manifest filed
+                # for build/pc5.iso labelled its last section as "not final".
+                "final": head == 0x91,
                 "entry_count": count,
                 "id": cat[index + 4:index + 32].rstrip(b"\x00 ").decode("ascii", "replace"),
             })

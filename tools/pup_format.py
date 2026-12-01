@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Read-only inspection of a PlayStation 5 update container ("PUP"), and of the pointer that hides one.
+
+What this is for
+----------------
+PC5's objective is to run the genuine Sony system software, and the only artifact in this
+repository that could ever contribute to that is ``PS5UPDATE.PUP`` — which, in every checkout
+examined so far, is a 135-byte Git LFS *pointer*, not the payload. So the first job of this module
+is the distinction the project keeps having to relearn: a filename is not an artifact, a pointer is
+not a payload, and a payload's declared size is not a measurement of anything PC5 has read.
+
+The second job is the container itself, to the limit of what is publicly documented. The PS5
+Developer Wiki's PUP page records exactly two structural facts: the magic ``SLB2`` at 0x00, and "a
+file table" at 0x30. The *record layout* of that table is not in the wiki, the two public
+descriptions of it disagree, and a separate research note reports that on retail packages the table
+is ciphertext with only a short plaintext header. This module therefore does not implement "the PUP
+format"; it **probes** the documented candidates, reports which one the bytes are consistent with,
+and says so plainly when they are consistent with none. ``present-pup-table-unreadable`` is a
+result, not a failure, and it is the honest answer for most real files.
+
+What this never does
+--------------------
+It does not decrypt, unpack, derive keys, verify signatures, or open the input for writing — it
+reads a bounded prefix. It reports structure and boundaries only. An entry name and a size are not
+a kernel, and nothing here claims otherwise: an identified container never becomes an executable
+system, and the report says so in its own text.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import struct
+import sys
+
+TOOL_VERSION = "0.1.0"
+
+#: The outer container marker the wiki documents at 0x00 ("Always 53 4C 42 32").
+SLB2_MAGIC = b"SLB2"
+
+#: Where the wiki says the file table begins, without describing its records.
+FILE_TABLE_OFFSET = 0x30
+
+#: How many bytes this tool will read at all. A PUP is ~1.4 GB; a header and table region is not.
+MAX_READ_BYTES = 1 << 16
+
+#: Both published record layouts use 0x30-byte records, which is the one table fact the sources share.
+RECORD_SIZE = 0x30
+
+#: Refuse to believe a table longer than this: thousands of entries would be a bug or an attack.
+MAX_ENTRIES = 512
+
+#: The 512-byte block the 2013 unpacker counts in, and the only unit that layout speaks.
+BLOCK = 512
+
+#: The header size the 2013 layout fixes, and where its first data block begins.
+HEADER_2013_SIZE = 0x20
+DATA_START_2013 = 0x200
+
+#: At least this many readable bytes, at least this many bits per byte, before "ciphertext" is a
+#: word this tool is allowed to use. Small samples cannot reach a high entropy, so a threshold with
+#: no minimum length is a verdict decided by file size rather than by content.
+OPAQUE_MIN_BYTES = 4096
+OPAQUE_ENTROPY = 7.4
+
+LFS_POINTER_RE = re.compile(
+    rb"^version https://git-lfs\.github\.com/spec/v1\n"
+    rb"oid sha256:([0-9a-f]{64})\n"
+    rb"size (\d+)\n?\Z"
+)
+
+#: A plausible 8.3-ish name, which is what the 2013 layout's 32-byte field carries. Random bytes
+#: almost always contain *something* printable, so without this the 2013 probe matches ciphertext.
+PLAUSIBLE_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,31}$")
+
+#: The six verdicts about the *file*. Each is a statement about bytes PC5 read; none is a statement
+#: about what the payload contains, and none is about whether anything can run.
+ABSENT = "absent"
+POINTER_ONLY = "pointer-only"
+NOT_PUP = "present-not-a-pup"
+HEADER_OK = "present-pup-header"
+TABLE_UNREADABLE = "present-pup-table-unreadable"
+TABLE_OPAQUE = "present-pup-opaque-table"
+TRUNCATED = "present-pup-truncated"
+
+#: How much of a payload may be hashed here. The full hash is the owner's verification step, against
+#: the object id the pointer declares; a prefix hash is a locator and is labelled as one.
+PREFIX_HASH_BYTES = 1 << 20
+
+
+def sha256_prefix(path: str, limit: int = PREFIX_HASH_BYTES) -> tuple[str, int]:
+    """Hash the first ``limit`` bytes and report how many were read, so a prefix is never a digest."""
+    digest = hashlib.sha256()
+    read = 0
+    with open(path, "rb") as handle:
+        while read < limit:
+            block = handle.read(min(1 << 16, limit - read))
+            if not block:
+                break
+            digest.update(block)
+            read += len(block)
+    return digest.hexdigest(), read
+
+
+def sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def read_head(path: str, limit: int = MAX_READ_BYTES) -> bytes:
+    with open(path, "rb") as handle:
+        return handle.read(limit)
+
+
+def entropy(data: bytes) -> float:
+    if not data:
+        return 0.0
+    counts = [0] * 256
+    for byte in data:
+        counts[byte] += 1
+    total = len(data)
+    return round(-sum((c / total) * math.log2(c / total) for c in counts if c), 3)
+
+
+def parse_pointer(blob: bytes) -> dict | None:
+    """The Git LFS pointer grammar, or None. Nothing here guesses at a payload from it."""
+    match = LFS_POINTER_RE.match(blob.strip(b"\0"))
+    if match is None:
+        return None
+    return {"oid_sha256": match.group(1).decode("ascii"), "declared_size_bytes": int(match.group(2))}
+
+
+def _entries_2013(head: bytes, size: int) -> tuple[list[dict], str | None]:
+    """The 2013 unpacker's layout: 0x20 header, 512-byte block offsets, 32-byte names at record +0x10."""
+    if len(head) < HEADER_2013_SIZE:
+        return [], "truncated-header"
+    version, flags, count, total_blocks = struct.unpack_from("<IIII", head, 4)
+    if count == 0 or count > MAX_ENTRIES:
+        return [], f"entry count {count} is outside 1..{MAX_ENTRIES}"
+    if total_blocks * BLOCK > size:
+        return [], f"declared {total_blocks} blocks is {total_blocks * BLOCK} bytes in a {size}-byte file"
+    if total_blocks * BLOCK < DATA_START_2013 + count * RECORD_SIZE:
+        return [], "the declared container is shorter than its own table"
+    names = []
+    entries: list[dict] = []
+    for index in range(count):
+        at = HEADER_2013_SIZE + index * RECORD_SIZE
+        if at + RECORD_SIZE > len(head):
+            return [], "table-runs-past-the-read-window"
+        block, entry_size, _u0, _u1 = struct.unpack_from("<IIII", head, at)
+        raw = head[at + 0x10:at + RECORD_SIZE]
+        name = raw.split(b"\0")[0].decode("ascii", "replace")
+        if raw and raw[len(name):].strip(b"\0"):
+            return [], f"entry {index} has bytes after its name's terminator"
+        if not PLAUSIBLE_NAME_RE.match(name):
+            return [], f"entry {index} names {name!r}, which is not a plausible 8.3-style file name"
+        if block < DATA_START_2013 // BLOCK:
+            return [], f"entry {index} points at block {block}, inside the table area"
+        if block * BLOCK + entry_size > total_blocks * BLOCK:
+            return [], f"entry {index} runs past the declared container"
+        if block * BLOCK + entry_size > size:
+            return [], f"entry {index} declares {entry_size} bytes at {block * BLOCK} in a {size}-byte file"
+        names.append(name)
+        entries.append({"index": index, "name": name, "offset_bytes": block * BLOCK,
+                        "size_bytes": entry_size})
+    if len(set(names)) != len(names):
+        return [], "two entries carry the same name"
+    # Checked last in both readers: a zero version is a reason to refuse the file, not a reason to stop
+    # reading it, and a reader that bails before validating the table cannot report what else is wrong.
+    return entries, None if version else "header version is zero"
+
+
+def _entries_2026(head: bytes, size: int) -> tuple[list[dict], str | None]:
+    """The 2026 post's layout: 64-bit header/data sizes at 0x10/0x18, 64-bit entry fields at 0x30."""
+    if len(head) < FILE_TABLE_OFFSET:
+        return [], "truncated-header"
+    version, mode, count = struct.unpack_from("<III", head, 4)
+    header_size, data_size = struct.unpack_from("<QQ", head, 0x10)
+    if count == 0 or count > MAX_ENTRIES:
+        return [], f"entry count {count} is outside 1..{MAX_ENTRIES}"
+    if header_size != FILE_TABLE_OFFSET:
+        return [], f"header size {header_size} is not the {FILE_TABLE_OFFSET} the table starts at"
+    if data_size > size:
+        return [], f"declares a {data_size}-byte container in a {size}-byte file"
+    if data_size < FILE_TABLE_OFFSET + count * RECORD_SIZE:
+        return [], "the declared container is shorter than its own table"
+    entries: list[dict] = []
+    cursor = FILE_TABLE_OFFSET + count * RECORD_SIZE
+    seen_ids: list[int] = []
+    for index in range(count):
+        at = FILE_TABLE_OFFSET + index * RECORD_SIZE
+        if at + RECORD_SIZE > len(head):
+            return [], "table-runs-past-the-read-window"
+        entry_id, compressed, uncompressed, offset, flags = struct.unpack_from("<QQQQI", head, at)
+        if offset + compressed > data_size:
+            return [], f"entry {index} declares {compressed} bytes at {offset} in a {data_size}-byte container"
+        if offset < cursor:
+            return [], f"entry {index} overlaps data the table or a predecessor occupies"
+        if flags & ~0x7:
+            return [], f"entry {index} sets flag bits outside the documented 0b111"
+        cursor = offset + compressed
+        seen_ids.append(entry_id)
+        entries.append({"index": index, "entry_id": f"0x{entry_id:016x}", "compressed_size_bytes": compressed,
+                        "uncompressed_size_bytes": uncompressed, "offset_bytes": offset, "flags": flags,
+                        "flags_meaning": {"compressed": bool(flags & 1), "signed": bool(flags & 2),
+                                          "encrypted": bool(flags & 4)}})
+    if uncompressed_overlong := [e for e in entries if e["uncompressed_size_bytes"] < e["compressed_size_bytes"]]:
+        return [], f"{len(uncompressed_overlong)} entry/ies claim to decompress to less than they occupy"
+    return entries, None if version else "header version is zero"
+
+
+def inspect(path: str) -> dict:
+    """One bounded, read-only look at a file that may or may not be a PUP. See the module text."""
+    report: dict = {
+        "tool": f"pc5-pup {TOOL_VERSION}",
+        "path": os.path.abspath(path) if path else None,
+        "limitations": [
+            "structure and boundaries only: nothing here identifies an operating system, a kernel, a "
+            "bootable volume or a firmware version",
+            "no decryption, no signature work and no key handling: this tool stops at the container",
+            f"at most {MAX_READ_BYTES} bytes are read, so a verdict is about the header and table region; "
+            "the payload's own bytes were not examined",
+        ],
+    }
+    if not path or not os.path.exists(path):
+        report["verdict"] = ABSENT
+        report["detail"] = "no file at the configured path"
+        return report
+
+    size = os.path.getsize(path)
+    report["size_bytes"] = size
+    head = read_head(path)
+    report["header_hex"] = head[:48].hex()
+
+    pointer = parse_pointer(head)
+    if pointer is not None:
+        report["verdict"] = POINTER_ONLY
+        report.update(pointer)
+        report["pointer_sha256"] = sha256_file(path)
+        report["payload_bytes_read"] = 0
+        report["detail"] = (f"the file is a Git LFS pointer naming a {pointer['declared_size_bytes']}-byte "
+                            "object; the declared hash is the store's identifier for that object, and PC5 has "
+                            "not read a single byte of it")
+        report["limitations"].append(
+            "the pointer's own sha256 is reported separately from the declared object id: they are different "
+            "numbers about different files and must never be recorded as if they were the same")
+        return report
+
+    if not head.startswith(SLB2_MAGIC):
+        report["verdict"] = NOT_PUP
+        report["prefix_sha256"], report["prefix_bytes"] = sha256_prefix(path)
+        report["detail"] = f"the file opens with {head[:4].hex()}, not the 534c4232 the format fixes at 0"
+        return report
+
+    report["prefix_sha256"], report["prefix_bytes"] = sha256_prefix(path)
+    tail = head[FILE_TABLE_OFFSET:]
+    report["table_entropy"] = entropy(tail)
+    report["table_sample_bytes"] = len(tail)
+
+    if len(head) < FILE_TABLE_OFFSET + RECORD_SIZE:
+        report["verdict"] = TRUNCATED
+        report["detail"] = (f"the file ends {len(head)} bytes in, before one 0x{RECORD_SIZE:X}-byte table record "
+                            f"could be read at 0x{FILE_TABLE_OFFSET:X}")
+        return report
+
+    # Both published layouts put the entry count at 0x0C, so "the table this file announces does not
+    # fit in the file" is a statement that needs no layout to be chosen first. It is checked here,
+    # rather than inferred from whichever problem string a probe happened to return, because a verdict
+    # that depends on matching words in a message is a verdict that changes when a message is reworded.
+    declared_count = struct.unpack_from("<I", head, 0x0C)[0]
+    # The shortest container that could hold that table is measured from the *earliest* table start any
+    # published layout uses, not from the wiki's 0x30: the 2013 layout puts its records at 0x20, so a
+    # check written against 0x30 would call a valid 2013 file truncated whenever its size landed inside
+    # that 16-byte gap. A layout-agnostic verdict may only use facts every layout shares.
+    earliest_table = min(HEADER_2013_SIZE, FILE_TABLE_OFFSET)
+    table_bytes = earliest_table + declared_count * RECORD_SIZE
+    if 0 < declared_count <= MAX_ENTRIES and size < table_bytes:
+        report["declared_entry_count"] = declared_count
+        report["verdict"] = TRUNCATED
+        report["detail"] = (f"the header announces {declared_count} table records, which need at least "
+                            f"{table_bytes} bytes counted from the earliest table start ({earliest_table:#x}), "
+                            f"and the file is {size}")
+        return report
+
+    probed: dict = {}
+    for name, probe in (("slb2-2013", _entries_2013), ("slb2-2026", _entries_2026)):
+        entries, problem = probe(head, size)
+        probed[name] = {"entries": entries} if problem is None else {"problem": problem}
+    usable = {k: v for k, v in probed.items() if "entries" in v}
+    problems = {k: v["problem"] for k, v in probed.items() if "problem" in v}
+
+    if usable:
+        report["verdict"] = HEADER_OK
+        report["layouts_consistent"] = sorted(usable)
+        report["entries"] = {k: v["entries"] for k, v in usable.items()}
+        report["entry_count"] = {k: len(v["entries"]) for k, v in usable.items()}
+        report["problems"] = problems
+        report["detail"] = ("the magic is present and the table region is consistent with "
+                            + ", ".join(sorted(usable))
+                            + "; consistency is not decryption, and the entries' contents were not examined")
+        return report
+
+    report["layouts_consistent"] = []
+    report["problems"] = problems
+    if len(tail) >= OPAQUE_MIN_BYTES and report["table_entropy"] >= OPAQUE_ENTROPY:
+        report["verdict"] = TABLE_OPAQUE
+        report["detail"] = (f"the magic is present but the {len(tail)} readable bytes after it carry "
+                            f"{report['table_entropy']} bits per byte, which is what ciphertext looks like; no "
+                            "layout is asserted, because none can be")
+        return report
+    report["verdict"] = TABLE_UNREADABLE
+    report["detail"] = ("the magic is present and no published entry layout is consistent with the table "
+                        "region: " + "; ".join(f"{k}: {v}" for k, v in problems.items()))
+    return report
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="inspect a PS5 update container, read-only")
+    ap.add_argument("--input", required=True)
+    ap.add_argument("--json-out")
+    args = ap.parse_args(argv)
+    report = inspect(args.input)
+    if args.json_out:
+        with open(args.json_out, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+    print(f"pup: {report['verdict']} - {report.get('detail', '')}")
+    if report["verdict"] == POINTER_ONLY:
+        print(f"     declared {report['declared_size_bytes']} bytes, this file is {report['size_bytes']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

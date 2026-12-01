@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -85,6 +86,44 @@ class ManifestContentTest(unittest.TestCase):
         bootable = [entry for entry in entries if entry.get("bootable")]
         self.assertGreaterEqual(len(bootable), 2, "the BIOS and UEFI images both boot")
         self.assertTrue(all(entry["media"] == "no-emulation" for entry in bootable))
+
+    def test_the_section_header_indicators_answer_to_the_formats_definition(self):
+        """0x90 means further section headers follow and 0x91 means this is the last one.
+
+        The pair was inverted in this reader for a cycle, and the inversion was not academic: the writer
+        in `tools/mkiso.py` emits 0x91 for the single UEFI section, so every manifest filed for
+        `build/pc5.iso` labelled its own last section "not final". The test therefore reads the built
+        image first, where the answer is fixed by the writer rather than by this file, and then rewrites
+        the catalog to hold both indicators, which the image alone cannot show.
+        """
+        image = bytearray(build())
+        catalog_lba = struct.unpack_from("<I", image, 17 * 2048 + 0x47)[0]
+        base = catalog_lba * 2048
+        self.assertEqual(0x91, image[base + 64], "the writer emits a last-section header for one UEFI section")
+
+        one = [entry for entry in iso_manifest.manifest(bytes(image))["boot_catalog"]
+               if entry["role"] == "section-header"]
+        self.assertEqual(1, len(one))
+        self.assertTrue(one[0]["final"])
+
+        # Two sections now: the first says more follow, the second says it is the last.
+        image[base + 64] = 0x90
+        image[base + 128] = 0x91
+        image[base + 129] = 0xEF
+        struct.pack_into("<H", image, base + 130, 1)
+        image[base + 160] = 0x88                        # bootable
+        image[base + 161] = 4                           # hard disk image
+        struct.pack_into("<I", image, base + 160 + 8, 0x30)   # load RBA
+        two = [entry for entry in iso_manifest.manifest(bytes(image))["boot_catalog"]
+               if entry["role"] == "section-header"]
+        self.assertEqual(2, len(two), "the reader followed the continuation header")
+        self.assertEqual([False, True], [entry["final"] for entry in two])
+        self.assertEqual([1, 1], [entry["entry_count"] for entry in two])
+        # The entries belong to the section that announced them, including its platform.
+        sections = [entry for entry in iso_manifest.manifest(bytes(image))["boot_catalog"]
+                    if entry["role"] == "section"]
+        self.assertEqual(2, len(sections))
+        self.assertTrue(all(entry["platform"] == "uefi" for entry in sections))
 
     def test_the_volume_descriptor_fields_answer_at_the_standard_offsets(self):
         """ECMA-119 8.4: the fields an independent reader looks for are where it looks."""

@@ -85,8 +85,18 @@ def printable_strings(data, minimum=6, limit=24):
     return out
 
 
+LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
+
+
 def identify(header: bytes, data_prefix: bytes):
     """Identify the container from its documented signature."""
+    if data_prefix.startswith(LFS_POINTER_PREFIX) or header.startswith(LFS_POINTER_PREFIX):
+        # The state that cost this project a campaign of mistaken claims: a tracked path whose bytes are
+        # a pointer to an object the checkout does not have. Reported as itself, because "unidentified
+        # firmware" invites a reader to keep looking for a signature and "PS5 update" invites them to
+        # believe a payload was read. Neither is what the bytes say.
+        return ("git-lfs-pointer",
+                "A Git LFS pointer, not a payload: the bytes hash the object id, not the firmware.")
     if header.startswith(b"SLB2"):
         return "ps5-update-container (SLB2)", "Outer PlayStation update container."
     if len(header) >= 4 and header[0] == 0x7F and header[1:4] == b"FIH":
@@ -107,11 +117,22 @@ def identify(header: bytes, data_prefix: bytes):
 
 
 def analyze(path):
+    size = os.path.getsize(path)
+    head = b""
+    with open(path, "rb") as handle:
+        head = handle.read(1024)
+    pointer = head.startswith(LFS_POINTER_PREFIX)
     result = {
         "tool": f"pc5-firmware {TOOL_VERSION}",
         "path": os.path.abspath(path),
-        "size_bytes": os.path.getsize(path),
+        "size_bytes": size,
+        # The field name says which bytes were hashed. For a pointer that is the pointer's own 135
+        # bytes, and a record that prints `sha256` beside a `.PUP` path invites the reader to take it
+        # for the digest of the firmware — which is precisely how "we have the PUP" survives a check
+        # of the file listing. The declared object id is carried separately, as a declaration.
         "sha256": sha256_file(path),
+        "sha256_of": ("the Git LFS pointer file itself; the payload it names was not read"
+                      if pointer else "the file at this path"),
         "findings": [],
         "notes": [],
     }
@@ -237,6 +258,8 @@ def main(argv=None):
         print(f"image      {report['path']}")
         print(f"size       {report['size_bytes']} bytes")
         print(f"sha256     {report['sha256']}")
+        if report.get("sha256_of") != "the file at this path":
+            print(f"           ^ {report.get('sha256_of')}")
         print(f"kind       {report['kind']} - {report['kind_note']}")
         print(f"entropy    mean {report['entropy_mean']} over {len(report['entropy_windows'])} MiB windows")
         for f in report["findings"]:

@@ -63,7 +63,7 @@ KERNEL_CFLAGS := -m32 -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter \
                  -DPC5_BUILD_ID='"$(BUILD_ID)"' \
                  -DPC5_BUILD_DATE='"$(BUILD_DATE)"'
 
-.PHONY: ovmf-setup ovmf-check emulator-probe all uefi kernel64 uefi64 stubtest64 check docs-check citations-check citation-refs presentation-check presentation validation record-validation test boot-test stubtest ovmf-test ovmf-test-both verify roadmap clean distclean info unit metadata release-assets psm psm-render manifest hw-record brand brand-check
+.PHONY: pup-fixture pup-fixture-check ovmf-setup ovmf-check emulator-probe all uefi kernel64 uefi64 stubtest64 check docs-check citations-check citation-refs presentation-check presentation validation record-validation test boot-test stubtest ovmf-test ovmf-test-both verify roadmap clean distclean info unit metadata release-assets psm psm-render manifest hw-record brand brand-check
 
 all: iso
 
@@ -627,6 +627,16 @@ record-validation:
 # Every Markdown file: relative links, heading anchors and `make <target>` mentions.
 # The README is also covered by the architecture tests; this covers the rest of the
 # tree, where a renamed heading or a removed target would otherwise go unnoticed.
+# Regenerate the cross-language PUP fixture, and check that it is current. The expectations in
+# app/tests/PC5.Core.Tests/PupCrossLanguageFixture.cs are produced by tools/pup_format.py from blobs
+# written by tools/mkpup.py, so that the C# reader and the Python reader cannot each agree with their
+# own author and disagree with each other. Run this after changing either reader, and commit both.
+pup-fixture:
+	@python3 tools/pup_fixture.py
+
+pup-fixture-check:
+	@python3 tools/pup_fixture.py --check
+
 docs-check:
 	python3 tools/docs_check.py
 
