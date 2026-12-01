@@ -8484,7 +8484,7 @@ the hosted red below), **+1** `LaunchEvidenceTests` once more (the result-file n
 renamed, skipped or removed anywhere else; the suite read 1661 earlier in this cycle, then 1662, and 1654 was the
 pre-campaign baseline carried by §106.
 `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) resolve across 11 documents`,
-`PRESENTATION OK`, `BRAND OK`, and 37/37 bundles verifying — recounted rather than carried over, because two more arrived while this section was being written (`8b6cb623b` and `56e6f382d`, each filed by the guest job's own commit) and a bundle count typed once is a bundle count that goes stale under the file it describes. `git ls-files app/` = 49, and the chain is measured per head rather than
+`PRESENTATION OK`, `BRAND OK`, and 38/38 bundles verifying. The inventory is a per-head reading and is named as one: this directory held 37 while the paragraph above was drafted and 38 when it was filed, because `941f33c`, `209eb35` and `49f8098` each appended a bundle from a green `File the guest evidence bundle` job in the interval. All 38 verify under `tools/evidence_bundle.py verify`, counted on 2026-12-01 at `49f8098` — the head is named because a bundle count is a reading of a tree rather than a property of a document, and a count typed once goes stale underneath it. `git ls-files app/` = 49, and the chain is measured per head rather than
 inherited: 45 at `025b8c3~1`, 47 at
 `025b8c3` (the intake's two files), 49 at `8b6cb62` (the parser and its xUnit file). This section's own
 previous draft said 47 at a head that held 49, which is the same defect as the transposed literal above — a
@@ -8534,7 +8534,7 @@ ten lines reaching the Checks tab and the difference named.
 
 **Two counts in §107 were carrying values from earlier heads and are corrected here, in the open.** The bundle
 inventory is 37 (not 35): `941f33c` filed `8b6cb623b` and `209eb35` filed `56e6f382d`, both from green
-`Real emulator guest integration` runs at heads where `windows app` was red, and all 37 verify under
+`Real emulator guest integration` runs at heads where `windows app` was red, and all 38 verify under
 `tools/evidence_bundle.py verify`. And `git ls-files app/` is 49, not 47: 45 at `025b8c3~1`, 47 at `025b8c3` (the
 intake's two files), 49 at `8b6cb62` (the parser and its xUnit file) — the sentence in §107 had attributed the +2 to
 the parser while counting the head before the parser landed, which is the same mistake as a typed literal: a number
@@ -8553,4 +8553,43 @@ gone forever (`child_stack_status` is `not taken`, a consistency reading and not
 genuine PS5 system software. `level` stays `application-builds (E1)`, `not_proven` stays ten entries, PR #55 stays
 open, and M27's milestone text is the owner's to accept. The three `5701c42` runs were `in_progress` when this
 section was written and are filed as unfinished rows, not as coverage.
+
+## 109. A job budget that cancels verdicts, three mechanisms of `cancelled`, and the docs head that went green
+
+Filed on 2026-12-01 at the head that files Entry 83, reading the three runs that finished at `5701c42d1`.
+
+**A docs-only head earned a green `windows app` on the pull request and no run on push.** `46598537045` is
+`completed success` with all five jobs green at a head whose diff is two Markdown files and `record.json`; the push
+family never fired because `windows app`'s `on.push` is path-gated on `app/**` and the `tools/` producers. That is
+the `runs_expected` rule in this record operating as written, and no dispatch was invented to make the picture look
+complete — a re-run is a supplement, never a substitute for a trigger that did not fire.
+
+**The same head cancelled one of its own jobs, and the mechanism matters.** `build|pull_request` `46598536828` ran
+`build and verify` to green in 24m46s; `build|push` `46598529982` ran the identical steps on the identical tree and
+was cancelled at 30m16s. The job's ceiling at the time was `timeout-minutes: 30`, so the cancellation is the
+ceiling and not a sibling push — unlike the pair at `841b7d423`, where both `build` runs died 110 seconds in, in
+the same minute `5701c42d1` landed. Both attributions are arithmetic over `started_at`/`completed_at`, and the
+record now carries the numbers rather than the word, because `cancelled` alone covers at least three mechanisms this
+file has now seen: auto-cancel across pushes, and two budgets.
+
+**The change is a budget, a quoted observation, and a gate.** `.github/workflows/build.yml` moves `build and
+verify` to `timeout-minutes: 40`, with the pair that justified it written into the comment above the line:
+`observed job time: 30m16s, cancelled at the budget … and 24m46s, green, at that head's own pull-request twin`.
+`WorkflowStructureTests.test_a_job_that_was_cancelled_at_its_budget_records_the_observation_and_leaves_headroom`
+(4 → 5 in that class) requires the timed-out job to carry an observation and the budget to exceed the slowest
+duration quoted in it by five minutes. Mutation-checked: restoring `30` is red, deleting the comment is red,
+restoring both is green. Its declared blind spot is in the same sentence as its pass: an *understated* observation
+still satisfies the inequality, because no local gate can re-measure a hosted job — which is why the durations also
+live in `record.json` beside the run ids a reader can query.
+
+**Suite and gates, re-measured:** `Ran 1668 tests in 164.524s`, `OK (skipped=141)` — 1667 at `841b7d4`/`5701c42`
+plus this cycle's one case — with `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`,
+`PRESENTATION OK`, `BRAND OK` and `make check: suite and all gates passed`. `docs/evidence/real-guest/` holds 38
+bundles at `49f8098`, all 38 verifying; `git ls-files app/` is 49.
+
+**What this section does not claim.** A budget raise buys nothing on the evidence ladder: it removes a way for a
+verdict to be lost, which is a property of the harness and not of the application. The `application-builds (E1)`
+ceiling, the ten `not_proven` entries, PR #55's open state and M27's unmoved acceptance line are all unchanged by a
+green check mark, and the guest job that filed `5701c42d1` from a run whose headline job never concluded is a
+reminder that a run can be simultaneously productive and unresolved.
 

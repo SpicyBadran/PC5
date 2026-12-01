@@ -48,7 +48,12 @@ jobs:
   build:
     name: build and verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # observed job time: 30m16s, cancelled at the 30-minute budget, at `5701c42d1` -- and 24m46s, green, at that
+    # head's own pull-request twin running the identical steps. The two readings are the same suite on the same
+    # commit, so the difference is runner speed and nothing else; a budget that a normal run clears by five
+    # minutes is a budget that cancels verdicts. Raised to 40 to leave headroom over the slower of the two,
+    # which is the number `WorkflowStructureTests` holds against the observation quoted here.
+    timeout-minutes: 40
     steps:
       - name: Check out the exact commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

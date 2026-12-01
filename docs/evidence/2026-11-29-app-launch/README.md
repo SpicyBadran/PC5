@@ -3548,13 +3548,14 @@ same careful way — the two `windows app` twins with the numbers above, and the
 `build and verify` **in progress when this row was filed**, which is the sentence
 `test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished` requires and the reason it exists.
 
-**The same head put two more boots in the repository.** While the red tally was being chased, the guest job's own
-filing commits landed: `941f33c` filed the bundle at `8b6cb623b` and `209eb35` the one at `56e6f382d`, both from
-`Real emulator guest integration` runs that were green at heads where `windows app` was red. `docs/evidence/
-real-guest/` now holds 37 bundles and all 37 verify under `tools/evidence_bundle.py verify` — measured by looping
-the verifier over the directory on 2026-12-01, not inherited from the 35 that entry 80 counted. The juxtaposition
-is the point: a red unit-test assembly and a green real-guest boot are statements about different things, and the
-evidence ladder moved only on the half that had its own measurement.
+**Three more boots landed in the repository while this entry was open.** `941f33c` filed the bundle at `8b6cb623b`,
+`209eb35` the one at `56e6f382d`, and `49f8098` the one at `5701c42d1` — each from a green `Real emulator guest
+integration` run, the first two at heads where `windows app` was red. `docs/evidence/real-guest/` held 37 bundles
+when this entry was drafted and 38 when it was filed; all 38 verify under `tools/evidence_bundle.py verify`, counted
+on 2026-12-01 at `49f8098`. The head is named with the number because a bundle inventory is a reading of a tree and
+not a property of a document, and the 35 that entry 80 counted is kept in view only to show how fast that reading
+moves. The juxtaposition is the point: a red unit-test assembly and a green real-guest boot are statements about
+different things, and the evidence ladder moved only on the half that had its own measurement.
 
 **What this says and does not say.** A green `make check` here cannot see a C# type error and, as of this entry,
 cannot see a mistyped constant either; the only authority for the code is a compiler, and the only authority for
@@ -3613,5 +3614,48 @@ bundles under `docs/evidence/real-guest/` verify and 27 tests cover their decide
 guest track can say without the §11 audit's `emulator_executed` criterion being bound to a version line. M27 is not
 moved by this entry: a compiler agreeing with a parser is what M27's xUnit half needed, and the milestone's own
 acceptance text is a decision for the owner, not an inference from a green check mark.
+
+## Entry 83 — the docs head went green on the pull request, a job budget cancelled a twin, and the difference is measured in seconds: `46598537045` / `46598536828` / `46598529982` at `5701c42`
+
+Entry 82 left three rows unfinished on purpose. They finished, and one of them finished in a way that is worth more
+than the other two.
+
+**`windows app` is green at a docs-only head, on the pull request, with no push twin.** `46598537045` reports all
+five jobs success at `5701c42d1`, a head that edits nothing but this file and `record.json`. There is no push twin
+because `windows app`'s `on.push` is path-gated on `app/**` and the `tools/` producers — the `runs_expected` rule
+operating in the open, not a gap needing a dispatched run to fill it. The row was first filed as unfinished, with
+the admitting words the rule requires, and restated here once the fifth job concluded: the same discipline entry 80
+turned into a gate, exercised on the file that invented it.
+
+**`build` disagreed with itself at that head, and the disagreement is a runner measurement rather than a verdict.**
+The pull-request twin `46598536828` ran `build and verify` to green in 24m46s. The push twin `46598529982` ran the
+identical steps on the identical commit and was cancelled at 30m16s — which is not a sibling push and not a
+refusal, it is the job's own `timeout-minutes: 30`. Both readings are in the rows, because the difference between
+"cancelled by a later push" and "cancelled by its own budget" is only visible in the timestamps, and this file has
+already been fooled once by a cancellation it did not investigate: at `841b7d423` both `build` runs were cancelled
+110 seconds in, in the same minute `5701c42d1` landed, which is concurrency; here the elapsed time is 30m16s
+against a 30-minute ceiling, which is the ceiling.
+
+**The fix is a budget and a gate, not a retry.** `build and verify` now carries `timeout-minutes: 40`, and the
+comment above it quotes the pair that justified the change — `observed job time: 30m16s, cancelled at the budget …
+24m46s, green, at that head's own pull-request twin` — so the number and the reason travel in the same file.
+`WorkflowStructureTests.test_a_job_that_was_cancelled_at_its_budget_records_the_observation_and_leaves_headroom`
+holds both halves: the job that has been seen to time out must carry an observation, and the budget must leave at
+least five minutes over the slower duration quoted there. Mutation-checked: restoring `30` is red
+(`30 < 30.27 + 5`), deleting the comment is red, and the gate is green on `40`. What it does not catch is an
+understated observation — a `3m16s` in the comment leaves the arithmetic satisfied — because a gate cannot re-measure
+a hosted job; that is why the same pair is filed in `record.json` with its run ids, where a reader can check the
+prose against the platform.
+
+**Three cancellations, three mechanisms, one day.** `8b6cb623b` (auto-cancel, entry 81), `841b7d423` (concurrency,
+110 s), `5701c42d1` (job budget, 30m16s). The reason this entry enumerates them is that `cancelled` is the one word
+in this record that can mean any of the three, and the difference decides whether a later reader should retry,
+resequence, or raise a ceiling. The rule of thumb that came out of it is in the rows: read the elapsed time before
+you read the mechanism, and if the elapsed time is not decisive, say the mechanism is unestablished.
+
+**Unchanged, stated so that green runs do not silently move it:** `level` stays `application-builds (E1)`,
+`not_proven` stays ten entries, the 38 real-guest bundles are a count read at a named head, PR #55 stays open, and
+M27's acceptance remains the owner's decision. `make check` at this head is `Ran 1668 tests in 164.524s`, `OK (skipped=141)`, with
+DOCS, CITATIONS, PRESENTATION and BRAND green.
 
 72 PR runs, 48 push twins and 2 dispatched runs, 122 entries in `record.json`, 12 of them quoting `pc5.selfcheck.result ok` (10 distinct heads) and 25 recording `process created=True` (23 distinct heads)

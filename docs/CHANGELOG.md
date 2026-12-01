@@ -10,12 +10,16 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 `b207163` (root-level debts), `2ec836b` (governing pages) and `74fa139` (this file's
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
-The newest `### Added` bullet is the first of this series that a compiler answered, so it quotes
-run ids: `8b6cb62` was the head whose hosted job could not build the fixture, `56e6f38` the head
-that built it and lost one assertion, and `841b7d4` the head where both families went green. The
-two `### Added` bullets below it, and the newest `### Changed` bullet, were filed by a cycle that
-had no hosted run and no compiler: their own text is the record of what did not happen, and no
-commit id is quoted for them because the commit that files them is the first thing they describe.
+Three bullets in this section are the first of the series that a hosted run answered, and each
+names its evidence rather than an intention: the newest `### Added` (the compiler agreeing with the
+parser at `841b7d4`, after `8b6cb62` could not build the fixture and `56e6f38` lost one assertion in
+it), the newest `### Changed` (a job budget measured by the pair at `5701c42d1`, 24m46s green against
+30m16s cancelled), and the newest `### Fixed` (the arithmetic that explained that single red). The two
+`### Added` bullets below the newest one, and the `### Changed` bullet after the budget, were filed by a
+cycle that had no hosted run and no compiler: their own text is the record of what did not happen, and no
+commit id is quoted for them because the commit that files them is the first thing they describe. A
+section that describes its bullets by position needs that position checked, which is why this paragraph
+names each bullet by what it is about as well as where it sits.
 
 ### Added
 - **The head where the C# half went green on both triggers, and the two counts §107 had carried forward** (§108,
@@ -28,8 +32,9 @@ commit id is quoted for them because the commit that files them is the first thi
   negative-control leg still refusing inside the green job. The naming instrument built for the nameless red
   (`tools/app_evidence.py --name-failures`, `if: always()` in both build jobs) printed its green sentence on the
   hosted run, and the claim carrier reported its own cap: 24 lines / 2735 bytes / sha256 `A46770C1…`. Two prose
-  counts were stale and are now derived in place: 37 real-guest bundles (not 35 — `941f33c` and `209eb35` filed two
-  while this file was being written), and `git ls-files app/` = 49 (45 at `025b8c3~1`, 47 at `025b8c3`, 49 at
+  counts were stale and are now derived in place: 38 real-guest bundles verifying 38/38 at `49f8098` (not 35 —
+  `941f33c`, `209eb35` and `49f8098` filed three across the drafting of this cycle, which is why the head
+  is quoted with the number), and `git ls-files app/` = 49 (45 at `025b8c3~1`, 47 at `025b8c3`, 49 at
   `8b6cb62`), §107 having attributed the parser's +2 to a head that predated it. `level` stays
   `application-builds (E1)`, `not_proven` stays ten, PR #55 stays open, and no milestone is moved by a green check
   mark.
@@ -685,6 +690,19 @@ commit id is quoted for them because the commit that files them is the first thi
   change to either must be able to redden it. It has never run; nothing it will report is claimed here.
 
 ### Changed
+### Changed
+- **`build and verify`'s job budget, raised from the pair that proved it too tight** (§109, Entry 83). At
+  `5701c42d1` the pull-request twin finished the job green in 24m46s while the push twin of the identical tree was
+  cancelled at 30m16s by `timeout-minutes: 30` — a verdict lost to runner speed at a head that edited only
+  documentation. The ceiling is now 40 and the comment above it quotes both durations, so the number and its
+  evidence are read together;
+  `WorkflowStructureTests.test_a_job_that_was_cancelled_at_its_budget_records_the_observation_and_leaves_headroom`
+  requires an observation on a job that has timed out and at least five minutes of headroom over the slowest
+  duration it names (red on `30`, red on a deleted comment, green on `40`), and states its own blind spot — an
+  understated observation passes, because no local gate can re-measure a hosted job. The three kinds of
+  `cancelled` this record has now distinguished by timestamps (auto-cancel at `8b6cb623b`, concurrency 110 s in at
+  `841b7d423`, budget at 30m16s at `5701c42d1`) are filed with their numbers rather than their adjectives.
+
 
 - **`permissions: contents: write` on the `release` job lost a comment that had become false.** It
   read "the only job allowed to publish"; `file-guest-evidence` is a second writer, so the comment

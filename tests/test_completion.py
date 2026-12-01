@@ -1045,6 +1045,36 @@ class WorkflowStructureTests(unittest.TestCase):
         found = sorted((REPO / ".github/workflows").glob("*.yml"))
         self.assertTrue(found, "no workflow files in the tree: this gate has stopped guarding")
         return found
+    def test_a_job_that_was_cancelled_at_its_budget_records_the_observation_and_leaves_headroom(self):
+        """A timeout is not a verdict, and a budget set from nothing keeps producing them.
+
+        At `5701c42d1` the `build and verify` job of the push run was cancelled by its own
+        `timeout-minutes: 30` after 30m16s, while the pull-request twin of the same commit cleared the identical
+        steps in 24m46s. Neither row says anything about the change -- `build.yml` had not been edited, only
+        documentation -- and the pair is exactly the failure mode this file keeps meeting: a number that was
+        chosen once and never re-derived, here in the workflow rather than in prose. So the budget is now held to
+        two rules at once. The job that has been seen to time out carries its observation in the comment above the
+        budget (`observed job time: …Xm Ys…`), and the budget leaves at least five minutes over the slower of the
+        durations quoted there. Deleting the comment is red, because a budget with no recorded measurement beside
+        it is the thing that produced the ambiguous pair; lowering `timeout-minutes` below the observation plus
+        the margin is red, because that is the edit that quietly turns a green suite into a cancelled run.
+        """
+        text = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        start = text.index("    name: build and verify")
+        head = text[start:text.index("steps:", start)]
+        budget = re.search(r"^\s*timeout-minutes: (\d+)\s*$", head, re.M)
+        self.assertIsNotNone(budget, "the job has no job-level timeout-minutes line in the shape this gate can read")
+        note = re.search(r"observed job time:([^\n]*)", head)
+        self.assertIsNotNone(note,
+                             "the budget lost the observation that justified it: the cancelled push twin and the "
+                             "green pull-request twin are the only evidence of what this job actually costs")
+        seen = [int(m.group(1)) + int(m.group(2)) / 60 for m in
+                 re.finditer(r"(\d+)m(\d+)s", note.group(1))]
+        self.assertTrue(seen, f"no `Xm Ys` duration in the observation: {note.group(1)[:120]!r}")
+        worst = max(seen)
+        self.assertGreaterEqual(int(budget.group(1)), worst + 5,
+                                f"a {budget.group(1)}-minute budget over an observed {worst:.1f} minutes is a "
+                                "verdict waiting to be cancelled by runner speed")
 
     def test_no_workflow_repeats_a_key_inside_one_mapping(self):
         for path in self.workflows():
