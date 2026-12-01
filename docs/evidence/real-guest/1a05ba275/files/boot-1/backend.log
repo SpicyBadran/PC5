@@ -1,0 +1,6 @@
+2026-12-01T01:07:06.3486812+00:00 INFO  [exec.011] initialized backend=qemu-ovmf label=EXP-BG real guest c29006954506e43f kind=GenericGuest
+2026-12-01T01:07:06.3530432+00:00 INFO  [exec.012] emulator started pid=4590 marker=PC5-GUEST-BOOT-COMPLETE
+2026-12-01T01:07:09.5440579+00:00 INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE nonce=c29006954506e43f bootid=5acb8df5-fcbb-404e-9bd3-23f12b84fc0e
+2026-12-01T01:07:09.5525129+00:00 INFO  [harness.claim] a generic guest ran under qemu-ovmf; this is not PS5 execution
+2026-12-01T01:07:09.6384197+00:00 INFO  [exec.015] guest process 4590 ended=True graceful=True stillAlive=False
+2026-12-01T01:07:09.6387356+00:00 INFO  [harness.shutdown] emulator QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18); image 37cc99127603acdb… as None; completion observed at 2026-12-01T01:07:09.5440112+00:00; serial tail: PC5-GUEST-BOOT-COMPLETE nonce=c29006954506e43f bootid=5acb8df5-fcbb-404e-9bd3-23f12b84fc0e; shutdown: emulator honoured its monitor and exited
