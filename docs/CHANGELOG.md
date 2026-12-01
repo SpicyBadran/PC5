@@ -1100,6 +1100,23 @@ later cycle that inserts above them invalidates nothing.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A `const` referenced across classes without its class name, which took the real-guest evidence with it** (§113,
+  Entry 87). The bullet below this one describes a fix that compiled as nothing at all: `Build PC5.exe` at `68517aaf4`
+  printed `CS0103: The name 'CeilingContainer' does not exist in the current context`, because the three sentences were
+  declared on `PupContainer` while the report record that defaults to one of them is an earlier, separate class in the
+  same file — scope belongs to a class, not to a file. Nothing local could have found it by reading: the Python suite,
+  the brace gate and the fixture agreement were all green, as they remain. So the qualification is now asserted *as
+  text*: `PupContainerGateTests` reads
+  `public string NotProven { get; init; } = (PupContainer.)?CeilingContainer;` and requires the prefix, red in 5 ms on
+  this host — the same remedy this file recorded at §53 for a `CS0103` in a control fixture ("read locally by a test
+  that stands in for the compiler this host lacks"). The cost was not confined to the app: `Real emulator guest
+  integration` builds its boot-driving backend from this tree, so `cfd229f67` and `ddfb01efd` each filed a bundle
+  reading `criteria_met: 5, criteria_total: 11, e2_earned: false` — the first two such bundles in 44 — with the boots
+  named as `the backend wrote no serial file at all`. `PC5.Core` is on the boot path; a compile error in it is an
+  evidence event. What held under that: the filing step committed the unflattering bundles rather than dropping them,
+  and the refusal step restated the ceiling (`the ceiling stays application-builds (E1) until every line says met`) in
+  the run that was failing.
+
 - **The ceiling sentence the app printed for a file that does not exist, and the analyst that crashed on one**
   (§112, Entry 86). `d33fff428` is the head where `PupContainer.cs` was compiled for the first time — `Build PC5.exe`
   green, `Failed: 1, Passed: 199, Total: 200` — and the single red was `EveryVerdictCarriesACeilingInItsOwnText`:

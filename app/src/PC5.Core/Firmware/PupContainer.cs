@@ -82,7 +82,14 @@ public sealed record PupContainerReport
     /// because the app prints the report to a user, and a verdict with no ceiling next to it reads as
     /// a step towards booting something.
     /// </summary>
-    public string NotProven { get; init; } = CeilingContainer;
+    /// <remarks>
+    /// Qualified, and it has to stay that way: this class is declared above <see cref="PupContainer"/>, and an
+    /// unqualified `= CeilingContainer` is `CS0103: The name 'CeilingContainer' does not exist in the current
+    /// context` — which is what `cfd229f67` printed on four lines of a hosted log three hours after the fix this
+    /// sentence belongs to. A name in scope is a property of the *class*, not of the file, and no local run of
+    /// this suite can say so: the compiler is eight minutes and one push away.
+    /// </remarks>
+    public string NotProven { get; init; } = PupContainer.CeilingContainer;
 }
 
 /// <summary>

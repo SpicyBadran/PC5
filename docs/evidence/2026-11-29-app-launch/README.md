@@ -3822,5 +3822,36 @@ tree-wide and deleted a `.pyc` this repository deliberately tracks as evidence
 this project now clear named directories. No gate reads `git status`, so the sweep was invisible to the suite that
 was, at that moment, reporting OK.
 
+## Entry 87 — the fix that did not compile, and the evidence leg it took with it: `46672254609` / `46672273783` / `46672302152` / `46672912775`
 
-82 PR runs, 55 push twins and 2 dispatched runs, 139 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)
+**What was read.** Six runs at three heads, all mine, all inside seven minutes: `windows app` **failure** at
+`68517aaf4` on both triggers, `windows app` **failure** at `ddfb01efd` on the pull request, `build` **cancelled** at
+`68517aaf4` on both triggers and at `cfd229f67` on the pull request (each superseded by the next push — one more
+pair in a record that now holds 28 rows ending `cancelled` across 20 distinct heads), `build` at `cfd229f67` **failure** in the guest leg with the
+rest cancelled, and three runs still `in_progress` or `action_required` when this was read — including the bot's own
+`46284ed9a` and `56053f7ab`, which the platform declined to run, as it has declined evidence-only heads since
+`ace9b2952`.
+
+**The error, in one line.** `CS0103: The name 'CeilingContainer' does not exist in the current context`. Entry 86's
+fix declared the three sentences as `public const string` fields on `PupContainer` and pointed `PupContainerReport`'s
+default initializer at one of them **unqualified** — and `PupContainerReport` is a separate, earlier class in the same
+file, so the name is simply not in scope. Local consequence: none whatsoever; the Python suite was green and the
+brace-balance gate was green and the fixture agreement was green. Hosted consequence: nothing built.
+
+**The part that makes this a launch-record entry rather than a C# anecdote.** The `build` workflow's
+`Real emulator guest integration` job installs the .NET SDK because the *guest* is driven by a .NET backend built
+from this same tree. That job therefore failed too, with `the backend wrote no serial file at all` on both boots, and
+the decider printed `E2 not earned; 6 of 11 criteria unmet`. `docs/evidence/real-guest/` grew two bundles with
+`e2_earned: false` — the first such pair in 44 — and the ceiling sentence the pipeline prints on that path fired
+exactly as designed: `the ceiling stays application-builds (E1) until every line says met`. The lesson generalises
+past this bug: `PC5.Core` is not only the app, it is on the boot path, so a compile error there is an evidence event,
+and any future cycle that "only touches the C#" should expect to explain a guest job it did not mean to touch.
+
+**What is asserted now, and how.** The declaration is qualified, the reason for the qualification is a `<remarks>`
+block on the line itself, and `PupContainerGateTests` (9 cases) parses that line and asserts the prefix is present —
+mutation-proved here in milliseconds, which is the whole argument for moving this check local. The gate was
+strengthened once during this entry: its first draft was an `assertIn` that printed the entire 627-line source on
+failure, and it is now a regex plus an equality on the captured group.
+
+
+92 PR runs, 59 push twins and 2 dispatched runs, 153 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)

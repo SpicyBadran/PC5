@@ -88,12 +88,19 @@ different leniency:
 4. run the suite: `tests/test_pup_format.py` fails if the generated table and the reader disagree, and
    `PupCrossLanguageFixture.cs` is what the hosted xUnit run checks the C# reader against;
 5. mutation-prove the rule: delete it, confirm exactly the matching case goes red, restore. A rule no
-   case can fail is a comment with an `if` in front of it.
+   case can fail is a comment with an `if` in front of it;
 6. if the rule changes what a reader may *conclude*, change the ceiling sentence in both files and nowhere
    else: `CEILING` in `tools/pup_format.py`, the `Ceiling…` constants in `PupContainer.cs`. `CeilingTests`
-   proves the sentence reaches a report a user can print; `test_the_ceiling_sentences_are_one_string_in_two_grammars`
-   parses both grammars and compares the values. This order is not ceremony — the hosted run at `d33fff428` failed
-   exactly one case, and it was a ceiling sentence on the branch for a file that does not exist (`§112`).
+   proves the sentence reaches a report a user can print, and
+   `test_the_ceiling_sentences_are_one_string_in_two_grammars` parses both grammars and compares the
+   values. This order is not ceremony — the hosted run at `d33fff428` failed exactly one case, and it was a
+   ceiling sentence on the branch for a file that does not exist (§112);
+7. if you added a shared constant to `PupContainer.cs`, reference it from any *other* type in that file by
+   qualified name. `PupContainerReport` is declared above `PupContainer`, so `= CeilingContainer` is a
+   `CS0103`, and the only thing that will tell you is a hosted run — which then takes the real-guest job
+   down with it, because that job builds its boot-driving backend from `PC5.Core` (§113).
+   `PupContainerGateTests` parses the declaration and refuses the unqualified form, because someone wrote
+   it twice.
 
 ## 5. What a report says when nothing is there
 

@@ -8917,3 +8917,59 @@ and reproduced `200` + `actions.download` + `422`, byte-identical to the morning
 day when the payload remained unreachable. No version, no `ready_to_boot`, and `level` stays
 `application-builds (E1)`: an app that reports its own ceiling accurately is an app whose claims now match its
 evidence, which is the whole of what this campaign was for.
+
+
+## 113. A type name in the wrong scope cost the real-guest evidence, twice
+
+**Why this section exists.** §112 ended with a fix: three ceiling sentences, shared constants, two new gates. It did
+not say the fix compiled, because nothing here can compile C#, and that silence turned out to be the most expensive
+part of the cycle. The head that carried it, `68517aaf4`, did not build: `Build PC5.exe` failed with
+`CS0103: The name 'CeilingContainer' does not exist in the current context`. The report record declared its default
+as `= CeilingContainer`, and that name belongs to `PupContainer`, a *different class later in the same file*. Scope is
+a property of the class, not of the file — a rule every C# programmer learns in a week and a rule no amount of reading
+this file can teach, because the local suite has no compiler in it.
+
+**Where the cost actually landed, which is not where it was incurred.** A `PC5.Core` compile error would be a
+`windows app` inconvenience if `PC5.Core` were only used by the app. It is not: the real-guest job
+(`Real emulator guest integration`) installs the .NET SDK "that builds the backend under test", and that backend is
+how the guest is booted and observed. So the same four words took down the project's highest-value evidence:
+`boot 1: the backend wrote no serial file at all at …/build/guest/boot-1/serial-c60651eb6b8066ce.log`, ditto boot 2,
+and the decider's verdict `E2 not earned; 6 of 11 criteria unmet`. Two heads — `cfd229f67` and `ddfb01efd` — carry
+bundles that say `criteria_met: 5, criteria_total: 11, e2_earned: false`, which is the first pair of
+E2-not-earned bundles in `docs/evidence/real-guest/` in 44. The chain is short and it is the whole lesson: a *type
+name* is on the path between a formatting decision in `PC5.Core` and a boot the kernel team has been earning for
+fifteen campaigns.
+
+**What the pipeline did right while this was happening.** Nothing hid. The `build` workflow's test-of-C# steps are
+not in that job, but its own `File the guest evidence bundle` step succeeded and the evidence bot committed both
+unverifiable-looking bundles to the branch, so the failures are on the record as evidence rather than as
+infrastructure noise; the guest job's refusal step printed `EXP-BG did not earn E2 (exit 1). The decider's unmet
+criteria are in build/guest/verdict.log; the ceiling stays application-builds (E1) until every line says met` — the
+ceiling sentence, produced by the pipeline, in the run that was failing. `Application structure gates` stayed green
+throughout, which is the same fact §112 recorded from the other direction: the Python gates do not read C#, and now
+they read one line of it (the qualified default) and can say *why*.
+
+**The fix, and what is claimed about it.** `public string NotProven { get; init; } = PupContainer.CeilingContainer;` —
+qualified, with the reason in a `<remarks>` block on the declaration so the next reader does not "tidy" the prefix
+away. `PupContainerGateTests` gained an assertion that parses that exact line and refuses an unqualified name, which
+is mutation-proved: removing `PupContainer.` turns it red on this host, in 5 ms, without a runner. The gate's first
+draft used `assertIn(…, self.container)` and its failure message dumped the entire 651-line file into the terminal, so
+it became a `re.search` on the one line plus an equality on the captured prefix — a gate whose failure output is a
+wall of text is a gate that hides its own reason, and this project has already written that lesson down once
+(`--name-failures`).
+
+**Numbers, re-measured immediately before filing.** `make check` at the tree containing the qualification fix:
+`Ran 1727 tests` → `OK (skipped=141)`, `DOCS OK: 107 Markdown files, 50 make targets`, `CITATIONS OK: 263`,
+PRESENTATION and BRAND green. `docs/evidence/real-guest/` is **44** bundles, **42** with `e2_earned: true`; the two
+without are the two heads named above, and the count is stated as a pair because "44 bundles" alone would read as
+44 boots. The launch record is now **153** runs (92 PR, 59 push, 2 dispatched) and the closing line is recomputed,
+not edited: the gate that recomputes it fired twice in this cycle, once on a wrapped line and once on a row that said
+`in progress` where the platform's word is `in_progress`. `level` remains `application-builds (E1)`, and the E2
+dimension is now *regressed by its own instrument* rather than merely unearned — which is the honest way to discover
+that a gate you trusted covers more than you thought.
+
+**What this section claims that §112 did not.** §112 said the readers were "in the tree, all gated" and pointed at a
+future run for the C#. That was correct but soft: the sentence a reader needs is *this fix is unverified in exactly
+the way the defect it replaces was unverified*, and the only difference is that the failure is now visible in one line
+rather than in a hosted test name. So no claim is made here about the next hosted run either; it will show whether
+`PC5.Core` builds and whether the guest job returns to 11/11, and if it does not, §114 will say so.

@@ -1473,6 +1473,21 @@ class PupContainerGateTests(unittest.TestCase):
                          "the two Absent branches no longer share one sentence, so a report reads as two "
                          "different findings about the same absence")
 
+        # Scope is a property of a class, not of a file, and this is the line that pays for learning it: the
+        # report's default ceiling names `PupContainer.CeilingContainer` explicitly because `PupContainerReport`
+        # is declared above that class in the same file. An unqualified copy compiled as nothing at all —
+        # `cfd229f67` printed `CS0103: The name 'CeilingContainer' does not exist in the current context` four
+        # times, on the head whose entire purpose was to fix the sentence this constant holds.
+        qualified = re.search(r"public string NotProven \{ get; init; \} = (PupContainer\.)?CeilingContainer;",
+                              self.container)
+        self.assertIsNotNone(qualified, "the report's default ceiling is no longer declared on one line this "
+                                        "gate can read; a gate that stops matching is a gate that passes, so "
+                                        "this one fails rather than skipping")
+        self.assertEqual("PupContainer.", qualified.group(1) or "",
+                         "the default must qualify its owner class: `CeilingContainer` is declared on "
+                         "`PupContainer`, below this record, and the unqualified copy is the `CS0103` that "
+                         "`cfd229f67` printed four times on the head whose whole job was to fix a sentence")
+
 
 class CompatibilityReadinessGateTests(unittest.TestCase):
     """The machine-readable readiness matrix, gated as data rather than trusted as prose.

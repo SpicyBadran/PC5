@@ -2210,6 +2210,104 @@
       "job": "build",
       "at": "d33fff428",
       "outcome": "**success** \u2014 09:56:11 to 10:23:57 (**27m46s**), the OVMF leg 13m53s, the filing job `skipped` on this trigger as designed. Both `build` legs at this head therefore completed inside the 40-minute budget for the fourth head in a row, with the pull-request twin again the slower of the two (3m10s apart here, 7m05s at `768ec8895`) \u2014 a spread this file now has four independent measurements of."
+    },
+    {
+      "id": 46672254609,
+      "kind": "push",
+      "job": "windows app",
+      "at": "68517aaf4",
+      "outcome": "**failure** \u2014 the head whose whole purpose was to fix one ceiling sentence, and it did not compile: `Build PC5.exe` failed with `CS0103: The name 'CeilingContainer' does not exist in the current context`. The fix had moved the sentence to a `const` on `PupContainer` and left the report's initializer referring to it unqualified, in a file where `PupContainerReport` is declared above that class. Scope is a property of a class, not of a file, and this sandbox has no compiler to say so."
+    },
+    {
+      "id": 46672273783,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "68517aaf4",
+      "outcome": "**failure** \u2014 the PR twin, same single error. Two hosts, one typo: the same convergence that makes a green pair meaningful also makes a red pair unambiguous."
+    },
+    {
+      "id": 46672254941,
+      "kind": "push",
+      "job": "build",
+      "at": "68517aaf4",
+      "outcome": "**cancelled** \u2014 superseded by the push of `cfd229f67` (`cancel-in-progress`). This record now holds 28 rows in which a run ended `cancelled`, across 20 distinct heads, and the actor named in this one is this campaign: four pushes in seven minutes is faster than a runner takes to answer, which is the mechanical reason a `pull_request` verdict is so often cancelled here rather than wrong."
+    },
+    {
+      "id": 46672273664,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "68517aaf4",
+      "outcome": "**cancelled** \u2014 the twin, cancelled by the same push. Recorded because the pair is what distinguishes a cancelled run from an absent one: the platform started both and stopped both."
+    },
+    {
+      "id": 46672293851,
+      "kind": "push",
+      "job": "build",
+      "at": "cfd229f67",
+      "outcome": "**failure** in the one leg nobody expected, **cancelled** in the rest: `Real emulator guest integration` failed (5 of 11 criteria, `e2_earned: false`) while `build and verify`, the OVMF leg and `publish release assets` were cancelled by the next push. The guest leg is where the cost of the typo landed: that job runs `Install the .NET SDK that builds the backend under test`, so the same `CS0103` in `PC5.Core` prevented the *production backend* from building, and the annotations say so twice \u2014 `boot 1: the backend wrote no serial file at all at \u2026/build/guest/boot-1/serial-c60651eb6b8066ce.log` and the same for `boot-2\u202685631b1673f6b1e5`. A C# name in the wrong scope is not a `windows app` problem; it is an evidence problem, because the real-guest job is a .NET job. The filing job still ran, so `docs/evidence/real-guest/cfd229f67/` exists and records 5/11 \u2014 filed rather than hidden, which is the only thing the pipeline got right fast enough to matter."
+    },
+    {
+      "id": 46672302354,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "cfd229f67",
+      "outcome": "**cancelled** \u2014 the PR twin of the run above. No `windows app` push run exists at this head: that workflow is path-gated on `app/**` and its `tools/` producers, and `cfd229f67` changed only documentation \u2014 the asymmetry this file has described for six heads, with the wrinkle that the *pull-request* twin did run, because a PR run is gated on the merge ref's diff."
+    },
+    {
+      "id": 46672302152,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "cfd229f67",
+      "outcome": "**failure** \u2014 the same `CS0103`, because the merge ref still carried the broken `PupContainer.cs`. A docs-only head inherited a red `windows app`: on a pull request the checkout is the candidate merge, not the tip, which is worth remembering whenever a head 'only touches docs'."
+    },
+    {
+      "id": 46672912775,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "ddfb01efd",
+      "outcome": "**failure** \u2014 third consecutive red for one missing type name: `Build PC5.exe`, `Test the core on Windows` and the evidence-filing step all failed, `Application structure gates` and `which app milestones this touches` stayed green (the Python gates never read the C#), and the guest job printed its designed refusal: `the packaging job reported 'failure', so there is no PC5.exe to start: the guest question this job exists to answer is unanswered, and an unanswered question is not a pass`."
+    },
+    {
+      "id": 46672898038,
+      "kind": "push",
+      "job": "build",
+      "at": "ddfb01efd",
+      "outcome": "**no conclusion** \u2014 `Real emulator guest integration` failed at 14:58:24 with the same 5/11 verdict and the same `boot N: the backend wrote no serial file at all` pair, `File the guest evidence bundle` succeeded and the bot committed `docs/evidence/real-guest/ddfb01efd/`, while `build and verify` and the OVMF leg were still running when this was read. Filed as unfinished on purpose: a leg that has not answered is not a pass, and the legs that did answer disagree in the informative direction."
+    },
+    {
+      "id": 46672912441,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "ddfb01efd",
+      "outcome": "**no conclusion** \u2014 `in_progress` at this reading, alongside the four bot-head runs below that the platform declined to run. Three of the last four heads were mine within seven minutes, and a branch moving that fast leaves runs in every state at once. The gate that enforces this sentence \u2014 a cited run must name the platform's own word for how it ended \u2014 fired on my first draft of exactly this row, which said `in progress` in prose and was refused. That gate is eight campaigns old and it is still catching this cycle's writing, which is the point of it."
+    },
+    {
+      "id": 46672749689,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "46284ed9a",
+      "outcome": "**no conclusion** \u2014 `completed action_required` with zero jobs: the platform declined to run an evidence-only head of a PR branch, exactly as it did at `ace9b2952` and `49f809831`. Not a failure and not a pass; the head is the evidence bot's own commit, and its content is a bundle for a head that is already filed above."
+    },
+    {
+      "id": 46672749618,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "46284ed9a",
+      "outcome": "**no conclusion** \u2014 `completed action_required` with zero jobs: the platform declined to run an evidence-only head of a PR branch, exactly as it did at `ace9b2952` and `49f809831`. Not a failure and not a pass; the head is the evidence bot's own commit, and its content is a bundle for a head that is already filed above."
+    },
+    {
+      "id": 46673613037,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "56053f7ab",
+      "outcome": "**no conclusion** \u2014 `completed action_required` with zero jobs: the platform declined to run an evidence-only head of a PR branch, exactly as it did at `ace9b2952` and `49f809831`. Not a failure and not a pass; the head is the evidence bot's own commit, and its content is a bundle for a head that is already filed above."
+    },
+    {
+      "id": 46673613064,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "56053f7ab",
+      "outcome": "**no conclusion** \u2014 `completed action_required` with zero jobs: the platform declined to run an evidence-only head of a PR branch, exactly as it did at `ace9b2952` and `49f809831`. Not a failure and not a pass; the head is the evidence bot's own commit, and its content is a bundle for a head that is already filed above."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
