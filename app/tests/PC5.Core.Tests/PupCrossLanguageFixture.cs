@@ -30,7 +30,11 @@ public static class PupCrossLanguageFixture
         string[] LayoutsConsistent,
         string? DeclaredSha256,
         long? DeclaredPayloadBytes,
-        PupTableEntry[] Entries);
+        PupTableEntry[] Entries,
+        long? HashCeilingBytes,
+        string? ExpectedOidSha256,
+        string? ComputedSha256,
+        PupIntegrityState IntegrityState);
 
     public static readonly Case[] Cases =
     {
@@ -48,7 +52,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             "42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb",
             1423697408L,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "6e8f5a459551316397f1946cce4d540a56c0b790854c2c0d94c442ca86e73b42",
+            null,
+            PupIntegrityState.NotAPayload),
         new(
             "pointer_reordered",
             Blob(
@@ -62,7 +70,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "cfa963560c405e9b8f394c330dd810575638a8ffe631d4778e93c23fecaa07cc",
+            "cfa963560c405e9b8f394c330dd810575638a8ffe631d4778e93c23fecaa07cc",
+            PupIntegrityState.Match),
         new(
             "pointer_with_junk",
             Blob(
@@ -76,7 +88,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "7258bf3887936130e23f091959ca429d7a06c4d8d1aa92c8c3bf79b42a7ca135",
+            "7258bf3887936130e23f091959ca429d7a06c4d8d1aa92c8c3bf79b42a7ca135",
+            PupIntegrityState.Match),
         new(
             "not_a_pup",
             Blob(
@@ -88,7 +104,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            null,
+            null,
+            PupIntegrityState.NotRequested),
         new(
             "empty",
             Blob(
@@ -100,7 +120,32 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            PupIntegrityState.Match),
+        new(
+            "digest_mismatch_2013",
+            Blob(
+                string.Concat(
+                "H4sIAAAAAAACAwv2cTJiZIAAEM3EgApAYh+Q+AHBpqEBLo4hroZ6AaEBDKNgiIMAZ9PgSL+RQ47G",
+                "OCoAAGLgajkABAAA")),
+            1024L,
+            PupContainerVerdict.HeaderReadable,
+            1.554,
+            976,
+            new[] { "slb2-2013" },
+            null,
+            null,
+            new PupTableEntry[]
+            {
+                new PupTableEntry(0, "PS5UPDATE1.PUP", null, 512L, 240L, 0U)
+            },
+            null,
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "418d21a514cfbb2a984a08f074e49f815e6b20c144521f6a3b55bc43e4d884f2",
+            PupIntegrityState.Mismatch),
         new(
             "ok_2013",
             Blob(
@@ -118,7 +163,11 @@ public static class PupCrossLanguageFixture
             {
                 new PupTableEntry(0, "PS5UPDATE1.PUP", null, 512L, 240L, 0U),
                 new PupTableEntry(1, "PS5UPDATE2.PUP", null, 1024L, 60L, 0U)
-            }),
+            },
+            null,
+            "e4d16dc04d03eff0479a58298adaa0c3930fb5c28003e1646dd03f20e981087c",
+            "e4d16dc04d03eff0479a58298adaa0c3930fb5c28003e1646dd03f20e981087c",
+            PupIntegrityState.Match),
         new(
             "trunc_2013_header_only",
             Blob(
@@ -130,7 +179,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "140c1a82c1e337d05b204c3515fbdbe751a21d592c79930a2fbd1fac8c373aa0",
+            "140c1a82c1e337d05b204c3515fbdbe751a21d592c79930a2fbd1fac8c373aa0",
+            PupIntegrityState.Match),
         new(
             "trunc_2013_count",
             Blob(
@@ -144,7 +197,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "06ab3edc74c8d87db44300c2dbebba32e54280322bb582aa10f178f0124f8ddc",
+            "06ab3edc74c8d87db44300c2dbebba32e54280322bb582aa10f178f0124f8ddc",
+            PupIntegrityState.Match),
         new(
             "noise_names_2013",
             Blob(
@@ -158,7 +215,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "d0204424a3f8791f9314a151c6cf06180a7600bd77d7c1c29d725539d2115282",
+            "d0204424a3f8791f9314a151c6cf06180a7600bd77d7c1c29d725539d2115282",
+            PupIntegrityState.Match),
         new(
             "name_overflow_2013",
             Blob(
@@ -172,7 +233,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "916b0191fb098922cf35e5a8663c2cbf8a33702e25008573b85bc50b65d93279",
+            "916b0191fb098922cf35e5a8663c2cbf8a33702e25008573b85bc50b65d93279",
+            PupIntegrityState.Match),
         new(
             "duplicate_names_2013",
             Blob(
@@ -186,7 +251,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "733ba1dc724690139c4682c069a23ae0ae693cf2d3993868b17b6813a702d60d",
+            "733ba1dc724690139c4682c069a23ae0ae693cf2d3993868b17b6813a702d60d",
+            PupIntegrityState.Match),
         new(
             "zero_version_2013",
             Blob(
@@ -198,7 +267,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "53f10ee6391169e6e38c0a76bb87bf1260abef03d9f0be22d71060951d12e3d0",
+            "53f10ee6391169e6e38c0a76bb87bf1260abef03d9f0be22d71060951d12e3d0",
+            PupIntegrityState.Match),
         new(
             "huge_count_2013",
             Blob(
@@ -212,7 +285,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "4548e805bd897bedec6e7294274474cbbc667632228fb84768e5d6872f805929",
+            "4548e805bd897bedec6e7294274474cbbc667632228fb84768e5d6872f805929",
+            PupIntegrityState.Match),
         new(
             "short_blocks_2013",
             Blob(
@@ -224,7 +301,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "53a3db93ea9ab95631b32ad18e77a59a87e7b0a1ea14f31e78dacab7647deaf8",
+            "53a3db93ea9ab95631b32ad18e77a59a87e7b0a1ea14f31e78dacab7647deaf8",
+            PupIntegrityState.Match),
         new(
             "ok_2026",
             Blob(
@@ -242,7 +323,11 @@ public static class PupCrossLanguageFixture
             {
                 new PupTableEntry(0, null, 4096UL, 512L, 2048L, 5U),
                 new PupTableEntry(1, null, 16384UL, 2560L, 1024L, 0U)
-            }),
+            },
+            1024L,
+            "796ebf53d83115f00f19abcedbd6e987a8617b3c515ba696e2270d6f840fde95",
+            null,
+            PupIntegrityState.NotComputed),
         new(
             "opaque_2026",
             Blob(
@@ -336,7 +421,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "49b4ee8fb8b8bf298e246a70928d433ccd5b5f3661dba8c21a01e192d9d8a220",
+            "49b4ee8fb8b8bf298e246a70928d433ccd5b5f3661dba8c21a01e192d9d8a220",
+            PupIntegrityState.Match),
         new(
             "overlap_2026",
             Blob(
@@ -350,7 +439,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "f39cfc8bbfba52141c5b2aaf4962bbcdba29c2712945aedc3d0393a7b86c8031",
+            "f39cfc8bbfba52141c5b2aaf4962bbcdba29c2712945aedc3d0393a7b86c8031",
+            PupIntegrityState.Match),
         new(
             "bad_flags_2026",
             Blob(
@@ -364,7 +457,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "48c0aef106d198df69a240565c2a19d88d616a76c3dd87c742f8a63255aa60fd",
+            "48c0aef106d198df69a240565c2a19d88d616a76c3dd87c742f8a63255aa60fd",
+            PupIntegrityState.Match),
         new(
             "bad_header_size_2026",
             Blob(
@@ -378,7 +475,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "c0f24291ec26b4e3b5f66567cf65685f18bd2c74f896fe2aa39435e62da4703b",
+            "c0f24291ec26b4e3b5f66567cf65685f18bd2c74f896fe2aa39435e62da4703b",
+            PupIntegrityState.Match),
         new(
             "shrinks_on_decompress_2026",
             Blob(
@@ -392,7 +493,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "e83ab57550126be076af959896f2622171ef625ac253f0134265685281b1efa8",
+            "e83ab57550126be076af959896f2622171ef625ac253f0134265685281b1efa8",
+            PupIntegrityState.Match),
         new(
             "zero_version_2026",
             Blob(
@@ -406,7 +511,11 @@ public static class PupCrossLanguageFixture
             Array.Empty<string>(),
             null,
             null,
-            Array.Empty<PupTableEntry>()),
+            Array.Empty<PupTableEntry>(),
+            null,
+            "04860091e92d4b9655435d2723584cdd2a97ca53c0eda0362e4cf6f38cacfaa1",
+            "04860091e92d4b9655435d2723584cdd2a97ca53c0eda0362e4cf6f38cacfaa1",
+            PupIntegrityState.Match),
     };
 
     /// <summary>

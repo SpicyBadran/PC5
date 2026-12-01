@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Pc5.Core.Firmware;
@@ -17,6 +18,17 @@ public enum PupContainerVerdict
 {
     /// <summary>Nothing at the configured path.</summary>
     Absent,
+
+    /// <summary>
+    /// The path exists and would not open: a directory, a permission refusal, an I/O error.
+    /// </summary>
+    /// <remarks>
+    /// Its own member rather than a second <see cref="Absent"/>, because the two findings send a reader to
+    /// different places — one says "point PC5 at a file", the other says "the file is there and PC5 was
+    /// denied" — and a single verdict for both forces one ceiling sentence to cover two different acts of
+    /// not-looking. <c>tools/pup_format.py</c> names the same split <c>unreadable</c>.
+    /// </remarks>
+    Unreadable,
 
     /// <summary>The file is a Git LFS pointer; the object it names was not read.</summary>
     PointerOnly,
@@ -93,6 +105,62 @@ public sealed record PupContainerReport
 }
 
 /// <summary>
+/// How the bytes at a path relate to a digest somebody expected. Five states, because four of them mean
+/// "no comparison happened", and collapsing them is how <c>integrity: verified</c> would become free.
+/// </summary>
+public enum PupIntegrityState
+{
+    /// <summary>No expected digest was supplied, so nothing was compared.</summary>
+    NotRequested,
+
+    /// <summary>
+    /// A digest was expected and the bytes are too large for this reader's own bound. The refusal names
+    /// the bound, because "not hashed" that does not say who decided is read as "hashed, fine".
+    /// </summary>
+    NotComputed,
+
+    /// <summary>
+    /// The file is a Git LFS pointer: its bytes are the pointer text, and the declared object id names
+    /// bytes that are not here. Two strings may agree and no payload has been verified.
+    /// </summary>
+    NotAPayload,
+
+    /// <summary>The bytes at this path hash to the expected digest. Identity, and nothing beyond it.</summary>
+    Match,
+
+    /// <summary>The bytes at this path hash to something else.</summary>
+    Mismatch,
+}
+
+/// <summary>The integrity finding, kept off <see cref="PupContainerReport"/> so a match cannot soften a verdict.</summary>
+/// <remarks>
+/// A separate record on purpose. The report's ceiling sentence is chosen by the container verdict, and an
+/// integrity field living inside it would invite the reading "verified" — which is a claim about bytes, not
+/// about a container's contents. The two answers are printed next to each other and computed apart.
+/// </remarks>
+public sealed record PupIntegrityReport
+{
+    public required PupIntegrityState State { get; init; }
+
+    public string? ExpectedSha256 { get; init; }
+
+    public string? ComputedSha256 { get; init; }
+
+    public long? HashedBytes { get; init; }
+
+    public long? SizeBytes { get; init; }
+
+    public long? HashCeilingBytes { get; init; }
+
+    /// <summary>Set only for <see cref="PupIntegrityState.NotAPayload"/>: do the two strings agree?</summary>
+    public bool? DeclarationAgrees { get; init; }
+
+    public required string Detail { get; init; }
+
+    public required string Ceiling { get; init; }
+}
+
+/// <summary>
 /// Reads the outer structure of a <c>SLB2</c> update container. Read-only, bounded, and deliberately
 /// without a notion of decryption: the boundary this format reaches in public documentation is the
 /// boundary of what PC5 may claim.
@@ -134,9 +202,115 @@ public static class PupContainer
 
     public const string Layout2026 = "slb2-2026";
 
+    /// <summary>
+    /// Compare the bytes at <paramref name="path"/> with <paramref name="expectedOid"/>, given the verdict
+    /// <see cref="Probe"/> already reached. Read-only, bounded by <see cref="MaxHashBytes"/>.
+    /// </summary>
+    /// <remarks>
+    /// The probe is an argument rather than something recomputed here so that the refusal to hash a pointer
+    /// is the *same* refusal the verdict already made, not a second opinion about the same file: two readers
+    /// of one file that can disagree about whether it was opened is the drift this subsystem keeps being
+    /// caught in. A bare hex digest and a <c>sha256:&lt;hex&gt;</c> form are the same expectation; anything
+    /// else is compared as given, and a comparison against a string that is not a sha256 can only ever be a
+    /// mismatch.
+    /// </remarks>
+    public static PupIntegrityReport VerifyIntegrity(string path, string? expectedOid, PupContainerReport probe,
+        long maxHashBytes = MaxHashBytes)
+    {
+        if (string.IsNullOrWhiteSpace(expectedOid))
+        {
+            return new PupIntegrityReport
+            {
+                State = PupIntegrityState.NotRequested,
+                Detail = "no expected digest was supplied, so nothing was compared",
+                Ceiling = CeilingIntegrityNotRequested,
+            };
+        }
+
+        var expected = Normalise(expectedOid);
+        if (probe.Verdict == PupContainerVerdict.PointerOnly)
+        {
+            var declared = Normalise(probe.DeclaredSha256 ?? string.Empty);
+            return new PupIntegrityReport
+            {
+                State = PupIntegrityState.NotAPayload,
+                ExpectedSha256 = expected,
+                DeclarationAgrees = declared.Length > 0 && declared == expected,
+                SizeBytes = probe.SizeBytes,
+                Detail = "the file at this path is a Git LFS pointer: its bytes are the pointer text, and the "
+                    + "declared object id names bytes that are not here, so no comparison of *these* bytes to "
+                    + "that digest is possible",
+                Ceiling = CeilingIntegrityNotAPayload,
+            };
+        }
+
+        var length = new FileInfo(path).Length;
+        if (length > maxHashBytes)
+        {
+            return new PupIntegrityReport
+            {
+                State = PupIntegrityState.NotComputed,
+                ExpectedSha256 = expected,
+                SizeBytes = length,
+                HashCeilingBytes = maxHashBytes,
+                Detail = $"the file is {length.ToString(CultureInfo.InvariantCulture)} bytes and the hash ceiling "
+                    + $"is {maxHashBytes.ToString(CultureInfo.InvariantCulture)}; raise the ceiling to hash it anyway",
+                Ceiling = CeilingIntegrityNotComputed,
+            };
+        }
+
+        using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var digest = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+            var matched = digest == expected;
+            return new PupIntegrityReport
+            {
+                State = matched ? PupIntegrityState.Match : PupIntegrityState.Mismatch,
+                ExpectedSha256 = expected,
+                ComputedSha256 = digest,
+                HashedBytes = length,
+                SizeBytes = length,
+                Detail = matched
+                    ? $"the {length.ToString(CultureInfo.InvariantCulture)} bytes at this path hash to {digest}"
+                    : $"the {length.ToString(CultureInfo.InvariantCulture)} bytes at this path hash to {digest}, "
+                        + $"not the expected {expected}",
+                Ceiling = CeilingIntegrityMatched,
+            };
+        }
+    }
+
+    /// <summary>Both forms the callers use for one digest, in the shape the computed value has.</summary>
+    private static string Normalise(string value)
+    {
+        var text = value.Trim();
+        var colon = text.IndexOf(':');
+        if (colon >= 0)
+        {
+            text = text[(colon + 1)..];
+        }
+
+        return text.Trim().ToLowerInvariant();
+    }
+
     /// <summary>Read a bounded prefix of <paramref name="path"/> and inspect it. Never opens for writing.</summary>
     public static PupContainerReport Probe(string path)
     {
+        if (!File.Exists(path) && Directory.Exists(path))
+        {
+            // The platform asymmetry this branch exists for: `File.Exists` answers *false* for a directory,
+            // so without this check a folder reads as "no file at the configured path" and sends a caller to
+            // their configuration, while `os.path.exists` in the Python analyst answers *true* and the same
+            // path is reported as a refusal. Two readers, one path, two different findings is the drift this
+            // subsystem keeps being caught in, so the distinction is made explicit rather than inherited from
+            // whichever `Exists` helper the language happens to provide.
+            return new PupContainerReport
+            {
+                Verdict = PupContainerVerdict.Unreadable,
+                Detail = "the path exists and opened as nothing: a directory is not a file",
+                NotProven = CeilingUnreadable,
+            };
+        }
+
         if (!File.Exists(path))
         {
             // The ceiling here is not decoration, and this branch is the reason: the hosted run at
@@ -177,9 +351,9 @@ public static class PupContainer
         {
             return new PupContainerReport
             {
-                Verdict = PupContainerVerdict.Absent,
-                Detail = $"the file could not be read: {exception.GetType().Name}",
-                NotProven = CeilingNotRead,
+                Verdict = PupContainerVerdict.Unreadable,
+                Detail = $"the path exists and opened as nothing: {exception.GetType().Name}",
+                NotProven = CeilingUnreadable,
             };
         }
     }
@@ -561,8 +735,36 @@ public static class PupContainer
     /// </summary>
     public const int PointerTextLimit = 4096;
 
-    /// <summary>The three ceiling sentences, named so a gate can compare them with the Python reader's.</summary>
+    /// <summary>The ceiling sentences, named so a gate can compare them with the Python reader's.</summary>
     public const string CeilingNotRead = "anything: the file was not read";
+
+    /// <summary>The ceiling on a path that exists and will not open.</summary>
+    public const string CeilingUnreadable =
+        "anything: the path exists and PC5 was refused when it tried to open it, so no byte was examined";
+
+    /// <summary>The ceiling on a payload this reader declined to hash because of its own bound.</summary>
+    public const string CeilingIntegrityNotRequested =
+        "the comparison was never asked for: these bytes have not been checked against anything";
+
+    public const string CeilingIntegrityNotComputed =
+        "the bytes exist at this path and were not hashed; nothing about them is established";
+
+    /// <summary>The ceiling on a pointer whose declared id equals what the caller expected.</summary>
+    public const string CeilingIntegrityNotAPayload =
+        "an agreement between two strings here means the pointer names the digest that was expected; it is "
+        + "not a verification of any payload";
+
+    /// <summary>The ceiling on bytes that did hash to what the caller expected.</summary>
+    public const string CeilingIntegrityMatched =
+        "a digest identifies these bytes and nothing else: not what they contain, not who produced them, "
+        + "not whether they run";
+
+    /// <summary>
+    /// The default largest payload this reader hashes whole. A limit of the reader, not of the format, and it is
+    /// reported as one: a caller who wants a 1.4 GB container hashed has to raise it, and a verdict that
+    /// quietly skipped a gigabyte would read back as "checked, nothing to report".
+    /// </summary>
+    public const long MaxHashBytes = 1L << 26;
 
     public const string CeilingPointer =
         "that the named object exists in any store, or that it could ever be retrieved from here";

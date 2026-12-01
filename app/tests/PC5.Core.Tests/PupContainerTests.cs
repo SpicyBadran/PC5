@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Pc5.Core.Firmware;
 using Xunit;
@@ -96,14 +97,106 @@ public sealed class PupContainerTests : IDisposable
     }
 
     [Fact]
-    public void ADirectoryIsReportedAsNoFileRatherThanAsAnError()
+    public void APathThatIsNotThereIsAbsentAndSaysSo()
+    {
+        // The other half of the split this campaign made: a path nobody put anything at must stay `Absent`,
+        // with the not-read ceiling, or the new verdict would have quietly swallowed the old finding.
+        var report = PupContainer.Probe(Path.Combine(directory, "nothing-here.PUP"));
+        Assert.Equal(PupContainerVerdict.Absent, report.Verdict);
+        Assert.Contains("no file at the configured path", report.Detail, StringComparison.Ordinal);
+        Assert.Equal(PupContainer.CeilingNotRead, report.NotProven);
+    }
+
+    [Fact]
+    public void ADirectoryInTheWayIsItsOwnVerdictRatherThanAnErrorOrAnAbsence()
     {
         Directory.CreateDirectory(directory);
         var report = PupContainer.Probe(directory);
-        // `File.Exists` is false for a directory, so the honest answer is "nothing at this path" and the
-        // pinned behaviour is that the app never receives an exception instead of a verdict.
-        Assert.Equal(PupContainerVerdict.Absent, report.Verdict);
-        Assert.Contains("no file at the configured path", report.Detail, StringComparison.Ordinal);
+        // This case used to assert `Absent`, which was only ever true because `File.Exists` answers *false*
+        // for a directory: the app learned "nothing at this path" about a path that was plainly there, and
+        // the Python analyst called the same path `unreadable`. The split is the finding, so the pin is now
+        // that a folder is refused rather than missing, that no exception escapes, and that the ceiling says
+        // nothing was examined instead of quoting a container.
+        Assert.Equal(PupContainerVerdict.Unreadable, report.Verdict);
+        Assert.Contains("opened as nothing", report.Detail, StringComparison.Ordinal);
+        Assert.Equal(PupContainer.CeilingUnreadable, report.NotProven);
+        // `DoesNotContain` with a `StringComparison` is newer than the `Contains` overload this file
+        // already uses, and a hosted compile error is an expensive way to learn which xUnit the image has.
+        Assert.False(report.NotProven.Contains("container", StringComparison.Ordinal),
+            "a file nobody opened was bounded by a sentence about containers");
+        Assert.Null(report.SizeBytes);
+    }
+
+    [Fact]
+    public void APointerCanMatchADigestWithoutVerifyingAnything()
+    {
+        // The state this file exists to keep honest: the bytes here are 135 bytes of pointer text, the
+        // digest the pointer declares names a gigabyte nobody read, and a caller who writes
+        // `integrity: verified` after a string comparison has said something this reader cannot support.
+        var path = Path.Combine(directory, "pointer.PUP");
+        File.WriteAllText(path, "version https://git-lfs.github.com/spec/v1\n"
+            + "oid sha256:" + new string('a', 64) + "\nsize 512\n");
+        var probe = PupContainer.Probe(path);
+        Assert.Equal(PupContainerVerdict.PointerOnly, probe.Verdict);
+
+        var agreed = PupContainer.VerifyIntegrity(path, "sha256:" + new string('a', 64), probe);
+        Assert.Equal(PupIntegrityState.NotAPayload, agreed.State);
+        Assert.True(agreed.DeclarationAgrees);
+        Assert.Null(agreed.ComputedSha256);
+        Assert.Equal(PupContainer.CeilingIntegrityNotAPayload, agreed.Ceiling);
+
+        var disagreed = PupContainer.VerifyIntegrity(path, "sha256:" + new string('b', 64), probe);
+        Assert.Equal(PupIntegrityState.NotAPayload, disagreed.State);
+        Assert.False(disagreed.DeclarationAgrees);
+    }
+
+    [Fact]
+    public void ARealFileHasToBeHashedToBeCalledAMatch()
+    {
+        // Deliberately not one of the fixture's cases: the case bytes are checked against the Python
+        // reader elsewhere, and what matters here is that `Match` is only reachable by hashing the bytes at
+        // the path, so the expected digest is computed from the same file the reader is about to open. The
+        // file is not a container at all, which is the point of the next assertion: an intact file and a
+        // legible container are separate findings and neither buys the other.
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "synthetic.PUP");
+        File.WriteAllBytes(path, Repeat((byte)0x50, 2048));
+        var probe = PupContainer.Probe(path);
+        Assert.Equal(PupContainerVerdict.NotAPup, probe.Verdict);
+        var expected = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+        Assert.Equal(PupIntegrityState.Match, PupContainer.VerifyIntegrity(path, expected, probe).State);
+
+        var wrong = PupContainer.VerifyIntegrity(path, new string('0', 64), probe);
+        Assert.Equal(PupIntegrityState.Mismatch, wrong.State);
+        Assert.Equal(expected, wrong.ComputedSha256);
+        Assert.Equal(2048L, wrong.HashedBytes);
+        Assert.Equal(PupContainer.CeilingIntegrityMatched, wrong.Ceiling);
+
+        Assert.Equal(PupIntegrityState.NotRequested, PupContainer.VerifyIntegrity(path, null, probe).State);
+        Assert.Equal(PupIntegrityState.NotRequested, PupContainer.VerifyIntegrity(path, "   ", probe).State);
+    }
+
+    [Fact]
+    public void AFilePastTheHashCeilingIsRefusedByNameAndBound()
+    {
+        // Sparse, so the case costs a metadata entry rather than 64 MiB of I/O. What is being tested is the
+        // refusal, and a refusal that does not report its own bound is the difference between "not hashed"
+        // and "checked, nothing to report" in whoever's summary this lands in.
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "large.PUP");
+        using (var create = File.Create(path))
+        {
+            create.SetLength(PupContainer.MaxHashBytes + 1);
+        }
+
+        var probe = PupContainer.Probe(path);
+        var refused = PupContainer.VerifyIntegrity(path, new string('0', 64), probe);
+        Assert.Equal(PupIntegrityState.NotComputed, refused.State);
+        Assert.Equal(PupContainer.MaxHashBytes + 1, refused.SizeBytes);
+        Assert.Equal(PupContainer.MaxHashBytes, refused.HashCeilingBytes);
+        Assert.Null(refused.ComputedSha256);
+        Assert.Contains("ceiling", refused.Detail, StringComparison.Ordinal);
+        Assert.Equal(PupContainer.CeilingIntegrityNotComputed, refused.Ceiling);
     }
 
     [Fact]
@@ -143,6 +236,7 @@ public sealed class PupContainerTests : IDisposable
     {
         var expected = PupCrossLanguageFixture.Cases.Single(c => c.Name == name);
         var read = (int)Math.Min(expected.Bytes.LongLength, (long)PupContainer.MaxReadBytes);
+        Directory.CreateDirectory(directory);
         var actual = PupContainer.Inspect(expected.Bytes.AsSpan(0, read), expected.FileSizeBytes);
 
         Assert.Equal(expected.Verdict, actual.Verdict);
@@ -152,6 +246,21 @@ public sealed class PupContainerTests : IDisposable
         Assert.Equal(expected.TableSampleBytes ?? 0, actual.TableSampleBytes);
         Assert.Equal(PupCrossLanguageFixture.FormatEntropy(expected.TableEntropy ?? 0d),
                      PupCrossLanguageFixture.FormatEntropy(actual.TableEntropy));
+
+        // The integrity comparison needs a path rather than a span: the fact being cross-checked is whether
+        // the bytes *at the path* hash to what the caller expected. The case carries its own expectation and
+        // its own ceiling, so no state here is asserted by a different call than the one that produced it,
+        // and the nulls are findings too — a case with no expected digest must reach `NotRequested`, and a
+        // pointer must reach `NotAPayload` with no computed value invented for it.
+        var casePath = Path.Combine(directory, name + ".PUP");
+        File.WriteAllBytes(casePath, expected.Bytes);
+        var caseProbe = PupContainer.Probe(casePath);
+        Assert.Equal(expected.Verdict, caseProbe.Verdict);
+        var integrity = PupContainer.VerifyIntegrity(casePath, expected.ExpectedOidSha256, caseProbe,
+            expected.HashCeilingBytes ?? PupContainer.MaxHashBytes);
+        Assert.Equal(expected.IntegrityState, integrity.State);
+        Assert.Equal(expected.ComputedSha256, integrity.ComputedSha256);
+        Assert.Equal(expected.ExpectedOidSha256, integrity.ExpectedSha256);
 
         Assert.Equal(expected.Entries.Length, actual.Entries.Count);
         for (var i = 0; i < expected.Entries.Length; i++)
@@ -174,13 +283,26 @@ public sealed class PupContainerTests : IDisposable
         var covered = PupCrossLanguageFixture.Cases.Select(c => c.Verdict).ToHashSet();
         // A table that quietly stopped covering a branch would keep passing while proving less, so the
         // coverage of the enum is itself an assertion rather than an assumption.
+        // Two verdicts are decided by `Probe` from the filesystem and cannot come from any blob: "nothing at
+        // this path" and "something at this path that would not open". Each is pinned by its own case above,
+        // and so is their exemption: it is a statement about where the decision comes from, not a hole in
+        // coverage.
+        var filesystemOnly = new[] { PupContainerVerdict.Absent, PupContainerVerdict.Unreadable };
         foreach (var verdict in Enum.GetValues<PupContainerVerdict>())
         {
-            if (verdict != PupContainerVerdict.Absent)
+            if (!filesystemOnly.Contains(verdict))
             {
-                // Absent is decided by `Probe` from the filesystem, so no byte blob can reach it.
                 Assert.True(covered.Contains(verdict), $"no generated case reaches {verdict}");
             }
+        }
+
+        // The integrity states are the same kind of claim, so the table has to carry them too: a case whose
+        // comparison the Python reader declined must reach the C# reader as declined, not as a row that
+        // silently stopped asserting.
+        var integrityCovered = PupCrossLanguageFixture.Cases.Select(c => c.IntegrityState).ToHashSet();
+        foreach (var state in Enum.GetValues<PupIntegrityState>())
+        {
+            Assert.True(integrityCovered.Contains(state), $"no generated case reaches integrity state {state}");
         }
     }
 

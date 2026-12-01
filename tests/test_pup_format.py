@@ -444,13 +444,14 @@ class CeilingTests(_Scratch):
                b"oid sha256:" + b"c" * 64 + b"\nsize 10\n")
 
     def test_every_verdict_names_exactly_one_ceiling(self):
-        verdicts = {pup_format.ABSENT, pup_format.POINTER_ONLY, pup_format.NOT_PUP, pup_format.HEADER_OK,
-                    pup_format.TABLE_UNREADABLE, pup_format.TABLE_OPAQUE, pup_format.TRUNCATED}
+        verdicts = {pup_format.ABSENT, pup_format.UNREADABLE, pup_format.POINTER_ONLY, pup_format.NOT_PUP,
+                    pup_format.HEADER_OK, pup_format.TABLE_UNREADABLE, pup_format.TABLE_OPAQUE,
+                    pup_format.TRUNCATED}
         self.assertEqual(verdicts, set(pup_format.CEILING),
                          "a verdict was added, or a ceiling retired: the two maps have to move together, "
                          "because the wrapper looks the sentence up by verdict and refuses to guess")
-        self.assertEqual(3, len(set(pup_format.CEILING.values())),
-                         "three findings, three ceilings: collapsing them is how 'nothing was read' and "
+        self.assertEqual(4, len(set(pup_format.CEILING.values())),
+                         "four findings, four ceilings: collapsing them is how 'nothing was read' and "
                          "'a table we cannot parse' end up printing one warning")
 
     def test_an_unmapped_verdict_raises_rather_than_dropping_the_warning(self):
@@ -487,24 +488,206 @@ class CeilingTests(_Scratch):
         whoever has to file it.
         """
         report = pup_format.inspect(str(self.work))
-        self.assertEqual(pup_format.ABSENT, report["verdict"])
-        self.assertIn("the file could not be read", report["detail"])
-        self.assertEqual(pup_format.CEILING_NOT_READ, report["not_proven"])
+        self.assertEqual(pup_format.UNREADABLE, report["verdict"])
+        self.assertIn("opened as nothing", report["detail"])
+        self.assertEqual(pup_format.CEILING_UNREADABLE, report["not_proven"])
 
-    def test_the_absent_ceiling_survives_both_ways_to_be_absent(self):
-        """The exact hosted failure, pinned where a runner exists to catch it.
+    def test_the_two_ways_to_read_nothing_say_so_and_do_not_blame_the_container(self):
+        """The exact hosted failure, still pinned, plus the split Campaign 30 asked for.
 
-        Two sentences share the `Absent` verdict — nothing at the path, and something at the path that
-        would not open — and both must bound themselves with "the file was not read". The C# shipped the
-        first one falling through to the container ceiling, which is a sentence about a file that was
-        opened: false in the least interesting direction, since it *overstates* what was examined.
+        Nothing at the path and something at the path that would not open are two findings: one sends a
+        reader to the configuration, the other to the file's permissions. They used to share a verdict,
+        which is how the C# came to fall through to the container ceiling for a file nobody opened — a
+        sentence that *overstates* what was examined, in the least interesting direction. Both branches
+        may bound themselves only with a not-read sentence, and neither may mention containers.
         """
         missing = pup_format.inspect(str(self.work / "nope.PUP"))
         self.assertEqual(pup_format.ABSENT, missing["verdict"])
         self.assertEqual(pup_format.CEILING_NOT_READ, missing["not_proven"])
-        self.assertNotIn("container", missing["not_proven"],
-                         "a missing file must not be bounded by a sentence about containers")
-        self.assertNotIn("container", pup_format.CEILING_NOT_READ)
+        refused = pup_format.inspect(str(self.work))
+        self.assertEqual(pup_format.UNREADABLE, refused["verdict"])
+        self.assertEqual(pup_format.CEILING_UNREADABLE, refused["not_proven"])
+        for name, report in (("absent", missing), ("unreadable", refused)):
+            with self.subTest(name):
+                self.assertNotIn("container", report["not_proven"],
+                                 "a file nobody opened must not be bounded by a sentence about containers")
+                self.assertTrue(any(word in report["not_proven"] for word in ("not", "no ", "nothing")),
+                                f"a ceiling that proves something: {report['not_proven']}")
+        self.assertNotEqual(missing["not_proven"], refused["not_proven"],
+                            "the split is only real if the two sentences differ")
+
+    def test_a_refused_path_reports_no_size_and_no_verdict_about_bytes(self):
+        """The refusal has to leave the report empty of findings, not half-full.
+
+        A `size_bytes` here is a fact the OS gave freely, and a `header_hex` would be a fiction; the
+        danger is a caller that reads the keys it finds and ignores the verdict, so the report is checked
+        for what it must not contain as well as what it does.
+        """
+        refused = pup_format.inspect(str(self.work))
+        self.assertNotIn("size_bytes", refused)
+        self.assertNotIn("header_hex", refused)
+        self.assertNotIn("table_entropy", refused)
+        self.assertNotIn("layouts_consistent", refused)
+        self.assertEqual(pup_format.CEILING_UNREADABLE, refused["not_proven"])
+
+
+class IntegrityTests(_Scratch):
+    """The ten states, told apart by whether a comparison of bytes was possible at all.
+
+    `integrity: verified` is the phrase that would be worth faking, so these tests are written to make it
+    expensive: a match requires bytes that were read, and three of the five states are there to say that no
+    such bytes exist.
+    """
+
+    #: A pointer's text, for the state where a comparison is possible only between strings.
+    POINTER = (b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"c" * 64 + b"\nsize 10\n")
+
+    def write(self, name: str, blob: bytes) -> str:
+        return str(self.file(name, blob))
+
+    def test_the_five_states_are_reachable_and_named_apart(self) -> None:
+        good = self.write("good.PUP", mkpup.build_2013([("A.BIN", b"PC5SYN" * 40)]))
+        other = self.write("other.PUP", mkpup.build_2013([("A.BIN", b"OTHERSYN" * 40)]))
+        digest = "sha256:" + hashlib.sha256(Path(good).read_bytes()).hexdigest()
+        states = {
+            "not-requested": pup_format.inspect(good)["integrity"]["state"],
+            "match": pup_format.inspect(good, expect_oid=digest)["integrity"]["state"],
+            "mismatch": pup_format.inspect(other, expect_oid=digest)["integrity"]["state"],
+            "not-a-payload": pup_format.inspect(self.write("ptr.PUP", self.POINTER),
+                                                 expect_oid=digest)["integrity"]["state"],
+        }
+        self.assertEqual({"not_requested", "match", "mismatch", "not_a_payload"}, set(states.values()),
+                         f"one state stopped being reachable: {states}")
+        integrity = pup_format.inspect(other, expect_oid=digest)["integrity"]
+        self.assertEqual(digest.split(":")[-1], integrity["expected_sha256"],
+                         "the expected digest is echoed back in the same normalised form as the computed one, "
+                         "so that a caller comparing two strings is comparing like with like instead of "
+                         "disagreeing over a `sha256:` prefix")
+        self.assertEqual(64, len(integrity["computed_sha256"]))
+
+    def test_a_refusal_to_hash_a_large_file_says_who_refused_and_why(self) -> None:
+        """The ceiling is the tool's own limit, and it is only honest if it names itself as one.
+
+        A caller that gets `not_computed` and a caller that gets `mismatch` are in different places, so the
+        report carries the bound it hit and the flag that raises it. Silently skipping a 1.4 GB hash would
+        read as "checked, nothing to report".
+        """
+        big = self.work / "big.PUP"
+        with big.open("wb") as handle:
+            handle.write(mkpup.SLB2_MAGIC + bytes(4))
+            handle.seek(0x0C)
+            handle.write((0).to_bytes(4, "little"))
+            handle.seek(2048)
+            handle.write(b"\0")
+        report = pup_format.inspect(str(big), expect_oid="sha256:" + ("0" * 64), max_hash_bytes=1024)
+        integrity = report["integrity"]
+        self.assertEqual("not_computed", integrity["state"])
+        self.assertEqual(2049, integrity["size_bytes"])
+        self.assertEqual(1024, integrity["hash_ceiling_bytes"])
+        self.assertIn("--max-hash-bytes", integrity["detail"])
+        self.assertIn("were not hashed", integrity["ceiling"],
+                      "a refusal that does not bound itself becomes a pass in someone's summary")
+        again = pup_format.inspect(str(big), expect_oid="sha256:" + ("0" * 64))
+        self.assertEqual("mismatch", again["integrity"]["state"],
+                         "raising the ceiling is the documented way to actually hash it")
+
+    def test_the_pointer_case_compares_strings_and_says_that_is_all_it_did(self) -> None:
+        """The one place a digest *looks* like it matched and did not.
+
+        A pointer's bytes hash to something nobody asked about, and the declared object id is a number
+        about bytes that are not here. When the two agree, the report has to record the agreement as an
+        agreement between strings, with its own ceiling, because "sha256 verified" is three words away from
+        the sentence this file exists to prevent.
+        """
+        path = self.write("ptr.PUP", (b"version https://git-lfs.github.com/spec/v1\noid sha256:"
+                                      + b"d" * 64 + b"\nsize 512\n"))
+        declared = "sha256:" + "d" * 64
+        integrity = pup_format.inspect(path, expect_oid=declared)["integrity"]
+        self.assertEqual("not_a_payload", integrity["state"])
+        self.assertIs(True, integrity["declaration_agrees"])
+        self.assertIn("not a verification of any payload", integrity["ceiling"])
+        self.assertNotIn("computed_sha256", integrity,
+                         "hashing 135 bytes of pointer text and calling the result a payload digest is "
+                         "the exact substitution this state exists to block")
+
+    def test_a_disagreement_between_pointer_and_expectation_is_recorded_not_hidden(self) -> None:
+        path = self.write("ptr.PUP", (b"version https://git-lfs.github.com/spec/v1\noid sha256:"
+                                      + b"d" * 64 + b"\nsize 512\n"))
+        integrity = pup_format.inspect(path, expect_oid="sha256:" + "e" * 64)["integrity"]
+        self.assertIs(False, integrity["declaration_agrees"])
+        self.assertEqual("not_a_payload", integrity["state"])
+
+    def test_integrity_survives_the_ceiling_lookup_and_the_verdict_stays_primary(self) -> None:
+        """`not_proven` is what the caller reads first, so it may never be softened by a match.
+
+        The two facts are independent: a container can be intact, hash to what its pointer declared, and
+        still have no readable table and no reachable payload. The test forces that combination — a real
+        file that matches — and requires both the ceiling and the verdict to stay unflattered.
+        """
+        blob = mkpup.build_2013([("A.BIN", b"PC5SYN" * 40)])
+        path = self.write("real.PUP", blob)
+        report = pup_format.inspect(path, expect_oid="sha256:" + hashlib.sha256(blob).hexdigest())
+        self.assertEqual("match", report["integrity"]["state"])
+        self.assertEqual(pup_format.HEADER_OK, report["verdict"])
+        self.assertEqual(pup_format.CEILING_CONTAINER, report["not_proven"],
+                         "a matching digest does not buy a pass on what the container holds")
+
+    def test_an_expected_digest_of_the_wrong_shape_is_a_finding_not_a_crash(self) -> None:
+        path = self.write("real.PUP", mkpup.build_2013([("A.BIN", b"A" * 512)]))
+        for bad, allowed in (("", ("not_requested",)), ("   ", ("not_requested", "mismatch")),
+                             ("sha1:" + "0" * 40, ("mismatch",)), ("not a digest at all", ("mismatch",))):
+            with self.subTest(bad=bad):
+                integrity = pup_format.inspect(path, expect_oid=bad)["integrity"]
+                self.assertIn(integrity["state"], allowed,
+                              f"{bad!r} produced {integrity['state']}; a comparison may never be claimed "
+                              "against a digest this tool cannot have computed")
+                if integrity["state"] == "mismatch":
+                    self.assertEqual(64, len(integrity["computed_sha256"]),
+                                     "the computed digest has to be a sha256, whatever the caller asked for")
+
+    def test_the_hash_ceiling_default_is_the_documented_number(self) -> None:
+        self.assertEqual(1 << 26, pup_format.MAX_HASH_BYTES,
+                         "the ceiling is quoted in docs/engineering/PUP_INSPECTION_PIPELINE.md and in --help")
+
+
+class CoverageTests(_Scratch):
+    """What the 64 KiB read window reached, as data the caller cannot accidentally omit."""
+
+    def test_a_legible_table_reports_how_much_of_it_the_window_saw(self) -> None:
+        """`header-readable` means the table is legible, not that the package was read.
+
+        The fixture containers are small enough to fall entirely inside the window, so `covered` equals
+        `entries` there; the assertion that matters is that the pair exists and is arithmetic, because the
+        day a sample is added whose payload lies past 64 KiB is the day a report that cannot say so starts
+        reading like a full inspection.
+        """
+        path = self.file("small.PUP", mkpup.build_2013([("A.BIN", b"PC5SYN" * 40),
+                                                         ("B.BIN", b"PC5SYN" * 60)]))
+        report = pup_format.inspect(str(path))
+        if True:
+            coverage = report["coverage"]["slb2-2013"]
+            self.assertEqual(2, coverage["entries"])
+            self.assertEqual(2, coverage["covered_by_read_window"])
+            self.assertEqual(0, coverage["bytes_past_read_window"])
+            self.assertIs(False, coverage["partially_inspectable"])
+
+    def test_the_window_is_what_bounds_the_claim_not_the_file(self) -> None:
+        import tempfile
+
+        path = self.file("big.PUP", mkpup.build_2013([("A.BIN", b"PC5SYN" * 40),
+                                                      ("B.BIN", b"\0" * (1 << 20))]))
+        report = pup_format.inspect(str(path))
+        if True:
+            coverage = report["coverage"]["slb2-2013"]
+            self.assertEqual(2, coverage["entries"])
+            self.assertLess(coverage["covered_by_read_window"], coverage["entries"],
+                            "a one-megabyte entry cannot be covered by a 64 KiB window, and a report that "
+                            "says otherwise has read a byte it never read")
+            self.assertGreater(coverage["bytes_past_read_window"], 0)
+            self.assertIs(True, coverage["partially_inspectable"])
+            self.assertEqual(pup_format.HEADER_OK, report["verdict"],
+                             "the verdict stays about the header and table; the coverage field is what "
+                             "keeps it from being over-read")
 
 
 class CrossLanguageAgreement(_Scratch):
@@ -547,6 +730,48 @@ class CrossLanguageAgreement(_Scratch):
         self.assertGreaterEqual(len(members), 6, "no enum members parsed; this test stopped checking anything")
         self.assertEqual(sorted(set(pup_fixture.VERDICT_TO_ENUM.values())), sorted(set(members)),
                          "the C# verdict enum and the Python verdict set are no longer one-to-one")
+
+    def test_the_csharp_integrity_enum_and_the_python_states_are_one_to_one(self) -> None:
+        """The five integrity states are a shared vocabulary, and a lost member is a lost comparison.
+
+        A verdict enum has a table of cases to keep it honest; the integrity enum's cases are generated too,
+        so the risk is one side adding a state and the other silently never asserting it. The enum is read
+        out of the C# source and compared with the generator's own mapping, which is the only place the two
+        names are reconciled.
+        """
+        source = (REPO / "app" / "src" / "PC5.Core" / "Firmware" / "PupContainer.cs").read_text(encoding="utf-8")
+        start = source.index("public enum PupIntegrityState")
+        body = source[start:source.index("\n}", start)]
+        members = set(re.findall(r"^(?:\s{4})(\w+)[,;]?$", body, re.M))
+        self.assertGreaterEqual(len(members), 5, "no members parsed; this test stopped checking anything")
+        self.assertEqual(sorted(set(pup_fixture.INTEGRITY_TO_ENUM.values())), sorted(members),
+                         "the C# integrity enum and the Python integrity states are no longer one-to-one")
+        self.assertEqual(sorted(members), sorted("".join(w.capitalize() for w in s.split("_"))
+                                                 for s in pup_fixture.INTEGRITY_TO_ENUM),
+                         "a state stopped mapping to its own PascalCase name, which is the derivation "
+                         "PupCrossLanguageTests relies on")
+
+    def test_the_integrity_states_the_tool_can_reach_are_all_reachable_in_practice(self) -> None:
+        """The mapping is not enough; the *default* bound has to leave the states reachable.
+
+        If `MAX_HASH_BYTES` ever drops below the size of the repository's own fixtures, every small-file
+        comparison silently becomes a refusal, and `match` would survive only in the generated table. The
+        ceiling is checked against the largest case the suite actually hashes.
+        """
+        largest = max(len(blob) for _, blob in pup_fixture.cases())
+        self.assertLess(largest, pup_format.MAX_HASH_BYTES,
+                        "the default hash ceiling no longer covers the suite's own cases")
+        self.assertGreater(pup_format.MAX_HASH_BYTES, 1 << 20,
+                           "a hash ceiling under a megabyte is a refusal by default, not a bound")
+        for name, blob in pup_fixture.cases():
+            with self.subTest(name):
+                report = pup_format.inspect(str(self.file(name, blob)),
+                                            expect_oid="sha256:" + hashlib.sha256(blob).hexdigest(),
+                                            max_hash_bytes=pup_format.MAX_HASH_BYTES)
+                if report["verdict"] != pup_format.POINTER_ONLY:
+                    self.assertIn(report["integrity"]["state"], ("match", "mismatch"),
+                                  "a case the fixture compares by hashing came back as a refusal, which "
+                                  "means the state under test is the tool's bound and not the bytes")
 
     def test_the_fixture_blobs_are_small_enough_to_be_reviewed(self) -> None:
         """A fixture directory that quietly acquired a real 1.4 GB package would be its own problem.

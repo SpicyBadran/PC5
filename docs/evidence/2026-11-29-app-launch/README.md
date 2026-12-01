@@ -3854,4 +3854,92 @@ strengthened once during this entry: its first draft was an `assertIn` that prin
 failure, and it is now a regex plus an equality on the captured group.
 
 
-92 PR runs, 59 push twins and 2 dispatched runs, 153 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)
+## Entry 88 — the head that answered, and the two things an answer does not buy
+
+**Read at `6224b5569` and `f2113ad39`, on 2026-12-01, from runs nobody had read yet.** The previous entry
+ended with a one-line qualification pushed and a promise: *this is the head that should answer*. It did, and
+the answer is filed above as six rows rather than as a sentence, because the only version of this that is
+worth anything is the version where each number names the run it came from.
+
+**The pipeline, in the tree's own words.** `docs/evidence/real-guest/6224b5569/bundle.json` reads
+`criteria_met: 11`, `criteria_total: 11`, `e2_earned: true`, `unmet: []`. That file was read from the working
+tree at `f2113ad`, not from this session's memory of the run that wrote it. The five legs of the `windows
+app` workflow are `success`, and the compile leg that had been red — the one that printed `CS0103: The name
+'CeilingContainer' does not exist in the current context` four times — is green, with the hosted xUnit line
+reading `200 of 200 tests passed (0 skipped)` where the broken head had reported `Failed: 1, Passed: 199`.
+
+**Why a typo is an evidence event, again.** The qualification fixed the build; the build is what produces
+the serial file; the serial file is what the eleven criteria are read out of. That chain is why
+`cfd229f67` and `ddfb01efd` are filed as `5 of 11` rather than as skipped, and why those two bundles are
+still in the directory untouched: an infrastructure failure is a finding about the infrastructure, and the
+honest record of a broken measurement is the measurement plus the reason. `docs/evidence/real-guest/` now
+holds 45 bundles, 43 with `e2_earned: true`. The level still reads `application-builds (E1)`, and it will
+keep reading that way until the owner promotes it, in the same sentence as that count, because 43 green
+bundles say the pipeline is alive and say nothing at all about PlayStation 5 system software.
+
+**What Campaign 30 added to the readers.** The ten states the campaign asked to be distinguished were two
+short: `unreadable` had been folded into `absent`, and the integrity questions had no vocabulary at all. So
+`tools/pup_format.py` now reports `unreadable` for a path that exists and will not open — with its own
+ceiling sentence, `anything: the path exists and PC5 was refused when it tried to open it, so no byte was
+examined` — and `PupContainer.Probe` does the same, via a `Directory.Exists` check that exists precisely
+because `File.Exists` says *no* to a folder while `os.path.exists` says *yes*: two readers, one path, two
+different findings was the drift, and the split is now in both grammars with a shared sentence. Integrity is
+its own record on both sides, with five states — `not_requested`, `not_computed`, `not_a_payload`, `match`,
+`mismatch` — and the pointer case is the one that had to be built: a Git LFS pointer's bytes hash to
+something nobody asked about, its declared object id names bytes that are not here, and when the two strings
+agree the report says so as an agreement between strings, with its own ceiling, because `integrity:
+verified` is three words away from the sentence this whole subsystem exists to prevent.
+
+**The ceiling is a parameter, so that the refusal can be tested.** `MAX_HASH_BYTES` in Python and
+`MaxHashBytes` in C# are both `1 << 26`, and both readers take the bound as an argument, which is what lets
+`tools/pup_fixture.py` drive a case *through* the refusal: the generated table now has 22 cases carrying
+`expected_oid_sha256`, `computed_sha256`, `hash_ceiling_bytes` and `integrity_state`, one of them
+`digest_mismatch_2013` (a valid container whose expectation is deliberately another file's digest) and one
+of them `ok_2026` inspected with a 1 KiB ceiling so `not_computed` is cross-checked rather than asserted by
+one reader about itself. Coverage moved the same way: a `header-readable` verdict now ships a `coverage`
+block that says how many entries the 64 KiB window actually reached and how many bytes sat past it, because
+"the table is legible" and "the payload has been seen" are different claims, and a report that cannot tell
+them apart is how a bounded read becomes a verified package in someone's summary.
+
+**The gates, and what they were mutated with.** 1727 tests became 1751 locally, and three of the new
+clauses exist because the split could have been made silently: `PupContainerGateTests` compares eight
+ceiling sentences byte for byte across the two files, refuses a `filesystemOnly` exemption that no xUnit
+case proves, and pins both readers to one hash ceiling numerically; `CrossLanguageAgreement` demands the C#
+`PupIntegrityState` enum and the Python state set stay one-to-one *and* that each name derive from its own
+`snake_case` spelling; `CoverageTests` refuses a `covered_by_read_window` that a 64 KiB window cannot have
+reached. Each was proven red by its own mutation: reverting the directory branch's ceiling, changing one
+word of a sentence, `1L << 25`, dropping `Unreadable` from the C# exemption list, `totals`, a GPU row that
+claims to know the kernel's requirements, a deleted chain step, a renamed evidence file.
+
+**Phases Four to Seven, as data.** `docs/architecture/PS5_BOOT_DEPENDENCIES.{json,md}` is the dependency map
+the campaign asked for: 12 rows over the 11 numbered steps of `docs/playstation/BOOT_FEASIBILITY.md`, each
+with all eight attributes — publicly established, implemented in PC5, missing, needs hardware, needs
+proprietary, lawfully reproducible, synthetically testable, needs real hardware — and the four rows the
+campaign named (CPU, memory, GPU, storage) carrying a capability block of `observed_here`,
+`required_by_the_genuine_system`, `gap` and `forbidden_inference`. The file has no total and cannot be given
+one: `test_the_document_refuses_to_become_a_score` walks every key at every depth against a ban list.
+`python3 tools/boot_dependencies.py --check` is run by the suite, so the Markdown cannot be edited into a
+lie without the generator disagreeing, and every evidence path is checked for existence, so a citation cannot
+rot quietly.
+
+
+| Gate | Cases | Host | Verdict |
+|---|---|---|---|
+| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 11 | `python3`, no .NET | passed; two new clauses, one for the ceiling pair a filesystem verdict needs and one for the hash bound both readers must share |
+| `tests/test_pc5_app_structure.py::BootDependencyMapTests` | 10 | `python3`, no .NET | passed; eight clauses over the generated map, and `python3 tools/boot_dependencies.py --check` is run inside it |
+| `tests/test_pup_format.py::IntegrityTests` | 7 | `python3`, no .NET | passed; the five integrity states, the pointer that may not borrow a payload's digest, and the refusal that names its own bound |
+| `tests/test_pup_format.py::CoverageTests` | 2 | `python3`, no .NET | passed; what the 64 KiB window reached, as arithmetic rather than as a claim |
+| `tests/test_pup_format.py::CeilingTests` | 6 | `python3`, no .NET | passed; a refused path may report no size and no verdict about bytes, and the two not-read sentences must differ |
+| `tests/test_pup_format.py::CrossLanguageAgreement` | 6 | `python3`, no .NET | passed; `PupIntegrityState` and the Python state set are one-to-one and each name is its own `snake_case` in PascalCase |
+
+**What this entry does not establish.** That the two new C# cases pass: they are at an unpushed head, and
+the only hosted truth about them will belong to a later run — the rows above are careful to say so about
+`46675217810`. That the payload is any more legible than it was: `PS5UPDATE.PUP` is the same 135-byte
+pointer, `git ls-files -s` still says `100644 f76e9560…`, `pup_format` still answers `pointer-only`, and the
+1,423,697,408 bytes it declares remain unread, unnamed as to version, and unreachable from this sandbox.
+And above all, that a generic Linux guest under QEMU with an 11-of-11 verdict is anything like the objective:
+it is PC5's pipeline working, which is the precondition for ever measuring the real thing and not a step
+inside it.
+
+
+96 PR runs, 61 push twins and 2 dispatched runs, 159 entries in `record.json`, 14 of them quoting `pc5.selfcheck.result ok` (12 distinct heads) and 27 recording `process created=True` (25 distinct heads)

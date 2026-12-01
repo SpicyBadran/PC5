@@ -17,6 +17,7 @@ import ast
 import json
 import re
 import subprocess
+import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -1316,11 +1317,13 @@ class PupContainerGateTests(unittest.TestCase):
     PROBE = REPO / "app" / "src" / "PC5.App" / "Platform" / "WindowsHostProbe.cs"
     COMPOSITION = REPO / "app" / "src" / "PC5.App" / "App.xaml.cs"
     PY_FORMAT = REPO / "tools" / "pup_format.py"
+    TESTS_CS = REPO / "app" / "tests" / "PC5.Core.Tests" / "PupContainerTests.cs"
     MAKEFILE = REPO / "Makefile"
 
     @classmethod
     def setUpClass(cls):
-        for path in (cls.CONTAINER, cls.ARTIFACT, cls.FIXTURE, cls.PROBE, cls.COMPOSITION, cls.PY_FORMAT):
+        for path in (cls.CONTAINER, cls.ARTIFACT, cls.FIXTURE, cls.PROBE, cls.COMPOSITION, cls.PY_FORMAT,
+                     cls.TESTS_CS):
             if not path.exists():
                 raise unittest.SkipTest(f"{path.relative_to(cls.REPO)} is not in the checkout")
         cls.container = cls.CONTAINER.read_text(encoding="utf-8")
@@ -1329,6 +1332,7 @@ class PupContainerGateTests(unittest.TestCase):
         cls.probe = cls.PROBE.read_text(encoding="utf-8")
         cls.composition = cls.COMPOSITION.read_text(encoding="utf-8")
         cls.py_format = cls.PY_FORMAT.read_text(encoding="utf-8")
+        cls.tests_cs = cls.TESTS_CS.read_text(encoding="utf-8")
 
     def _enum_members(self, source, header, terminator):
         body = source[source.index(header):]
@@ -1340,10 +1344,51 @@ class PupContainerGateTests(unittest.TestCase):
         declared = self._enum_members(self.container, "public enum PupContainerVerdict", "\n}")
         self.assertGreaterEqual(len(declared), 6, "the enum has no members to check")
         emitted = set(re.findall(r"PupContainerVerdict\.(\w+),", self.fixture))
-        # `Absent` is decided by `Probe` from the filesystem, which no byte blob can express; it is the
-        # one member excluded, and the exclusion is stated rather than left as a gap in the counts.
-        self.assertEqual({"Absent"}, declared - emitted,
-                         "verdicts no generated case reaches: " + ", ".join(sorted(declared - emitted - {"Absent"})))
+        # Two members are decided by `Probe` from the filesystem, which no byte blob can express: `Absent`
+        # for a path that is not there and `Unreadable` for a path that is there and will not open. Both are
+        # pinned by an xUnit case that touches the filesystem, and naming the pair here is what keeps the
+        # exclusion from being a gap in the counts that nobody has to notice.
+        self.assertEqual({"Absent", "Unreadable"}, declared - emitted,
+                         "verdicts no generated case reaches and no filesystem case claims: "
+                         + ", ".join(sorted(declared - emitted - {"Absent", "Unreadable"})))
+
+    def test_the_two_filesystem_verdicts_are_the_ones_the_blob_table_cannot_reach(self):
+        """The exemption above is checked against the C# case that grants it.
+
+        A comment naming an exemption is a claim; the same exemption written in `filesystemOnly` is data. If
+        someone widens the C# exemption to a third verdict, or moves a filesystem verdict's proof out of the
+        test file, this is where the two halves are caught disagreeing.
+        """
+        declared = self._enum_members(self.container, "public enum PupContainerVerdict", "\n}")
+        exempt = re.search(r"var filesystemOnly = new\[\] \{([^}]*)\}", self.tests_cs)
+        self.assertIsNotNone(exempt, "the C# exemption list is no longer written where this gate can read it; "
+                                     "a gate that stops matching is a gate that passes, so this one fails")
+        names = set(re.findall(r"PupContainerVerdict\.(\w+)", exempt.group(1)))
+        self.assertEqual({"Absent", "Unreadable"}, names)
+        self.assertTrue(names <= declared, "the exemption names verdicts the enum no longer has")
+        for verdict in names:
+            self.assertIn(f"PupContainerVerdict.{verdict}, report.Verdict", self.tests_cs,
+                          f"no xUnit case establishes {verdict}, so it is exempt from the table and untested")
+
+    def test_both_readers_share_one_hash_ceiling(self):
+        """The read window has a sibling bound, and a second number nobody compares is a second drift.
+
+        `MAX_HASH_BYTES` decides when the analyst refuses to hash, and `MaxHashBytes` decides when the app
+        does; the fixture drives one case through an explicit smaller ceiling so the *refusal* is compared,
+        not just the arithmetic each side does with its own default.
+        """
+        python = int(re.search(r"MAX_HASH_BYTES = (\d+) << (\d+)", self.py_format).group(1)) << int(
+            re.search(r"MAX_HASH_BYTES = (\d+) << (\d+)", self.py_format).group(2))
+        csharp = re.search(r"MaxHashBytes = (\d+)L? << (\d+)", self.container)
+        self.assertIsNotNone(csharp, "the C# hash ceiling is no longer a shift this gate can read")
+        self.assertEqual(python, int(csharp.group(1)) << int(csharp.group(2)),
+                         "the two readers now refuse to hash at different sizes, which means one of them "
+                         "reports a verdict the other calls a comparison")
+        self.assertIn("max_hash_bytes: int = MAX_HASH_BYTES", self.py_format,
+                      "the Python ceiling is no longer a parameter, so the fixture's small-ceiling case "
+                      "would be testing a bound nobody can set")
+        self.assertIn("long maxHashBytes = MaxHashBytes", self.container,
+                      "the C# ceiling is no longer a parameter, for the same reason")
 
     def test_both_readers_share_one_read_window(self):
         """The bound is the safety property, so it is compared across the two files numerically.
@@ -1428,29 +1473,67 @@ class PupContainerGateTests(unittest.TestCase):
                 name = node.targets[0].id
                 if name.startswith("CEILING_") and name != "CEILING":
                     sentences[name] = ast.literal_eval(node.value)
-        self.assertEqual({"CEILING_NOT_READ", "CEILING_POINTER", "CEILING_CONTAINER"}, set(sentences),
-                         "the Python side no longer names the three ceilings the C# side mirrors")
-        pairs = {"CEILING_NOT_READ": "CeilingNotRead", "CEILING_POINTER": "CeilingPointer",
-                 "CEILING_CONTAINER": "CeilingContainer"}
+        self.assertEqual({"CEILING_NOT_READ", "CEILING_UNREADABLE", "CEILING_POINTER", "CEILING_CONTAINER"},
+                         set(sentences),
+                         "the Python side no longer names the four ceilings the C# side mirrors")
+        pairs = {"CEILING_NOT_READ": "CeilingNotRead", "CEILING_UNREADABLE": "CeilingUnreadable",
+                 "CEILING_POINTER": "CeilingPointer", "CEILING_CONTAINER": "CeilingContainer"}
+        # The integrity sentences are held apart from the verdict ceilings on purpose — a digest finding
+        # bounds a comparison, not a format — and they are compared here for the same reason the verdict
+        # sentences are: two wordings in circulation is how "verified" arrives by accident.
+        integrity = {}
+        for node in ast.parse(self.py_format).body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                name = node.targets[0].id
+                if name.startswith("INTEGRITY_CEILING_"):
+                    integrity[name] = ast.literal_eval(node.value)
+        self.assertEqual({"INTEGRITY_CEILING_NOT_REQUESTED", "INTEGRITY_CEILING_NOT_COMPUTED",
+                          "INTEGRITY_CEILING_NOT_A_PAYLOAD", "INTEGRITY_CEILING_HASHED"}, set(integrity),
+                         "the integrity ceilings are no longer four named constants on the Python side")
+        integrity_pairs = {"INTEGRITY_CEILING_NOT_REQUESTED": "CeilingIntegrityNotRequested",
+                           "INTEGRITY_CEILING_NOT_COMPUTED": "CeilingIntegrityNotComputed",
+                           "INTEGRITY_CEILING_NOT_A_PAYLOAD": "CeilingIntegrityNotAPayload",
+                           "INTEGRITY_CEILING_HASHED": "CeilingIntegrityMatched"}
+        for py_name, cs_name in integrity_pairs.items():
+            found = re.findall(r"public const string " + cs_name + r"\s*=\s*(.*?);\s*$", self.container,
+                               re.S | re.M)
+            self.assertEqual(1, len(found),
+                             f"{cs_name} must be declared exactly once in PupContainer.cs: the integrity "
+                             "sentences are printed by the app and written by the analyst, and two wordings "
+                             "in circulation is how \"verified\" arrives by accident")
+            pieces = re.findall(r'"([^"]*)"', found[0])
+            self.assertEqual(integrity[py_name], "".join(pieces),
+                             f"{cs_name} and {py_name} have drifted apart")
         for py_name, cs_name in pairs.items():
-            declarations = re.findall(r"public const string " + cs_name + r"\s*=\s*(.*?);", self.container, re.S)
+            # Anchored on the semicolon that ends the *statement*, not the first one in the text: three of
+            # these sentences contain a `;` inside the string, and a lazy `(.*?);` stops there and returns a
+            # fragment with no closing quote — which reads as "the constant is missing" rather than as the
+            # half-line it is.
+            declarations = re.findall(r"public const string " + cs_name + r"\s*=\s*(.*?);\s*$", self.container,
+                                      re.S | re.M)
             self.assertEqual(1, len(declarations),
                              f"{cs_name} must be declared exactly once in PupContainer.cs, found "
                              f"{len(declarations)}: a second copy is a second sentence in waiting")
+            # Concatenated, not joined: where C# breaks a long sentence across two literals it keeps the
+            # space at the end of the first one, so inserting a separator would invent a second space.
             cs_value = "".join(re.findall(r'"([^"]*)"', declarations[0]))
             self.assertEqual(sentences[py_name], cs_value,
                              f"{cs_name} and {py_name} have drifted apart; one of the two readers is now "
                              "warning about something the other does not")
         # And the map that decides which sentence a verdict gets must be the same on both sides.
-        self.assertEqual(7, len(re.findall(r"^ +[A-Z_]+: CEILING_", self.py_format, re.M)),
-                         "the Python verdict-to-ceiling map no longer covers all seven verdicts")
+        self.assertEqual(8, len(re.findall(r"^ +[A-Z_]+: CEILING_", self.py_format, re.M)),
+                         "the Python verdict-to-ceiling map no longer covers all eight verdicts")
         # Counted by *which* sentence each branch attaches, not by how many attachments exist: the first
         # draft of this line counted `"NotProven = Ceiling"` and stayed green through the very regression it
         # claimed to catch, because the pointer branch's ceiling is also a `Ceiling…` constant. An assertion
         # that passes under the mutation it names is worse than no assertion.
-        self.assertEqual(2, self.container.count("NotProven = CeilingNotRead"),
-                         "only the exception path carries the no-file ceiling again: that is the `d33fff4` "
-                         "regression, and the hosted run found it before this gate did")
+        self.assertEqual(1, self.container.count("NotProven = CeilingNotRead"),
+                         "the no-file ceiling is attached somewhere other than the branch that decides a "
+                         "path is missing: the `d33fff4` regression was the reverse of this, and both directions "
+                         "leave a report bounded by the wrong sentence")
+        self.assertEqual(2, self.container.count("NotProven = CeilingUnreadable"),
+                         "only one of the two refusal branches carries the not-read-here ceiling; the other "
+                         "silently reverts to saying the file is missing, which is a different finding")
 
     def test_every_absent_branch_bounds_itself_as_nothing_was_read(self):
         """The one defect the platform caught, written as a rule instead of a fix.
@@ -1468,10 +1551,11 @@ class PupContainerGateTests(unittest.TestCase):
         self.assertIn("NotProven = CeilingNotRead", body,
                       "the absent-because-no-file branch carries the container ceiling: it states that a "
                       "container was examined when nothing was opened")
-        # Both Absent sentences must be the same string, which is what makes them one finding.
-        self.assertEqual(2, self.container.count("NotProven = CeilingNotRead"),
-                         "the two Absent branches no longer share one sentence, so a report reads as two "
-                         "different findings about the same absence")
+        # The two not-read branches now carry two different sentences, because they are two findings. What
+        # may not come back is the third option: either branch inheriting the *container* ceiling, which is
+        # a sentence about bytes that were examined.
+        self.assertNotIn("CeilingContainer", body,
+                         "the missing-path branch is bounded by a sentence about containers again")
 
         # Scope is a property of a class, not of a file, and this is the line that pays for learning it: the
         # report's default ceiling names `PupContainer.CeilingContainer` explicitly because `PupContainerReport`
@@ -1487,6 +1571,201 @@ class PupContainerGateTests(unittest.TestCase):
                          "the default must qualify its owner class: `CeilingContainer` is declared on "
                          "`PupContainer`, below this record, and the unqualified copy is the `CS0103` that "
                          "`cfd229f67` printed four times on the head whose whole job was to fix a sentence")
+
+
+class BootDependencyMapTests(unittest.TestCase):
+    """The per-component dependency map, gated as data.
+
+    The document exists to make one specific error expensive: answering one of eight attributes and letting
+    a reader infer the other seven. A prose table cannot be held to that, so the table is generated from a
+    table in `tools/boot_dependencies.py` and every rule below is a check on the generated JSON. The point
+    is not a tidy file: rows 3 and 6 are closed by policy, and a gate is what keeps a future campaign from
+    quietly re-opening them by editing a sentence.
+    """
+
+    REPO = Path(__file__).resolve().parents[1]
+    MAP = REPO / "docs" / "architecture" / "PS5_BOOT_DEPENDENCIES.json"
+    DOC = REPO / "docs" / "architecture" / "PS5_BOOT_DEPENDENCIES.md"
+    TOOL = REPO / "tools" / "boot_dependencies.py"
+    MATRIX = REPO / "docs" / "architecture" / "COMPATIBILITY_READINESS.json"
+    CHAIN = REPO / "docs" / "playstation" / "BOOT_FEASIBILITY.md"
+
+    @classmethod
+    def setUpClass(cls):
+        for path in (cls.MAP, cls.DOC, cls.TOOL, cls.MATRIX, cls.CHAIN):
+            if not path.exists():
+                raise unittest.SkipTest(f"{path.relative_to(cls.REPO)} is not in the checkout")
+        cls.doc = json.loads(cls.MAP.read_text(encoding="utf-8"))
+        cls.tool = cls.TOOL.read_text(encoding="utf-8")
+        cls.matrix = json.loads(cls.MATRIX.read_text(encoding="utf-8"))
+
+    def _states(self):
+        for component in self.doc["components"]:
+            for name, attribute in component["attributes"].items():
+                yield component, name, attribute
+
+    def test_the_document_is_the_tools_own_output(self):
+        """A generated file that nobody regenerates is a second source of truth, and it always loses.
+
+        `--check` re-renders from the table and compares text, so an edit to the Markdown alone — the
+        tempting kind, five minutes before a report — fails here and on the same rule in CI.
+        """
+        result = subprocess.run([sys.executable, str(self.TOOL), "--check"], cwd=self.REPO,
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(0, result.returncode,
+                         "the committed map is not what the tool writes: " + (result.stdout + result.stderr)[-400:])
+
+    def test_every_row_carries_all_eight_attributes_with_a_state_and_a_note(self):
+        attributes = tuple(self.doc["attributes"])
+        self.assertEqual(8, len(attributes), "the campaign asked for eight attributes; the count is the spec")
+        vocabulary = {key: set(value) for key, value in self.doc["vocabulary"].items()}
+        self.assertEqual(set(vocabulary), set(attributes), "an attribute has no vocabulary, or has an extra one")
+        for component, name, attribute in self._states():
+            with self.subTest(row=component["id"], attribute=name):
+                self.assertEqual({"state", "note", "evidence"}, set(attribute),
+                                 "an attribute grew a field no rule reads")
+                self.assertIn(attribute["state"], vocabulary[name],
+                              f"{component['id']}.{name} uses a state the vocabulary does not allow")
+                self.assertTrue(attribute["note"].strip(), f"{component['id']}.{name} has a state and no reason")
+        for component in self.doc["components"]:
+            with self.subTest(component["id"]):
+                # Compared as sets: the JSON is written with sorted keys, so the *file's* order is
+                # alphabetical and only the document's `attributes` list carries the order the campaign
+                # asked for. Requiring the rendered order would pin the encoder, not the data.
+                self.assertEqual(set(attributes), set(component["attributes"]),
+                                 "a row dropped an attribute or invented one")
+
+    def test_every_cited_evidence_path_exists(self):
+        """A citation that rots is worse than none, because it still reads like a source.
+
+        The paths are checked here as well as in the generator so the rule survives someone running only the
+        test suite: the generator's `--check` is a rendering comparison, and this is the one that notices a
+        file that moved.
+        """
+        missing = []
+        for component, name, attribute in self._states():
+            for path in attribute["evidence"]:
+                if not (self.REPO / path).exists():
+                    missing.append(f"{component['id']}.{name}: {path}")
+        self.assertEqual([], missing, "evidence paths in the map no longer resolve")
+
+    def test_a_link_that_is_not_public_may_not_be_marked_implemented(self):
+        """The exact drift this document exists to block, written as an implication.
+
+        `publicly_established: not-established` next to `implemented_in_pc5: partial` is the sentence "we
+        built something against our own guess". Where a row is genuinely in that shape — PC5 boots *its own*
+        platform initialisation, which the console's does not resemble — the row says so in the note, and the
+        rule allows only `none` for the two attributes that describe the console's behaviour.
+        """
+        offenders = []
+        for component in self.doc["components"]:
+            attributes = component["attributes"]
+            if (attributes["publicly_established"]["state"] == "not-established"
+                    and attributes["implemented_in_pc5"]["state"] != "none"):
+                offenders.append(component["id"])
+        self.assertEqual([], offenders,
+                         "rows claiming implementation against an unpublished contract: " + ", ".join(offenders))
+
+    def test_a_row_needing_silicon_and_a_secret_is_not_lawfully_reproducible(self):
+        """The policy row, enforced structurally.
+
+        The condition is deliberately the conjunction: needing console hardware alone does not make a
+        sub-investigation unlawful (reading a host's storage is legal and useful), and needing a secret alone
+        does not either (the *pointer* to the secret is public). A row that needs both, and still says
+        `lawfully_reproducible: yes`, has quietly changed what it means to reproduce something.
+        """
+        for component in self.doc["components"]:
+            attributes = component["attributes"]
+            both = (attributes["needs_hardware"]["state"] == "yes"
+                     and attributes["needs_proprietary"]["state"] == "yes")
+            with self.subTest(component["id"]):
+                if both:
+                    self.assertNotEqual("yes", attributes["lawfully_reproducible"]["state"],
+                                        "lawful reproduction of this row would mean obtaining the console's "
+                                        "secret, which the project rules out regardless of capability")
+
+    def test_the_capability_rows_name_what_is_unknown_as_unknown(self):
+        """Four rows carry a capability model; each one has to admit the half it cannot see.
+
+        The check is a substring test on purpose. A capability model for a kernel nobody has read is only
+        honest while it says so, and "unknown" is the word a reader carries away. Replacing it with a
+        confident number is exactly the edit this assertion is written to make fail.
+        """
+        self.assertEqual(list(self.doc["capability_rows"]),
+                         [c["id"] for c in self.doc["components"] if "capability" in c],
+                         "a row grew or lost its capability block without the document saying so")
+        declared = re.search(r"UNKNOWN_MARKERS = \(([^)]*)\)", self.tool, re.S)
+        self.assertIsNotNone(declared, "the unknown-vocabulary could not be read from the tool; a gate that "
+                                       "cannot find its list is a gate that passes")
+        markers = tuple(word.lower() for word in re.findall(r'"([^"]+)"', declared.group(1)))
+        self.assertGreaterEqual(len(markers), 3, "the unknown-vocabulary is too short to mean anything")
+        for component in self.doc["components"]:
+            if "capability" not in component:
+                continue
+            with self.subTest(component["id"]):
+                for key in self.doc["capability_keys"]:
+                    self.assertTrue(component["capability"][key].strip(), f"empty {key}")
+                if component["attributes"]["publicly_established"]["state"] != "established":
+                    required = component["capability"]["required_by_the_genuine_system"].lower()
+                    self.assertTrue(any(marker in required for marker in markers),
+                                    f"{component['id']} states a requirement for software nobody has read, "
+                                    "without saying that the requirement is not public")
+
+    def test_the_chain_covers_every_step_the_feasibility_document_numbers(self):
+        """The two documents describe one chain, and this is the only thing keeping them one chain.
+
+        The step numbers are read out of the prose table's first column, so a renumbering there has to be
+        followed here or the gate says so. The reverse direction — a map row invented without a chain step —
+        cannot happen: `chain_step` is required and must land inside the prose table's range.
+        """
+        text = self.CHAIN.read_text(encoding="utf-8")
+        section = text.split("## 1. The dependency chain", 1)[1].split("## 2.", 1)[0]
+        steps = {int(row) for row in re.findall(r"^\|\s*(\d+)\s*\|", section, re.M)}
+        self.assertGreaterEqual(len(steps), 8, "the prose chain shrank; the map and the chain are not one thing")
+        mapped = {component["chain_step"] for component in self.doc["components"]}
+        self.assertEqual(steps, mapped,
+                         f"the map and the chain disagree: only in the map {sorted(mapped - steps)}, "
+                         f"only in the chain {sorted(steps - mapped)}")
+
+    def test_the_level_is_mirrored_and_not_owned(self):
+        """The ceiling has exactly one owner, and it is not this file."""
+        self.assertEqual(self.matrix["level"], self.doc["level"],
+                         "the dependency map carries a progress level of its own, which is a second ceiling "
+                         "for someone to pick the flattering one of")
+
+    def test_the_document_refuses_to_become_a_score(self):
+        """No aggregates, at any depth, under any name.
+
+        The campaign's rule is ten separate measurements and never one percentage. A `totals` field would be
+        convenient, and convenience is how an average creeps in: 1 of 12 links "implemented" reads as 8%
+        towards booting a console, which is a number with no meaning attached to it.
+        """
+        banned = {"totals", "total", "score", "percent", "percentage", "progress", "completion", "summary"}
+
+        def walk(node, path=""):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    self.assertNotIn(key.lower(), banned, f"{path}{key} is an aggregate; this file may not have one")
+                    walk(value, f"{path}{key}.")
+            elif isinstance(node, list):
+                for index, value in enumerate(node):
+                    walk(value, f"{path}{index}.")
+
+        walk(self.doc)
+
+    def test_the_rendered_table_has_one_row_per_component(self):
+        """The Markdown is a rendering, so its row count is a fact about the generator, not prose to trust."""
+        lines = self.DOC.read_text(encoding="utf-8").splitlines()
+        matrix = lines.index(next(line for line in lines if line.startswith("| Link |")))
+        rows = 0
+        for line in lines[matrix + 2:]:
+            if not line.startswith("|"):
+                break
+            rows += 1
+            self.assertEqual(len(line.split("|")) - 2, 1 + len(self.doc["attributes"]),
+                             "a table row lost a column, which in Markdown means a cell silently moved left")
+        self.assertEqual(len(self.doc["components"]), rows,
+                         f"the rendered table has {rows} rows for {len(self.doc['components'])} components")
 
 
 class CompatibilityReadinessGateTests(unittest.TestCase):

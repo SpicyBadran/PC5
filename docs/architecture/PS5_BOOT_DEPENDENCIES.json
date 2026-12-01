@@ -1,0 +1,747 @@
+{
+  "attributes": [
+    "publicly_established",
+    "implemented_in_pc5",
+    "missing",
+    "needs_hardware",
+    "needs_proprietary",
+    "lawfully_reproducible",
+    "synthetic_testable",
+    "needs_future_real_hardware_evidence"
+  ],
+  "capability_keys": [
+    "observed_here",
+    "required_by_the_genuine_system",
+    "gap",
+    "forbidden_inference"
+  ],
+  "capability_rows": [
+    "cpu",
+    "memory",
+    "gpu",
+    "storage"
+  ],
+  "components": [
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "tools/pup_format.py",
+            "app/src/PC5.Core/Firmware/PupContainer.cs"
+          ],
+          "note": "a bounded, read-only analyst and the same reader inside the app, both refusing to claim more than the header and table",
+          "state": "implemented"
+        },
+        "lawfully_reproducible": {
+          "evidence": [
+            "tools/mkpup.py",
+            "tools/pup_fixture.py"
+          ],
+          "note": "synthetic containers are written from the published layouts and are the only input either reader has ever been shown",
+          "state": "yes"
+        },
+        "missing": {
+          "evidence": [
+            "PS5UPDATE.PUP"
+          ],
+          "note": "a payload to read: the repository holds a 135-byte Git LFS pointer, not the 1.4 GB object",
+          "state": "named"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "a real package on any host would settle it; no console needed",
+          "state": "no"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "parsing a header needs no device",
+          "state": "no"
+        },
+        "needs_proprietary": {
+          "evidence": [
+            "docs/research/PUP_FORMAT_FINDINGS.md"
+          ],
+          "note": "the two disputed layouts are public descriptions; nothing here needs a secret",
+          "state": "no"
+        },
+        "publicly_established": {
+          "evidence": [
+            "docs/research/PUP_FORMAT_FINDINGS.md",
+            "tools/pup_format.py"
+          ],
+          "note": "the magic at 0x00 and a file table at 0x30 are documented; the record layout is disputed between two community layouts",
+          "state": "partial"
+        },
+        "synthetic_testable": {
+          "evidence": [
+            "tests/test_pup_format.py",
+            "app/tests/PC5.Core.Tests/PupContainerTests.cs"
+          ],
+          "note": "21 fixture cases, three of them cross-checked between the two grammars' own readers, plus the integrity states",
+          "state": "yes"
+        }
+      },
+      "chain_step": 1,
+      "id": "container",
+      "requirement": "the system software's outer container understood"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "docs/evidence/2026-12-01-pup-identity/record.json",
+            "tools/pup_identity.py"
+          ],
+          "note": "the pointer is identified, its declared object id and size are recorded, and the store's response to a batch request is filed as an attestation",
+          "state": "partial"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "an owner with a lawful copy can hash and mount it on their own machine; nothing about that is reproducible from this checkout",
+          "state": "yes-with-owner-inputs"
+        },
+        "missing": {
+          "evidence": [
+            "docs/evidence/2026-12-01-pup-identity/record.json"
+          ],
+          "note": "authorised retrieval: the blob origin refused this sandbox, and the payload has never been read here",
+          "state": "named"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "a host with the file is enough",
+          "state": "no"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "the obstacle is authorisation, not silicon",
+          "state": "no"
+        },
+        "needs_proprietary": {
+          "evidence": [
+            "docs/PS5_SYSTEM_SOFTWARE_TARGET.md"
+          ],
+          "note": "decryption needs keys PC5 does not have and will not derive",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [
+            "docs/research/PS5_FIRMWARE_AND_PUP.md"
+          ],
+          "note": "Sony publishes update packages and their digests; what is inside them is encrypted per version",
+          "state": "partial"
+        },
+        "synthetic_testable": {
+          "evidence": [
+            "tests/test_pup_format.py"
+          ],
+          "note": "the *refusals* are testable \u2014 pointer-only, unreadable, digest mismatch \u2014 and are; the payload is not",
+          "state": "partial"
+        }
+      },
+      "chain_step": 2,
+      "id": "payload_access",
+      "requirement": "a verified, authorised way to obtain the inner components"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "docs/PS5_SYSTEM_SOFTWARE_TARGET.md"
+          ],
+          "note": "PC5 has no authentication stack and refuses the whole class of work",
+          "state": "none"
+        },
+        "lawfully_reproducible": {
+          "evidence": [
+            "docs/PS5_SYSTEM_SOFTWARE_TARGET.md"
+          ],
+          "note": "reproduction would mean circumventing an access control, which the project rules out regardless of capability",
+          "state": "no"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "the specification is not public, so the gap cannot be written as a to-do list",
+          "state": "unnameable"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "console hardware, or a public specification",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "fuses and a Sony-specific security processor",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "the anchor is the secret",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [
+            "docs/playstation/BOOT_FEASIBILITY.md"
+          ],
+          "note": "the existence of the anchor is documented; its behaviour is not",
+          "state": "not-established"
+        },
+        "synthetic_testable": {
+          "evidence": [],
+          "note": "there is no observable behaviour here to model; a synthetic anchor would be a prop that always agrees",
+          "state": "no"
+        }
+      },
+      "chain_step": 3,
+      "id": "trust_anchor",
+      "requirement": "a trust anchor equivalent to the console's security processor"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "boot/uefi/README.md",
+            "app/src/PC5.Core/Storage/Iso9660ElTorito.cs"
+          ],
+          "note": "PC5 boots *its own* guests under UEFI with a hand-built ISO and an OVMF firmware it did not write",
+          "state": "partial"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "a generic x86-64 UEFI platform is reproducible and is what PC5 already drives; the console's is not public",
+          "state": "unknown"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "the console's own initialisation contract; PC5's chain cannot be extended towards it without that",
+          "state": "unnameable"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "the genuine chain has never been observed from here",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "the SoC's boot strap",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "the initialization code the boot ROM loads",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [
+            "docs/playstation/BOOT_FEASIBILITY.md"
+          ],
+          "note": "a generic x86-64 UEFI, ACPI and SMBIOS contract is public and PC5 drives it; the console's own boot strap, memory map and device tree are undocumented, and it is the second half that the chain needs",
+          "state": "partial"
+        },
+        "synthetic_testable": {
+          "evidence": [
+            "docs/evidence/real-guest"
+          ],
+          "note": "the platform PC5 does have is testable and is: OVMF boots, the loader resolves, a guest reports back",
+          "state": "partial"
+        }
+      },
+      "chain_step": 4,
+      "id": "platform_init",
+      "requirement": "platform initialisation matching the console's expectations"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "tools/app_evidence.py",
+            "app/src/PC5.Core/Execution/EmulatorGuestBackend.cs"
+          ],
+          "note": "PC5 selects an x86-64 target and asks the host CPU for the flags the *guest it builds* needs; it does not model the console's cores",
+          "state": "partial"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "a CPUID comparison against a published Zen 2 feature list is reproducible and needs no secret",
+          "state": "yes"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "the kernel's own CPUID and feature expectations, which are inside the encrypted payload",
+          "state": "named"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "running the genuine kernel is the only evidence that its expectations are met",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "an x86-64 host can execute the family; what it cannot do is satisfy an unknown platform contract",
+          "state": "no"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "whether the kernel reads console-specific MSRs or a Sony device is not establishable without the payload",
+          "state": "unknown"
+        },
+        "publicly_established": {
+          "evidence": [
+            "docs/research/PS5_FIRMWARE_AND_PUP.md"
+          ],
+          "note": "the console's cores are Zen 2, so the instruction-set family is shared with a PC; the kernel's platform expectations are not public",
+          "state": "partial"
+        },
+        "synthetic_testable": {
+          "evidence": [],
+          "note": "a fixture kernel that requires an absent flag and one that does not, told apart by the same code path",
+          "state": "yes"
+        }
+      },
+      "capability": {
+        "forbidden_inference": "same family does not mean same platform: 'x86-64, therefore compatible' is the sentence this row exists to prevent",
+        "gap": "the shared instruction-set family is a necessary condition and PC5 has no way to test the sufficient ones",
+        "observed_here": "the host reports the x86-64 long mode and the flags PC5's own guest needs",
+        "required_by_the_genuine_system": "unknown: the kernel's CPU requirements are inside an encrypted payload PC5 has not read, so no specific flag set may be named as required"
+      },
+      "chain_step": 5,
+      "id": "cpu",
+      "requirement": "CPU compatibility for the kernel the package carries"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "docs/architecture/PS5_PLATFORM_CONTRACT.md"
+          ],
+          "note": "PC5 sizes and reserves memory for its own guests and reports the host's capacity; there is no console memory map to target",
+          "state": "partial"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "measuring a host's capacity and comparing it to a published figure is reproducible; inventing a console map is not",
+          "state": "yes-with-owner-inputs"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "the layout the genuine kernel expects, which is a property of the payload, not of the host",
+          "state": "named"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "the map is only observable from a running system",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "the unified GDDR6 pool and its controller are not separable from the SoC",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "the memory map as the boot code programs it",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [
+            "docs/architecture/PS5_PLATFORM_CONTRACT.md"
+          ],
+          "note": "the console ships 16 GB of GDDR6 in marketing material; its address map as the kernel sees it is not published",
+          "state": "partial"
+        },
+        "synthetic_testable": {
+          "evidence": [],
+          "note": "a guest that asks for more than it is given and one that fits, told apart by the same reservation path",
+          "state": "yes"
+        }
+      },
+      "capability": {
+        "forbidden_inference": "16 GB on the console and 16 GB on the host is not a memory contract; capacity says nothing about where the kernel expects to find itself",
+        "gap": "a size comparison is possible, a layout comparison is not",
+        "observed_here": "host capacity, and the reservation PC5 makes for a guest it launches",
+        "required_by_the_genuine_system": "not public: the address map the boot code programs is inside the payload and has never been read here"
+      },
+      "chain_step": 5,
+      "id": "memory",
+      "requirement": "a memory map and address-space contract the kernel accepts"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "app/src/PC5.App/Platform/WindowsHostProbe.cs"
+          ],
+          "note": "PC5 has no GPU backend at all, and says so in its capability report rather than offering a software fallback",
+          "state": "none"
+        },
+        "lawfully_reproducible": {
+          "evidence": [
+            "docs/PS5_SYSTEM_SOFTWARE_TARGET.md"
+          ],
+          "note": "reproducing the command path is the kind of reverse-engineering of a protected interface this project rules out",
+          "state": "no"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "a decoded command stream, a firmware interface, and a driver contract; all three are unpublished for the console",
+          "state": "named"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "no claim about graphics can be made before this",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "the GPU's own firmware and MMIO interface",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "the driver interface the shell uses",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [
+            "docs/research/VIRTUALIZATION_BACKENDS.md"
+          ],
+          "note": "the architecture family and its shader/feature generation are public; the console's firmware interface and command submission path are not",
+          "state": "partial"
+        },
+        "synthetic_testable": {
+          "evidence": [
+            "tests/test_pc5_app_structure.py"
+          ],
+          "note": "the *capability report* is testable: it must say no GPU, and must not say DirectX 12 means RDNA 2",
+          "state": "partial"
+        }
+      },
+      "capability": {
+        "forbidden_inference": "DirectX 12 on the host is not RDNA 2 for the guest; a feature level is a contract with Windows, not with a console GPU's firmware",
+        "gap": "PC5 implements nothing here, so the comparison is between an absence and an unknown",
+        "observed_here": "the host's DirectX 12 feature level and the absence of any RDNA 2 modelling",
+        "required_by_the_genuine_system": "undocumented: the command submission path is not public, so no feature level can be recorded as satisfying it"
+      },
+      "chain_step": 6,
+      "id": "gpu",
+      "requirement": "graphics: an RDNA 2 command path with the console's firmware interface"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "app/src/PC5.Core/Storage/Iso9660ElTorito.cs",
+            "tools/iso_manifest.py"
+          ],
+          "note": "an ISO 9660 / El Torito writer, an independent reader, a walk with 65 cases, and an intake that refuses what it cannot verify",
+          "state": "implemented"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "a read-only inventory of what Windows reports about a device is reproducible and destroys nothing",
+          "state": "yes"
+        },
+        "missing": {
+          "evidence": [
+            "docs/UPDATE_SYSTEM.md"
+          ],
+          "note": "the console's filesystem image and its decompression contract; a PUP is not a bootable ISO and PC5 does not treat it as one",
+          "state": "named"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "only a genuine volume can show whether the decompression path is on the critical route",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "the decompression path is in the controller",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "whether the kernel talks to the controller through a standard NVMe queue or a custom one cannot be established from public material",
+          "state": "unknown"
+        },
+        "publicly_established": {
+          "evidence": [
+            "docs/playstation/BOOT_FEASIBILITY.md"
+          ],
+          "note": "a custom NVMe controller with a hardware decompression path is publicly described; its command interface to the kernel is not",
+          "state": "partial"
+        },
+        "synthetic_testable": {
+          "evidence": [
+            "tools/iso_manifest.py"
+          ],
+          "note": "images written here are read back here and by an independent parser; the refusal paths have fixtures",
+          "state": "yes"
+        }
+      },
+      "capability": {
+        "forbidden_inference": "Windows seeing a volume is not the console reading it, and a formatted ISO is not a system image",
+        "gap": "PC5's formats are exercised; the console's are enumerated and untested",
+        "observed_here": "what Windows reports about the devices attached, read without writing",
+        "required_by_the_genuine_system": "not public: the package's own filesystem has never been read from this side of the encryption"
+      },
+      "chain_step": 7,
+      "id": "storage",
+      "requirement": "the storage the system software is installed on and how it is read"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [],
+          "note": "PC5 has no audio path and has never claimed one",
+          "state": "none"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "reproduction is the prohibited direction",
+          "state": "no"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "no public interface to write against",
+          "state": "unnameable"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "any claim here needs the device",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "the DSP",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "its programming interface",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [],
+          "note": "the device is named publicly; its interface is not",
+          "state": "not-established"
+        },
+        "synthetic_testable": {
+          "evidence": [],
+          "note": "nothing to model that would not be a prop",
+          "state": "no"
+        }
+      },
+      "chain_step": 8,
+      "id": "audio",
+      "requirement": "audio through the Tempest DSP"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "evidence/usb-descriptor-remediation-v1/pristine/pc5ctl.py"
+          ],
+          "note": "descriptor-level reading of a device, and the refusals that keep that reading from becoming a claim about the console",
+          "state": "partial"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "a standard USB class driver is reproducible; the console's contract is not public enough to say",
+          "state": "unknown"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "the pairing and authentication contract, which is the part the shell actually depends on",
+          "state": "named"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "pairing cannot be observed without a peer",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "the console's wireless module",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "pairing keys and their exchange",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [
+            "evidence/usb-descriptor-remediation-v2"
+          ],
+          "note": "USB descriptor identity work exists in this repository's own evidence set; the console's pairing contract is not public",
+          "state": "partial"
+        },
+        "synthetic_testable": {
+          "evidence": [],
+          "note": "descriptor parsing and its failure modes are fixture-testable today",
+          "state": "partial"
+        }
+      },
+      "chain_step": 9,
+      "id": "input_wireless",
+      "requirement": "controller, Bluetooth and wireless pairing"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "app/src/PC5.App/App.xaml.cs"
+          ],
+          "note": "the application layer PC5 has is a launcher, a capability report and an evidence writer; none of them is a shell",
+          "state": "none"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "it is the part that is not ours to build",
+          "state": "no"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "every dependency above it is unmet, so this row cannot be decomposed yet",
+          "state": "unnameable"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "nothing short of running it",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "it sits on the whole chain",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "the services and their authorisation",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [],
+          "note": "the service contracts are undocumented",
+          "state": "not-established"
+        },
+        "synthetic_testable": {
+          "evidence": [],
+          "note": "a mock shell would be a screen, not evidence",
+          "state": "no"
+        }
+      },
+      "chain_step": 10,
+      "id": "services_shell",
+      "requirement": "system services and the user-facing shell"
+    },
+    {
+      "attributes": {
+        "implemented_in_pc5": {
+          "evidence": [
+            "docs/evidence/real-guest"
+          ],
+          "note": "the only guest PC5 has ever executed is a Linux guest it built itself, and the evidence bundle says so in its own words",
+          "state": "none"
+        },
+        "lawfully_reproducible": {
+          "evidence": [],
+          "note": "this is the row the objective names and the one nothing here reaches",
+          "state": "no"
+        },
+        "missing": {
+          "evidence": [],
+          "note": "every row above",
+          "state": "unnameable"
+        },
+        "needs_future_real_hardware_evidence": {
+          "evidence": [],
+          "note": "the objective's own definition of done",
+          "state": "yes"
+        },
+        "needs_hardware": {
+          "evidence": [],
+          "note": "the whole platform",
+          "state": "yes"
+        },
+        "needs_proprietary": {
+          "evidence": [],
+          "note": "the whole operating system",
+          "state": "yes"
+        },
+        "publicly_established": {
+          "evidence": [],
+          "note": "the title formats and their guards are not public",
+          "state": "not-established"
+        },
+        "synthetic_testable": {
+          "evidence": [],
+          "note": "a synthetic game would be a demo, and a demo is not a milestone",
+          "state": "no"
+        }
+      },
+      "chain_step": 11,
+      "id": "game_execution",
+      "requirement": "a game running on the genuine system software"
+    }
+  ],
+  "cross_reference": {
+    "feasibility_chain": "docs/playstation/BOOT_FEASIBILITY.md",
+    "pup_pipeline": "docs/engineering/PUP_INSPECTION_PIPELINE.md",
+    "readiness_matrix": "docs/architecture/COMPATIBILITY_READINESS.json"
+  },
+  "generated": "2026-12-01",
+  "level": "application-builds (E1)",
+  "not_a_goal_this_file_serves": "this map is not a plan with a finish line. Row 3 and row 6 are closed for the project by policy, not by difficulty, and the file would stay the same length if PC5 shipped every test in it.",
+  "purpose": "one row per link in the PS5 boot chain, eight attributes per row, so that no reader can convert 'this part is understood' into 'that part works' by skipping an attribute they were never shown",
+  "rules_enforced_by_tests": [
+    "every row carries all eight attributes, each with a state from the vocabulary and a non-empty note",
+    "an evidence path must exist in the repository, so a citation cannot decay into a rumor",
+    "a row whose required input is not public may not be marked implemented_in_pc5 anything but none when publicly_established is not-established",
+    "a row that needs both console hardware and a proprietary input may never be marked lawfully_reproducible: yes \u2014 with only one of the two, a sub-investigation can still be lawful, and the note has to say which part",
+    "the four capability rows must name what is unknown as unknown, in words",
+    "this file has no totals, no score and no percentage, and a test refuses one"
+  ],
+  "schema": "pc5.ps5-boot-dependencies/1",
+  "vocabulary": {
+    "implemented_in_pc5": [
+      "implemented",
+      "partial",
+      "none"
+    ],
+    "lawfully_reproducible": [
+      "yes",
+      "yes-with-owner-inputs",
+      "no",
+      "unknown"
+    ],
+    "missing": [
+      "named",
+      "unnameable"
+    ],
+    "needs_future_real_hardware_evidence": [
+      "yes",
+      "no"
+    ],
+    "needs_hardware": [
+      "yes",
+      "no"
+    ],
+    "needs_proprietary": [
+      "yes",
+      "no",
+      "unknown"
+    ],
+    "publicly_established": [
+      "established",
+      "partial",
+      "not-established"
+    ],
+    "synthetic_testable": [
+      "yes",
+      "partial",
+      "no"
+    ]
+  },
+  "why_it_exists": "Campaign 30 asked for a documented dependency map with eight named attributes per component and a machine-readable matrix. The prose chain in docs/playstation/BOOT_FEASIBILITY.md answers 'what has to happen, in order'; this file answers, per component, what is public, what exists here, what is missing, what is hardware-bound, what is secret, what may lawfully be reproduced, what can be tested with fixtures, and what needs real hardware."
+}

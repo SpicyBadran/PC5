@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import base64
 import gzip
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -53,7 +54,39 @@ VERDICT_TO_ENUM = {
     pup_format.TABLE_OPAQUE: "TableOpaque",
     pup_format.TABLE_UNREADABLE: "TableUnreadable",
     pup_format.TRUNCATED: "Truncated",
+    pup_format.UNREADABLE: "Unreadable",
 }
+
+#: The five integrity states and the C# enum member naming the same decision, for the same reason: the
+#: generator refuses to emit a state with no counterpart rather than dropping the comparison silently.
+#: The names map to themselves in PascalCase, which `PupCrossLanguageTests` re-derives as a second check.
+INTEGRITY_TO_ENUM = {
+    "not_requested": "NotRequested",
+    "not_computed": "NotComputed",
+    "not_a_payload": "NotAPayload",
+    "match": "Match",
+    "mismatch": "Mismatch",
+}
+
+#: A digest that is *not* this file's, for the one case whose whole point is a failed comparison. The value
+#: is a fixed constant and the file's true digest is derived from the writer's own bytes two lines later.
+MISMATCHED_OID = "sha256:" + ("0" * 64)
+
+#: Cases whose expected digest is deliberately the wrong one. Every other case is handed its own true
+#: digest, so `match` is earned by hashing rather than asserted, and the mismatch case is the only place
+#: the two readers have to agree that a comparison failed.
+MISMATCH_CASES = frozenset({"digest_mismatch_2013"})
+
+#: Cases the generator hands *no* expectation, so the state that reaches the C# side is the caller's own
+#: absence of a request rather than a comparison. Named explicitly because the alternative — a case whose
+#: expectation is missing by accident — would look identical in the generated table.
+UNREQUESTED_CASES = frozenset({"not_a_pup"})
+
+#: Per-case hash ceilings, for the one state that cannot be reached by a small file at the default bound:
+#: the refusal to hash is a property of the *caller's* limit, so the fixture carries the limit alongside the
+#: verdict and both readers are tested against the same bound. Without this row, `not_computed` would be a
+#: state the C# asserts about itself and the Python asserts about nothing.
+HASH_CEILINGS = {"ok_2026": 1024}
 
 
 def cases() -> list[tuple[str, bytes]]:
@@ -72,6 +105,9 @@ def cases() -> list[tuple[str, bytes]]:
          + b"\nsize 512\nextra\n"))
     add(("not_a_pup", b"NOPE" + bytes(2048)))
     add(("empty", b""))
+    # The integrity states are only a real cross-language contract if a *failed* comparison is in the set:
+    # a table where every row says "match" is a table that cannot disagree about the interesting case.
+    add(("digest_mismatch_2013", mkpup.build_2013([("PS5UPDATE1.PUP", b"PC5SYN" * 40)])))
 
     add(("ok_2013", mkpup.build_2013([("PS5UPDATE1.PUP", b"PC5SYN" * 40), ("PS5UPDATE2.PUP", b"AB" * 30)])))
     add(("trunc_2013_header_only", mkpup.build_2013([("PS5UPDATE1.PUP", b"PC5SYN" * 40)])[:0x10]))
@@ -133,8 +169,16 @@ def _slim(report: dict) -> dict:
             entries.append({"layout": layout, "index": entry["index"], "name": entry.get("name"),
                             "entry_id": entry.get("entry_id"), "offset_bytes": entry["offset_bytes"],
                             "size_bytes": size, "flags": entry.get("flags", 0)})
+    integrity = report.get("integrity") or {}
     return {
         "verdict": report["verdict"],
+        # The integrity trio is the record of *this* comparison: what the caller expected, what the bytes
+        # hashed to, and which of the five states that came to. A pointer case has no computed digest, and
+        # `null` there is the finding — the alternative is a generated C# file that invents a number.
+        "expected_oid_sha256": integrity.get("expected_sha256"),
+        "computed_sha256": integrity.get("computed_sha256"),
+        "integrity_state": integrity["state"],
+        "hash_ceiling_bytes": integrity.get("hash_ceiling_bytes"),
         "table_entropy": report.get("table_entropy"),
         "table_sample_bytes": report.get("table_sample_bytes"),
         "layouts_consistent": report.get("layouts_consistent", []),
@@ -161,10 +205,19 @@ def build() -> dict:
             # conflated, so the empty case is written like every other one.
             path = Path("/tmp") / f"pc5-fixture-{name}.PUP"
             path.write_bytes(blob)
+        if name in UNREQUESTED_CASES:
+            expected = None
+        elif name in MISMATCH_CASES:
+            expected = MISMATCHED_OID
+        else:
+            expected = "sha256:" + hashlib.sha256(blob).hexdigest()
         try:
-            slim = _slim(pup_format.inspect(str(path)))
+            slim = _slim(pup_format.inspect(str(path), expect_oid=expected,
+                                            max_hash_bytes=HASH_CEILINGS.get(name, pup_format.MAX_HASH_BYTES)))
         finally:
             path.unlink(missing_ok=True)
+        if slim["integrity_state"] not in INTEGRITY_TO_ENUM:
+            raise SystemExit(f"{name}: integrity state {slim['integrity_state']!r} has no C# counterpart")
         if slim["verdict"] not in VERDICT_TO_ENUM:
             raise SystemExit(f"{name}: verdict {slim['verdict']!r} has no C# counterpart; the mapping "
                              "would silently drop it")
@@ -244,7 +297,11 @@ public static class PupCrossLanguageFixture
         string[] LayoutsConsistent,
         string? DeclaredSha256,
         long? DeclaredPayloadBytes,
-        PupTableEntry[] Entries);
+        PupTableEntry[] Entries,
+        long? HashCeilingBytes,
+        string? ExpectedOidSha256,
+        string? ComputedSha256,
+        PupIntegrityState IntegrityState);
 
     public static readonly Case[] Cases =
     {{
@@ -302,7 +359,11 @@ def csharp_source(payload: dict) -> str:
             f"            {layouts},\n"
             f"            {_cs_string(case['declared_sha256'])},\n"
             f"            {_cs_int(case['declared_payload_bytes'])},\n"
-            f"            {array}),")
+            f"            {array},\n"
+            f"            {_cs_int(case['hash_ceiling_bytes'])},\n"
+            f"            {_cs_string(case['expected_oid_sha256'])},\n"
+            f"            {_cs_string(case['computed_sha256'])},\n"
+            f"            PupIntegrityState.{INTEGRITY_TO_ENUM[case['integrity_state']]}),")
     return HEADER.format(generator=payload["generator"], cases="\n".join(rows))
 
 

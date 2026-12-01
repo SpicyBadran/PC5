@@ -80,6 +80,11 @@ PLAUSIBLE_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,31}$")
 #: The six verdicts about the *file*. Each is a statement about bytes PC5 read; none is a statement
 #: about what the payload contains, and none is about whether anything can run.
 ABSENT = "absent"
+#: A path that is there and still cannot be opened: a directory, a permission refusal, an I/O error.
+#: Split out of ``absent`` on purpose. The two findings differ in what a reader should do next — one says
+#: "point PC5 at a file", the other says "the file is there and PC5 was refused" — and a single verdict for
+#: both forces one ceiling sentence to cover two different acts of not-looking.
+UNREADABLE = "unreadable"
 POINTER_ONLY = "pointer-only"
 NOT_PUP = "present-not-a-pup"
 HEADER_OK = "present-pup-header"
@@ -92,12 +97,32 @@ TRUNCATED = "present-pup-truncated"
 #: carries the same strings for the app's report, and `PupContainerGateTests` compares them byte for byte.
 #: A ceiling that lives in one reader and not the other is a warning a user can miss depending on which
 #: half of PC5 answered them.
+#: The three integrity ceilings, held as constants for the same reason the verdict ceilings are: the app's
+#: log line and this analyst's JSON field are read by two people who must not have to reconcile two
+#: wordings. They are *not* the verdict ceilings — an integrity finding bounds a comparison, not a format,
+#: and keeping the two sets apart is what stops "the digest matched" from borrowing the authority of a
+#: sentence about containers.
+INTEGRITY_CEILING_NOT_REQUESTED = ("the comparison was never asked for: these bytes have not been checked "
+                                   "against anything")
+INTEGRITY_CEILING_NOT_COMPUTED = ("the bytes exist at this path and were not hashed; nothing about them is "
+                                  "established")
+INTEGRITY_CEILING_NOT_A_PAYLOAD = ("an agreement between two strings here means the pointer names the digest "
+                                   "that was expected; it is not a verification of any payload")
+#: Shared by `match` and `mismatch`: in both cases a digest was computed over real bytes, and what it
+#: establishes stops there. A separate sentence for a mismatch would invite the reading that a *failed*
+#: comparison says more about the payload than a successful one.
+INTEGRITY_CEILING_HASHED = ("a digest identifies these bytes and nothing else: not what they contain, not "
+                            "who produced them, not whether they run")
+
 CEILING_NOT_READ = "anything: the file was not read"
+CEILING_UNREADABLE = ("anything: the path exists and PC5 was refused when it tried to open it, so no byte "
+                      "was examined")
 CEILING_POINTER = ("that the named object exists in any store, or that it could ever be retrieved from here")
 CEILING_CONTAINER = ("package version, completeness, authenticity, or that anything inside this container "
                      "can execute")
 CEILING = {
     ABSENT: CEILING_NOT_READ,
+    UNREADABLE: CEILING_UNREADABLE,
     POINTER_ONLY: CEILING_POINTER,
     NOT_PUP: CEILING_CONTAINER,
     HEADER_OK: CEILING_CONTAINER,
@@ -106,8 +131,13 @@ CEILING = {
     TRUNCATED: CEILING_CONTAINER,
 }
 
-#: How much of a payload may be hashed here. The full hash is the owner's verification step, against
-#: the object id the pointer declares; a prefix hash is a locator and is labelled as one.
+#: How far a whole-file hash may go. The number is a limit of *this tool*, not a property of the format,
+#: and the report says so when it declines: a caller who wants a 1.4 GB payload hashed has to ask for it by
+#: raising the ceiling, and a verdict that silently skipped a gigabyte would read as "checked, fine".
+MAX_HASH_BYTES = 1 << 26
+
+#: How much of a payload may be hashed for *locating* it. The full hash is the owner's verification step,
+#: against the object id the pointer declares; a prefix hash is a locator and is labelled as one.
 PREFIX_HASH_BYTES = 1 << 20
 
 
@@ -154,6 +184,81 @@ def parse_pointer(blob: bytes) -> dict | None:
     if match is None:
         return None
     return {"oid_sha256": match.group(1).decode("ascii"), "declared_size_bytes": int(match.group(2))}
+
+
+def _coverage(usable: dict, read_bytes: int) -> dict:
+    """For each layout the table is consistent with, what the read window actually reached.
+
+    An entry is *covered* when the whole of its declared range lies inside the bytes that were read.
+    Nothing here claims anything about an uncovered entry beyond its own header fields: the offset and
+    size are what the container says, and PC5 has not seen the bytes those numbers point at.
+    """
+    out: dict = {}
+    for layout, block in usable.items():
+        covered = 0
+        uncovered_bytes = 0
+        for entry in block["entries"]:
+            length = entry.get("size_bytes")
+            if length is None:
+                length = entry.get("compressed_size_bytes", 0)
+            end = int(entry["offset_bytes"]) + int(length)
+            if end <= read_bytes:
+                covered += 1
+            else:
+                uncovered_bytes += end - read_bytes
+        total = len(block["entries"])
+        out[layout] = {"entries": total, "covered_by_read_window": covered,
+                       "bytes_past_read_window": uncovered_bytes,
+                       "partially_inspectable": 0 < covered < total or (total and covered < total)}
+    return out
+
+
+# The bound is a parameter rather than a module constant for one reason: `PupContainer.VerifyIntegrity` in
+# the app takes the same `maxHashBytes`, and `tools/pup_fixture.py` drives a case through it so that the
+# refusal state is cross-checked between the two readers instead of asserted by one of them about itself.
+def _integrity(path: str, report: dict, expect_oid: str | None, max_hash_bytes: int) -> dict:
+    """Do the bytes at this path hash to the digest the caller expected? Identity, nothing more.
+
+    The state machine is deliberately blunt, because the failure mode this guards is a *confident*
+    integrity field: `not_requested` and `not_computed` are answers about the tool's inputs and limits,
+    `not_a_payload` is the pointer case — where the file's own digest is a number about 135 bytes of text
+    and the declared object id is a number about a gigabyte nobody read — and only `match`/`mismatch`
+    speak about bytes that were actually hashed.
+    """
+    if not expect_oid:
+        return {"state": "not_requested",
+                "detail": "no expected digest was supplied, so nothing was compared",
+                "ceiling": INTEGRITY_CEILING_NOT_REQUESTED}
+    expected = expect_oid.split(":", 1)[-1].strip().lower()
+    if report.get("verdict") == POINTER_ONLY:
+        declared = str(report.get("oid_sha256", "")).lower()
+        return {"state": "not_a_payload",
+                "expected_sha256": expected,
+                "declared_oid_sha256": declared or None,
+                "declaration_agrees": (declared == expected) if declared else None,
+                "detail": ("the file at this path is a Git LFS pointer: its bytes are the pointer text, and the "
+                           "declared object id names bytes that are not here, so no comparison of *these* bytes "
+                           "to that digest is possible"),
+                "ceiling": INTEGRITY_CEILING_NOT_A_PAYLOAD}
+    size = int(report.get("size_bytes", 0))
+    if size > max_hash_bytes:
+        return {"state": "not_computed",
+                "expected_sha256": expected,
+                "size_bytes": size,
+                "hash_ceiling_bytes": max_hash_bytes,
+                "detail": (f"the file is {size} bytes and the hash ceiling is {max_hash_bytes}; raise "
+                           "--max-hash-bytes to hash it anyway"),
+                "ceiling": INTEGRITY_CEILING_NOT_COMPUTED}
+    digest = sha256_file(path)
+    state = "match" if digest == expected else "mismatch"
+    return {"state": state,
+            "algorithm": "sha256",
+            "expected_sha256": expected,
+            "computed_sha256": digest,
+            "hashed_bytes": size,
+            "detail": (f"the {size} bytes at this path hash to {digest}" if state == "match" else
+                       f"the {size} bytes at this path hash to {digest}, not the expected {expected}"),
+            "ceiling": INTEGRITY_CEILING_HASHED}
 
 
 def _entries_2013(head: bytes, size: int) -> tuple[list[dict], str | None]:
@@ -235,7 +340,8 @@ def _entries_2026(head: bytes, size: int) -> tuple[list[dict], str | None]:
     return entries, None if version else "header version is zero"
 
 
-def inspect(path: str) -> dict:
+def inspect(path: str, *, expect_oid: str | None = None,
+            max_hash_bytes: int = MAX_HASH_BYTES) -> dict:
     """The verdict, plus the sentence that bounds it. Never edited by hand at the call site.
 
     Every verdict has a ceiling and an unmapped verdict is a `KeyError` rather than a silently missing
@@ -244,6 +350,7 @@ def inspect(path: str) -> dict:
     """
     report = _inspect(path)
     report["not_proven"] = CEILING[report["verdict"]]
+    report["integrity"] = _integrity(path, report, expect_oid, max_hash_bytes)
     return report
 
 
@@ -273,8 +380,8 @@ def _inspect(path: str) -> dict:
         size = os.path.getsize(path)
         head = read_head(path)
     except OSError as error:
-        report["verdict"] = ABSENT
-        report["detail"] = f"the file could not be read: {type(error).__name__}"
+        report["verdict"] = UNREADABLE
+        report["detail"] = f"the path exists and opened as nothing: {type(error).__name__}"
         return report
 
     report["size_bytes"] = size
@@ -342,6 +449,10 @@ def _inspect(path: str) -> dict:
         report["layouts_consistent"] = sorted(usable)
         report["entries"] = {k: v["entries"] for k, v in usable.items()}
         report["entry_count"] = {k: len(v["entries"]) for k, v in usable.items()}
+        # "The table is legible" and "the payload behind the table has been seen" are different claims, and
+        # a report that cannot tell them apart is how a 64 KiB read window becomes a "verified package" in
+        # someone's summary. The window is fixed and known, so the split is arithmetic, not judgement.
+        report["coverage"] = _coverage(usable, len(head))
         report["problems"] = problems
         report["detail"] = ("the magic is present and the table region is consistent with "
                             + ", ".join(sorted(usable))
@@ -366,8 +477,12 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="inspect a PS5 update container, read-only")
     ap.add_argument("--input", required=True)
     ap.add_argument("--json-out")
+    ap.add_argument("--expect-oid", default=None,
+                    help="compare the bytes at --input against this sha256 (bare hex, or `sha256:<hex>`)")
+    ap.add_argument("--max-hash-bytes", type=int, default=MAX_HASH_BYTES,
+                    help=f"largest file this tool will hash whole (default {MAX_HASH_BYTES})")
     args = ap.parse_args(argv)
-    report = inspect(args.input)
+    report = inspect(args.input, expect_oid=args.expect_oid, max_hash_bytes=args.max_hash_bytes)
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as handle:
             json.dump(report, handle, indent=2, sort_keys=True)
@@ -376,6 +491,8 @@ def main(argv=None) -> int:
     # The ceiling is printed, not filed-and-forgotten: whoever reads this line in a terminal is the same
     # person the report warns, and a caveat only present in the JSON is a caveat nobody reads.
     print(f"     does not prove: {report['not_proven']}")
+    integrity = report["integrity"]
+    print(f"     integrity: {integrity['state']} - {integrity['detail']}")
     if report["verdict"] == POINTER_ONLY:
         print(f"     declared {report['declared_size_bytes']} bytes, this file is {report['size_bytes']}")
     return 0

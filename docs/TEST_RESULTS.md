@@ -8973,3 +8973,102 @@ future run for the C#. That was correct but soft: the sentence a reader needs is
 the way the defect it replaces was unverified*, and the only difference is that the failure is now visible in one line
 rather than in a hosted test name. So no claim is made here about the next hosted run either; it will show whether
 `PC5.Core` builds and whether the guest job returns to 11/11, and if it does not, §114 will say so.
+
+
+## 114. §113's head came back 11 of 11, and the ten states turned out to be twelve
+
+**Read from the tree at `f2113ad`, 2026-12-01.** The sentence §113 left hanging — *it will show whether
+`PC5.Core` builds and whether the guest job returns to 11/11* — is answered, and it is answered by a file
+rather than by a memory: `docs/evidence/real-guest/6224b5569/bundle.json` says `criteria_met: 11`,
+`criteria_total: 11`, `e2_earned: true`, `unmet: []`. Both workflows at that head are `completed success` on
+both triggers; the `windows app` push `46675197796` ran five jobs, all `success`, with the hosted xUnit line
+reading `200 of 200 tests passed (0 skipped)` against the `Failed: 1, Passed: 199` that the `CS0103` head
+printed. The two `5 of 11` bundles at `cfd229f67` and `ddfb01efd` are still in the directory, unedited, for
+the reason given in §113: a broken instrument is a finding about the instrument, and deleting its output is
+how a measurement cycle convinces itself it never broke.
+
+**The direction of the next advance, and why it is not "extract more".** With the pipeline alive, the
+temptation is to treat E2 as progress towards the objective and go looking for firmware sections. Neither
+follows. The guest is Alpine's kernel and this repository's initramfs, and `docs/evidence/real-guest/`'s 43
+green bundles are 43 statements about PC5's own plumbing. So this section records what the *inspectors* can
+now say, and stops there.
+
+**The ten states were a list of ten, and two of them were missing.** The campaign's inventory named
+`missing`, `unreadable`, `pointer-only`, `invalid`, `truncated`, `unsupported`, `structurally valid`,
+`integrity-verified`, `partially inspectable`, `inaccessible sections`. Read against `tools/pup_format.py` as
+it stood, `unreadable` had been folded into `absent`, and the integrity half — `integrity-verified` against
+`digest mismatch` against "we could not hash it" — had no vocabulary at all. Both gaps are the same mistake
+in two places: a verdict set described what the reader *knew* about bytes it had, and nothing about whether
+it had been allowed to have them.
+
+**`unreadable`, in both grammars, and why the platform forced the split.** `os.path.exists` answers `True`
+for a directory; `File.Exists` answers `False`. So the same `FirmwarePath` pointed at a folder produced
+`unreadable` from the analyst and `absent` from the app — one word, two findings, and a reader sent to their
+configuration when the truth was that the file was there and PC5 was denied it. `PupContainer.Probe` now
+checks `Directory.Exists` before the missing-file branch, `PupContainerVerdict.Unreadable` exists,
+`CeilingUnreadable` is the fourth shared ceiling sentence, and `tools/pup_fixture.py`'s verdict map refuses
+to emit a state with no counterpart on either side. The `filesystemOnly` exemption in the C# table is
+mirrored by a local gate that reads the exemption out of the test source and then checks that every exempt
+verdict is *proved* by a filesystem case — an exemption without a proof is how coverage disappears.
+
+**Five integrity states, and the one that exists to stop a lie.** `PupIntegrityState` and Python's
+`integrity["state"]` agree on `not_requested`, `not_computed`, `not_a_payload`, `match`, `mismatch`. The
+interesting member is `not_a_payload`: this repository's `PS5UPDATE.PUP` is 135 bytes of pointer text whose
+declared object id names 1,423,697,408 bytes nobody here has read. Hash the pointer, compare it to the
+declared id, and the two strings can be *equal* — and a report that printed `integrity: verified` at that
+moment would be describing a gigabyte on the strength of a string comparison over a paragraph. So the state
+carries `declaration_agrees` and its own ceiling, `an agreement between two strings here means the pointer
+names the digest that was expected; it is not a verification of any payload`, and it deliberately has no
+`computed_sha256` field: there is no payload digest to report, and inventing one is the failure this row
+prevents. A `match` is also bounded — `a digest identifies these bytes and nothing else` — because the
+alternative is that an intact file reads as a trustworthy one.
+
+**The hash bound is a parameter, which is what makes the refusal testable.** `MAX_HASH_BYTES` and
+`MaxHashBytes` are both `1 << 26` and both readers accept the bound as an argument, so
+`tools/pup_fixture.py` drives `ok_2026` through a 1 KiB ceiling and the generated 22-case table carries
+`hash_ceiling_bytes`, `expected_oid_sha256`, `computed_sha256` and `integrity_state` into the C# test. One
+case, `digest_mismatch_2013`, is a valid container whose expectation is another file's digest, so `mismatch`
+is cross-checked too rather than asserted by the reader that produces it. The fixture's `expected` values are
+derived by hashing the writer's own bytes — `sha256:` plus `hashlib.sha256(blob)` — so `match` in the table
+is earned by the tool, not pasted by its author.
+
+**`header-readable` now says how far it read.** A `coverage` block reports, per consistent layout,
+`entries`, `covered_by_read_window`, `bytes_past_read_window` and `partially_inspectable`. This is the
+`partially inspectable` state from the same list, and it was the one a verdict could not express: a 64 KiB
+window over a package whose second entry starts at 1 MiB has read a table and no payload, and the only thing
+that made that legible before was a paragraph in a manual. `CoverageTests` asserts the arithmetic on both
+sides of the window, and `test_the_integrity_states_the_tool_can_reach_are_all_reachable_in_practice` refuses
+a default ceiling under the suite's own largest case, so `match` cannot silently turn into `not_computed` by
+someone shrinking a constant.
+
+**Phases Four to Seven became a file with rules instead of a document with prose.**
+`docs/architecture/PS5_BOOT_DEPENDENCIES.{json,md}` holds 12 components over the 11 numbered steps of
+`docs/playstation/BOOT_FEASIBILITY.md`, each with the eight attributes the campaign specified, and the CPU,
+memory, GPU and storage rows carry a capability block whose fourth key is literally `forbidden_inference`.
+It is generated by `tools/boot_dependencies.py`, checked by 10 cases in `BootDependencyMapTests`, and three
+of those clauses are the ones worth having: an evidence path that no longer exists fails the build; a row
+needing console silicon *and* a Sony secret may not be marked `lawfully_reproducible: yes`; and a key walk
+against `{totals, score, percent, percentage, progress, completion, summary}` at every depth means this file
+can never be quoted as "8 of 12 links done". The `platform_init` row had to be corrected while writing it —
+`publicly_established: not-established` next to `implemented_in_pc5: partial` was the rule's first catch, and
+the truthful fix was to say plainly that a generic UEFI/ACPI contract *is* public and the console's is not.
+
+**Measured, not inferred.** `Ran 1751 tests` → `OK (skipped=141)` (1741 was the count before the
+ten boot-map cases landed); `test_pc5_app_structure.py` alone 135,
+`test_pup_format.py` 50 (38 → 50), `PupContainerGateTests` 11 (was 9), `BootDependencyMapTests` 10,
+`IntegrityTests` 7, `CoverageTests` 2, `CeilingTests` 6, `CrossLanguageAgreement` 6; the fixture went 21
+cases to 22. `DOCS OK: 108 Markdown files, 50 make targets`, `CITATIONS OK` green, PRESENTATION and BRAND
+green. `docs/evidence/real-guest/` is **45** bundles, **43** with `e2_earned: true`, and the pair is stated
+because a count of green bundles reads as a count of boots. The launch record is **159** runs (96 PR, 61
+push, 2 dispatched), and its closing line was recomputed rather than edited — which caught two things: a
+`gates_added` count frozen at 9 while the file held 11, and a `case_names` list stale for three classes, both
+of which are the record lying by being merely out of date.
+
+**What this section refuses to conclude.** `level` remains `application-builds (E1)`: the E2 dimension is
+earned for the guest pipeline by the tool designed to grant it, and the promotion is the owner's call, not a
+finding. The PUP payload is still 1,423,697,408 bytes of unread, version-unverified, unretrieved-from-here
+object; `pup_format` still answers `pointer-only`; `git ls-files -s PS5UPDATE.PUP` still says
+`100644 f76e9560…`, and that hash is the pointer's own text, not the payload's. No section was decoded, no
+offset was guessed, no decryption was performed, and nothing here says a PlayStation 5 operating system ran
+on Windows 11 — the sentence that stays false after this campaign, and the one the whole structure above
+exists to keep from being accidentally asserted.

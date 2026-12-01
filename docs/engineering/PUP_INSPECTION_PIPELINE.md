@@ -101,13 +101,41 @@ different leniency:
    down with it, because that job builds its boot-driving backend from `PC5.Core` (§113).
    `PupContainerGateTests` parses the declaration and refuses the unqualified form, because someone wrote
    it twice.
+8. when you add a state to one reader, add it to the *fixture* before you add a test for it. The list is
+   `VERDICT_TO_ENUM` for verdicts and `INTEGRITY_TO_ENUM` for integrity states; the generator refuses a state
+   with no counterpart, which is the only reason a rename in one language cannot become a silently dropped
+   comparison. A state nobody can reach from a blob — `absent`, `unreadable`, both decided from the
+   filesystem — is exempt, and the exemption is a named list in the C# test that a local gate reads back and
+   requires each member of to be proved by its own filesystem case.
+9. if the rule is about *whether bytes could be read at all*, the ceiling sentence is the deliverable, not a
+   comment on it. Four verdict ceilings exist because four findings do, and each is one string held in two
+   grammars: `CEILING_NOT_READ` / `CeilingNotRead`, `CEILING_UNREADABLE` / `CeilingUnreadable`,
+   `CEILING_POINTER` / `CeilingPointer`, `CEILING_CONTAINER` / `CeilingContainer`. A branch that falls through
+   to a default inherits a claim about a file it never opened.
+10. an integrity finding is a separate record from a container verdict, and it may not be softened by a
+    match. `not_a_payload` exists so that a pointer whose declared object id equals what the caller expected
+    is filed as an agreement between two strings with its own ceiling; `not_computed` names the bound it hit
+    and the flag that raises it; and neither state may grow a `computed_sha256`, because the number would be
+    about 135 bytes of pointer text and would be read as a gigabyte's digest. `MAX_HASH_BYTES` is a parameter
+    in both readers precisely so that a *refusal* can be put through the cross-language table, rather than
+    asserted by whichever reader happens to own the test.
 
 ## 5. What a report says when nothing is there
 
-`absent` has two causes and they are not interchangeable in prose, only in ceiling: *no file at the configured path*
-(the app's `File.Exists`, and CI's ordinary state when `FirmwarePath` is unset) and *a path that would not open*
-(a directory, a permission refusal, an I/O error). Both bound themselves with "anything: the file was not read",
-which is the shortest true sentence in the tool: while it is on the report, no claim about a container, a version or
-a payload can be quoted from that report at all. A missing-path report that instead carries the *container* ceiling
-is worse than no ceiling, because it asserts that a container was examined — which is the defect §112 exists to
-record, found by a hosted xUnit case on a head where no local test could have seen it.
+There used to be one verdict here and two causes: *no file at the configured path* (CI's ordinary state when
+`FirmwarePath` is unset) and *a path that would not open* (a directory, a permission refusal, an I/O error).
+Both bound themselves with "anything: the file was not read", which was the shortest true sentence in the tool —
+while a not-read ceiling is on the report, no claim about a container, a version or a payload can be quoted from
+it at all. A missing-path report that instead carries the *container* ceiling is worse than no ceiling, because
+it asserts that a container was examined — which is the defect §112 exists to record, found by a hosted
+xUnit case on a head where no local test could have seen it.
+
+Campaign 30 split the two causes into two verdicts, because the two findings send a reader to different places:
+one says "point PC5 at a file", the other says "the file is there and PC5 was denied it". `absent` keeps
+`CEILING_NOT_READ`; `unreadable` carries `CEILING_UNREADABLE`, "anything: the path exists and PC5 was refused
+when it tried to open it, so no byte was examined". The split had to be made in both grammars at once, and the
+reason is a platform asymmetry rather than a style choice: `os.path.exists` answers `True` for a directory and
+`File.Exists` answers `False`, so the analyst already said `unreadable` while the app said `absent` about the
+same path. The C# reader now tests `Directory.Exists` before its missing-file branch. What did not change is
+the ban that started all of this: a report about bytes nobody opened may not be bounded by a sentence about
+containers, and both not-read ceilings say so in their own words.
