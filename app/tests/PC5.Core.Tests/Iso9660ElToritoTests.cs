@@ -556,9 +556,14 @@ public sealed class Iso9660ElToritoTests : IDisposable
     [Fact]
     public void AMaximumLoadAddressIsOutOfBoundsAndNotWrappedAround()
     {
+        // Written first at entry byte 12, which is the boot device address: the case then proved that the reader
+        // refused an overflow in a field it never reads, and went green for a campaign. Aimed at the load LBA it
+        // names, `uint.MaxValue` reaches the offset helper, which has to refuse it rather than wrap it into a
+        // small positive number and read the wrong sector.
         var report = Walk(new Options(Corrupt: image =>
             BinaryPrimitives.WriteUInt32LittleEndian(
-                image.AsSpan((CatalogLba * Sector) + 32 + 12, 4), uint.MaxValue)));
+                image.AsSpan((CatalogLba * Sector) + 32 + Iso9660ElToritoProbe.BootEntryLbaOffset, 4),
+                uint.MaxValue)));
         Assert.Equal(BootStructureStatus.BootImageOutOfBounds, report.Status);
     }
 

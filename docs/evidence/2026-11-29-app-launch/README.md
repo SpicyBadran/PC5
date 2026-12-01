@@ -3702,9 +3702,9 @@ constrains the budget too, and it refuses an observation reduced to one reading.
 40 green, `45m9s` added on a later line red at 40, one lone duration red. `tools/mkiso.py --help` and
 `Makefile:444` were read to reproduce the artifact exactly as CI writes it; nothing in `tools/` was modified.
 
-**Reconciliation, against the tree.** `docs/evidence/real-guest/` is **39** bundle directories and all 39 verify
+**Reconciliation, against the tree.** `docs/evidence/real-guest/` is 39 bundle directories and all 39 verify (40 and 40 at the head this entry is filed on: the bot's own commit landed mid-campaign)
 (`§109`'s 38 stands for the head it names); `git ls-files app/` is 49 with `app/src/PC5.App/` at 9 files; the suite
-is `Ran 1672 tests in 153.918s` → `OK (skipped=141)` with DOCS, CITATIONS, PRESENTATION and BRAND green (the +4
+is `Ran 1672 tests in 159.380s` → `OK (skipped=141)` with DOCS, CITATIONS, PRESENTATION and BRAND green (the +4
 being the audit's gates, quoted from the `==> suite` leg). The PR head moved mid-campaign to the bot's own
 `ace9b2952`, whose two runs are `completed action_required` with **zero jobs** — the platform declined to run them,
 as it did for `49f809831` — and `statusCheckRollup` at that head is `[]`. `git diff --name-only 768ec889 ace9b2952`
@@ -3718,5 +3718,15 @@ compiler until the hosted run reads them — this host has no .NET SDK, and the 
 not compilation. Recorded deliberately for next cycle: `tools/iso_manifest.py` reports `"final": head == 0x90`, the
 inverse of the format's rule and the same byte this audit just fixed elsewhere; it is left alone here because that
 field is part of a shipped tool's output and its filed manifests.
+**Restated once the run existed.** The hosted answer at `7c22e0d7e` was `Failed: 1, Passed: 169, Total: 170` on both
+hosts — the count predicted, the verdict not — and the single red was
+`AMaximumLoadAddressIsOutOfBoundsAndNotWrappedAround`, which had been writing its maximum load address into entry
+byte 12, the boot device address, because that is where the reader used to look. The case was therefore testing an
+overflow in a field nobody read, green for a campaign, and the audit's fix is what surfaced it: the fixture was not
+the only thing written from the parser. It aims at `BootEntryLbaOffset` now. Both `windows app` jobs that could
+pass did pass (`Application structure gates`, `which app milestones this touches`), the assembly compiled on Linux
+and Windows, and the guest job failed only because there was no `PC5.exe` to start — its own annotation says the
+question is unanswered rather than passed. Runs `46612264772` (push) and `46612275209` (pull request) are filed
+above as `failure`; the head that carries the retargeted case is recorded when it concludes.
 
-76 PR runs, 49 push twins and 2 dispatched runs, 127 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)
+78 PR runs, 51 push twins and 2 dispatched runs, 131 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)

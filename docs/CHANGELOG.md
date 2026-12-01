@@ -1028,8 +1028,11 @@ names each bullet by what it is about as well as where it sits.
   pair is carried rather than refused, both header indicators are skipped and counted, and the platform byte and
   manufacturer ID are reported instead of rejected. `app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs` was rewritten
   to build its fixtures at the same positions — it had been written *from* the reader, which is why 39 hosted cases
-  stayed green through a whole campaign of a wrong parser — and it is 43 methods / 65 cases now, with `170 of 170`
-  the prediction the next hosted run is asked to confirm. Four gates in
+  stayed green through a whole campaign of a wrong parser — and it is 43 methods / 65 cases now. The hosted run
+  printed `Failed: 1, Passed: 169, Total: 170` on both hosts: the count, not the verdict, and the one red was a
+  *pre-existing* case that had been aiming its maximum load address at entry byte 12, the device address the reader
+  no longer reads, so the fix reddened a test that had been describing the bug. It targets `BootEntryLbaOffset`
+  now. Four gates in
   `tests/test_pc5_app_structure.py::Iso9660ElToritoGateTests` consult neither file: they build a real ISO with
   `tools/mkiso.py`, execute the reader's published offsets against those bytes, pin the retired refusals as
   properties of the image, and hold the media table to `tools/iso_manifest.py`, this repository's other El Torito

@@ -2126,6 +2126,34 @@
       "job": "windows app",
       "at": "ace9b2952",
       "outcome": "**no conclusion** \u2014 `completed action_required`, zero jobs, for the same reason and at the same head. `gh pr view --json statusCheckRollup` at that head returns `[]`, which is the third time this campaign that an empty rollup has to be read as \"nobody ran\", never as \"nothing to check\"."
+    },
+    {
+      "id": 46612264772,
+      "kind": "push",
+      "job": "windows app",
+      "at": "7c22e0d7e",
+      "outcome": "**failure** \u2014 the prediction in \u00a7110 was a number and a verdict at once, and only the number held: `Failed: 1, Passed: 169, Skipped: 0, Total: 170` on Linux (`PC5.Core builds and tests cross-platform`) and the identical `Total: 170` on Windows (`PC5.exe builds and packages on Windows`), the one red being `Pc5.Core.Tests.Iso9660ElToritoTests.AMaximumLoadAddressIsOutOfBoundsAndNotWrappedAround (11 ms): Assert.Equal() Failure: Values differ`. The assembly compiled on both hosts, so the C# is well-formed; the red is the audit's own finding in a place nobody thought to look \u2014 a pre-existing case that aimed `uint.MaxValue` at entry byte 12, the boot device address, because the reader it was written against read the load address there. Fixing the reader therefore reddened the test that had been describing the bug. The third failure is a consequence, not a new fact: the guest job printed `the packaging job reported 'failure', so there is no PC5.exe to start: the guest question this job exists to answer is unanswered, and an unanswered question is not a pass`. The two gate jobs, `Application structure gates (no .NET required)` and `which app milestones this touches`, are `success` \u2014 the Python gates passed while the C# assertion they cannot see went red, exactly the division of labour those gates record about themselves."
+    },
+    {
+      "id": 46612275209,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "7c22e0d7e",
+      "outcome": "**failure** \u2014 the pull-request twin of the head `7c22e0d7e`, same single red case and the same `Total: 170`, which is what makes this a code fact rather than a runner fact: one case, two hosts, one commit. Filed from the same reading as its push twin above; the fix is in the same campaign and restates this row when it concludes."
+    },
+    {
+      "id": 46612264924,
+      "kind": "push",
+      "job": "build",
+      "at": "7c22e0d7e",
+      "outcome": "**no conclusion** \u2014 `in_progress` when this was read (09:05:04, 4m20s after it started), with `Real emulator guest integration` already `success` in 1m59s and the filing job `success` in 8s \u2014 that pair is the bundle directory `docs/evidence/real-guest/7c22e0d7e/`, the fortieth in the tree \u2014 while `build and verify` and `UEFI boot under genuine OVMF` were still running. Not a guess: this row says nothing about the suite at this head, and the head whose verdicts matter is the one that supersedes it, `8d0671a`, pushed while these two jobs were in flight \u2014 which, with `cancel-in-progress: true` on `group: build-${{ github.ref }}`, is a mechanism this repository owns and reads, so the restatement will name it and the elapsed time rather than infer a verdict."
+    },
+    {
+      "id": 46612277210,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "7c22e0d7e",
+      "outcome": "**no conclusion** \u2014 `in_progress` at the same reading, `Real emulator guest integration` green in 2m10s, the filing job `skipped` on this trigger, and `build and verify` plus `UEFI boot under genuine OVMF` unfinished. Filed as unfinished on purpose: a run the platform has not answered is not a pass, and at this head the answer was never going to be the interesting one \u2014 `windows app` above is where the C# is read, and it answered `Failed: 1, Total: 170`."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",

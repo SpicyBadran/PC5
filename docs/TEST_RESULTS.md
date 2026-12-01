@@ -8661,9 +8661,27 @@ head: the 59 cases the Iso fixture contributed (31 `[Fact]` + 28 `[InlineData]`)
 file in the assembly moved. If the hosted number differs, the difference is the finding, and this section gets
 restated rather than the prediction quietly re-typed.
 
+**The prediction, restated from the run that answered it.** `7c22e0d7e` printed `Failed: 1, Passed: 169, Skipped:
+0, Total: 170` on Linux and the same `Total: 170` on Windows: the case count was exactly the number written above
+before the run existed, and the verdict was not. The one red was
+`Iso9660ElToritoTests.AMaximumLoadAddressIsOutOfBoundsAndNotWrappedAround`, a pre-existing case that aimed
+`uint.MaxValue` at entry byte 12 — the boot device address — because the reader it was written against read the load
+address there. So the case had been proving that the reader refuses an overflow in a field it never reads, and
+correcting the reader reddened it. It now aims at `BootEntryLbaOffset` and passes for the reason its name states,
+which is the audit's finding arriving in a second place nobody looked: the fixture was not the only file written from
+the parser. Two facts worth keeping apart about that head: the assembly **compiled** on both hosts, so the C# text
+is well-formed and the two gate jobs (`Application structure gates`, `which app milestones this touches`) were
+`success` throughout — the Python gates passing while a C# assertion went red is the division of labour they document
+about themselves, not a contradiction; and the third failure was the guest job correctly reporting that it had
+nothing to run (`the packaging job reported 'failure', so there is no PC5.exe to start`), which is a consequence of
+the red case rather than a second finding.
+
 **Evidence reconciliation, done against the tree rather than against memory.** `docs/evidence/real-guest/` holds
-**39** bundles now and all 39 verify under `tools/evidence_bundle.py verify`; §109's "38 at `49f8098`" stays true of
-the head it names, which is why every such sentence names a head. `git ls-files app/` is 49 and `app/src/PC5.App/`
+**40** bundles at the head this section is filed on and all 40 verify under `tools/evidence_bundle.py verify` — it
+was 39 when this paragraph was first written, and the fortieth is the evidence bot filing a bundle for `7c22e0d7e`
+while the paragraph was being edited, which is the third time this campaign that a count in prose went stale under
+its own file and the first that a gate-free number in a *newly written* sentence did. §109's "38 at `49f8098`"
+stays true of the head it names, which is why every such sentence names a head. `git ls-files app/` is 49 and `app/src/PC5.App/`
 is 9 files, unchanged, because this campaign touched no file in the application tree's shape. And the PR head moved
 under the campaign: `origin/arena/5e36f38b-pc5` is `ace9b29`, the evidence bot's own commit, whose two runs
 (`46604345956`, `46604345986`) are `completed action_required` with **zero jobs** — the platform never started them,
