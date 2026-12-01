@@ -3988,4 +3988,43 @@ system running inside `PC5.exe` on Windows 11 — is unmeasured by every one of 
 the owner's decision, not a run's.
 
 
-100 PR runs, 63 push twins and 2 dispatched runs, 165 entries in `record.json`, 14 of them quoting `pc5.selfcheck.result ok` (12 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 90 — 205 of 205, and the head that earned no bundle for a reason that is not a defect
+
+**Read at `53009ce99`, on 2026-12-01.** Four rows above, two green and two cancelled, all four from one
+head and one five-minute interval. The `windows app` pair at `53009ce99` — the commit that moved the scratch
+directory into `PupContainerTests`'s field initialiser — is `completed success` on both triggers, and the
+hosted Core leg prints `evidence record: subsystem app-windows, status passed (205 of 205 tests passed (0
+skipped))`. The tally's shape is the whole story of the last three heads: 200/200 at `6224b5569` (the fix to
+`CeilingContainer`, no new C# cases), 204 of 205 at `f10231783` (Campaign 30's five new cases, one of them
+broken by its own setup), 205 of 205 here. On the same head the guest leg went green end to end:
+`emulator: pid=6976 exit=0 timed_out=False serial-frames=308 verdict-line=… pc5.guestboot.result ok`, with
+the two control boots still printing their refusals and the packaged binary hashed as
+`PC5.exe sha256 (full): 2D7737FD9ADA39A06C26B001EDFFC514357BCBD789D3CE350B4F4762DF1DF1EB`.
+
+**Why there is no forty-seventh bundle.** This head's `build` pair — `46685180309` push and `46685198667` PR
+— is `completed cancelled` at 16:01:12 and 16:01:19, superseded by `3983a5b40`, which was pushed while both
+were still queued. The job that *files* the eleven-criterion bundle lives in the `build` workflow, so a green
+`windows app` guest leg, on its own, cannot produce one. That is worth writing down in those words because it
+makes a property of the pipeline explicit that the record's shape otherwise hides: **the count of earned
+bundles is not a count of heads whose guest legs passed.** 44 earned bundles and 46 filed are the numbers this
+head leaves behind; a head can boot a guest successfully and still be absent from that directory, and a reader
+who treats the two counts as interchangeable will conclude that a run was lost or that a result was suppressed
+when in fact a cancellation was.
+
+**What the cancellations are, and are not.** Both are the platform's own word `cancelled`, filed as its
+conclusion and not as a `skipped` (nothing here chose them) and not as a failure (nothing measured anything).
+They join the series Entry 87 described by method rather than by an aggregate, and this entry deliberately
+adds no fresh count of them: the number quoted there and the number a reader would compute now come from
+different needles over a growing file, and a discrepancy of that kind is better named than quietly
+reconciled by editing an older entry — which this record does not do.
+
+**Ceiling, again in the same sentence as the success.** `level` stays `application-builds (E1)` in
+`record.json`, in `docs/architecture/roadmap.json` and in every document that mirrors it. 205 of 205 hosted
+xUnit cases, a 308-frame serial log, and an `pc5.guestboot.result ok` line measure PC5.exe, its guest
+pipeline, and a generic Linux guest. None of them measures the objective — the genuine original PlayStation 5
+operating system running inside `PC5.exe` on Windows 11 — which remains unmeasured, and the two files that
+classify why (`docs/architecture/PS5_BOOT_DEPENDENCIES.{json,md}`) still carry rows whose honest answer is
+that the input is not public, not lawfully obtainable, or both.
+
+
+102 PR runs, 65 push twins and 2 dispatched runs, 169 entries in `record.json`, 15 of them quoting `pc5.selfcheck.result ok` (13 distinct heads) and 27 recording `process created=True` (25 distinct heads)

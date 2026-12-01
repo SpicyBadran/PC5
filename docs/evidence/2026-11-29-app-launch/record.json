@@ -2418,6 +2418,44 @@
       "outcome": "**no conclusion** \u2014 `completed action_required`, zero jobs, same cause as its twin. The `windows app` workflow is path-gated on `app/**`, and an approval this workspace cannot grant is recorded as an approval not granted rather than rewritten as a skip.",
       "what_it_established": "nothing about the code",
       "what_it_does_not_prove": "that anything is broken"
+    },
+    {
+      "id": 46685181254,
+      "kind": "push",
+      "job": "windows app",
+      "at": "53009ce99",
+      "outcome": "**success** \u2014 `completed success`, all five jobs: `which app milestones this touches` 8 s, `Application structure gates (no .NET required)` 12 s, `PC5.Core builds and tests cross-platform` 41 s, `PC5.exe builds and packages on Windows` 272 s, `PC5.exe starts, holds and stops a real guest` 371 s (16:01:20 \u2192 16:07:31). The head is the one-line structural fix to the test class that had failed at `f10231783`.",
+      "measurements": "evidence record: subsystem app-windows, status passed (205 of 205 tests passed (0 skipped)), milestones M23, tests 205/205 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here",
+      "annotations": "the launch leg's own lines: `marker: 2026-12-01T16:01:07.0988816+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `PC5.exe sha256 (full): 2D7737FD9ADA39A06C26B001EDFFC514357BCBD789D3CE350B4F4762DF1DF1EB`; the guest leg's: `emulator: pid=6976 exit=0 timed_out=False serial-frames=308 verdict-line=\u2026 pc5.guestboot.result ok`, and the two control boots still printing their own refusals (`refused: pid=8472 exit=4 \u2026 guest-lifecycle-completed`, `default: pid=9028 exit=4 \u2026 engine-is-not-the-test-workload; guest-lifecycle-completed`)",
+      "what_it_established": "that the five xUnit cases Campaign 30 added pass on the host, not merely compile: the tally moved 200/200 at `6224b5569` \u2192 204 of 205 at `f10231783` \u2192 205 of 205 here, and the guest job is green on the same head, so the packaged binary that passes its self-check is the one that started, held and stopped the guest. It also fixes what the fix was for: the scratch directory is created by the test class's field initialiser, so no case depends on a sibling call",
+      "what_it_does_not_prove": "an E2 for this head. `docs/evidence/real-guest/` has no bundle for `53009ce99` and never will from these runs: the filing job lives in the `build` workflow, and this head's `build` pair was **cancelled** by the next push before either finished. A green `windows app` guest leg is evidence about the app and the guest; the eleven criteria are filed only by `build`. That asymmetry is a property of the pipeline, recorded rather than smoothed over, and it means the 44 earned bundles do not map one-to-one onto heads whose guest legs passed"
+    },
+    {
+      "id": 46685198717,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "53009ce99",
+      "outcome": "**success** \u2014 `completed success`, 16:06:27, the PR twin of the run above and the second copy of the 205-case tally on a trigger with its own runner image.",
+      "what_it_established": "the fix holds on both triggers, which is the pair this record has repeatedly needed because a single green trigger has twice hidden a red twin here",
+      "what_it_does_not_prove": "anything about the `build` workflow at this head, whose pair was cancelled"
+    },
+    {
+      "id": 46685180309,
+      "kind": "push",
+      "job": "build",
+      "at": "53009ce99",
+      "outcome": "**cancelled** \u2014 `completed cancelled` at 16:01:12, superseded by the push that followed nineteen seconds later. No conclusion either way, and specifically no bundle: this is the run that would have filed E2 for `53009ce99`.",
+      "what_it_established": "the reason `docs/evidence/real-guest/` skips a head whose app-side guest leg passed \u2014 a fact about the trigger, not about the code",
+      "what_it_does_not_prove": "that the head was broken; its other workflow was green on both triggers"
+    },
+    {
+      "id": 46685198667,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "53009ce99",
+      "outcome": "**cancelled** \u2014 `completed cancelled` at 16:01:19, the twin of the row above and the second cancellation this head earned. `3983a5b40`, pushed while both were queued, superseded them, which is what this repository's concurrency setting does to a branch that commits twice in five minutes. `cancelled` is the platform's word for an ending, not a verdict: this run reached no conclusion of its own and measured nothing, and it is filed so that the missing bundle above is not later read as a suppressed one.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the evidence is missing because it was refused"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
