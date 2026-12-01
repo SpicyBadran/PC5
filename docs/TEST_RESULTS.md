@@ -8394,13 +8394,17 @@ parser's control flow run over the same fixtures: 29 designed cases, 24 refused 
 padding rule over-strict enough to reject real images, two genuine design defects (a post-terminator probe reading
 a zero block as a contradiction, an entry loop treating catalog padding as a malformed entry), one fixture error,
 and 29/29 plus a clean 32-byte validation-entry mutation sweep after the fixes. The hosted `build and verify` (Linux)
-and `PC5.exe builds and packages on Windows` jobs are the authority for compilation, and are read after this push,
-not before.
+and `PC5.exe builds and packages on Windows` jobs are the authority for compilation, and this time they were read
+**after** the push and disagreed with the local verdict: one `CS1503` at `Iso9660ElToritoTests.cs:297` (a
+`[Theory]` LBA of 9999 through an `int` `Options` field) failed both build jobs at run `46591292611` /
+`46591297224`. Nothing in this sandbox could have found it — brace balance, the committed-API audit and the twin all
+check the parser, not the fixture's parameter typing.
 
 **Gates measured, every delta accounted for.** `make check` before this section: `Ran 1654 tests … OK (skipped=141)`,
 `python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/<run>/` over all 35 bundles: **35/35**.
 No make target of that name exists — §106 named one, and `make docs-check` reports a documented command
-with no target, so the phantom could not survive this section; the command is the tool invocation above. `LaunchEvidenceTests` 38 → 39 (the emulator-refusal case),
+with no target, so the phantom could not survive this section; the command is the tool invocation above. `LaunchEvidenceTests` 38 → 40 (the emulator-refusal case, then the unfinished-run rule the `CS1503` filing
+forced — see below),
 `Iso9660ElToritoGateTests` 0 → 5 (new class, ten mutation probes: nine red, one green — the green was an
 `assertIn("FileAccess.Read")` satisfied by `FileAccess.ReadWrite`, rewritten to a token-set assertion and then red),
 `record.json` runs 97 → 107 (+10 this cycle: `46582400643`,
@@ -8432,13 +8436,31 @@ forward/self pointers now name their target in words. `GuestEvidenceTests` grew
 unduplicated, gapless, derived from position — and that case was **red on the committed file** before the repair,
 which is the only kind of proof that a bookkeeping rule is enforced rather than admired.
 
+**The second thing the hosted red taught, filed as a rule.** The record gained four rows for the head that failed
+to compile, two of them for runs that were *still running* when the row was written. `test_the_record_claims_no_hosted_measurement`
+rejected them: its vocabulary is `fail|red|block|cancel|skip|action_required|timed out|success` or the application's
+own verdict line, and `in_progress` is none of those. Rather than delete the rows (losing the fact that a push
+enqueued a build at a head under repair) or smuggle a status in as a conclusion, the gate was widened to admit the
+platform's status words **and** a new case was added to hold the other half —
+`test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished` (39 → 40): a row using `in_progress`/`queued`
+must also carry `not as coverage`, `no conclusion`, `unfinished`, `not a guess`, `when this was read` or
+`was still running`. Mutation-checked by stripping that qualifier from an *older* row that already used the word
+(the `46351448230` twins), which turns the new case red and leaves the original rule green — the two checks are
+different, and only the pair makes an early filing safe. Its own assertion that at least one filed row is unfinished
+is there so the case cannot quietly become vacuous when the last in-progress row reaches a conclusion.
+
 **Not tested, and not claimed.** No real PS5 image was parsed — none exists in this repository, and no test reads
 one; every fixture is bytes written by the test. No ISO9660 filesystem reader, no directory-record or path-table
 walk, no UEFI-system-entry payload beyond its descriptor, no multi-catalog section chain, no Joliet or Rock Ridge, no
 decompression, no chunked boot table, no mounting, no copying, no writing, no execution. And no claim at any level
 that a parsed structure is PS5 system software, that anything found here boots, or that `M21` moved: a verified El
 Torito entry is a structure. **After the filing, re-measured rather than predicted:** `make check` =
-`Ran 1661 tests … OK (skipped=141)` (1654 → 1661, the +7 attributed above, nothing else added or removed),
+`Ran 1662 tests … OK (skipped=141)` — and the delta is fully attributed, because an unexplained +7 in a suite is
+the same defect class as an unexplained annotation: **+5** `Iso9660ElToritoGateTests` (new class), **+1**
+`LaunchEvidenceTests` (the emulator-refusal case), **+1** `GuestEvidenceTests` (the numbering gate), **+1**
+`LaunchEvidenceTests` again (the unfinished-run rule forced by the hosted red below) = 1662, with no test renamed,
+skipped or removed anywhere else; the suite first read 1661 in this cycle, before that last case existed, and 1654
+was the pre-campaign baseline carried by §106.
 `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) resolve across 11 documents`,
 `PRESENTATION OK`, `BRAND OK`, and 35/35 bundles verifying. `git ls-files app/` = 47, which is the 45 the previous
 entry measured plus the parser and its xUnit file, and the hosted tree API returns the same 47 at `bb8de6aa3`.

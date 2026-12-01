@@ -3468,5 +3468,25 @@ committed, which is the only reason it did not become a second `FirmwarePathStor
 bytes the test wrote. A verified El Torito entry proves structure only — not that anything boots, not that the
 payload is a kernel, not that `M21` moved. The four dimensions stay separate, `M27` stays `in_progress`, and the
 ceiling is untouched because the owner decides promotion, not a parser that works.
+**The hosted compile falsified the local verification, and the record says so.** `make check` was green here and the
+C# did not build: both `build` jobs (Linux `PC5.Core builds and tests cross-platform`, Windows `PC5.exe builds and
+packages on Windows`) at push run `46591292611` and PR run `46591297224` failed on **one** error —
+`app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs:297 CS1503: Argument 1: cannot convert from 'long' to 'int'` — a
+`[Theory]` that hands the walk an LBA of 9999 through an `Options` field declared `int`. The balance check, the API
+audit and the Python twin all inspected the parser's control flow and none of them typed the fixture's parameter
+list, so the defect was invisible to every tool available in this sandbox and visible the moment a compiler saw it.
+Fixed by widening `CatalogLbaField` to `long` and narrowing once, inside the guard that bounds it, to an `int` index;
+the annotation sweep also surfaced two `CS8604`-class warnings in the parser (a possibly-null `detail` argument in
+`Fail`) which are recorded as warnings, not errors, and left: `TreatWarningsAsErrors` is `false` in this repository
+by decision. The 29/29 twin result therefore describes the **design**, and the compiler is the authority for the
+**code** — the two are not interchangeable, which is exactly why `make check` here cannot close a C# milestone.
+**The state at the moment of filing, with nothing inferred forward.** `record.json` carries four rows at `8b6cb62`:
+`46591292611`/`46591297224` (`windows app`, push and pull request) as `completed failure` with the compile error
+quoted from each job's annotations, and `46591292512`/`46591297275` (`build`, same two triggers) as `in_progress`
+with the explicit words that an unfinished row is not a conclusion — the rule that filing them forced, recorded in
+§107 and pinned by `LaunchEvidenceTests.test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished`
+(39 → 40, red on an older row when its qualifier is deleted, which is the mutation that proves it). Whether the
+`CS1503` fix compiles is a fact the next push produces and a later row records; the two `build` rows above are not
+evidence about it, and no run id for a head that has not been pushed appears anywhere in this file.
 
-64 PR runs, 41 push twins and 2 dispatched runs, 107 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)
+66 PR runs, 43 push twins and 2 dispatched runs, 111 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)

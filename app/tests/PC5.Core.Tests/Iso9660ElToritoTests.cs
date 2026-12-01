@@ -32,7 +32,9 @@ public sealed class Iso9660ElToritoTests : IDisposable
 
     private sealed record Options(
         int TotalSectors = 40,
-        int CatalogLbaField = CatalogLba,
+        // long, not int: the fixture that hands the walk an LBA past the end of the file passes 9999, and a
+        // narrower field type is what the hosted compile caught here that no local check could (CS1503).
+        long CatalogLbaField = CatalogLba,
         int ImageLbaField = ImageLba,
         ushort SectorCount = 4,
         byte MediaType = 0,
@@ -92,23 +94,24 @@ public sealed class Iso9660ElToritoTests : IDisposable
 
         if (o.Catalog)
         {
-            var c = o.CatalogLbaField * Sector;
+            var c = o.CatalogLbaField * Sector;   // long multiplication, narrowed once, below, where it is bounded
             if (c + Sector <= image.Length)
             {
-                image[c] = o.ValidationId;
+                var ci = (int)c;
+                image[ci] = o.ValidationId;
                 long sum = 0;
                 for (var i = 0; i < 30; i += 2)
                 {
-                    sum += BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(c + i, 2));
+                    sum += BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(ci + i, 2));
                 }
                 var key = (ushort)((0x10000 - (sum & 0xFFFF)) & 0xFFFF);
                 if (!o.ValidChecksum)
                 {
                     key ^= 0xFF;
                 }
-                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(c + 30, 2), key);
+                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(ci + 30, 2), key);
 
-                var e = c + 32;
+                var e = ci + 32;
                 image[e] = o.InitialBootable;
                 image[e + 1] = o.MediaType;
                 BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(e + 2, 2), 0x07C0);

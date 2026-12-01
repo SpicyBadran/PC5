@@ -736,10 +736,15 @@ class LaunchRecordTests(unittest.TestCase):
             self.assertIn("outcome", run, f"run {run.get('id')} is listed without a verdict")
             text = run["outcome"].lower()
             self.assertRegex(text,
-                             r"fail|red|block|cancel|skip|action_required|timed out|success|"
+                             r"fail|red|block|cancel|skip|action_required|timed out|success|in_progress|queued|"
                              r"pc5\.(?:guestboot|selfcheck)\.result ok",
                              f"run {run.get('id')} is cited without naming the conclusion it is reporting: the "
                              "platform's word for how it ended, or the application's own verdict line")
+            # (4) A fourth word, forced by a filing this cycle attempted: two runs were cited while still running,
+            # and `in_progress`/`queued` are the platform's own status words. They are admitted only in a sentence
+            # that says the row is unfinished — see
+            # `test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished`, which is the half that keeps
+            # this widening from becoming a way to cite a run for nothing.
             if "pc5.guestboot" in run["outcome"] and not re.search(r"fail|red|block|cancel", text):
                 self.assertRegex(run["outcome"], r"exit=0",
                                  f"run {run.get('id')} quotes the launch diagnostic without the exit code the step "
@@ -2595,6 +2600,35 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("exit 1", body, "the provisioning refusal stopped refusing: an unavailable emulator "
                                        "must end the job, not annotate it")
 
+
+    def test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished(self):
+        """`in_progress` is admissible in the record's vocabulary, so a row has to earn it.
+
+        Citing a run that has not ended is legitimate — a preservation ref that fires a build, or a PR twin enqueued
+        while a fix is being prepared, are both facts about the platform worth recording the moment they happen. What
+        is not legitimate is the drift those rows invite: an unfinished run read as coverage, a status word softened
+        into a conclusion, or a row that says the run is `in_progress` in a sentence that then claims something about
+        what it proved. So the rule is paired: the status word must appear, and the same outcome must say in words
+        that it is not a conclusion — the row has to carry one of `not as coverage`, `no conclusion`, `unfinished`,
+        `not a guess`, `when this was read`, `was still running`. The last of those is what an older entry already
+        said (`… were still `in_progress` on both twins when this was read`), and the rule is written to cover it,
+        because a check that only fits the filing that invented it is a check on one sentence. Mutation-checked by stripping that clause from a filed row, which turns the case red while
+        `test_the_record_claims_no_hosted_measurement` stays green — the two checks are different, and only the pair
+        makes an early filing safe.
+        """
+        data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
+        status = re.compile(r"\bin_progress\b|\bqueued\b", re.I)
+        admits = re.compile(r"not as coverage|no conclusion|not a conclusion|unfinished|not a guess|in progress|"
+                            r"when this was read|was still running|no conclusion of its own", re.I)
+        for run in data["runs"]:
+            outcome = run["outcome"]
+            if status.search(outcome):
+                self.assertTrue(admits.search(outcome),
+                                f"run {run.get('id')} reports a status without saying it is not a conclusion: "
+                                + outcome[:120])
+        self.assertTrue(any(status.search(r["outcome"]) for r in data["runs"]),
+                        "no row is filed as unfinished, so this case has nothing to hold: delete it together with "
+                        "the widening in the rule above rather than leaving a check that proves nothing")
 
 
 class GuestEvidenceTests(unittest.TestCase):

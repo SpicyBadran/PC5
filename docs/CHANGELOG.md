@@ -1015,7 +1015,13 @@ commit id is quoted for them because the commit that files them is the first thi
   reserved-padding rule that refused valid zero-filled images, a post-terminator probe that read a zero block as a
   contradiction, and an entry loop that treated catalog padding as a malformed entry) plus one fixture error,
   reaching 29/29 with a clean 32-byte validation-entry mutation sweep before any push. `make check` was at
-  `Ran 1654 … OK (skipped=141)` with the bundle verifier at 35/35 before this section was filed. `record.json` gains
+  `Ran 1654 … OK (skipped=141)` with the bundle verifier at 35/35 before this section was filed, and the hosted
+  compile then caught what none of it could: one `CS1503` at `Iso9660ElToritoTests.cs:297`, a `[Theory]` handing an
+  LBA of 9999 through an `int` field, red in both build jobs on both triggers. Fixed by widening the field to
+  `long` and narrowing once inside the bounds guard. Two follow-on rules came out of filing that red: `in_progress`
+  is now admissible in `record.json` **only** beside words saying the row is not a conclusion
+  (`LaunchEvidenceTests` 39 → 40, mutation-checked on an older row), and `M27`'s roadmap row lost a deliverable
+  that never existed in any commit (`docs/PS5_UPDATE_SEMANTICS.md`), replaced by the files that do. `record.json` gains
   10 runs (97 → 107) and one `gates_added` row, and its rows were initially inserted into
   `deliverable_identification.same_commit_twice.pairs_filed_here` because an indentation-matched search hits that
   nested array first — repaired and re-asserted. Two remembered tallies were corrected by re-measurement rather
