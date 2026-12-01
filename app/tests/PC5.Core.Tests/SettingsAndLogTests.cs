@@ -80,7 +80,17 @@ public class SettingsAndLogTests : IDisposable
         Assert.True(Pc5Settings.IsExpectedDigestShape($"sha256:{Oid}"));
         Assert.True(Pc5Settings.IsExpectedDigestShape($"  SHA256:{Oid.ToUpperInvariant()}  "));
 
-        foreach (var malformed in new[] { Oid[..63], Oid + "0", Oid[..40], $"sha1:{Oid}", "the real one", "sha256:" })
+        // Three of these are the same number with a different label on it. That is the family of input a length
+        // check cannot see: `sha1:` + 64 hex digits is 64 hex digits once the prefix is stripped, so a reader
+        // that strips first and checks second accepts a digest the caller named as something else, and the
+        // report then prints a mismatch — a claim about bytes — about a value that never claimed to be a
+        // SHA-256. Run `46719632065`/`46719632331` found this by asserting what the rule's own doc comment and
+        // the CLI's own `--help` already promised (`bare hex, or sha256:<hex>`).
+        foreach (var malformed in new[]
+                 {
+                     Oid[..63], Oid + "0", Oid[..40], "the real one", "sha256:",
+                     $"sha1:{Oid}", $"md5:{Oid}", $"sha512:{Oid}", $":{Oid}", $"sha1:{Oid[..40]}",
+                 })
         {
             Assert.False(Pc5Settings.IsExpectedDigestShape(malformed), $"accepted as a digest: {malformed}");
             var rejected = new Pc5Settings { FirmwareExpectedSha256 = malformed };

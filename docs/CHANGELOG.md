@@ -10,23 +10,26 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 `b207163` (root-level debts), `2ec836b` (governing pages) and `74fa139` (this file's
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
-Three bullets in this section are the first of the series that a hosted run answered, and each
-names its evidence rather than an intention: the newest `### Added` (the compiler agreeing with the
-parser at `841b7d4`, after `8b6cb62` could not build the fixture and `56e6f38` lost one assertion in
-it), the newest `### Changed` (the same job budget, measured a second time on the trigger that had no
-reading yet — 31m51s green against 24m48s at `768ec8895`), and the newest `### Fixed` (an El Torito
-reader that agreed with its own fixture instead of with the format, and the field offsets that came out
-of comparing it to a real image). The two
-`### Added` bullets below the newest one, and the `### Changed` bullet after the budget, were filed by a
-cycle that had no hosted run and no compiler: their own text is the record of what did not happen, and no
-commit id is quoted for them because the commit that files them is the first thing they describe. A
-section that describes its bullets by position needs that position checked, which is why this paragraph
-names each bullet by what it is about as well as where it sits. Six bullets now sit above those: a container
-reader in both languages (`### Added`), a readiness matrix with a `ready_to_boot` field that has no derivation
-(`### Added`), a store measurement that distinguishes an echo from a record (`### Changed`), the roadmap rows
-whose blockers were re-measured (`### Changed`), an app probe that could not see its own input (`### Fixed`),
-and an inverted `final` byte in a manifest writer (`### Fixed`). Each names `§111` rather than a position, so a
-later cycle that inserts above them invalidates nothing.
+Every bullet in this section carries a `§` number, and that is the only locator it has: the paragraph that
+used to introduce these entries by position — "the newest `### Added`", "the two bullets below the newest one",
+"six bullets now sit above those" — was found rotted on 2026-12-01 while fixing something else, and is gone.
+It had rotted twice over. Three `### Added` entries (`The CPU row became a measurement`,
+`The boot catalog's last-section indicator`, `PupContainer.VerifyIntegrity has a caller`) and one `### Changed`
+entry (`The runs between two campaigns are now in the record`) were filed above the items it enumerated, and the
+enumerated items — the container reader in both languages, the readiness matrix whose `ready_to_boot` has no
+derivation, the store measurement that separates an echo from a record, the roadmap rows whose blockers were
+re-measured, the app probe that could not see its own input, the inverted `final` byte in a manifest writer — were
+written by a cycle with no hosted run and no compiler, which is *itself* the fact those sentences carried. They are
+true when read as `§111` and `§114` claims about specific bullets, and unreadable as arithmetic about a list
+that grows at the top. Nothing in this file will locate a bullet by position again: the gate that checks the file's
+structure is `LaunchEvidenceTests.test_the_changelog_is_a_list_of_bullets_under_one_heading_each`, and the finding
+is `§116`.
+
+The hosted runs that answered three of these entries are named inside them — `841b7d4` for the fixture that
+`8b6cb62` could not build and `56e6f38` lost an assertion in, the 31m51s second reading of the job budget against
+24m48s at `768ec8895`, and the El Torito reader that agreed with its own fixture instead of with the format. An
+entry that no run answered says so instead of being silent, which is why no commit id is quoted for the compilerless
+ones: the commit that files them is the first thing they describe.
 
 ### Added
 - **The CPU row became a measurement** (§115). `app/src/PC5.Core/Diagnostics/HostInstructionSetSurface.cs`
@@ -50,7 +53,7 @@ later cycle that inserts above them invalidates nothing.
   the fixed Python reader says, so nothing was reclassified and no filed manifest was re-derived. Mutation
   proved, twice: the first run's two survivors were the bytecode cache, not weak tests, and `python3 -B`
   turned them into five red cases across two files — the rule is now written into the pipeline's step 5.
- `WindowsHostProbe` composes a third
+- **`PupContainer.VerifyIntegrity` has a caller in the shipped app, and the boundary behind it did not** (§115). Campaign 30 tested the API and found nothing in production calling it; `WindowsHostProbe` composes a third
   firmware row, `ps5-container-integrity`, from `PupContainer.Probe` and
   `PupContainer.VerifyIntegrity(path, settings.FirmwareExpectedSha256, probe)`: one probe result feeds both
   rows, so they cannot disagree about whether the file was opened; the row's ceiling is `integrity.Ceiling`
@@ -777,7 +780,6 @@ later cycle that inserts above them invalidates nothing.
   change to either must be able to redden it. It has never run; nothing it will report is claimed here.
 
 ### Changed
-### Changed
 - **The runs between two campaigns are now in the record, including the ones that decided nothing** (§115).
   `docs/evidence/2026-11-29-app-launch/record.json` gained thirteen rows covering `3983a5b40`, `9f29bd9ad`,
   `2417581c2`, `6bfbcb218` and `e1a09aa50`: four `cancelled` by the branch's concurrency group, four
@@ -1163,7 +1165,29 @@ later cycle that inserts above them invalidates nothing.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
-### Fixed
+- **A settings rule that stripped the label it promised to read** (§116). `Pc5Settings.IsExpectedDigestShape`
+  found the first colon, threw away everything before it and then tested for sixty-four hex digits — so
+  `sha1:42ea0e5aad…` was accepted as the value of `firmwareExpectedSha256`, while that method's own doc comment
+  named `sha1:…` as the typo to refuse, the sentence it shows the user promised `sha256:<64 hex>` was the only
+  labelled form, and `pup_format --help` had said `bare hex, or sha256:<hex>` since it was written.
+  `46719632331`/`46719619157` said so as `Failed: 1, Passed: 211, Total: 212`. A prefix is now read rather than
+  discarded at both boundaries: the C# settings rule refuses any label but `sha256`, and
+  `pup_format.expect_oid_problem` refuses it in `main()` before a `--json-out` file is opened. The comparison
+  primitives stay lenient on purpose and are documented so — `_integrity` and `PupContainer.VerifyIntegrity`
+  compare the digits they are given, and `test_an_expected_digest_of_the_wrong_shape_is_a_finding_not_a_crash`
+  requires that — because by the time either runs, the label is gone and a mislabelled expectation cannot be
+  caught downstream. `PupContainerGateTests` gained a case that parses the method's body instead of checking
+  that a validator exists, which is the distinction that let this through: the gate that should have caught it
+  had a failure message reading *the report would then silently accept `sha1:`*.
+- **A changelog that had lost a bullet and grown two headings** (§116). The integrity-wiring entry in this
+  section had no `- **lead**` line at all: an anchored replacement in `b8808e67f` had swallowed it, leaving a
+  one-space continuation that markdown renders as the tail of the previous bullet, and the section's own
+  preamble then described a list that no longer matched it. `### Changed` and `### Fixed` each appeared twice in
+  a row, from the same class of edit, giving the file two anchors named `#changed`. All three are repaired, the
+  positional sentences are replaced by `§` numbers, and
+  `LaunchEvidenceTests.test_the_changelog_is_a_list_of_bullets_under_one_heading_each` now refuses a lost bullet
+  lead, an adjacent duplicate heading, an empty section and a position-locating preamble — four ways this file
+  rots that no renderer complains about.
 - **A three-argument `Assert.Contains` that the shipped xUnit does not have** (§115). The settings-boundary
   case asked for `Contains(collection, predicate, message)` and the compiler answered `CS1660` and `CS1503` on
   both `windows app` runs at `79a16b0dd` — the third argument binding to an `IEqualityComparer` overload that

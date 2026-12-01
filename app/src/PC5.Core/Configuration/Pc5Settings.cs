@@ -91,9 +91,14 @@ public sealed record Pc5Settings
     /// </summary>
     /// <remarks>
     /// Shape, not truth: this says a string could be a digest, never that any file matches it. It exists so a
-    /// typo (<c>sha1:…</c>, 40 digits, a copy that lost a character) is refused at the settings boundary
-    /// instead of arriving at the report as a mismatch — a mismatch is a statement about bytes, and a
-    /// truncated digest would print one.
+    /// typo (40 digits, a copy that lost a character) is refused at the settings boundary instead of arriving
+    /// at the report as a mismatch — a mismatch is a statement about bytes, and a truncated digest would print
+    /// one. A label is checked for the same reason and a sharper one: <c>sha1:&lt;64 hex&gt;</c> is not short,
+    /// so a length test waves it through, and the reader then strips the label and compares a number the caller
+    /// named as something else. That is not a typo being forgiven, it is a different digest being adopted, and
+    /// it prints as a mismatch about bytes that were never claimed. So a prefix is only forgiven when it says
+    /// the thing the field holds; <c>md5:</c>, <c>sha512:</c> and an empty label are refused rather than
+    /// normalised away.
     /// </remarks>
     public static bool IsExpectedDigestShape(string? value)
     {
@@ -106,6 +111,11 @@ public sealed record Pc5Settings
         var colon = text.IndexOf(':');
         if (colon >= 0)
         {
+            if (!text[..colon].Trim().Equals("sha256", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             text = text[(colon + 1)..];
         }
 
@@ -137,7 +147,8 @@ public sealed record Pc5Settings
         if (!string.IsNullOrWhiteSpace(FirmwareExpectedSha256) && !IsExpectedDigestShape(FirmwareExpectedSha256))
         {
             problems.Add("firmwareExpectedSha256 is neither 64 hex digits nor a `sha256:<64 hex>` pair, so it "
-                + "could never be compared against anything");
+                + "is not a SHA-256 expectation anything in this build could honour; a digest labelled as "
+                + "another algorithm is a different claim, not a shorter form of this one");
         }
 
         if (GuestMemoryMiB < 128 || GuestMemoryMiB > 32768)

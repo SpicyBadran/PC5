@@ -1524,6 +1524,41 @@ class PupContainerGateTests(unittest.TestCase):
                          "the probe is constructed without the expectation again, which is how the finding "
                          "becomes permanently `not_requested` no matter what a user configures")
 
+    def test_the_settings_rule_honours_the_label_it_promises_in_three_places(self):
+        """The case above checks that a validator exists; this one checks that it refuses what it says it refuses.
+
+        Run `46719632065` compiled that validator and lost a hosted case on it. `IsExpectedDigestShape` stripped
+        whatever preceded the first colon and then tested length and hex digits, so `sha1:` followed by sixty-four
+        hex digits was accepted as a SHA-256 — while the rule's own doc comment named `sha1:…` as a typo to
+        refuse, the `Problems()` sentence it shows the user promised `sha256:<64 hex>` was the only labelled form,
+        and `pup_format --help` had said the same since it was written. A presence check passed the whole time.
+        So this case reads the *body* of the method, requires the label test and the length test to both be
+        there, and requires the two grammars' refusal sentences to carry the same clause — because in this
+        subsystem the wording is the promise and the code is the only witness.
+        """
+        start = self.settings.index("public static bool IsExpectedDigestShape")
+        depth, i = 0, self.settings.index("{", start)
+        while i < len(self.settings):
+            character = self.settings[i]
+            depth += (character == "{") - (character == "}")
+            if depth == 0:
+                break
+            i += 1
+        body = self.settings[start:i + 1]
+
+        self.assertIn("IndexOf(':')", body, "the prefix is no longer located, so a label cannot be tested")
+        self.assertIn('"sha256"', body, "the prefix is stripped instead of read: any algorithm's digest would "
+                                        "be adopted as this field's, and the report would print a comparison "
+                                        "against digits its caller labelled otherwise")
+        self.assertRegex(body, r"return\s+false\s*;", "the label test exists but cannot refuse anything")
+        self.assertRegex(body, r"Length\s*!=\s*64", "the length rule was dropped while the label rule was added")
+
+        clause = "neither 64 hex digits nor a `sha256:<64 hex>` pair"
+        self.assertIn(clause, self.settings, "the sentence the user reads no longer matches the rule the code "
+                                             "applies")
+        self.assertIn(clause, self.py_format, "the command line and the settings boundary drifted apart, which "
+                                              "is the drift this gate family exists to catch")
+
     def test_the_fixture_is_generated_and_the_generator_is_a_make_target(self):
         """A generated file that can be hand-edited is a generated file that will be."""
         self.assertIn("GENERATED FILE -- do not edit by hand", self.fixture)
@@ -3691,6 +3726,46 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertTrue(any(status.search(r["outcome"]) for r in data["runs"]),
                         "no row is filed as unfinished, so this case has nothing to hold: delete it together with "
                         "the widening in the rule above rather than leaving a check that proves nothing")
+
+
+    def test_the_changelog_is_a_list_of_bullets_under_one_heading_each(self) -> None:
+        """Four structural rules for `docs/CHANGELOG.md`, three of which it broke.
+
+        This file is the one a reader trusts to say what happened, and it is edited by anchored string
+        replacement — the same operation that, in `b8808e67f`, ate the `- **lead**` line of the integrity-wiring
+        bullet and left a one-space continuation that markdown renders as the tail of the *previous* entry. Two
+        `### Changed`/`### Fixed` headings then sat adjacent, from the same class of insertion, which gives the
+        rendered page two anchors named `#changed` and an empty section. Nothing in a renderer complains about
+        either, and `docs_check.py` resolves anchors without caring that one of them is ambiguous. The preamble
+        compounded it by locating bullets positionally ("the newest `### Added`", "six bullets now sit above
+        those"): four entries were filed above the items it enumerated, so the sentences were false while still
+        reading plausibly — the worst failure this repository keeps meeting.
+        """
+        text = (REPO / "docs" / "CHANGELOG.md").read_text(encoding="utf-8")
+        lines = text.splitlines()
+
+        lost = [f"line {i + 1}: {line[:70]}" for i, line in enumerate(lines)
+                if line.startswith(" ") and not line.startswith("  ")]
+        self.assertEqual([], lost, "a bullet that lost its `- **lead**` line reads as the previous entry's tail; "
+                                   "an indented continuation is two spaces, never one")
+
+        dupes = [f"line {i + 1}" for i in range(len(lines) - 1)
+                 if lines[i].startswith("### ") and lines[i] == lines[i + 1]]
+        self.assertEqual([], dupes, "the same heading twice in a row is an insertion that did not land where it "
+                                   "thought, and it duplicates the anchor every link in this file resolves to")
+
+        for i, line in enumerate(lines):
+            if not line.startswith("#"):
+                continue
+            nxt = next((lines[j] for j in range(i + 1, len(lines)) if lines[j].strip()), "")
+            self.assertFalse(nxt.startswith("#"),
+                             f"{line.strip()} at line {i + 1} has no content under it: {nxt.strip()!r}")
+
+        preamble = text[:text.index("### Added")]
+        for phrase in ("newest `###", "sit above those", "below the newest", "after the budget"):
+            self.assertNotIn(phrase, preamble, "the preamble is locating bullets by position again, which is "
+                                                "how it went false last time; a `§` number is the only locator "
+                                                "that survives an insertion at the top")
 
 
 class GuestEvidenceTests(unittest.TestCase):

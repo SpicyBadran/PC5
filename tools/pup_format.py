@@ -155,6 +155,31 @@ def sha256_prefix(path: str, limit: int = PREFIX_HASH_BYTES) -> tuple[str, int]:
     return digest.hexdigest(), read
 
 
+def expect_oid_problem(expect_oid: str | None) -> str | None:
+    """Why this expectation cannot be read as a SHA-256, or None if it can.
+
+    The mirror of `Pc5Settings.IsExpectedDigestShape`, for the same reason and with the same rule: `_integrity`
+    strips a prefix before comparing, so an unlabelled check on length alone would accept `sha1:<64 hex>` and
+    report the comparison as a `mismatch` — a statement about bytes — about a number its own caller named as a
+    different algorithm. Refusing here keeps the state machine's twelve states exactly twelve: a mislabelled
+    expectation never becomes a thirteenth answer, it becomes a refusal at the boundary, which is what the
+    `--help` text has always promised ("bare hex, or `sha256:<hex>`") and what run `46719632065` found missing.
+    """
+    if expect_oid is None or not expect_oid.strip():
+        return None  # Absence is legal and means something: no expectation, so `not_requested`.
+    text = expect_oid.strip()
+    head, colon, tail = text.partition(":")
+    if colon:
+        if head.strip().lower() != "sha256":
+            return (f"--expect-oid is labelled `{head.strip() or '(empty)'}`, but the only digest this tool "
+                    "computes is SHA-256; pass bare hex or `sha256:<hex>`")
+        text = tail.strip()
+    if len(text) != 64 or any(character not in "0123456789abcdefABCDEF" for character in text):
+        return ("--expect-oid is neither 64 hex digits nor a `sha256:<64 hex>` pair, so it could never be "
+                "compared against anything")
+    return None
+
+
 def sha256_file(path: str) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -478,10 +503,16 @@ def main(argv=None) -> int:
     ap.add_argument("--input", required=True)
     ap.add_argument("--json-out")
     ap.add_argument("--expect-oid", default=None,
-                    help="compare the bytes at --input against this sha256 (bare hex, or `sha256:<hex>`)")
+                    help="compare the bytes at --input against this sha256 (bare hex, or `sha256:<hex>`); a "
+                         "digest labelled as any other algorithm is refused rather than compared")
     ap.add_argument("--max-hash-bytes", type=int, default=MAX_HASH_BYTES,
                     help=f"largest file this tool will hash whole (default {MAX_HASH_BYTES})")
     args = ap.parse_args(argv)
+    # Refused before a report is opened or written: a run that exits nonzero *and* leaves a JSON file behind
+    # hands the next reader a stale verdict to file.
+    problem = expect_oid_problem(args.expect_oid)
+    if problem:
+        ap.error(problem)
     report = inspect(args.input, expect_oid=args.expect_oid, max_hash_bytes=args.max_hash_bytes)
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as handle:

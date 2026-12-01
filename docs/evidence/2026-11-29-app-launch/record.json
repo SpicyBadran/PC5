@@ -2678,7 +2678,7 @@
       "kind": "push",
       "job": "build",
       "at": "0488525f8",
-      "outcome": "**`in_progress`** when this was read, and the run had no conclusion of its own: no job had reported yet. Its guest and UEFI legs will be superseded by the head that fixes the two assertions, and that is recorded as a queue outcome, not as an avoided verdict.",
+      "outcome": "**`in_progress`** when this was read, and the run had no conclusion of its own: no job had reported yet. Its guest and UEFI legs will be superseded by the head that fixes the two assertions, and that is recorded as a queue outcome, not as an avoided verdict. **Later reading**: it concluded `cancelled` \u2014 superseded by `4d3cbf10c`, whose `build` workflow then went green on both triggers.",
       "what_it_established": "nothing about the code",
       "what_it_does_not_prove": "that an unfinished run said anything either way"
     },
@@ -2687,9 +2687,63 @@
       "kind": "pull_request",
       "job": "build",
       "at": "0488525f8",
-      "outcome": "**`in_progress`** when this was read, and no conclusion of its own.",
+      "outcome": "**`in_progress`** when this was read, and no conclusion of its own. **Later reading**: it concluded `cancelled` \u2014 superseded by `4d3cbf10c`, whose `build` workflow then went green on both triggers.",
       "what_it_established": "nothing about the code",
       "what_it_does_not_prove": "that the next head inherits a verdict from this one"
+    },
+    {
+      "id": 46719619304,
+      "kind": "push",
+      "job": "build",
+      "at": "4d3cbf10c",
+      "outcome": "**success** \u2014 `completed success`, and the first head of Campaign 31 whose `build` workflow concluded green: `UEFI boot under genuine OVMF` 142901346457, `Real emulator guest integration` 142901347248 and `build and verify` 142901347413 all `success`, and `File the guest evidence bundle in the repository` 142908131835 `success` \u2014 the 49th bundle, `docs/evidence/real-guest/4d3cbf10c/bundle.json`, whose verdict is `criteria_met 11, criteria_total 11, e2_earned true, unmet []` with `record_sha256 91bc4b3d9ffe87eed412c63c0d28018e3c56b0c32383ebbacc5cb83be10c5268`. `publish release assets` 142921129346 is `skipped`, which is what a non-tag push always does here.",
+      "what_it_established": "that the head which fixed the register-width `CS0117` and rewrote two assertions boots, holds and stops a real guest under QEMU and earns its 11 criteria, and that `publish release assets` skipping is a branch condition rather than a lost artifact",
+      "what_it_does_not_prove": "that a generic Alpine guest under QEMU is a PlayStation 5: the payload PC5.exe would have to boot is still 1,423,697,408 bytes that this repository holds only as a pointer, so a 11/11 bundle and an `integrity: pointer-only` answer are the same run's two halves. Project level stays `application-builds (E1)`."
+    },
+    {
+      "id": 46719632065,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "4d3cbf10c",
+      "outcome": "**success** \u2014 `completed success`, the same three legs green on the pull-request trigger (142901393920 / 142901394723 / 142901394329) with `File the guest evidence bundle in the repository` 142909314428 `skipped`, because one bundle per head is filed once and the push trigger owns it.",
+      "what_it_established": "that the green is not a push-only artefact of runner choice: the guest and UEFI legs pass identically on both triggers at this head",
+      "what_it_does_not_prove": "that a skipped filing job is a missing verdict \u2014 there is no second bundle here to file, and none was owed"
+    },
+    {
+      "id": 46719632331,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "4d3cbf10c",
+      "outcome": "**failure** \u2014 `completed failure`, and the red is a *fourth* kind: the suite compiled, 211 cases passed, and the one that failed was `SettingsAndLogTests.AFirmwareExpectationRoundTripsAndAMalformedOneIsRefusedAtTheBoundary` with the message `accepted as a digest: sha1:42ea0e5aad\u2026`. This is not an overreaching assertion like the two at `0488525f8`: the test asked for the refusal the rule's own doc comment, the user-facing `Problems()` sentence and `pup_format --help` all promised, and `IsExpectedDigestShape` stripped the label before testing length, so a SHA-256 field accepted a digest its caller had named as another algorithm. Fixed in the settings rule and mirrored in the Python boundary, with a gate that reads the method body rather than the method's name.",
+      "what_it_established": "that `PC5.Core.Tests` stands at 212 cases of which 211 pass, and that the settings boundary was the last one of the three this campaign touched that was wrong in the product rather than in the test",
+      "what_it_does_not_prove": "that the application has met a PlayStation: `PC5.exe builds and packages on Windows` 142901180710 and `PC5.exe starts, holds and stops a real guest` 142903024555 failed on the same single case, and the `Application structure gates` 142901180252 and `which app milestones this touches` 142901180846 greens are gates over this repository's sources"
+    },
+    {
+      "id": 46719619157,
+      "kind": "push",
+      "job": "windows app",
+      "at": "4d3cbf10c",
+      "outcome": "**failure** \u2014 `completed failure`, the twin of the row above on the same single assertion (`Failed: 1, Passed: 211, Total: 212`). Filed because the pair is what makes \"a flaky runner\" a dead hypothesis, as at the two heads before it.",
+      "what_it_established": "that both triggers measured the same defect, which is the only thing a twin establishes",
+      "what_it_does_not_prove": "that a twin is a second sample of anything"
+    },
+    {
+      "id": 46721650377,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "dd7579cd5",
+      "outcome": "**`action_required`** \u2014 `completed action_required` with **zero jobs**: `gh api \u2026/runs/46721650377/jobs` returned an empty list. The head is the bot's own bundle-filing commit `dd7579c` (`evidence: file the real-guest bundle at 4d3cbf10c from run 46719619304`), and GitHub holds workflow approval for a pull-request run whose head was pushed by `github-actions[bot]`.",
+      "what_it_established": "nothing about the code, and it is filed for that reason: it is the shape of run a reader must not count as either green or red",
+      "what_it_does_not_prove": "that a run which never started failed \u2014 or that the absence of a bundle at this head means anything beyond the absence of a run"
+    },
+    {
+      "id": 46721650283,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "dd7579cd5",
+      "outcome": "**`action_required`** \u2014 `completed action_required`, zero jobs, same bot-created head as the row above.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the pair is a suppressed verdict; it is an unstarted one"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -3218,9 +3272,9 @@
   "gates_added": [
     {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 41,
+      "cases": 42,
       "host": "python3, no .NET",
-      "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome The twenty-ninth is the portable half of the runner's parser: a single-quoted PowerShell string containing an apostrophe closes early, the whole step fails to parse, and a step that never starts files nothing -- which is how run `46456886621` reported a bare exit code over a stray possessive. It scans every pwsh block of both jobs, was checked against `aacc214` (flags two lines) and against this tree (finds none), and requires app-guest-boot to parse before it provisions. The thirtieth is the rule the parse gate of run `46461278388` paid for: a command argument in PowerShell ends at a literal, so a literal followed by an operator in argument position is an unexpected token and the whole step is rejected - and when that shape sits in the step written to report parse failures, the report is a red job with no annotation in it. It checks brackets balanced, single quotes even and that operator shape over the 21 `pwsh` blocks of the workflow, masking string bodies first because a whole-file scan flagged a bash `case 8.0.4*)` pattern as an unbalanced paren, and it asserts the block count so a subset cannot certify scripts nobody read. Against `48b60d8` it finds exactly the line that broke; against this tree, nothing. The thirty-first is what the first real provisioning answer (run `46480709648`) taught: the step searched for a file named `qemu-system-x86_64.exe`, took the first one the recursion returned -- the Android SDK's emulator fork, which is on the host because the image ships the Android emulator -- accepted it on its name, and got nothing back from `--version`, which also meant the install route never ran. The gate now refuses that shape: one banner test every candidate passes through, exactly one `QEMU emulator version` pattern in the step so the job compares an answer and never writes one, no first-hit acceptance in the search, the package manager's exit code filed before any refusal, `winget` measured rather than assumed, and each rejected candidate named in the log the upload carries. The thirty-second stops the kernel step from re-typing the rule it got wrong: the identity of the downloaded file is asked of `tools/guest_image.py --identify-kernel`, the builder's own `kernel_identity`, the digest the tool reported is compared against a second `Get-FileHash` of the same path, and no offset literal appears in the step's code -- comments excepted, because the sentence describing the mistake is what keeps it described. It fails on the step as it stood at `46483729943` (offset literals, no `--identify-kernel`, two refusal writes instead of three) and passes here. The thirty-third is the correspondence between a step and the tool it reads: it pulls the two regexes the image step uses to parse the builder's record out of the YAML itself, runs the real builder and `tools/guest_image.py --print-env`, and requires both patterns to match the real output and the record's completion line to carry the nonce the step read. Run `46509046726` is the reason: the step asked for `[0-9a-f]{32}` where the builder derives sixteen hex digits -- and that invented width was the whole of it. This verdict used to report a second defect, a doubled backslash handed to .NET verbatim, inferred from an annotation whose own JSON escaping had doubled the character; the pre-fix line at `4d513ab` carries a single backslash and a working escape class, so the claim is retracted here and the assertion stays only as a rule for whoever edits the step next. It asserts the absence of an invented width, the presence of the ask-the-builder call, and that no extracted pattern carries a doubled backslash; mutating the step toward the suspected shape trips the width assertion, which proves the assertion bites and not that the shape was ever there. The thirty-fourth is the same class one step later on the same ladder: run `46512428130` settled each leg's record by matching a forward-slash pattern against the backslash path the application wrote back into its own settings file, so a correctly aimed leg was refused for the spelling of the matcher, and the case now takes the two record paths the homes step composes and requires every such pattern to answer to both separator shapes -- with the dead single-separator pattern asserted as a counter-example too, because a check that cannot fail is not a check. Both path checks were later re-blamed on the wrong thing and corrected against themselves: run 46518917219 at d726887 carried the both-separator matchers and still refused both legs, because the read-back was scraped out of settings.json as text and a path inside JSON has its separators escaped, so the value carried two of every character; the case is renamed to say what the fix is -- decode the settings file, then match either separator shape -- and it now asserts ConvertFrom-Json as the source and the raw-text scrape as absent. The thirty-fifth case was added for the diagnostic tail described below and removed in the same cycle: three runs at 0bd503e, ee8a8f1 and 36d4714 died inside step 12 before printing a single per-leg notice, against three runs before them that printed all of them, and the only difference is that block -- which is why it is gone rather than fixed, since its cause is not established and a diagnostic that silences the evidence it was written to expose is worse than no diagnostic. The non-ASCII join separator was replaced with || first and exonerated by 36d4714, so the sentence this case used to carry -- that a diagnostic must not be able to colour a run -- stands as a rule for whoever writes the next one, and the read-back decoding above is what survived.",
+      "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome The twenty-ninth is the portable half of the runner's parser: a single-quoted PowerShell string containing an apostrophe closes early, the whole step fails to parse, and a step that never starts files nothing -- which is how run `46456886621` reported a bare exit code over a stray possessive. It scans every pwsh block of both jobs, was checked against `aacc214` (flags two lines) and against this tree (finds none), and requires app-guest-boot to parse before it provisions. The thirtieth is the rule the parse gate of run `46461278388` paid for: a command argument in PowerShell ends at a literal, so a literal followed by an operator in argument position is an unexpected token and the whole step is rejected - and when that shape sits in the step written to report parse failures, the report is a red job with no annotation in it. It checks brackets balanced, single quotes even and that operator shape over the 21 `pwsh` blocks of the workflow, masking string bodies first because a whole-file scan flagged a bash `case 8.0.4*)` pattern as an unbalanced paren, and it asserts the block count so a subset cannot certify scripts nobody read. Against `48b60d8` it finds exactly the line that broke; against this tree, nothing. The thirty-first is what the first real provisioning answer (run `46480709648`) taught: the step searched for a file named `qemu-system-x86_64.exe`, took the first one the recursion returned -- the Android SDK's emulator fork, which is on the host because the image ships the Android emulator -- accepted it on its name, and got nothing back from `--version`, which also meant the install route never ran. The gate now refuses that shape: one banner test every candidate passes through, exactly one `QEMU emulator version` pattern in the step so the job compares an answer and never writes one, no first-hit acceptance in the search, the package manager's exit code filed before any refusal, `winget` measured rather than assumed, and each rejected candidate named in the log the upload carries. The thirty-second stops the kernel step from re-typing the rule it got wrong: the identity of the downloaded file is asked of `tools/guest_image.py --identify-kernel`, the builder's own `kernel_identity`, the digest the tool reported is compared against a second `Get-FileHash` of the same path, and no offset literal appears in the step's code -- comments excepted, because the sentence describing the mistake is what keeps it described. It fails on the step as it stood at `46483729943` (offset literals, no `--identify-kernel`, two refusal writes instead of three) and passes here. The thirty-third is the correspondence between a step and the tool it reads: it pulls the two regexes the image step uses to parse the builder's record out of the YAML itself, runs the real builder and `tools/guest_image.py --print-env`, and requires both patterns to match the real output and the record's completion line to carry the nonce the step read. Run `46509046726` is the reason: the step asked for `[0-9a-f]{32}` where the builder derives sixteen hex digits -- and that invented width was the whole of it. This verdict used to report a second defect, a doubled backslash handed to .NET verbatim, inferred from an annotation whose own JSON escaping had doubled the character; the pre-fix line at `4d513ab` carries a single backslash and a working escape class, so the claim is retracted here and the assertion stays only as a rule for whoever edits the step next. It asserts the absence of an invented width, the presence of the ask-the-builder call, and that no extracted pattern carries a doubled backslash; mutating the step toward the suspected shape trips the width assertion, which proves the assertion bites and not that the shape was ever there. The thirty-fourth is the same class one step later on the same ladder: run `46512428130` settled each leg's record by matching a forward-slash pattern against the backslash path the application wrote back into its own settings file, so a correctly aimed leg was refused for the spelling of the matcher, and the case now takes the two record paths the homes step composes and requires every such pattern to answer to both separator shapes -- with the dead single-separator pattern asserted as a counter-example too, because a check that cannot fail is not a check. Both path checks were later re-blamed on the wrong thing and corrected against themselves: run 46518917219 at d726887 carried the both-separator matchers and still refused both legs, because the read-back was scraped out of settings.json as text and a path inside JSON has its separators escaped, so the value carried two of every character; the case is renamed to say what the fix is -- decode the settings file, then match either separator shape -- and it now asserts ConvertFrom-Json as the source and the raw-text scrape as absent. The thirty-fifth case was added for the diagnostic tail described below and removed in the same cycle: three runs at 0bd503e, ee8a8f1 and 36d4714 died inside step 12 before printing a single per-leg notice, against three runs before them that printed all of them, and the only difference is that block -- which is why it is gone rather than fixed, since its cause is not established and a diagnostic that silences the evidence it was written to expose is worse than no diagnostic. The non-ASCII join separator was replaced with || first and exonerated by 36d4714, so the sentence this case used to carry -- that a diagnostic must not be able to colour a run -- stands as a rule for whoever writes the next one, and the read-back decoding above is what survived. A 42nd case, added on 2026-12-01, stops auditing the workflow at all and audits this file's structure instead: four rules, three of which the file was breaking.",
       "case_names": [
         "test_a_path_read_back_from_the_settings_file_is_decoded_before_it_is_matched",
         "test_a_stack_reading_that_never_happened_cannot_be_filed_as_a_zero",
@@ -3234,6 +3288,7 @@
         "test_no_startup_stage_is_proven_on_a_field_no_run_filed",
         "test_pwsh_blocks_hold_the_three_things_a_parser_would_reject",
         "test_the_application_carries_the_runtime_the_box_asked_to_install",
+        "test_the_changelog_is_a_list_of_bullets_under_one_heading_each",
         "test_the_control_is_written_so_this_host_can_check_it_at_all",
         "test_the_control_itself_touches_nothing_it_should_not",
         "test_the_deliverable_is_identified_by_its_full_digest",
@@ -3477,7 +3532,7 @@
     },
     {
       "gate": "tests/test_pc5_app_structure.py::PupContainerGateTests",
-      "cases": 14,
+      "cases": 15,
       "case_names": [
         "test_both_readers_share_one_hash_ceiling",
         "test_both_readers_share_one_read_window",
@@ -3492,6 +3547,7 @@
         "test_the_integrity_api_has_a_production_caller",
         "test_the_report_surface_carries_a_ceiling_for_both_findings",
         "test_the_self_check_holds_the_wiring_to_its_own_ceiling",
+        "test_the_settings_rule_honours_the_label_it_promises_in_three_places",
         "test_the_two_filesystem_verdicts_are_the_ones_the_blob_table_cannot_reach"
       ],
       "host": "python3, no .NET",
@@ -3542,9 +3598,9 @@
     },
     {
       "gate": "tests/test_pup_format.py::IntegrityTests",
-      "cases": 7,
+      "cases": 9,
       "host": "python3, no .NET",
-      "verdict": "passed locally. The five integrity states are reachable and named apart; `match` requires bytes that were hashed, `not_a_payload` forbids a computed digest on a pointer, and the refusal to hash a large file reports the bound it hit and the flag that raises it"
+      "verdict": "passed locally. The five integrity states are reachable and named apart; `match` requires bytes that were hashed, `not_a_payload` forbids a computed digest on a pointer, and the refusal to hash a large file reports the bound it hit and the flag that raises it Two cases came later, on 2026-12-01: that the CLI refuses a mislabelled expectation before it writes any report, and that `expect_oid_problem` is the rule rather than a `--help` string. The entry keeps the four-key shape it was written with; `case_names` is only synchronised on the entries that carry it."
     },
     {
       "gate": "tests/test_pup_format.py::CoverageTests",

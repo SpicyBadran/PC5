@@ -649,6 +649,70 @@ class IntegrityTests(_Scratch):
         self.assertEqual(1 << 26, pup_format.MAX_HASH_BYTES,
                          "the ceiling is quoted in docs/engineering/PUP_INSPECTION_PIPELINE.md and in --help")
 
+    def test_the_primitive_compares_as_given_and_the_boundary_refuses(self) -> None:
+        """Where the two halves of the rule live, said once and pinned.
+
+        The case above this one requires `inspect()` to stay lenient: a caller who hands the primitive a
+        number labelled `sha1:` gets a `mismatch`, because the primitive's job is to compare the bytes it read
+        with the digits it was given, and silently reinterpreting a label is not its business. The command
+        line is where a human types that label, and `--help` promises `bare hex, or sha256:<hex>`. So the
+        refusal belongs to the boundary — exactly where `Pc5Settings.Problems()` sits on the C# side, and for
+        the same reason: a tool that exits nonzero while leaving a `--json-out` file behind hands the next
+        reader a stale verdict to file, so nothing is written.
+        """
+        blob = mkpup.build_2013([("A.BIN", b"A" * 512)])
+        path = self.write("boundary.PUP", blob)
+        digest = hashlib.sha256(blob).hexdigest()
+        self.assertEqual("match", pup_format.inspect(path, expect_oid="sha1:" + digest)["integrity"]["state"],
+                         "the primitive was made strict too, and the twelve states are now eleven. Note what "
+                         "the leniency is: the right digits under the wrong label answer `match`, because by "
+                         "the time this function runs the label has been stripped. A mislabelled expectation "
+                         "can therefore only be caught where the label is still visible — at the boundary, "
+                         "which is what the rest of this case checks")
+
+        script = REPO / "tools" / "pup_format.py"
+        out = self.work / "cli.json"
+        for expectation, should_refuse in ((digest, False), ("sha256:" + digest, False),
+                                           ("SHA256:" + digest.upper(), False),
+                                           ("sha1:" + digest, True), ("md5:" + digest, True),
+                                           (":" + digest, True), (digest[:63], True), ("sha256:", True)):
+            with self.subTest(expectation=expectation):
+                out.unlink(missing_ok=True)
+                done = subprocess.run([sys.executable, str(script), "--input", path, "--json-out", str(out),
+                                        "--expect-oid", expectation],
+                                       capture_output=True, text=True, check=False)
+                if should_refuse:
+                    self.assertNotEqual(0, done.returncode,
+                                        f"`{expectation}` was accepted by a boundary that documents it away")
+                    self.assertIn("expect-oid", done.stderr)
+                    self.assertFalse(out.exists(),
+                                     "the refusal still wrote a report, which is the stale verdict this avoids")
+                else:
+                    self.assertEqual(0, done.returncode, done.stderr[-400:])
+                    self.assertIn('"state": "match"', out.read_text(encoding="utf-8"))
+
+    def test_the_label_rule_is_a_function_and_not_only_a_cli_string(self) -> None:
+        """`expect_oid_problem` is the rule; the CLI is one caller of it.
+
+        Asserted as a table rather than as subprocess exits so a reader can see the whole decision at once,
+        and so the C# mirror (`Pc5Settings.IsExpectedDigestShape`) has a Python counterpart of the same shape
+        to be compared against by `PupContainerGateTests`.
+        """
+        digits = "0" * 64
+        for accepted in (digits, "sha256:" + digits, "  SHA256:" + digits.upper() + "  ", None, "", "   "):
+            with self.subTest(accepted=accepted):
+                self.assertIsNone(pup_format.expect_oid_problem(accepted),
+                                  "a legal expectation is now refused, which will read as a broken tool "
+                                  "rather than a broken claim")
+        for refused in ("sha1:" + digits, "sha1:" + "0" * 40, "md5:" + digits, ":" + digits,
+                        "sha256:" + digits[:63], "sha256:" + digits + "0", "the real one", "sha256:",
+                        "sha256:" + digits + ":extra"):
+            with self.subTest(refused=refused):
+                self.assertIsNotNone(pup_format.expect_oid_problem(refused),
+                                     "the boundary stopped refusing this, and the report would call it a "
+                                     "mismatch about bytes")
+                self.assertIn("expect-oid", pup_format.expect_oid_problem(refused))
+
 
 class WiringCoverageTests(_Scratch):
     """The reader's own boundaries, and the application's plumbing, checked from this side of the seam.

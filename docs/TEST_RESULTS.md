@@ -9257,3 +9257,106 @@ obtained, read, decrypted or run; the payload stays 1,423,697,408 bytes of point
 `pup_format` still answers `pointer-only` for `PS5UPDATE.PUP`, and nothing in this section says a PlayStation 5
 operating system ran on Windows 11 — which remains the sentence PC5 does not hold, and the reason every gate
 above exists.
+
+## 116. A label nobody read, a changelog that lost a bullet, and the head whose build finally went green
+
+**Measured at `4d3cbf10c` and at the bot's own `dd7579cd5`, on 2026-12-01.**
+
+**The build went green first, and it changed nothing about the ceiling.** `46719619304` (push) and
+`46719632065` (pull_request) both concluded `success` — `UEFI boot under genuine OVMF`, `Real emulator guest
+integration`, `build and verify` — and the push leg's `File the guest evidence bundle in the repository`
+(142908131835) succeeded, which is how `docs/evidence/real-guest/4d3cbf10c/bundle.json` came to exist:
+`criteria_met 11`, `criteria_total 11`, `e2_earned true`, `unmet []`, `record_sha256
+91bc4b3d9ffe87eed412c63c0d28018e3c56b0c32383ebbacc5cb83be10c5268`, with `build_exit:boot-1` and
+`build_exit:boot-2` listed as `absent` exactly as in the bundles before it. That is the 49th earned bundle and
+the first earned on a head that carries Campaign 31's wiring. What it measures is a generic Alpine kernel
+booted, held and stopped by the shipped C# backend under QEMU. The project level after it is
+`application-builds (E1)`, and it is worth naming what the two documents in one run agree on: the same job
+family that prints `11/11` is the one for which `pup_format` answers `pointer-only` for `PS5UPDATE.PUP`,
+because the payload PC5.exe would have to boot is 1,423,697,408 bytes that this repository holds as 135 bytes
+of pointer text. A bundle cannot be evidence about a PlayStation while the file it would boot is absent, and
+the record keeps the two claims in separate places for that reason.
+
+**`Failed: 1, Passed: 211, Skipped: 0, Total: 212`: the fourth red, and the first one in the product.** Both
+`windows app` triggers (`46719632331`, `46719619157`) failed on one case,
+`SettingsAndLogTests.AFirmwareExpectationRoundTripsAndAMalformedOneIsRefusedAtTheBoundary`, whose message was
+not a test complaining about itself but `accepted as a digest: sha1:42ea0e5aad…`. `Pc5Settings.IsExpectedDigestShape`
+located the first colon, discarded everything before it, and tested the remainder for sixty-four hex digits. So
+`sha1:` followed by sixty-four hex digits satisfied a rule about a field named `FirmwareExpectedSha256`. Three
+places said otherwise: the method's own doc comment (`It exists so a typo (sha1:…, 40 digits, …) is refused at
+the settings boundary`), the sentence it shows the user (`neither 64 hex digits nor a `sha256:<64 hex>` pair`),
+and `pup_format --help` (`bare hex, or sha256:<hex>`), which is where the C# rule's wording came from. A rule
+that strips a label before checking anything does not forgive a typo, it adopts a different digest — and then
+the report prints a comparison against digits its caller had labelled otherwise.
+
+**Why no local check could have seen it, and what now can.** `PupContainerGateTests.test_the_expected_digest_is_refused_at_the_settings_boundary`
+asked whether the validator exists, whether `Problems()` calls it, and whether the composition still passes the
+configured expectation — and it has a failure message that reads *the report would then silently accept
+`sha1:`*, which is the exact defect, asserted against the wrong property. A presence check cannot see semantics,
+so the new case (`test_the_settings_rule_honours_the_label_it_promises_in_three_places`) balance-scans the
+method body out of the source and requires four things inside it: that a colon is located, that `"sha256"` is
+compared against, that the label test can `return false`, and that `Length != 64` survived the change — plus the
+shared refusal clause in both grammars. Four mutations were run against this head (M15–M18,
+each restored from a `/tmp/c31mut` copy with `git status --porcelain` read back afterwards): removing the label
+check reddens the new gate case and nothing else, which is the only property a gate over uncompilable C# can
+honestly have.
+
+**The fix is two boundaries and no new state.** `IsExpectedDigestShape` now refuses a prefix that does not say
+`sha256` (`OrdinalIgnoreCase`, so `  SHA256:<hex>  ` stays legal and `:`, `md5:` and `sha1:` do not), and
+`Problems()` says why in a sentence that no longer claims such a value "could never be compared against
+anything" — it can be compared, that is the problem. On the Python side `expect_oid_problem()` is the rule and
+`main()` refuses with `ap.error` before `inspect()` runs, so a refusal cannot leave a `--json-out` file behind
+for someone else to file. Both comparison primitives were deliberately left lenient: `_integrity` and
+`PupContainer.VerifyIntegrity` are documented to compare the digits they are given,
+`test_an_expected_digest_of_the_wrong_shape_is_a_finding_not_a_crash` requires that, and
+`test_the_primitive_compares_as_given_and_the_boundary_refuses` now shows what the leniency buys — the *right*
+digits under the *wrong* label answer `match`, because by the time either function runs there is no label left to
+check. A mislabelled expectation can only be caught where the label is still visible. The twelve states stayed
+twelve: no state was added, removed or renamed, and no `integrity` key changed shape.
+
+**The changelog had three defects, and the file is where this campaign's own edits were least watched.** Line
+53 began with one space and a backtick: `- **PupContainer.VerifyIntegrity has a caller in the shipped app**`
+had been eaten by an anchored replacement in `b8808e67f`, so the section's most important entry rendered as the
+tail of the El Torito bullet above it. `### Changed` and `### Fixed` each appeared twice in a row, from the same
+class of insertion, giving the rendered page two anchors named `#changed`. And the preamble located bullets by
+position — "the newest `### Added`", "the two `### Added` bullets below the newest one", "six bullets now sit
+above those" — sentences that were still fluent and no longer true after four entries were filed above the items
+they enumerated. All three are repaired; the preamble now names bullets by `§` number and says plainly that its
+predecessor rotted; and
+`LaunchEvidenceTests.test_the_changelog_is_a_list_of_bullets_under_one_heading_each` refuses a one-space
+continuation, an adjacent duplicate heading, a heading with nothing under it, and a preamble that locates a
+bullet by position. `docs_check.py` could not have caught any of the four: it resolves anchors and links, and an
+ambiguous anchor resolves fine.
+
+**Local accounting, quoted from the runner.** `make check` at this head printed `Ran 1769 tests in 158.047s`,
+`OK (skipped=141)`, and `make check: suite and all gates passed` — four cases more than the `Ran 1765` the
+previous head carried, and the four are named one by one: `test_the_primitive_compares_as_given_and_the_boundary_refuses`
+and `test_the_label_rule_is_a_function_and_not_only_a_cli_string` in `tests/test_pup_format.py`,
+`test_the_settings_rule_honours_the_label_it_promises_in_three_places` in `PupContainerGateTests`, and
+`test_the_changelog_is_a_list_of_bullets_under_one_heading_each` in `LaunchEvidenceTests`. The hosted
+`PC5.Core.Tests` total is a separate measurement and is quoted as `Total: 212` from the run that printed it;
+what this head's own hosted tally is, only its own run will say.
+
+**Phase Six, re-measured at this head rather than carried forward.** `git ls-files -s PS5UPDATE.PUP` is
+`100644 f76e9560542a1fee578f1f286fedb85e05dea0b5 0`, the checked-out file is 135 bytes whose SHA-256 is
+`6e8f5a459551316397f1946cce4d540a56c0b790854c2c0d94c442ca86e73b42`, its contents are the three pointer lines
+naming `oid sha256:42ea0e5aad…` and `size 1423697408`, and `git-lfs` is not installed in this sandbox, so no
+fetch was attempted and none is claimed. `pup_format` reports `pointer-only`, `does not prove: that the named
+object exists in any store, or that it could ever be retrieved from here`, and `integrity: not_requested`. The
+`.gitattributes` `## git-lfs ##` block that routes `*.PUP` through the filter is present and unchanged. Nothing
+in this section is a payload digest: `42ea0e5aad…` is a number *about* a gigabyte nobody read, and
+`6e8f5a45…` is a number about the pointer.
+
+**Two `action_required` runs, filed as nothing.** `dd7579cd5` is the filing bot's own commit, and both
+workflows it triggered on the pull-request side — `46721650377`, `46721650283` — concluded `action_required`
+with **zero jobs** (`…/runs/<id>/jobs` returns an empty list). They are recorded so that the absence of a bundle
+at that head cannot be read as a suppressed verdict, and so that no future census counts an unstarted run as a
+red one. The two `build` twins at `0488525f8`, filed while still `in_progress`, are completed in place rather
+than rewritten: they concluded `cancelled`, superseded by `4d3cbf10c`, and their rows say both things in that
+order.
+
+**Ceiling.** `application-builds (E1)`. A green build workflow, a 49th 11/11 bundle, a 211-of-212 xUnit suite
+and a settings rule that now reads what its caller labelled: that is PC5.exe being honest about a file it does
+not have, on a host it is asking the right questions about. The genuine, original PlayStation 5 operating system
+has still not executed here, no proprietary firmware has been decrypted, and no CPUID value has been read by
+anything in this repository.

@@ -4182,5 +4182,38 @@ the payload remains 1,423,697,408 bytes that nobody has, `pup_format` still answ
 CPUID value has been read by anything in this repository.
 
 
-118 PR runs, 75 push twins and 2 dispatched runs, 195 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 94 — the head whose build went green, and the settings rule that accepted a digest it called SHA-256
+
+**Filed at `4d3cbf10c` and at the bot's `dd7579cd5`, on 2026-12-01.** For the first time in this campaign the
+`build` workflow concluded **`success` on both triggers** — `UEFI boot under genuine OVMF`, `Real emulator
+guest integration` and `build and verify` green, and `File the guest evidence bundle in the repository` green
+on the push leg, which is how `docs/evidence/real-guest/4d3cbf10c/bundle.json` exists: `criteria_met 11,
+criteria_total 11, e2_earned true, unmet []`, `record_sha256 91bc4b3d9ffe87eed412c63c0d28018e3c56b0c32383ebbacc5cb83be10c5268`. That
+is a generic Alpine kernel booted, held and stopped by the shipped C# backend under QEMU, and the project
+level it leaves behind is still `application-builds (E1)`: the same job family reports `pup_format` answering
+`pointer-only` for `PS5UPDATE.PUP`, and the 1,423,697,408 bytes the pointer declares are not in this
+repository. A 49th bundle is evidence about the pipeline that would notice a real payload, not about a
+PlayStation.
+
+**The `windows app` leg went from two failures to one, and the survivor is a product defect.** `Failed: 1,
+Passed: 211, Skipped: 0, Total: 212` on both triggers, in `PC5.Core.Tests.dll (net8.0)`: `IsExpectedDigestShape`
+stripped everything before the first colon and *then* tested length-and-hex, so `sha1:<64 hex>` satisfied a
+rule whose doc comment named that string as the thing to refuse, whose user-facing sentence promised `sha256:<64 hex>`
+was the only labelled form, and whose CLI help had said `bare hex, or sha256:<hex>` since it was written. The
+local gate did not see it because the gate asked whether a validator exists and is called — `the report would
+then silently accept `sha1:`` was the failure message of a check that could not read the body. The fix honours
+the label at both boundaries (a prefix other than `sha256` is refused in `Pc5Settings`, and
+`pup_format.expect_oid_problem` refuses it before the CLI opens a `--json-out` file), leaves the comparison
+primitives lenient on purpose — `_integrity` and `VerifyIntegrity` are documented to compare the digits they
+are given, and `test_an_expected_digest_of_the_wrong_shape_is_a_finding_not_a_crash` requires that — and adds
+one gate that parses the method body instead of its name.
+
+**Two `action_required` runs are filed as nothing.** The bundle-filing commit `dd7579cd5` triggered both
+workflows on the pull-request side and each has **zero jobs**: GitHub holds approval for a PR run whose head
+was pushed by `github-actions[bot]`. They are recorded so that "no bundle at that head" cannot be read as a
+suppressed verdict — and so that no reader mistakes an unstarted run for a failed one.
+
+
+122 PR runs, 77 push twins and 2 dispatched runs, 201 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+
 
