@@ -8159,7 +8159,12 @@ rather than paraphrased in both this section and entry 76.
 
 **Numbers, measured in this tree:** `record.json` at 87 entries (52 PR, 34 push, 1 dispatched — the third tally added
 so a dispatch cannot inflate a trigger's count, with the README's closing line and its gate regenerated in the same
-step), `make check` in this tree: `Ran 1648 tests`, `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
-`CITATIONS OK: 263 commit reference(s) across 11 documents`, `PRESENTATION OK`, `BRAND OK` — the suite total unchanged
-from §104's tree, because this entry adds documentation and a record row and no case; and no ceiling moved: `level` is
-still `application-builds (E1)`.
+step), and the record's own gate class grew a fourth case, `test_no_run_is_filed_twice`, because attempt 25 was filed by a
+scratch script whose `"46570752266" not in text` guard was the right reflex and vanished with the script: a run filed
+twice would make the derived tallies describe more heads than were seen, so uniqueness, the presence of `at` and
+`outcome`, and a `kind` drawn from the three the tallies count are now asserted on every `make check`. Mutation-checked
+— filing run 87 a second time fails it with `88 != 87` — and the record's `gates_added` entry for
+`tests/test_pc5_app_structure.py::LaunchRecordTests` moves 3 → 4 with it. `make check` in this tree: `Ran 1649 tests`,
+`OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) across 11
+documents`, `PRESENTATION OK`, `BRAND OK` — one case above §104's tree, which is exactly this addition and nothing
+else. No ceiling moved: `level` is still `application-builds (E1)`.

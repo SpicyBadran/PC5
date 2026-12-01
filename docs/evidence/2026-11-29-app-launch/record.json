@@ -2417,15 +2417,16 @@
             "test_the_three_instruments_are_all_filed_and_gated"
       ]
     },
-    {
+        {
       "gate": "tests/test_pc5_app_structure.py::LaunchRecordTests",
-      "cases": 3,
+      "cases": 4,
       "host": "python3, no .NET",
       "verdict": "passed locally; holds this file to its own bans, and its attribution rule was itself probed with three mutations — a byte count with no run and no commit beside it, a byte count attributed to a run this record does not list, and a hosted size in prose with neither — all three caught. The rule replaced a word list (previous|prior|earlier|no run), which passed a number quoted from a real run only by accident",
       "case_names": [
-        "test_the_record_claims_no_hosted_measurement",
-        "test_the_two_halves_agree_about_the_numbers_they_quote",
-        "test_the_workflow_and_the_self_check_agree_on_the_marker"
+            "test_no_run_is_filed_twice",
+            "test_the_record_claims_no_hosted_measurement",
+            "test_the_two_halves_agree_about_the_numbers_they_quote",
+            "test_the_workflow_and_the_self_check_agree_on_the_marker"
       ]
     },
     {

@@ -861,6 +861,30 @@ class LaunchRecordTests(unittest.TestCase):
             "built from a different token matches a different line, and both files agree on nothing")
         self.assertIn("crashed", code, "a self-check that throws says so, and its exit code is 3, not 0")
 
+    def test_no_run_is_filed_twice(self):
+        """The record is append-only, scripted, and therefore able to file one run twice without noticing.
+
+        Attempt 25 was filed by a scratch script that guarded with `"46566603721" not in text` — the right reflex,
+        written in the moment and deleted with the script. A duplicated id is not a cosmetic fault here: the closing
+        line's tallies are what a reviewer uses to say which heads were seen, and a run counted twice makes that
+        sentence read as broader coverage than exists. So the invariant lives in this file now, with the two fields
+        the verdict rule needs to read an entry: every `id` unique, every entry carrying `at` and `outcome`, and
+        `kind` drawn from the three values the tallies know — because a fourth `kind` would fall out of all three and
+        a total would silently stop adding up.
+        """
+        data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
+        runs = data["runs"]
+        ids = [run["id"] for run in runs]
+        self.assertEqual(len(ids), len(set(ids)),
+                         "one run is filed under two entries; the counts in the closing line would then describe "
+                         "fewer heads than they claim")
+        self.assertTrue(all(isinstance(i, int) for i in ids), "a run id is the numeric run id from the platform")
+        for run in runs:
+            self.assertIn("at", run, f"run {run.get('id')} is filed without the SHA it ran on")
+            self.assertIn(len(run["at"]), (7, 9, 40), f"run {run['id']}'s `at` is not a short or full SHA")
+            self.assertIn("outcome", run, f"run {run['id']} is filed without a verdict to read")
+            self.assertIn(run["kind"], ("pull_request", "push", "workflow_dispatch"),
+                          f"run {run['id']} carries a kind no tally counts")
 
 class LaunchEvidenceTests(unittest.TestCase):
     @staticmethod
