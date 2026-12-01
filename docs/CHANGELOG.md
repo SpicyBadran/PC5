@@ -968,6 +968,19 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The head of PR #55 had no `windows app` run, and the fix was a dispatch rather than an inference**
+  (`docs/TEST_RESULTS.md` §105, entry 76). `windows-app.yml` fires on pushes that touch `app/**` or its `tools/`
+  producers, so `267353907` — a bundle-filing commit — had none, while its PR runs awaited maintainer approval
+  (`action_required`). Instead of reasoning from a previous SHA, the workflow was dispatched (`46570752266`): all
+  five jobs `success`, `emulator: pid=5940 exit=0 timed_out=False serial-frames=307` with `pc5.guestboot.result ok`,
+  both controls still refusing in their own names, and the result filed under a new `workflow_dispatch` tally in
+  `record.json` so a re-run can never inflate a trigger's count. The run also settles why the boot claim's tail and
+  the `did not prove` list never arrive: the job carries 29 annotations where the previous two heads carried 15, and
+  two unrelated steps each stop at exactly ten lines (L92–L101 and L306–L324) — a per-step cap, not a short answer.
+  The fix (claim as one annotation, caveats in their own step) is named for the next cycle rather than performed,
+  because the raw log is unreachable here and the cap is inferred from the surviving channel. A third `PC5.exe`
+  digest for the same 280576 bytes re-records the identity limit: a binary digest binds the run's artifact, not the
+  commit.
 - **The E2 grantor's `emulator_executed` criterion had never been scored in its refusal path, and mapping its eleven
   criteria for the owner's ceiling decision is what showed it** (`docs/TEST_RESULTS.md` §104, entry 75). Every case
   in `tests/test_real_guest_evidence.py` builds a fixture that supplies `qemu-version.txt`, so the criterion was met

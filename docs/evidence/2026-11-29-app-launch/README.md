@@ -3126,10 +3126,11 @@ same ref while it was mid-flight. No conclusion is drawn from it in either direc
 (`app/**`, `tools/app_evidence.py`, `tools/ci_annotations.py`, `tools/guest_image.py`, `tools/guest_init.c`, the
 workflow itself) and an evidence-only commit matches none of them, while its PR runs sit
 `completed/action_required`, waiting for a maintainer to approve them — which this workspace can neither do nor
-assume. A `workflow_dispatch` (`46570752266`) was therefore requested so the head can carry its own windows-app result —
-a re-run of the affected workflow, not a new experiment. At the time this entry is written that run is **in
-progress**, so nothing about it is claimed: the head's windows-app state is 'awaiting that run', and its conclusion
-will be filed as its own entry when it lands.
+assume. A `workflow_dispatch` (`46570752266`) was therefore requested so the head could carry its own windows-app result —
+a re-run of the affected workflow, not a new experiment. It came back **success** on all five jobs; the
+measurement is Entry 76 and record entry 87, and this entry's earlier draft of that sentence said the run was
+`in_progress` and promised not to anticipate it, which is why the outcome lives beside it rather than being
+quietly folded into the wording.
 
 **One limit on the identity claim, from this run's own numbers.** The step reports `PC5.exe under test … SHA-256:
 BBCE9611CA7A65C2…` at `902584db1` and `526EE308D890D455…` two heads earlier — same 280576 bytes, no `app/**` change
@@ -3151,4 +3152,44 @@ demonstrated would be a guess with a hosted run spent on it. §104 records the o
 and the fix as the next cycle's first item. Meanwhile the caveats live where they can be read: §99 through §104,
 `record.json`'s `not_proven` array, and the PR body.
 
-52 PR runs, 34 push twins and 0 dispatched runs, 86 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)
+
+## Entry 76 — the head's own green, from a dispatched re-run: `46570752266` at `267353907`, and two steps that both stop at ten
+
+**Why a dispatch, and what it is not.** `windows app` fires on pushes that touch `app/**` or its `tools/` producers, so
+the head `267353907` — a commit whose only content is the evidence bundle for `902584db1` — would have no push run for
+that workflow at all, and its pull-request runs (`46566862494`, and `46566862506` on the build side) sit
+`completed/action_required` awaiting a maintainer's approval. Rather than let the head go without a windows-app result
+and reason from `902584db1` two commits back, the workflow was dispatched: one `gh workflow run`, no fixture touched,
+no re-run dressed as a trigger — and it is filed with `kind: "workflow_dispatch"` and given its own tally in the
+closing line, because the record's rule is that a supplement never enters either trigger's count.
+
+**What it measured.** All five jobs `success`: `PC5.exe builds and packages on Windows` `142381018380`, `Application
+structure gates` `142381018660`, `which app milestones this touches` `142381018682`, `PC5.Core builds and tests
+cross-platform` `142381018804`, `PC5.exe starts, holds and stops a real guest` `142382721432`. The guest leg reads
+`emulator: pid=5940 exit=0 timed_out=False serial-frames=307 verdict-line=2026-12-01T03:55:23.1943406+00:00 INFO
+[guestboot] pc5.guestboot.result ok`, and the two controls still refuse in their own names — `default: pid=5132
+exit=4 … engine-is-not-the-test-workload; guest-lifecycle-completed` and `refused: pid=2492 exit=4 …
+guest-lifecycle-completed`. Identity facts moved the way they should: nonce `a63943b4ac6307d0` and image record
+`sha256 4da63acbefeccfcd…` are new to this run, while the pinned kernel is again `be523954ad673a78…` at 10863616
+bytes, fetched and typed by digest before any identity test. So the head that the owner reviews is green on both
+families on its own SHA: `build` push `46567636995` and this dispatched `windows app`, at `267353907`.
+
+**One open question closes, and it closes on a number.** §104 recorded that the milestone claim block appears as ten
+annotation lines (L92–L101) with three of thirteen items missing, and said the cause could not be chosen between a
+per-step cap and the step simply running out of things to say. This run carries **29** annotations — not the 15 of
+the two earlier heads — and among them a *second, unrelated* step's block also occupies exactly ten lines: the
+per-leg reads at L306–L324 (`default:`, `refused:`, `emulator:` with their backend-settings, stdout and verdict lines).
+Two independent steps, the same ceiling, no content difference that would explain it: a per-step annotation cap at ten
+is now the better account, which is what the recommended fix rests on — emit the boot claim as one self-contained
+annotation and move the caveats into a step of their own, since a new step carries a new budget. It remains an
+inference from the surviving channel, because the raw log is unreachable here (`gh run view --log` returns zero bytes),
+and no restructure is filed in this cycle.
+
+**The identity limit, re-measured.** The packaged binary's digest is `51F5ED6EF459E761…` here, for the same 280576
+bytes reported as `BBCE9611CA7A65C2…` at `902584db1` and `526EE308D890D455…` at `8fd7e8e52` — three digests across
+three runs whose `app/**` content is identical. That is the strongest form of the finding §104 states: a binary digest
+binds the artifact of a run, not the commit, and the only accurate claim is the step's own wording — "tied to the
+packaging job by 1 digest(s) filed in `app-windows-evidence.json`". Anyone reading "the binary at this commit" into
+these entries is reading something the evidence does not support, on any of the three heads.
+
+52 PR runs, 34 push twins and 1 dispatched runs, 87 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)

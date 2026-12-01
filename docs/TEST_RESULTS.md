@@ -8116,3 +8116,50 @@ step of their own — a new step gets a fresh budget — then confirm on both tw
 directories, all verifying individually under `tools/evidence_bundle.py verify`. Suite totals are quoted in the
 commit that files this section, from the `make check` run in the same turn as the sentence — the practice §101 was
 about, and the reason no figure is carried forward from §103's tree into this one.
+
+## 105. The head's own green, from a dispatched re-run — and the truncation, measured on a second step
+
+**Why this section exists at all.** The owner reviews a PR at its head, and the head `267353907` had no `windows app`
+run: that workflow's `on:push` is path-gated (`app/**`, `tools/app_evidence.py`, `tools/ci_annotations.py`,
+`tools/guest_image.py`, `tools/guest_init.c`, its own file) and the head is the bot filing a bundle; its pull-request
+runs (`46566862494`, and `46566862506` on the build side) are `completed/action_required`, which a maintainer approves
+and this workspace does not. So rather than reason from `902584db1` two commits back — which §95's rule forbids, "a
+run on a previous head does not satisfy the current one" — `windows app` was dispatched (`gh workflow run`, run
+`46570752266`). That is the whole of the intervention: no fixture parameter was touched, no gate was edited to suit
+the run, and the result is filed as `kind: "workflow_dispatch"` with its own tally so it cannot be mistaken for a
+trigger that fired.
+
+**What the head now shows.** All five jobs `success` — packaging `142381018380`, structure gates `142381018660`,
+milestones `142381018682`, PC5.Core cross-platform `142381018804`, guest `142382721432` — and the guest leg reads
+`emulator: pid=5940 exit=0 timed_out=False serial-frames=307 verdict-line=2026-12-01T03:55:23.1943406+00:00 INFO
+[guestboot] pc5.guestboot.result ok`, with `default:` at `pid=5132 exit=4` and `refused:` at `pid=2492 exit=4` both
+failing in their own names as designed. Per-run identity is per-run (`nonce a63943b4ac6307d0`, image record
+`4da63acbefeccfcd…`) and the fixed input is fixed (kernel `be523954ad673a78…`, 10863616 bytes, fetched and typed by
+digest before any identity test). With `build` push `46567636995` also `success` at the same SHA, the head carries a
+green from both families on its own commit, one per trigger that actually ran plus one dispatched to cover the gap the
+path filter left.
+
+**§104's open question, closed by a count.** §104 left the missing annotations ambiguous on purpose: either a per-step
+cap near ten, or the step running out of content. This run has **29** annotations where `8fd7e8e52` and `902584db1`
+each had 15, and it settles the question by repeating the ceiling in an unrelated place: the milestone claim block
+occupies L92–L101 (ten lines, three of its thirteen items missing) and the per-leg reads occupy L306–L324 — again
+exactly ten, from a different step, for different content. Two independent steps, the same number, is evidence of a
+cap rather than of a short answer. That is why the recommended fix is now concrete — one self-contained annotation for
+the boot claim, the caveat list in a step of its own (a new step gets a new budget) — and why it is still only
+recommended here: the raw log is unreachable from this sandbox (`gh run view --log --job 142382721432` returns no
+bytes), so the cap is inferred from the channel that survives, and changing a workflow to fit an inferred limit is the
+kind of speculative change this cycle is supposed to leave out. It is named as the next cycle's first item, with these
+two line-ranges as its justification.
+
+**The identity limit, third measurement.** `PC5.exe under test: 51F5ED6EF459E761819DFBA3B7D009130479D11B9BF1992B56302E15566DE0DC,
+280576 bytes, tied to the packaging job by 1 digest(s) filed in app-windows-evidence.json` — a third digest for the
+same byte count across three heads whose `app/**` content is identical. If any reader is tempted to write "this
+commit's binary", these three values are the refutation; the step's own phrasing is the ceiling, and it is quoted
+rather than paraphrased in both this section and entry 76.
+
+**Numbers, measured in this tree:** `record.json` at 87 entries (52 PR, 34 push, 1 dispatched — the third tally added
+so a dispatch cannot inflate a trigger's count, with the README's closing line and its gate regenerated in the same
+step), `make check` in this tree: `Ran 1648 tests`, `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`,
+`CITATIONS OK: 263 commit reference(s) across 11 documents`, `PRESENTATION OK`, `BRAND OK` — the suite total unchanged
+from §104's tree, because this entry adds documentation and a record row and no case; and no ceiling moved: `level` is
+still `application-builds (E1)`.
