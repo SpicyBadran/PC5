@@ -3787,4 +3787,40 @@ at 1,418,890,240 bytes, which is not our declared size. The `level` of this reco
 cases passing there is the *first* evidence that the container reader works at runtime, not evidence that any firmware
 was read. PR #55 stays open and unmerged.
 
+## Entry 86 — the platform read the C# and found a warning, not a layout: `46621491647` / `46621499854` at `d33fff428`
+
+**What the run said.** `windows app` on both triggers: `Build PC5.exe` **success**,
+`PC5.Core builds and tests cross-platform` and `Test the core on Windows` **failure**, tally
+`Failed! Failed: 1, Passed: 199, Skipped: 0, Total: 200`, and one named red on both hosts —
+`Pc5.Core.Tests.PupContainerTests.EveryVerdictCarriesACeilingInItsOwnText: Assert.Contains() Failure: Sub-string
+not found`. The guest job's failure is the refusal step working as designed: `the packaging job reported 'failure',
+so there is no PC5.exe to start: the guest question this job exists to answer is unanswered, and an unanswered
+question is not a pass`. Meanwhile `build` was **green** on both triggers at the same head (24m36s push,
+27m46s pull request, OVMF 14m01s / 13m53s) and the push leg filed `docs/evidence/real-guest/d33fff428/`, taking the
+sibling `docs/evidence/real-guest/` to 42 bundles. A split pair, both halves filed, neither one edited to agree with the other.
+
+**Why the red was the most on-topic bug available.** `Absent` happens two ways in the app — nothing at the path,
+and something at the path that would not open — and only the second overrode the report's default `NotProven`.
+A user pointing PC5 at a directory, or at nothing, which is CI's ordinary configuration before a package is
+configured, was told that a *container* had been examined and was merely untrustworthy about versions.
+The default sentence is not neutral about a file nobody opened: it asserts an examination. This record's whole
+subject is a claim that outgrew its instrument, and the outgrowth happened in the caution line rather than in the
+parser.
+
+**What changed, and where the guarantee now lives.** The three sentences are data in both languages
+(`CEILING` in `tools/pup_format.py`, `Ceiling…` constants in `PupContainer.cs`), applied by a wrapper that raises
+on an unmapped verdict, and printed by the CLI. The analyst stopped raising `IsADirectoryError` where its C# twin
+answered `absent`. Two gates hold it: `CeilingTests` (5 cases, in the suite every host runs) and
+`test_the_ceiling_sentences_are_one_string_in_two_grammars`, which parses both grammars and compares the values —
+`ast.literal_eval` on the Python side, one regex on the C# side. Four mutations, four catches; and the gate's
+companion assertion had to be strengthened once, because its first draft counted `NotProven = Ceiling` and stayed
+green through the exact regression it named — the pointer branch's ceiling is also a `Ceiling…` constant.
+
+**The harness's own error, recorded because it was not caught by anything.** The mutation script cleared bytecode
+tree-wide and deleted a `.pyc` this repository deliberately tracks as evidence
+(`evidence/usb-descriptor-remediation-v2/__pycache__/`). Restored from the index in the same session; harnesses in
+this project now clear named directories. No gate reads `git status`, so the sweep was invisible to the suite that
+was, at that moment, reporting OK.
+
+
 82 PR runs, 55 push twins and 2 dispatched runs, 139 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)
