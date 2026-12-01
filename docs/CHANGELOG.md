@@ -730,6 +730,22 @@ later cycle that inserts above them invalidates nothing.
   change to either must be able to redden it. It has never run; nothing it will report is claimed here.
 
 ### Changed
+### Changed
+- **Three ceiling sentences, now one string in two grammars, plus the map that refuses to guess** (§112, Entry 86).
+  `tools/pup_format.py` gained `CEILING`, a verdict→sentence lookup applied by a wrapper, so a verdict added without
+  its ceiling raises `KeyError` instead of shipping a clean-looking report, and the CLI prints
+  `does not prove: …` because a warning that lives only in JSON is a warning nobody reads. `PupContainer.cs` names the
+  same three strings as constants. `CeilingTests` (5 cases) proves each sentence is *reached* by a file that prints it
+  and that both `Absent` flavours bound themselves as "not read"; `test_the_ceiling_sentences_are_one_string_in_two_grammars`
+  reads the Python side with `ast.literal_eval`, the C# side with a regex over the `const` declarations, and compares
+  the **values** — one drifted word is now a local red, not a hosted one eight minutes later. Four mutations, four
+  catches, and one of the gates had to be strengthened first: its companion assertion counted `NotProven = Ceiling`,
+  which stayed green through exactly the regression it named, because the pointer branch's ceiling is also a `Ceiling…`
+  constant. `docs/architecture/COMPATIBILITY_READINESS.json` gained the two inference pairs this head makes
+  reachable — 199/200 ≠ correct-about-firmware, and a green `build` alongside a red `windows app` ≠ a contradiction to
+  resolve by picking the greener half — and `docs/research/PUP_FORMAT_FINDINGS.md` records that its own §7 claim
+  ("every report carries it") had been written from intention rather than from a grep of both files.
+
 - **What the store actually said, measured with a control instead of asked for an echo** (§111,
   `docs/evidence/2026-12-01-pup-identity/record.json`). This repository has three dated rows about whether the LFS
   object behind `PS5UPDATE.PUP` exists, and each read one signal: whether `actions.download` appeared. That signal
@@ -1084,6 +1100,17 @@ later cycle that inserts above them invalidates nothing.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The ceiling sentence the app printed for a file that does not exist, and the analyst that crashed on one**
+  (§112, Entry 86). `d33fff428` is the head where `PupContainer.cs` was compiled for the first time — `Build PC5.exe`
+  green, `Failed: 1, Passed: 199, Total: 200` — and the single red was `EveryVerdictCarriesACeilingInItsOwnText`:
+  `Absent` had three branches and only two carried a ceiling, so pointing PC5 at a directory (or at nothing, which is
+  what CI does before a package is configured) printed the report default, a sentence about a **container** that had
+  been examined and was merely untrustworthy about versions. A ceiling is the one line of a container report a person
+  can act on; that is not a missing caveat but a false one. `NotProven = CeilingNotRead` now covers the missing-path
+  branch too, and the Python analyst — which reported `absent` for a missing file and raised `IsADirectoryError` for a
+  directory, where its C# twin answered — got the same treatment: the read is wrapped and the sentence shape is shared
+  ("the file could not be read: *TypeName*"), while the details are allowed to differ, because `File.Exists` and
+  `open()` genuinely disagree about what a directory is and faking agreement would be the worse bug.
 - **An app capability probe that could not see the file the user configured, and a manifest that called its last
   section not-final** (§111). `WindowsHostProbe.FirmwareInput()` called `FirmwareArtifactProbe.Describe(null)` — a
   literal `null` inside PC5's own capability report — and printed one constant `Meaning` for all six artifact states,

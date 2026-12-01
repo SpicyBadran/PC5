@@ -16,6 +16,14 @@
     ]
   },
   "forbidden_inferences": [
+    [
+      "the hosted run compiled the C# reader and 199 of its 200 cases passed",
+      "the reader is correct about real firmware, or about a package anyone has read"
+    ],
+    [
+      "the `build` workflow is green while the `windows app` workflow is red",
+      "one of the two is wrong — they check different artifacts, and a Python suite that never reads a C# string is not a contradiction of a hosted C# failure"
+    ],
     ["a PUP file exists", "the PUP's contents are understood"],
     ["the payload hash matches a declared object id", "the package is bootable, current, or genuine"],
     ["a container magic is recognised", "an executable kernel was found"],

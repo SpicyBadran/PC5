@@ -8836,3 +8836,84 @@ PR #55 head is now `d33fff4`, base `main` still `9b20228`, `mergeable` `MERGEABL
 `mergeStateStatus` `UNSTABLE`. `level` remains `application-builds (E1)` and the ten `not_proven` dimensions
 stand: a container reader that works, an app probe that can finally see its own input, and a store that admits
 it has the payload are all facts about availability and correctness. None of them is a PlayStation 5 booting.
+
+
+## 112. The platform read the C# for the first time, found one missing sentence, and said which case
+
+**Why this section exists.** Everything in §111 was written on a host with no compiler, and it said so. The hosted
+run at `d33fff428` began 11 seconds after the commit was authored (`09:55:54` authored, `09:56:05` the first run
+created) and answered the question that sandbox could not: the reader **compiles** — `Build PC5.exe` `success`, with
+`PupContainer.cs`, the 19,560-byte generated fixture and the 30 new xUnit cases all accepted on the first attempt —
+and one of those cases **fails**:
+`Failed! Failed: 1, Passed: 199, Skipped: 0, Total: 200`, red being
+`Pc5.Core.Tests.PupContainerTests.EveryVerdictCarriesACeilingInItsOwnText`, with the tool this repository built for
+nameless reds printing the sentence that made it diagnosable from an annotation. §110's prediction was
+`170 of 170`; the honest restatement, which that section asked for instead of permission to edit, is *200 of 200 in
+total, one red* — 30 cases more than predicted because the campaign shipped a reader, and one less than promised
+because the campaign shipped a defect.
+
+**What the red actually was, and why it is the most on-topic bug possible.** `PupContainerReport` carries a
+`NotProven` sentence — *what a reader of this report must not conclude* — defaulted to "package version,
+completeness, authenticity, or that anything inside this container can execute". Three of the reader's verdicts
+override it: `Absent`-because-unreadable, and `PointerOnly`. The fourth path to `Absent` — `File.Exists` returned
+false — did not, so PC5 told a user who pointed it at a directory (or at nothing, which is CI's ordinary
+configuration) that a **container** had been examined and was merely untrustworthy about versions. That is not a
+missing caveat; a caveat is neutral, and this one asserted a thing that had not happened. The ceiling sentence is
+the one line in a container report a person can act on, and it had become a claim about a file nobody opened.
+
+**The fix is that the sentences are now data, in both languages, with a runner on one side.** `tools/pup_format.py`
+gained a `CEILING` map from verdict to sentence, applied by a wrapper so an unmapped verdict raises `KeyError`
+rather than emitting a clean-looking report, and the CLI now prints `does not prove: …` because a warning that only
+exists in the JSON is a warning nobody reads. `PupContainer.cs` names the same three strings as
+`CeilingNotRead / CeilingPointer / CeilingContainer` and uses them in every branch. Two gates bind them:
+`CeilingTests` (5 cases) in the Python suite proves each ceiling is *reached* by a file that prints it, that both
+`Absent` flavours say "the file was not read", and that an absent file is not bounded by a container sentence;
+`test_the_ceiling_sentences_are_one_string_in_two_grammars` parses the Python side with `ast.literal_eval` and the
+C# side with one regex over the `const` declarations and compares the **values**, so a single drifted word in either
+file is a local red rather than a hosted one eight minutes later. Four mutations, four catches — and the fifth
+lesson is in the gate's own history: its first draft counted occurrences of `NotProven = Ceiling`, which stayed
+green through exactly the regression it was written to name, because the pointer branch's ceiling is also a
+`Ceiling…` constant. Counting a prefix is not counting a fact.
+
+**A second divergence, found while writing the first.** The C# reader answers a directory with `Absent`; the
+Python analyst *raised* `IsADirectoryError` and died with a traceback. Same input, two instruments, one crash — so
+the read is now wrapped and reports `the file could not be read: IsADirectoryError`, the same sentence shape the C#
+uses with its own exception type name. The details legitimately differ (`File.Exists` is false for a directory, so
+C# says "no file at the configured path"; Python opened the path and was refused), and that difference is stated
+rather than smoothed: the two readers share a verdict, a ceiling and a sentence shape, not a platform API.
+
+**The asymmetry that matters most is the one about the workflows.** `windows app` was red at `d33fff428` while
+`build` was **green** on both triggers (24m36s push, 27m46s pull request, OVMF 14m01s/13m53s, inside the budget for
+a fourth head running), and the push `build` run even filed `docs/evidence/real-guest/d33fff428/`, the 42nd bundle.
+Nothing is wrong with either verdict: the `build` workflow runs the Python suite, and in that minute the Python
+suite had no test that read the C# string. A green job that cannot see your defect is not evidence about your
+defect — which is the same shape as the `iso_manifest` and El Torito findings in §110 and §111, now demonstrated on
+the campaign that was *about* cross-language agreement. The response is not more CI; it is the two gates above,
+which run here.
+
+**Numbers, re-measured immediately before filing.** Local suite `Ran 1727 tests` → `OK (skipped=141)`; that is
+1720 at §111 plus 5 (`CeilingTests`) plus 2 (`PupContainerGateTests` 7 → 9), and `test_the_record_understates_no_gate_of_its_own`
+caught the drift on its own file, again, in the direction of the file being corrected rather than the test being
+relaxed. `tests/test_pup_format.py` is now 38 cases, `tests/fixtures/pup_cross_language.json` and
+`PupCrossLanguageFixture.cs` unchanged at 21 cases (`make pup-fixture-check` → `pup-fixture: current`, because the
+ceiling travels in the report and not in the byte fixture — deliberately, so a prose sentence can never alter a
+generated expectation), `docs/evidence/real-guest/` 42 bundles, the launch record 139 rows
+(82 PR / 55 push / 2 dispatched) and 14 `gates_added` entries. PR #55 head `d33fff428` → the commit that files this section, whose own hosted verdict is the next
+run's answer and not this file's; base `main` still `9b20228`.
+
+**One thing the harness did that this file does not approve of.** The mutation script cleared stale bytecode with
+`find . -name __pycache__ -exec rm -rf {} +`, and this repository *tracks* a compiled artifact —
+`evidence/usb-descriptor-remediation-v2/__pycache__/mutation_harness_v2.cpython-311.pyc`, another campaign's evidence
+— so the harness deleted evidence before the tests ran. Restored from the index in the same session (`git status`
+clean of deletions), and the rule is the narrower command: clear `tools/__pycache__` and `tests/__pycache__`, never
+the tree. A harness that sweeps the repository to make its own measurement cleaner can invalidate the thing it is
+measuring, and no gate here would have caught it: the doc gates compare documents, not `git status`.
+
+**What this section does not claim.** Not that the reader is *correct*, only that it compiles, that 199 of its 200
+cases passed, and that the one that failed was the one checking the sentence rather than the byte layout — the
+21-case cross-language table on the same head passed on both OSes, which is the part that could not have been
+checked here at all. Not that the store's answer is stable: `--probe-store` was re-run while drafting this section
+and reproduced `200` + `actions.download` + `422`, byte-identical to the morning's record except its timestamp, on a
+day when the payload remained unreachable. No version, no `ready_to_boot`, and `level` stays
+`application-builds (E1)`: an app that reports its own ceiling accurately is an app whose claims now match its
+evidence, which is the whole of what this campaign was for.

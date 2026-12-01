@@ -3772,9 +3772,10 @@ the file does not hold is a number from memory.
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 7 | `python3`, no .NET | passed; proved by mutation — two cases went red when the app probe was reverted to `Describe(null)` and when the container finding was deleted, both returned on restore |
+| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 9 | `python3`, no .NET | passed; proved by mutation — two cases went red when the app probe was reverted to `Describe(null)` and when the container finding was deleted, both returned on restore |
 | `tests/test_pc5_app_structure.py::CompatibilityReadinessGateTests` | 7 | `python3`, no .NET | passed; four went red against a doctored matrix (a raised ceiling, an invented evidence path, a `derived` boot flag, a dropped next-dependency) and all seven returned from the pre-mutation copy |
-| `tests/test_pup_format.py::CrossLanguageAgreement` | 4 | `python3`, no .NET | passed; re-renders both committed fixtures and byte-compares them, and it is the gate that failed for real at 136 KiB against the app tree's per-file size limit |
+| `tests/test_pup_format.py::CrossLanguageAgreement` | 4 | `python3`, no .NET |
+| `tests/test_pup_format.py::CeilingTests` | 5 | `python3`, no .NET | passed; four mutations (the wrapper, a map row, the `try`, the C# branch) each turned at least one of the five red, against a control leg that mutated nothing and stayed green passed; re-renders both committed fixtures and byte-compares them, and it is the gate that failed for real at 136 KiB against the app tree's per-file size limit |
 
 **What this cycle refuses to state.** `tests/fixtures/` and the generated C# fixture record no version and no size for
 any retail package — the 1,423,697,408 figure lives in `docs/evidence/2026-12-01-pup-identity/record.json` as the
@@ -3786,4 +3787,4 @@ at 1,418,890,240 bytes, which is not our declared size. The `level` of this reco
 cases passing there is the *first* evidence that the container reader works at runtime, not evidence that any firmware
 was read. PR #55 stays open and unmerged.
 
-80 PR runs, 53 push twins and 2 dispatched runs, 135 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)
+82 PR runs, 55 push twins and 2 dispatched runs, 139 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)

@@ -2182,6 +2182,34 @@
       "job": "build",
       "at": "d91ab2dee",
       "outcome": "**success** \u2014 the pull-request twin, read in the same pass. With these four rows `d91ab2dee` is the first head in this file whose every triggered run reached a conclusion on both workflows and both triggers, which is worth stating because each of the three heads before it left at least one row `no conclusion` for a different reason: a self-cancellation, a jobless `action_required`, and a filing job skipped on the pull-request trigger."
+    },
+    {
+      "id": 46621491647,
+      "kind": "push",
+      "job": "windows app",
+      "at": "d33fff428",
+      "outcome": "**failure** \u2014 the head that carried the first-ever C# container reader, and the platform answered in two minutes for the compile and five for the tests: `Build PC5.exe` **success** (so `PupContainer.cs`, `PupCrossLanguageFixture.cs` and `PupContainerTests.cs` compiled on the first attempt, which is more than this sandbox could ever claim), `PC5.Core builds and tests cross-platform` failed at `Unit tests`, `PC5.exe builds and packages on Windows` failed at `Test the core on Windows`, and the guest job failed with its own refusal sentence: `the packaging job reported 'failure', so there is no PC5.exe to start: the guest question this job exists to answer is unanswered, and an unanswered question is not a pass`. The tally, from the annotation the naming step exists to print: `Failed! Failed:     1, Passed:   199, Skipped:     0, Total:   200`, and the one red was `Pc5.Core.Tests.PupContainerTests.EveryVerdictCarriesACeilingInItsOwnText: Assert.Contains() Failure: Sub-string not found`. `Application structure gates` and `which app milestones this touches` both green. Total moved 170 \u2192 200 because this campaign's 30 new xUnit cases arrived with the reader; \u00a7110's `170 of 170` prediction is therefore restated, not re-typed, exactly as it asked to be."
+    },
+    {
+      "id": 46621499854,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "d33fff428",
+      "outcome": "**failure** \u2014 the pull-request twin, 09:56:11 to 10:00:51, identical verdict and identical single red (`Failed: 1, Passed: 199, Total: 200`, `Duration: 538 ms` against the push twin's 427 ms). Filed as a pair because the failure is a *code* finding, not a host finding: two runners, two OSes, one sentence missing from one string."
+    },
+    {
+      "id": 46621491237,
+      "kind": "push",
+      "job": "build",
+      "at": "d33fff428",
+      "outcome": "**success** \u2014 `build and verify` 09:56:08 to 10:20:44 (**24m36s**), `UEFI boot under genuine OVMF` 14m01s, `Real emulator guest integration` 2m00s, and the filing job **ran** on this trigger, which is why `docs/evidence/real-guest/d33fff428/` exists and why the bundle count is 42 rather than 41. The green is not contradicted by the red twin: this workflow runs the Python suite, and the defect lived in a C# string that no Python test read. That asymmetry is the finding of \u00a7112 \u2014 the ceiling sentences are now shared data, gated in this file's `PupContainerGateTests`, so the next time the two halves disagree the *local* suite is red."
+    },
+    {
+      "id": 46621499976,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "d33fff428",
+      "outcome": "**success** \u2014 09:56:11 to 10:23:57 (**27m46s**), the OVMF leg 13m53s, the filing job `skipped` on this trigger as designed. Both `build` legs at this head therefore completed inside the 40-minute budget for the fourth head in a row, with the pull-request twin again the slower of the two (3m10s apart here, 7m05s at `768ec8895`) \u2014 a spread this file now has four independent measurements of."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -2969,18 +2997,20 @@
     },
     {
       "gate": "tests/test_pc5_app_structure.py::PupContainerGateTests",
-      "cases": 7,
+      "cases": 9,
       "case_names": [
         "test_both_readers_share_one_read_window",
+        "test_every_absent_branch_bounds_itself_as_nothing_was_read",
         "test_every_verdict_the_reader_can_report_is_reached_by_a_generated_case",
         "test_the_app_probe_reads_the_configured_path_not_a_constant",
+        "test_the_ceiling_sentences_are_one_string_in_two_grammars",
         "test_the_container_dimension_is_added_and_separate",
         "test_the_firmware_meaning_is_composed_from_the_measurement",
         "test_the_fixture_is_generated_and_the_generator_is_a_make_target",
         "test_the_report_surface_carries_a_ceiling_for_both_findings"
       ],
       "host": "python3, no .NET",
-      "verdict": "the gates for the C# that this sandbox cannot compile: brace balance computed outside string and verbatim literals (the first version counted a fixture's XML doc comments and reported one unbalanced brace on a file that compiles), the shared read window `1 << 16` compared numerically across the Python and C# sources, the window never sized from the file being opened, every enum verdict reached by a generated fixture case, and the two rules that keep the fixture a *synthetic* corpus (\u2264 512 KiB per case, and the pointer's declared 1,423,697,408 refused outright). Proved by mutation: two of the seven went red when the app probe was reverted to `Describe(null)` and when the container finding was removed, and returned on restore."
+      "verdict": "the gates for the C# that this sandbox cannot compile: brace balance computed outside string and verbatim literals (the first version counted a fixture's XML doc comments and reported one unbalanced brace on a file that compiles), the shared read window `1 << 16` compared numerically across the Python and C# sources, the window never sized from the file being opened, every enum verdict reached by a generated fixture case, and the two rules that keep the fixture a *synthetic* corpus (\u2264 512 KiB per case, and the pointer's declared 1,423,697,408 refused outright). Proved by mutation: two of the nine went red when the app probe was reverted to `Describe(null)` and when the container finding was removed, and returned on restore. Three cases were added after the hosted run at `d33fff4` compiled the reader for the first time and printed `Failed: 1, Passed: 199, Total: 200`: the red was `EveryVerdictCarriesACeilingInItsOwnText`, an xUnit case this sandbox could only read. `test_the_ceiling_sentences_are_one_string_in_two_grammars` parses the three ceiling sentences out of both sources (`ast.literal_eval` on the Python assignments, one regex over the C# `const` fields) and compares them as data; `test_every_absent_branch_bounds_itself_as_nothing_was_read` reads the `File.Exists` branch itself, because the defect was that branch inheriting a report default written about containers. All mutation-proved, and the strengthening is recorded here as well: that gate's companion assertion first counted `NotProven = Ceiling` and stayed green through the very regression it named, because the pointer branch's ceiling is also a `Ceiling\u2026` constant."
     },
     {
       "gate": "tests/test_pc5_app_structure.py::CompatibilityReadinessGateTests",
@@ -3008,6 +3038,19 @@
       ],
       "host": "python3, no .NET",
       "verdict": "the generated-half defence: the fixture's two files are re-rendered from `tools/pup_fixture.py` and byte-compared with what is committed, the Python verdict enum and the C# enum are required to be inverse bijections through `VERDICT_TO_ENUM`, and no blob may approach a real payload's size. It is the only check that can catch a hand-edit to a C# expectation on a host with no compiler, and it failed for real, at 136 KiB, against the app tree's per-file gate."
+    },
+    {
+      "gate": "tests/test_pup_format.py::CeilingTests",
+      "cases": 5,
+      "case_names": [
+        "test_a_path_that_exists_but_cannot_be_read_is_a_verdict_not_a_traceback",
+        "test_an_unmapped_verdict_raises_rather_than_dropping_the_warning",
+        "test_every_ceiling_is_reached_by_a_file_that_prints_it",
+        "test_every_verdict_names_exactly_one_ceiling",
+        "test_the_absent_ceiling_survives_both_ways_to_be_absent"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "the half that has a runner: every verdict maps to exactly one of three sentences, an unmapped verdict raises `KeyError` instead of shipping a clean report, each ceiling is reached by a file that actually prints it, a path that exists but will not open is a verdict rather than a traceback (the analyst raised `IsADirectoryError` where the C# reader answered `absent`), and the missing-file branch may not be bounded by a sentence about containers. Five cases; four mutations (drop the wrapper, drop a map row, drop the `try`, revert the C# branch) each turned at least one red and the fifth leg is the control."
     }
   ],
   "not_proven": [

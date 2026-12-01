@@ -87,6 +87,25 @@ TABLE_UNREADABLE = "present-pup-table-unreadable"
 TABLE_OPAQUE = "present-pup-opaque-table"
 TRUNCATED = "present-pup-truncated"
 
+#: What a reader must not conclude, per verdict. These three sentences are the *only* ceiling PC5
+#: prints for a container, and they are duplicated on purpose: `app/src/PC5.Core/Firmware/PupContainer.cs`
+#: carries the same strings for the app's report, and `PupContainerGateTests` compares them byte for byte.
+#: A ceiling that lives in one reader and not the other is a warning a user can miss depending on which
+#: half of PC5 answered them.
+CEILING_NOT_READ = "anything: the file was not read"
+CEILING_POINTER = ("that the named object exists in any store, or that it could ever be retrieved from here")
+CEILING_CONTAINER = ("package version, completeness, authenticity, or that anything inside this container "
+                     "can execute")
+CEILING = {
+    ABSENT: CEILING_NOT_READ,
+    POINTER_ONLY: CEILING_POINTER,
+    NOT_PUP: CEILING_CONTAINER,
+    HEADER_OK: CEILING_CONTAINER,
+    TABLE_UNREADABLE: CEILING_CONTAINER,
+    TABLE_OPAQUE: CEILING_CONTAINER,
+    TRUNCATED: CEILING_CONTAINER,
+}
+
 #: How much of a payload may be hashed here. The full hash is the owner's verification step, against
 #: the object id the pointer declares; a prefix hash is a locator and is labelled as one.
 PREFIX_HASH_BYTES = 1 << 20
@@ -217,6 +236,18 @@ def _entries_2026(head: bytes, size: int) -> tuple[list[dict], str | None]:
 
 
 def inspect(path: str) -> dict:
+    """The verdict, plus the sentence that bounds it. Never edited by hand at the call site.
+
+    Every verdict has a ceiling and an unmapped verdict is a `KeyError` rather than a silently missing
+    warning: a report whose reader has to remember to add the caveat is a report that eventually ships
+    without one, which is how a parsed container becomes a claimed boot.
+    """
+    report = _inspect(path)
+    report["not_proven"] = CEILING[report["verdict"]]
+    return report
+
+
+def _inspect(path: str) -> dict:
     """One bounded, read-only look at a file that may or may not be a PUP. See the module text."""
     report: dict = {
         "tool": f"pc5-pup {TOOL_VERSION}",
@@ -234,9 +265,19 @@ def inspect(path: str) -> dict:
         report["detail"] = "no file at the configured path"
         return report
 
-    size = os.path.getsize(path)
+    # A path can exist and still not be a readable file: a directory is the ordinary case, and the CI
+    # step that points at an unset `FirmwarePath` produced exactly this. The C# reader answers with
+    # `absent`; a Python analyst that raises instead is the drift this pair exists to prevent, so the
+    # sentence shape is shared, not only the verdict.
+    try:
+        size = os.path.getsize(path)
+        head = read_head(path)
+    except OSError as error:
+        report["verdict"] = ABSENT
+        report["detail"] = f"the file could not be read: {type(error).__name__}"
+        return report
+
     report["size_bytes"] = size
-    head = read_head(path)
     report["header_hex"] = head[:48].hex()
 
     pointer = parse_pointer(head)
@@ -332,6 +373,9 @@ def main(argv=None) -> int:
             json.dump(report, handle, indent=2, sort_keys=True)
             handle.write("\n")
     print(f"pup: {report['verdict']} - {report.get('detail', '')}")
+    # The ceiling is printed, not filed-and-forgotten: whoever reads this line in a terminal is the same
+    # person the report warns, and a caveat only present in the JSON is a caveat nobody reads.
+    print(f"     does not prove: {report['not_proven']}")
     if report["verdict"] == POINTER_ONLY:
         print(f"     declared {report['declared_size_bytes']} bytes, this file is {report['size_bytes']}")
     return 0

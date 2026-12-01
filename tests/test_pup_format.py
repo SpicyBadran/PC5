@@ -428,6 +428,85 @@ class ToolScaffolding(_Scratch):
         self.assertNotIn("remote_store", record)
 
 
+class CeilingTests(_Scratch):
+    """The caveat that bounds a verdict is part of the verdict, and this class is what makes it so.
+
+    The hosted run at `d33fff4` compiled this reader's C# twin for the first time and one case went red:
+    `EveryVerdictCarriesACeilingInItsOwnText`, because the app's `Absent` verdict had two branches — no
+    such path, and a path that would not open — and only the second carried the "nothing was read"
+    sentence. A user pointing PC5 at a directory was told, in effect, that a *container* had been read and
+    was merely untrustworthy about versions. Nothing in this suite could see it, because the sentence lived
+    in a language this sandbox cannot compile — so the sentences are now shared text, asserted here and
+    compared across both sources by `PupContainerGateTests`.
+    """
+
+    POINTER = (b"version https://git-lfs.github.com/spec/v1\n"
+               b"oid sha256:" + b"c" * 64 + b"\nsize 10\n")
+
+    def test_every_verdict_names_exactly_one_ceiling(self):
+        verdicts = {pup_format.ABSENT, pup_format.POINTER_ONLY, pup_format.NOT_PUP, pup_format.HEADER_OK,
+                    pup_format.TABLE_UNREADABLE, pup_format.TABLE_OPAQUE, pup_format.TRUNCATED}
+        self.assertEqual(verdicts, set(pup_format.CEILING),
+                         "a verdict was added, or a ceiling retired: the two maps have to move together, "
+                         "because the wrapper looks the sentence up by verdict and refuses to guess")
+        self.assertEqual(3, len(set(pup_format.CEILING.values())),
+                         "three findings, three ceilings: collapsing them is how 'nothing was read' and "
+                         "'a table we cannot parse' end up printing one warning")
+
+    def test_an_unmapped_verdict_raises_rather_than_dropping_the_warning(self):
+        """The `KeyError` is the design: a missing ceiling must not degrade into a clean report."""
+        held = pup_format.CEILING.pop(pup_format.TABLE_OPAQUE)
+        try:
+            with self.assertRaises(KeyError):
+                self.inspect("opaque.PUP", mkpup.build_2026([(0x100, b"A" * 4096, 0)], opaque=True))
+        finally:
+            pup_format.CEILING[pup_format.TABLE_OPAQUE] = held
+
+    def test_every_ceiling_is_reached_by_a_file_that_prints_it(self):
+        blobs = {
+            pup_format.POINTER_ONLY: self.POINTER,
+            pup_format.NOT_PUP: b"no magic here at all",
+            pup_format.HEADER_OK: mkpup.build_2013([("PS5UPDATE1.PUP", b"PC5SYN" * 200)]),
+            pup_format.TABLE_UNREADABLE: b"SLB2" + bytes(8192),
+            pup_format.TABLE_OPAQUE: mkpup.build_2026([(0x100, b"A" * 4096, 0)], opaque=True),
+            pup_format.TRUNCATED: mkpup.build_2013([("PS5UPDATE1.PUP", b"PC5SYN" * 400)])[:0x28],
+        }
+        for verdict, blob in blobs.items():
+            with self.subTest(verdict):
+                report = self.inspect(f"ceiling-{verdict}.PUP", blob)
+                self.assertEqual(verdict, report["verdict"],
+                                 "this blob no longer reaches the verdict whose ceiling it pins: the case "
+                                 "would pass while testing nothing")
+                self.assertEqual(pup_format.CEILING[verdict], report["not_proven"])
+
+    def test_a_path_that_exists_but_cannot_be_read_is_a_verdict_not_a_traceback(self):
+        """The C# reader answered this one; the analyst raised. Same drift class, same fix.
+
+        A directory is not an exotic input here — a step that points `FirmwarePath` at a folder is a
+        supported configuration of this tool, and a traceback is a different answer from "absent" only to
+        whoever has to file it.
+        """
+        report = pup_format.inspect(str(self.work))
+        self.assertEqual(pup_format.ABSENT, report["verdict"])
+        self.assertIn("the file could not be read", report["detail"])
+        self.assertEqual(pup_format.CEILING_NOT_READ, report["not_proven"])
+
+    def test_the_absent_ceiling_survives_both_ways_to_be_absent(self):
+        """The exact hosted failure, pinned where a runner exists to catch it.
+
+        Two sentences share the `Absent` verdict — nothing at the path, and something at the path that
+        would not open — and both must bound themselves with "the file was not read". The C# shipped the
+        first one falling through to the container ceiling, which is a sentence about a file that was
+        opened: false in the least interesting direction, since it *overstates* what was examined.
+        """
+        missing = pup_format.inspect(str(self.work / "nope.PUP"))
+        self.assertEqual(pup_format.ABSENT, missing["verdict"])
+        self.assertEqual(pup_format.CEILING_NOT_READ, missing["not_proven"])
+        self.assertNotIn("container", missing["not_proven"],
+                         "a missing file must not be bounded by a sentence about containers")
+        self.assertNotIn("container", pup_format.CEILING_NOT_READ)
+
+
 class CrossLanguageAgreement(_Scratch):
     """The two readers are pinned to each other by a generated table, and the table is pinned to Python.
 

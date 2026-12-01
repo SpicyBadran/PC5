@@ -89,3 +89,18 @@ different leniency:
    `PupCrossLanguageFixture.cs` is what the hosted xUnit run checks the C# reader against;
 5. mutation-prove the rule: delete it, confirm exactly the matching case goes red, restore. A rule no
    case can fail is a comment with an `if` in front of it.
+6. if the rule changes what a reader may *conclude*, change the ceiling sentence in both files and nowhere
+   else: `CEILING` in `tools/pup_format.py`, the `Ceiling…` constants in `PupContainer.cs`. `CeilingTests`
+   proves the sentence reaches a report a user can print; `test_the_ceiling_sentences_are_one_string_in_two_grammars`
+   parses both grammars and compares the values. This order is not ceremony — the hosted run at `d33fff428` failed
+   exactly one case, and it was a ceiling sentence on the branch for a file that does not exist (`§112`).
+
+## 5. What a report says when nothing is there
+
+`absent` has two causes and they are not interchangeable in prose, only in ceiling: *no file at the configured path*
+(the app's `File.Exists`, and CI's ordinary state when `FirmwarePath` is unset) and *a path that would not open*
+(a directory, a permission refusal, an I/O error). Both bound themselves with "anything: the file was not read",
+which is the shortest true sentence in the tool: while it is on the report, no claim about a container, a version or
+a payload can be quoted from that report at all. A missing-path report that instead carries the *container* ceiling
+is worse than no ceiling, because it asserts that a container was examined — which is the defect §112 exists to
+record, found by a hosted xUnit case on a head where no local test could have seen it.

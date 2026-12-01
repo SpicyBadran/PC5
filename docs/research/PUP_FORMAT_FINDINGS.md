@@ -105,7 +105,7 @@ future version of this tool will find one.
 
 `tools/mkpup.py` writes synthetic containers in **both** disputed layouts, plus an `--opaque` mode that
 fills everything from `0x30` on with high-entropy filler so the ciphertext case can be aimed at
-something. `tests/test_pup_format.py` (33 cases) covers the positive and the negative together:
+something. `tests/test_pup_format.py` (38 cases) covers the positive and the negative together:
 
 | # | Case | Expected |
 |---|---|---|
@@ -137,6 +137,19 @@ false green). Two of the ten found real problems *while being written*:
   the label was misleading: it hashed 135 bytes of pointer. It now prints `sha256_of`, and
   `identify()` recognises the pointer as `git-lfs-pointer` instead of `unidentified`, so the tool cannot
   be the place where "we have the PUP" is silently re-established.
+
+**The ceiling is part of the verdict, not a comment under it.** Every report carries one of exactly three
+sentences naming what the reader did *not* establish, and the choice is made by a lookup that raises on an
+unmapped verdict, so adding a verdict without adding its ceiling is an error rather than a silent clean report.
+Three sentences because there are three findings to bound: nothing was read (so no claim about containers,
+versions or payloads survives); a pointer was read (so not even the object's existence in a store follows from
+*this* report, whatever a separate store probe says about it); a container was read (so structure does not
+establish version, completeness, authenticity or executability). The C# `Absent` branch shipped the second defect
+this section describes — a missing-path report carrying the container sentence, which asserts that a container was
+examined — and `d33fff428`'s hosted run found it by failing one xUnit case; §112 has the whole account. The
+sentences are now shared data: `ast.literal_eval` reads them from this tool's constants, one regex reads them from
+the C# `const` fields, and a gate compares the values, because a warning duplicated in two grammars is a warning
+that diverges.
 
 ## 4. The path from the PUP to execution, honestly enumerated
 
@@ -182,6 +195,7 @@ boundary is not a network problem.
 
 | Where | What was wrong | What it says now |
 |---|---|---|
+| §7 of this file, as first written | it said every report carries the ceiling in `NotProven`, which was true of the C# report and false of the Python one: the analyst had no ceiling field at all, so the sentence lived in one language and the claim was made about both | both readers carry it, the CLI prints it, and a gate compares the strings; the claim was written from the intention rather than from a `grep` of both files |
 | `docs/PS5_SYSTEM_SOFTWARE_TARGET.md`, the store row | nothing was *wrong* with it, and saying so here would itself be the defect: the row is a dated measurement, and the paragraph beneath it already carries the 2026-11-30 answer. What it lacked was any way to tell "the store echoed my number" from "the store checked its own record" | a fourth dated row, 2026-12-01, from the differential probe, which is the first measurement in this corpus that separates the two |
 | `tools/firmware.py` | `sha256` printed with no statement of what it covered; a pointer classified as `unidentified` | `sha256_of`, and `git-lfs-pointer` as its own kind |
 | `tools/iso_manifest.py` | `"final": head == 0x90`, the inverse of the format's `0x90` = more follow / `0x91` = last — filed last cycle as "the next cycle's first item" | corrected, and pinned by a case that flips the built image's catalog to hold both indicators |
@@ -190,7 +204,7 @@ boundary is not a network problem.
 
 ## 7. What is ready for the next cycle, and what is not
 
-**Ready, and useful without the payload.** The inspection subsystem, its 33 cases, the cross-language
+**Ready, and useful without the payload.** The inspection subsystem, its 38 cases, the cross-language
 fixture and its generator, the identity record, and the app-side finding — all in the tree, all gated.
 A second host with `git-lfs` can run the same tools against a fetched payload and produce a record that
 is comparable byte-for-byte in shape.

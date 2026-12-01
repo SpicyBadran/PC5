@@ -82,8 +82,7 @@ public sealed record PupContainerReport
     /// because the app prints the report to a user, and a verdict with no ceiling next to it reads as
     /// a step towards booting something.
     /// </summary>
-    public string NotProven { get; init; } =
-        "package version, completeness, authenticity, or that anything inside this container can execute";
+    public string NotProven { get; init; } = CeilingContainer;
 }
 
 /// <summary>
@@ -133,7 +132,16 @@ public static class PupContainer
     {
         if (!File.Exists(path))
         {
-            return new PupContainerReport { Verdict = PupContainerVerdict.Absent, Detail = "no file at the configured path" };
+            // The ceiling here is not decoration, and this branch is the reason: the hosted run at
+            // `d33fff4` found that only the *exception* path carried it, so "no such file" printed a
+            // container caveat ("package version … can execute") about a file nobody opened. Both
+            // Absent flavours must say the same true thing: nothing was read.
+            return new PupContainerReport
+            {
+                Verdict = PupContainerVerdict.Absent,
+                Detail = "no file at the configured path",
+                NotProven = CeilingNotRead,
+            };
         }
 
         try
@@ -164,7 +172,7 @@ public static class PupContainer
             {
                 Verdict = PupContainerVerdict.Absent,
                 Detail = $"the file could not be read: {exception.GetType().Name}",
-                NotProven = "anything: the file was not read",
+                NotProven = CeilingNotRead,
             };
         }
     }
@@ -188,7 +196,7 @@ public static class PupContainer
                 Detail = $"the file is a Git LFS pointer naming a {declaredSize.ToString(CultureInfo.InvariantCulture)}-byte " +
                          "object; the declared hash is the store's identifier for that object, and PC5 has not " +
                          "read a single byte of it",
-                NotProven = "that the named object exists in any store, or that it could ever be retrieved from here",
+                NotProven = CeilingPointer,
             };
         }
 
@@ -545,6 +553,15 @@ public static class PupContainer
     /// gigabyte of firmware as UTF-8 to decide which of the two it is.
     /// </summary>
     public const int PointerTextLimit = 4096;
+
+    /// <summary>The three ceiling sentences, named so a gate can compare them with the Python reader's.</summary>
+    public const string CeilingNotRead = "anything: the file was not read";
+
+    public const string CeilingPointer =
+        "that the named object exists in any store, or that it could ever be retrieved from here";
+
+    public const string CeilingContainer =
+        "package version, completeness, authenticity, or that anything inside this container can execute";
 
     /// <summary>
     /// The pointer grammar, applied exactly: the version line first, then an <c>oid sha256:</c> of 64 hex

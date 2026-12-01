@@ -13,6 +13,7 @@ have to catch by eye, and that CI on the real runners enforces the rest:
 Anything here that could be checked by `dotnet` is left to the `windows app` workflow.
 """
 
+import ast
 import json
 import re
 import subprocess
@@ -1410,6 +1411,67 @@ class PupContainerGateTests(unittest.TestCase):
         makefile = self.MAKEFILE.read_text(encoding="utf-8")
         self.assertIn("pup-fixture-check:\n\t@python3 tools/pup_fixture.py --check", makefile,
                       "the staleness gate has no target to run it")
+
+
+    def test_the_ceiling_sentences_are_one_string_in_two_grammars(self):
+        """Three sentences, two languages, compared after parsing rather than by eyeball.
+
+        The ceiling is the only part of a container report a user can act on, and it lives twice: as Python
+        module constants and as C# `const` fields. A substring check would pass while one side quietly grew
+        a clause, so each side is parsed properly — `ast.literal_eval` for the Python assignments, one regex
+        over the C# declaration — and the two values are compared as data. `tests/test_pup_format.py` holds
+        the matching half: that the sentences reach the reports.
+        """
+        sentences = {}
+        for node in ast.parse(self.py_format).body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                name = node.targets[0].id
+                if name.startswith("CEILING_") and name != "CEILING":
+                    sentences[name] = ast.literal_eval(node.value)
+        self.assertEqual({"CEILING_NOT_READ", "CEILING_POINTER", "CEILING_CONTAINER"}, set(sentences),
+                         "the Python side no longer names the three ceilings the C# side mirrors")
+        pairs = {"CEILING_NOT_READ": "CeilingNotRead", "CEILING_POINTER": "CeilingPointer",
+                 "CEILING_CONTAINER": "CeilingContainer"}
+        for py_name, cs_name in pairs.items():
+            declarations = re.findall(r"public const string " + cs_name + r"\s*=\s*(.*?);", self.container, re.S)
+            self.assertEqual(1, len(declarations),
+                             f"{cs_name} must be declared exactly once in PupContainer.cs, found "
+                             f"{len(declarations)}: a second copy is a second sentence in waiting")
+            cs_value = "".join(re.findall(r'"([^"]*)"', declarations[0]))
+            self.assertEqual(sentences[py_name], cs_value,
+                             f"{cs_name} and {py_name} have drifted apart; one of the two readers is now "
+                             "warning about something the other does not")
+        # And the map that decides which sentence a verdict gets must be the same on both sides.
+        self.assertEqual(7, len(re.findall(r"^ +[A-Z_]+: CEILING_", self.py_format, re.M)),
+                         "the Python verdict-to-ceiling map no longer covers all seven verdicts")
+        # Counted by *which* sentence each branch attaches, not by how many attachments exist: the first
+        # draft of this line counted `"NotProven = Ceiling"` and stayed green through the very regression it
+        # claimed to catch, because the pointer branch's ceiling is also a `Ceiling…` constant. An assertion
+        # that passes under the mutation it names is worse than no assertion.
+        self.assertEqual(2, self.container.count("NotProven = CeilingNotRead"),
+                         "only the exception path carries the no-file ceiling again: that is the `d33fff4` "
+                         "regression, and the hosted run found it before this gate did")
+
+    def test_every_absent_branch_bounds_itself_as_nothing_was_read(self):
+        """The one defect the platform caught, written as a rule instead of a fix.
+
+        `Absent` has two ways to happen in the app — `File.Exists` says no, and the open throws — and the
+        default ceiling on the report is a sentence about *containers*. Leaving the first branch with the
+        default was therefore not a missing warning but a wrong one, claiming a container had been looked
+        at. The gate reads the branch itself, so re-inheriting the default is red here and not only on a
+        hosted runner eight minutes later.
+        """
+        branch = re.search(r"if \(!File\.Exists\(path\)\)\s*\{(.*?)\n        \}", self.container, re.S)
+        self.assertIsNotNone(branch, "the missing-path branch of PupContainer.Probe is no longer shaped as "
+                                     "this gate expects — update the gate and the reader together")
+        body = branch.group(1)
+        self.assertIn("NotProven = CeilingNotRead", body,
+                      "the absent-because-no-file branch carries the container ceiling: it states that a "
+                      "container was examined when nothing was opened")
+        # Both Absent sentences must be the same string, which is what makes them one finding.
+        self.assertEqual(2, self.container.count("NotProven = CeilingNotRead"),
+                         "the two Absent branches no longer share one sentence, so a report reads as two "
+                         "different findings about the same absence")
 
 
 class CompatibilityReadinessGateTests(unittest.TestCase):

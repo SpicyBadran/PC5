@@ -4,7 +4,7 @@
 |---|---|
 | Question | how close is PC5 to running genuine PS5 system software, asked separately for each thing that has to be true, so that a success in one column cannot be read as a success in another? |
 | Machine-readable form | [`COMPATIBILITY_READINESS.json`](COMPATIBILITY_READINESS.json) — the authority for this page; the prose below explains its rules and duplicates none of its data |
-| Enforced by | `PupContainerGateTests` and `CompatibilityReadinessGateTests` in [`../tests/test_pc5_app_structure.py`](../../tests/test_pc5_app_structure.py) |
+| Enforced by | `PupContainerGateTests`, `CompatibilityReadinessGateTests` and `CeilingTests` in [`../tests/test_pc5_app_structure.py`](../../tests/test_pc5_app_structure.py) |
 | Ceiling owner | [`../../tools/app_evidence.py`](../../tools/app_evidence.py) writes the ceiling into every hosted record; this matrix mirrors it and is checked against it, so there is one owner and one copy |
 | Related | [`../playstation/BOOT_FEASIBILITY.md`](../playstation/BOOT_FEASIBILITY.md), [`PS5_PLATFORM_CONTRACT.md`](PS5_PLATFORM_CONTRACT.md), [`../research/PUP_FORMAT_FINDINGS.md`](../research/PUP_FORMAT_FINDINGS.md), [`../PRODUCT_VISION.md`](../PRODUCT_VISION.md) |
 
@@ -62,3 +62,19 @@ encrypted container, which PC5 neither decrypts nor imputes.
 hosts, at a recorded head sha, and that the record states its own ceiling. It does not mean "on a user's
 machine", which PC5 has no data about, and it does not survive a `cancelled` twin — a run that was
 cancelled by a later push is recorded as cancelled and says nothing either way.
+
+## What the hosted run added, and what it did not
+
+`d33fff428` is the first head on which `PupContainer.cs` was compiled by anything, and the two workflows split:
+`windows app` printed `Failed: 1, Passed: 199, Total: 200` while `build` was green on both triggers, because the
+workflow that runs the Python suite had, at that moment, no test that read the C# string. The red was one ceiling
+sentence on one branch — `Absent`-because-no-file inheriting a report default written about containers. Two
+inferences have to be refused here, in opposite directions: *199 of 200 passed* is not "the reader is correct about
+real firmware" (199 of them are statements about synthetic byte layouts, and the one that failed was a warning),
+and *the build workflow is green* is not "the other verdict is wrong". Reading a split pair by choosing the greener
+half is the single most common way this project's own history overstated itself, which is why both halves are
+filed, in the same record, at the same head.
+
+What the pair does establish is narrower and worth having: the reader builds, the cross-language fixture agrees in
+both directions on two operating systems, and a defect in a *warning* is caught locally from here on — `CeilingTests`
+in the Python suite, and a gate that parses the three sentences out of both grammars and compares their values.
