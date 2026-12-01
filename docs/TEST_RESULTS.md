@@ -8484,5 +8484,9 @@ the hosted red below), **+1** `LaunchEvidenceTests` once more (the result-file n
 renamed, skipped or removed anywhere else; the suite read 1661 earlier in this cycle, then 1662, and 1654 was the
 pre-campaign baseline carried by §106.
 `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) resolve across 11 documents`,
-`PRESENTATION OK`, `BRAND OK`, and 35/35 bundles verifying. `git ls-files app/` = 47, which is the 45 the previous
-entry measured plus the parser and its xUnit file, and the hosted tree API returns the same 47 at `bb8de6aa3`.
+`PRESENTATION OK`, `BRAND OK`, and 37/37 bundles verifying — recounted rather than carried over, because two more arrived while this section was being written (`8b6cb623b` and `56e6f382d`, each filed by the guest job's own commit) and a bundle count typed once is a bundle count that goes stale under the file it describes. `git ls-files app/` = 49, and the chain is measured per head rather than
+inherited: 45 at `025b8c3~1`, 47 at
+`025b8c3` (the intake's two files), 49 at `8b6cb62` (the parser and its xUnit file). This section's own
+previous draft said 47 at a head that held 49, which is the same defect as the transposed literal above — a
+number copied from an earlier reading instead of derived from the tree — so the sentence now names the
+command and the three heads it was recomputed from.

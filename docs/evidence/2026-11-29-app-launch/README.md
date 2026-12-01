@@ -3548,6 +3548,14 @@ same careful way — the two `windows app` twins with the numbers above, and the
 `build and verify` **in progress when this row was filed**, which is the sentence
 `test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished` requires and the reason it exists.
 
+**The same head put two more boots in the repository.** While the red tally was being chased, the guest job's own
+filing commits landed: `941f33c` filed the bundle at `8b6cb623b` and `209eb35` the one at `56e6f382d`, both from
+`Real emulator guest integration` runs that were green at heads where `windows app` was red. `docs/evidence/
+real-guest/` now holds 37 bundles and all 37 verify under `tools/evidence_bundle.py verify` — measured by looping
+the verifier over the directory on 2026-12-01, not inherited from the 35 that entry 80 counted. The juxtaposition
+is the point: a red unit-test assembly and a green real-guest boot are statements about different things, and the
+evidence ladder moved only on the half that had its own measurement.
+
 **What this says and does not say.** A green `make check` here cannot see a C# type error and, as of this entry,
 cannot see a mistyped constant either; the only authority for the code is a compiler, and the only authority for
 behaviour is a run in its own environment. What is unchanged by all of it: the level stays `application-builds
