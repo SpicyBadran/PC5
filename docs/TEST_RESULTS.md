@@ -8382,7 +8382,7 @@ passing two different hashes; a fixture racing the filesystem to reach `ImageCha
 accident. A verified candidate whose digests differ reports the change and not the structure.
 
 **Verification performed here, and the boundary on it.** `app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs` holds
-**39** xUnit cases that build every image byte by byte (`DescriptorsThatDoNotStartWithThePrimaryVolumeDescriptorAreA…,
+**39** xUnit cases (methods; 59 counting `[InlineData]` rows) that build every image byte by byte (`DescriptorsThatDoNotStartWithThePrimaryVolumeDescriptorAreA…,
 AValidationErrorWithABadChecksumIsInvalid`, `ABootEntryWhoseImageRunsPastTheEndOfTheFileIsOutOfBounds`,
 `TheWalkOpensTheCandidateReadOnlyAndWritesNothing`, `TheIntakeRefusalIsHonouredBeforeTheCandidateIsOpened` and the
 rest by name in the record's gate row); `Iso9660ElToritoGateTests` holds the 5 host-side properties above. **Neither
@@ -8593,3 +8593,98 @@ ceiling, the ten `not_proven` entries, PR #55's open state and M27's unmoved acc
 green check mark, and the guest job that filed `5701c42d1` from a run whose headline job never concluded is a
 reminder that a run can be simultaneously productive and unresolved.
 
+## 110. The reader held against the writer: three wrong field offsets, a push twin measured, and a head the platform declined to run
+
+**Why this section exists.** The boot-structure walk shipped in §107 with 39 xUnit cases and a hosted assembly
+that counted them among its 164, and every one of those numbers was true. The walk was still wrong about three
+of the fields it reads, because it had never been compared against anything that wrote them. The trigger for the
+audit was not a red run — it was the question "what does the *image* say?", asked of `build/pc5.iso`, the artifact
+this repository builds, boots under genuine OVMF in CI, and has never once held against the reader.
+
+**The audit's three findings, each confirmed against two sources that are not the parser.** A validation entry is
+32 bytes: identifier at 0, platform at 1, reserved at 2-3, a manufacturer ID string at 4-27, the checksum word at
+28-29, and the fixed key `55 AA` at 30-31. The specification text says so; `tools/mkiso.py` does so; and the bytes
+of `build/pc5.iso` do so, read here directly — LBA 16 is a `CD001` primary volume descriptor of 782 sectors with
+matching little- and big-endian size fields, LBA 17 carries `EL TORITO SPECIFICATION` and names sector 23 as the
+catalog, and sector 23 opens with `01 00 …"PC5 Boot Catalog"… 23 83 55 aa`, whose 16 little-endian words sum to
+zero mod 2^16. Against that:
+
+1. **the reader required bytes 1-29 of the entry to be zero** and called any non-zero byte an "extension byte" it
+   refused as `InvalidCatalog`. That range *contains the checksum*, so the rule contradicted the arithmetic on the
+   next line: an image cannot both cancel its words and leave byte 28 zero. The reader also refused the platform
+   byte and the manufacturer ID, which is to say it refused every conforming catalog, including this repository's.
+2. **it checked for `55 AA` in the wrong place and for a signature in a place there is none.** The key is at 30-31
+   of the *validation entry*; the reader declared `CheckTypeHigh/Low` and demanded `AA 55 55 AA` at 28-31 of every
+   *boot entry*, where the format carries a selection-criteria type, a vendor key and two reserved bytes. A boot
+   entry has no signature at all, so the reader both missed the field the format fixes and refused the fields it
+   only records.
+3. **it read the load address from offset 12, which is the boot device address**, and the images written here leave
+   that field zero — so the walk reported a boot image at byte 0, inside the system area, `ImageOffset = 0`, and
+   still returned `VerifiedStructure`. Two smaller ones came with it: the media table skipped 1.44 MB and called
+   type 3 "hard disk" (the format numbers them 0 no-emulation, 1 = 1.2 MB, 2 = 1.44 MB, 3 = 2.88 MB, 4 = hard
+   disk), which also moved the rule for what a sector count of zero means; and only `0x90` was treated as a section
+   header, while the repository's own hybrid catalog opens its UEFI section with `91 ef 01 00` — `0x91`, the *last*
+   header — so the reader refused it as a malformed entry.
+
+**Why 39 passing cases proved nothing.** The fixture in `app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs` wrote its
+checksum at `ci+30..31`, wrote the LBA at `e+12`, and left the manufacturer range empty, because it had been written
+from the reader. A test built from the code it tests cannot disagree with it: the two errors cancelled, the suite
+went green on Linux and on Windows, and the defect survived a full campaign of hosted evidence. That is the lesson
+this section is for, and it is why the fix is in three layers rather than one —
+
+* the reader now enforces the key at 30-31 and the checksum at 28, reads the load LBA at 8 and the sector count at
+  6 through named constants, skips both section-header indicators (counting them as `SectionsSeen`), carries the
+  selection-criteria pair into the report instead of refusing it, numbers the media types the format's way, and
+  reports the platform byte and manufacturer string it used to refuse;
+* the fixture writes the same fields at the same named offsets and gained five cases (43 methods, 65 cases: a
+  manufacturer ID that must not be refused, a `0xEF` platform that must be reported, an unconditional entry that
+  must walk, a conditional entry that must be carried, a device-address decoy that must not reach the report, and a
+  theory over both header indicators);
+* and `tests/test_pc5_app_structure.py::Iso9660ElToritoGateTests` grew four gates that consult neither file's prose:
+  they build a real ISO with `tools/mkiso.py` inside the test, execute the reader's published offsets against those
+  bytes, pin the retired refusals as properties of the bytes so re-adding one is red, and hold the media table to
+  `tools/iso_manifest.py` — this repository's other El Torito reader, which deliberately never imports the writer,
+  and which already got all of it right.
+
+**One measurement the gate is now held to, and one it cannot see.** The budget that §109 raised to 40 minutes has
+its second reading: the push twin at `768ec8895` took **31m51s** for the job that took **24m48s** on the
+pull-request twin of the same commit, so the pair's spread is 7m05s and the raise converted a would-be cancellation
+into a pass with 8m09s to spare. `WorkflowStructureTests` used to read only the first comment line beside
+`timeout-minutes:`; it now reads the whole comment block, which is what makes the new reading a constraint rather
+than a caption — mutation-proven: 36 is red, 37 green, 40 green, a duration added on a later line is red at 40, and
+an observation reduced to a single quoted duration is red. What no gate here can see is the compiled behaviour: this
+host has no .NET SDK, so the C# changes above are reviewed text and arithmetic only until the hosted `windows app`
+run reads them; the count of cases it prints is a prediction in the next paragraph, not a result.
+
+**The prediction, stated before the run.** `164 of 164` at `768ec8895` becomes **`170 of 170 (0 skipped)`** at this
+head: the 59 cases the Iso fixture contributed (31 `[Fact]` + 28 `[InlineData]`) become 65 (34 + 31) and no other
+file in the assembly moved. If the hosted number differs, the difference is the finding, and this section gets
+restated rather than the prediction quietly re-typed.
+
+**Evidence reconciliation, done against the tree rather than against memory.** `docs/evidence/real-guest/` holds
+**39** bundles now and all 39 verify under `tools/evidence_bundle.py verify`; §109's "38 at `49f8098`" stays true of
+the head it names, which is why every such sentence names a head. `git ls-files app/` is 49 and `app/src/PC5.App/`
+is 9 files, unchanged, because this campaign touched no file in the application tree's shape. And the PR head moved
+under the campaign: `origin/arena/5e36f38b-pc5` is `ace9b29`, the evidence bot's own commit, whose two runs
+(`46604345956`, `46604345986`) are `completed action_required` with **zero jobs** — the platform never started them,
+exactly as it never started `49f809831`'s. `gh pr view --json statusCheckRollup` at that head returns `[]`. The
+reconciliation is the diff, not the check mark: `git diff --name-only 768ec889 ace9b29` is 23 files, every one of
+them under `docs/evidence/real-guest/768ec8895/`, so the head adds a bundle and no source, and the last *verified*
+source head is `768ec8895` — green on both triggers, recorded above with the two rows that say what is unverified.
+The bot head is preserved on `recovery/pr55-head-ace9b29` and the local branch fast-forwarded onto it before this
+work was committed.
+
+**A finding recorded and deliberately not fixed.** `tools/iso_manifest.py` labels a section header with
+`"final": head == 0x90`, which is the inverse of the format's `0x90` = more follow / `0x91` = last — the same
+misreading of the same byte that this audit removed from the reader. It is not fixed here because that field is
+part of a shipped tool's output, its own tests and the manifests this repository files; a meaning change belongs in
+a cycle that re-derives those consumers, not in the margin of an audit of a different file. Recorded as the next
+cycle's first item.
+
+**What this section does not claim.** Nothing here moves the ceiling: `level` remains `application-builds (E1)`,
+the ten `not_proven` entries stand, M27's acceptance is the owner's call, and PR #55 remains open and unmerged. A
+parser that now reads El Torito fields correctly is a reader that is correct about the structure of an image, which
+is a smaller claim than "bootable", smaller still than "PS5", and it was wrong for a campaign anyway until someone
+compared it to a byte. The architectural advance this unlocks is the one §107 and §108 set up and this section
+clears the way for: `SystemImageIntake` handing a verified candidate to a structural reader that can be trusted to
+describe what it found — including the two findings it should refuse — in the next campaign.

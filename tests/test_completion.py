@@ -1064,13 +1064,26 @@ class WorkflowStructureTests(unittest.TestCase):
         head = text[start:text.index("steps:", start)]
         budget = re.search(r"^\s*timeout-minutes: (\d+)\s*$", head, re.M)
         self.assertIsNotNone(budget, "the job has no job-level timeout-minutes line in the shape this gate can read")
-        note = re.search(r"observed job time:([^\n]*)", head)
-        self.assertIsNotNone(note,
+        note_at = re.search(r"^[ \t]*#.*observed job time:", head, re.M)
+        self.assertIsNotNone(note_at,
                              "the budget lost the observation that justified it: the cancelled push twin and the "
                              "green pull-request twin are the only evidence of what this job actually costs")
+        # The whole comment block, not the one line the phrase happens to sit on. A measurement quoted on the
+        # next line is the same measurement, and a gate that read only the first line would let the block grow
+        # past the budget in prose while the number stayed unchecked -- which is how a budget ends up being a
+        # guess with a citation under it.
+        block = []
+        for line in head[note_at.start():].splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("#"):
+                break
+            block.append(stripped.lstrip("#").strip())
         seen = [int(m.group(1)) + int(m.group(2)) / 60 for m in
-                 re.finditer(r"(\d+)m(\d+)s", note.group(1))]
-        self.assertTrue(seen, f"no `Xm Ys` duration in the observation: {note.group(1)[:120]!r}")
+                 re.finditer(r"(\d+)m(\d+)s", " ".join(block))]
+        self.assertTrue(seen, f"no `Xm Ys` duration in the observation: {' '.join(block)[:120]!r}")
+        self.assertLessEqual(2, len(seen),
+                             "the observation quotes one duration, and one duration cannot show whether the "
+                             "budget is headroom or a coin flip; the pair (or triple) of readings is the point")
         worst = max(seen)
         self.assertGreaterEqual(int(budget.group(1)), worst + 5,
                                 f"a {budget.group(1)}-minute budget over an observed {worst:.1f} minutes is a "

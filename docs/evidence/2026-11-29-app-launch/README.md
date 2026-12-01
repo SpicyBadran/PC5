@@ -3658,4 +3658,65 @@ you read the mechanism, and if the elapsed time is not decisive, say the mechani
 M27's acceptance remains the owner's decision. `make check` at this head is `Ran 1668 tests in 164.524s`, `OK (skipped=141)`, with
 DOCS, CITATIONS, PRESENTATION and BRAND green.
 
-72 PR runs, 48 push twins and 2 dispatched runs, 122 entries in `record.json`, 12 of them quoting `pc5.selfcheck.result ok` (10 distinct heads) and 25 recording `process created=True` (23 distinct heads)
+## Entry 84 — the reader held against the writer: three field offsets, a second budget measurement, and a head the platform declined to run: `46604036256` / `46604028778` / `46604036150` at `768ec8895`, blocked at `ace9b2952`
+
+**What was read this time.** The two `build` runs §109 left `in_progress` both concluded, and the readings are the
+entry's first fact: `build|pull_request` `46604036256` is `completed success` with `build and verify` green in
+**24m48s** (08:07:02 → 08:31:50), `UEFI boot under genuine OVMF` green in 14m11s, the guest integration job green in
+1m59s and the filing job `skipped` on that trigger; `build|push` `46604028778` is `completed success` with the same
+job taking **31m51s** (08:06:59 → 08:38:50) — 7m05s slower on identical steps and an identical commit, and 8m09s
+inside the 40-minute budget that §109 raised. `windows app|pull_request` `46604036150` is green on all five jobs,
+its test job printing `subsystem app-windows, status passed (164 of 164 tests passed (0 skipped)), milestones M23,
+tests 164/164 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`, and the packaging
+job printing `launch record: verified` with `process created=True pid=1708 exit=0 timedOut=False`. This head changed
+no code the C# build sees, so 164 is the correct number to still be printing. What that run's own version line
+teaches is not nothing: the package stamped `1.0.0+03f28ed3ad8f1b64504e0a0f79816274f160bc13`, and
+`git cat-file -t 03f28ed3a…` fails in this clone — a `pull_request` run checks out GitHub's synthesized merge ref,
+so a `+<sha>` suffix on a PR-built package names the merge commit, and only a push run stamps the head. Reconciling
+a build against a commit by reading its informational version therefore works on one trigger and misleads on the
+other; the run id and the head sha recorded beside it are the citation, not the version string.
+
+**The finding the campaign was actually for.** Asked what the *image* says rather than what the reader says,
+`build/pc5.iso` — 1601536 bytes, 782 sectors, catalog at LBA 23 — puts the validation entry's checksum at 28-29 and
+its `55 AA` key at 30-31, with `01 00 00 00 "PC5 Boot Catalog" … 23 83 55 aa` and 16 little-endian words summing to
+zero; its initial entry sits at +32 with the load LBA at +8 (24) and the boot device address at +12 left zero, and
+the UEFI section is announced by `91 ef 01 00`. `Iso9660ElToritoProbe` agreed with none of that: it required bytes
+1-29 to be zero (the range that contains the checksum), demanded an `AA 55 55 AA` signature in the boot entry's
+selection-criteria field, read the load address from the device address — reporting a boot image at byte 0 while
+still returning `VerifiedStructure` — numbered the media types one row off, and refused `0x91` as a malformed entry.
+Three of those were verified against `tools/mkiso.py`'s writer and against `tools/iso_manifest.py`, the repository's
+other El Torito reader, which never imports the writer and already had all of it right.
+
+**Why the 39 green hosted cases were not evidence.** The xUnit fixture had been written from the parser: it put its
+checksum at `ci+30..31`, its LBA at `e+12`, and left the manufacturer range empty. A fixture derived from the code it
+tests cannot disagree with that code, so the reader's bug and the fixture's bug cancelled and both hosts printed
+164/164. The fix therefore moves the fixture to the format's layout *and* adds four gates that read the writer
+instead: they build an ISO with `mkiso.IsoBuilder` inside the test, execute the reader's published offsets against
+those real bytes, pin the retired refusals as properties of the bytes, and hold the media table to `iso_manifest`.
+The hosted assembly is 43 methods / 65 cases in that file now, and the prediction filed here is **`170 of 170 (0
+skipped)`** on the next head — restated, not re-typed, if the platform prints anything else.
+
+**The budget rule, tightened by the same argument.** `WorkflowStructureTests` read the observation from the single
+line carrying `observed job time:`; it now reads the whole comment block, so a duration quoted on a later line
+constrains the budget too, and it refuses an observation reduced to one reading. Mutation-proven: 36 red, 37 green,
+40 green, `45m9s` added on a later line red at 40, one lone duration red. `tools/mkiso.py --help` and
+`Makefile:444` were read to reproduce the artifact exactly as CI writes it; nothing in `tools/` was modified.
+
+**Reconciliation, against the tree.** `docs/evidence/real-guest/` is **39** bundle directories and all 39 verify
+(`§109`'s 38 stands for the head it names); `git ls-files app/` is 49 with `app/src/PC5.App/` at 9 files; the suite
+is `Ran 1672 tests in 153.918s` → `OK (skipped=141)` with DOCS, CITATIONS, PRESENTATION and BRAND green (the +4
+being the audit's gates, quoted from the `==> suite` leg). The PR head moved mid-campaign to the bot's own
+`ace9b2952`, whose two runs are `completed action_required` with **zero jobs** — the platform declined to run them,
+as it did for `49f809831` — and `statusCheckRollup` at that head is `[]`. `git diff --name-only 768ec889 ace9b2952`
+is 23 files, all under `docs/evidence/real-guest/768ec8895/`, so the head adds an evidence bundle and no source; the
+local branch was fast-forwarded onto it, `recovery/pr55-head-ace9b29` was created before the merge, and the last
+*hosted-verified* source head remains `768ec8895`.
+
+**What this entry does not claim.** No promotion: `level` stays `application-builds (E1)`, `not_proven` stays at
+ten, M27 is not moved, PR #55 is not merged, and no gate ran a guest. The parser changes are unverified by any
+compiler until the hosted run reads them — this host has no .NET SDK, and the four gates are arithmetic over bytes,
+not compilation. Recorded deliberately for next cycle: `tools/iso_manifest.py` reports `"final": head == 0x90`, the
+inverse of the format's rule and the same byte this audit just fixed elsewhere; it is left alone here because that
+field is part of a shipped tool's output and its filed manifests.
+
+76 PR runs, 49 push twins and 2 dispatched runs, 127 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)

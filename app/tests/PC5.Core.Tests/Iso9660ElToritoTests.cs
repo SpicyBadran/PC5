@@ -18,6 +18,16 @@ namespace Pc5.Core.Tests;
 ///
 /// The layout the fixtures use, in sectors: 0-15 system area, 16 primary volume descriptor, 17 El Torito
 /// boot record, 18 set terminator, 19 boot catalog, 20 onward the boot image.
+///
+/// Every byte position in this file is the format's, taken from the El Torito specification and cross-checked
+/// against what <c>tools/mkiso.py</c> writes into the image CI boots under genuine OVMF — and against
+/// <c>tools/iso_manifest.py</c>, the repository's other reader, which does not import the writer. It used to be
+/// taken from the parser instead, and that is worth keeping in the record: a fixture written from the code it
+/// tests cannot disagree with it, so the first version of this file put the validation checksum in the key field,
+/// left the manufacturer string empty and wrote the load address at 12, and all its cases passed while the reader
+/// was wrong about all three. Positions here are therefore expressed through the reader's named offsets where the
+/// reader publishes them, and checked against real image bytes by a gate in
+/// <c>tests/test_pc5_app_structure.py</c>, so that neither file can be quietly re-derived from the other.
 /// </summary>
 public sealed class Iso9660ElToritoTests : IDisposable
 {
@@ -41,8 +51,10 @@ public sealed class Iso9660ElToritoTests : IDisposable
         bool BootRecord = true,
         bool Catalog = true,
         bool ValidChecksum = true,
+        byte SectionHeader = 0,
         byte ValidationId = 1,
-        bool EntrySignature = true,
+        byte PlatformId = 0,
+        bool Manufacturer = true,
         byte InitialBootable = 0x88,
         int DeclaredSectors = -1,
         int ExtraDescriptorLba = -1,
@@ -50,6 +62,33 @@ public sealed class Iso9660ElToritoTests : IDisposable
         bool PvdFirst = true,
         bool BigEndianAgrees = true,
         Action<byte[]>? Corrupt = null);
+
+    /// <summary>
+    /// The checksum the format asks for: the 16 little-endian words of the validation entry have to sum to zero,
+    /// so the word at 28 is whatever cancels the other fifteen. It lives in the fixture rather than being inlined
+    /// because three tests need to change an entry and then make it valid again — a platform byte, a manufacturer
+    /// string, a key byte — and a fixture that could only write *broken* images would prove nothing about which of
+    /// those bytes the reader is actually entitled to refuse.
+    /// </summary>
+    private static void WriteValidationChecksum(byte[] image, int catalogAt, bool valid = true)
+    {
+        long sum = 0;
+        for (var i = 0; i < 32; i += 2)
+        {
+            if (i == Iso9660ElToritoProbe.ValidationChecksumOffset)
+            {
+                continue;
+            }
+            sum += (uint)(image[catalogAt + i] | (image[catalogAt + i + 1] << 8));
+        }
+        var checksum = (ushort)((0x10000 - (sum & 0xFFFF)) & 0xFFFF);
+        if (!valid)
+        {
+            checksum ^= 0xFF;
+        }
+        BinaryPrimitives.WriteUInt16LittleEndian(
+            image.AsSpan(catalogAt + Iso9660ElToritoProbe.ValidationChecksumOffset, 2), checksum);
+    }
 
     private static byte[] Build(Options o)
     {
@@ -98,31 +137,42 @@ public sealed class Iso9660ElToritoTests : IDisposable
             if (c + Sector <= image.Length)
             {
                 var ci = (int)c;
-                image[ci] = o.ValidationId;
-                long sum = 0;
-                for (var i = 0; i < 30; i += 2)
-                {
-                    sum += BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(ci + i, 2));
-                }
-                var key = (ushort)((0x10000 - (sum & 0xFFFF)) & 0xFFFF);
-                if (!o.ValidChecksum)
-                {
-                    key ^= 0xFF;
-                }
-                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(ci + 30, 2), key);
 
+                // The validation entry, field for field: identifier at 0, platform at 1, reserved at 2..3,
+                // manufacturer ID at 4..27, the checksum word at 28..29 and the fixed key at 30..31. Every one of
+                // these positions is the format's own and matches what tools/mkiso.py writes into the image CI
+                // boots under genuine OVMF (whose manufacturer string is literally "PC5 Boot Catalog"); an
+                // earlier draft of this fixture put the checksum at 30 and left 1..29 zero, because the reader
+                // it was written beside asked for that. A fixture that agrees with its own reader proves nothing.
+                image[ci] = o.ValidationId;
+                image[ci + 1] = o.PlatformId;
+                if (o.Manufacturer)
+                {
+                    Encoding.ASCII.GetBytes("PC5 Boot Catalog").CopyTo(image, ci + 4);
+                }
+                image[ci + Iso9660ElToritoProbe.ValidationKeyOffset] = Iso9660ElToritoProbe.ValidationKeyFirst;
+                image[ci + Iso9660ElToritoProbe.ValidationKeyOffset + 1] = Iso9660ElToritoProbe.ValidationKeySecond;
+                WriteValidationChecksum(image, ci, o.ValidChecksum);
+
+                // The initial entry: boot indicator, media type, load segment, system type, sector count at 6 and
+                // the load LBA at 8 — not at 12, which is the boot device address, and which is the mistake this
+                // file was written around until the format was read again.
                 var e = ci + 32;
                 image[e] = o.InitialBootable;
                 image[e + 1] = o.MediaType;
                 BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(e + 2, 2), 0x07C0);
-                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(e + 6, 2), o.SectorCount);
-                BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(e + 12, 4), (uint)o.ImageLbaField);
-                if (o.EntrySignature)
+                image[e + 4] = 0;
+                BinaryPrimitives.WriteUInt16LittleEndian(
+                    image.AsSpan(e + Iso9660ElToritoProbe.BootEntrySectorCountOffset, 2), o.SectorCount);
+                BinaryPrimitives.WriteUInt32LittleEndian(
+                    image.AsSpan(e + Iso9660ElToritoProbe.BootEntryLbaOffset, 4), (uint)o.ImageLbaField);
+                if (o.SectionHeader != 0)
                 {
-                    image[e + 28] = 0xAA;
-                    image[e + 29] = 0x55;
-                    image[e + 30] = 0x55;
-                    image[e + 31] = 0xAA;
+                    // A header at the next slot, with the EFI platform byte and one entry behind it, which is the
+                    // shape of every hybrid catalog: 0x90 says more sections follow, 0x91 says this is the last.
+                    image[e + 32] = o.SectionHeader;
+                    image[e + 33] = 0xEF;
+                    BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(e + 34, 2), 1);
                 }
             }
         }
@@ -163,6 +213,9 @@ public sealed class Iso9660ElToritoTests : IDisposable
         Assert.Equal(3, report.DescriptorsRead);
         Assert.Equal((long)CatalogLba, report.BootCatalogLba!.Value);
         Assert.Equal(1, report.EntriesSeen);
+        Assert.Equal(0, report.SectionsSeen);
+        Assert.Equal(0, report.CatalogPlatformId!.Value);
+        Assert.Equal("PC5 Boot Catalog", report.CatalogManufacturer);
         Assert.True(report.DeclaredSizeAgrees);
 
         var entry = report.InitialEntry;
@@ -176,6 +229,8 @@ public sealed class Iso9660ElToritoTests : IDisposable
         Assert.Equal(2048L, entry.ImageBytes);
         Assert.Equal((long)(ImageLba * Sector), entry.ImageOffset);
         Assert.False(entry.SectorCountIsImplicit);
+        Assert.False(entry.CarriesSelectionCriteria);
+        Assert.Equal((byte)0, entry.SelectionCriteriaType);
     }
 
     [Fact]
@@ -340,11 +395,35 @@ public sealed class Iso9660ElToritoTests : IDisposable
     }
 
     [Fact]
-    public void AnExtensionByteTheReaderDoesNotImplementIsRefusedRatherThanIgnored()
+    public void AManufacturersIdIsReadOutAndNotRefusedAsGarbage()
     {
-        var report = Walk(new Options(Corrupt: image => image[(CatalogLba * Sector) + 1] = 1));
-        Assert.Equal(BootStructureStatus.InvalidCatalog, report.Status);
-        Assert.Contains("extension byte", report.Detail, StringComparison.Ordinal);
+        // Bytes 4..27 of the validation entry are the manufacturer ID, and every real image fills them —
+        // "PC5 Boot Catalog" here, "Microsoft Corporation" in a Windows installer. The first version of the
+        // reader called that range "extension bytes I do not implement" and refused any non-zero one, which is a
+        // refusal of the format rather than of a defect, and it is the same error as demanding zeros where the
+        // checksum lives: both rules read information as padding.
+        var withId = Walk(new Options());
+        Assert.Equal(BootStructureStatus.VerifiedStructure, withId.Status);
+        Assert.Equal("PC5 Boot Catalog", withId.CatalogManufacturer);
+
+        var without = Walk(new Options(Manufacturer: false));
+        Assert.Equal(BootStructureStatus.VerifiedStructure, without.Status);
+        Assert.Null(without.CatalogManufacturer);
+    }
+
+    [Fact]
+    public void ACatalogForAnotherPlatformIsReportedAsThatPlatformAndStillWalked()
+    {
+        // 0xEF is EFI, and it is what a hybrid image's UEFI section says. A reader that refused a non-x86
+        // platform byte would refuse the half of a PC boot this project most wants to understand.
+        var report = Walk(new Options(Corrupt: image =>
+        {
+            var at = (int)(CatalogLba * Sector);
+            image[at + 1] = 0xEF;
+            WriteValidationChecksum(image, at);
+        }));
+        Assert.Equal(BootStructureStatus.VerifiedStructure, report.Status);
+        Assert.Equal(0xEF, report.CatalogPlatformId!.Value);
     }
 
     [Fact]
@@ -370,19 +449,24 @@ public sealed class Iso9660ElToritoTests : IDisposable
     }
 
     [Theory]
-    [InlineData((byte)0)]
-    [InlineData((byte)1)]
-    [InlineData((byte)2)]
-    [InlineData((byte)3)]
-    public void TheFourMediaTypesTheFormatDefinesAreAllInterpreted(byte mediaType)
+    [InlineData((byte)0, "no emulation")]
+    [InlineData((byte)1, "1.2 MB floppy")]
+    [InlineData((byte)2, "1.44 MB floppy")]
+    [InlineData((byte)3, "2.88 MB floppy")]
+    [InlineData((byte)4, "hard disk")]
+    public void TheFiveMediaTypesTheFormatDefinesAreAllNamedWhatTheFormatNamesThem(byte mediaType, string name)
     {
+        // The table is 0 no emulation, 1 = 1.2 MB, 2 = 1.44 MB, 3 = 2.88 MB, 4 = hard disk. This reader had 2 as
+        // 2.88 MB and 3 as hard disk, which is not a cosmetic slip: the same index decides what a sector count of
+        // zero means (see the two cases below), so the whole-volume reading was being applied to a floppy image.
         var report = Walk(new Options(MediaType: mediaType));
         Assert.Equal(BootStructureStatus.VerifiedStructure, report.Status);
         Assert.Equal(mediaType, report.InitialEntry!.MediaType);
+        Assert.Equal(name, report.InitialEntry!.MediaTypeName);
     }
 
     [Theory]
-    [InlineData((byte)4)]
+    [InlineData((byte)5)]
     [InlineData((byte)7)]
     [InlineData((byte)255)]
     public void AnyOtherMediaTypeIsUnsupportedRatherThanNoEmulation(byte mediaType)
@@ -393,11 +477,64 @@ public sealed class Iso9660ElToritoTests : IDisposable
     }
 
     [Fact]
-    public void AnEntryWithoutTheRequiredSignatureBytesIsRefused()
+    public void ABootEntryCarriesNoSignatureAndTheReaderMustNotInventOne()
     {
-        var report = Walk(new Options(EntrySignature: false));
-        Assert.Equal(BootStructureStatus.InvalidBootEntry, report.Status);
-        Assert.Contains("signature", report.Detail, StringComparison.Ordinal);
+        // The 0x55 0xAA belongs to the validation entry's key and to nothing else. A boot entry's last four bytes
+        // are a selection-criteria type, a vendor key and two reserved bytes, zero in every image read here — so
+        // the tail this reader used to demand AA 55 55 AA in is the reason it refused the entries it should have
+        // selected. Zeros there are the normal case, and they have to walk.
+        var report = Walk(new Options());
+        Assert.Equal(BootStructureStatus.VerifiedStructure, report.Status);
+        Assert.Equal((byte)0, report.InitialEntry!.SelectionCriteriaType);
+        Assert.False(report.InitialEntry!.CarriesSelectionCriteria);
+    }
+
+    [Fact]
+    public void AConditionalEntryIsCarriedIntoTheReportRatherThanSelectedInSilence()
+    {
+        var report = Walk(new Options(Corrupt: image =>
+        {
+            var at = (int)(CatalogLba * Sector) + 32;
+            image[at + 28] = 0x01;
+            image[at + 29] = 0x02;
+        }));
+        Assert.Equal(BootStructureStatus.VerifiedStructure, report.Status);
+        Assert.True(report.InitialEntry!.CarriesSelectionCriteria);
+        Assert.Equal((byte)0x01, report.InitialEntry!.SelectionCriteriaType);
+        Assert.Equal((byte)0x02, report.InitialEntry!.SelectionKey);
+        Assert.Contains("selection criteria", report.InitialEntry!.ToText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLoadAddressIsAtEightAndNotInTheDeviceAddressThatFollowsIt()
+    {
+        // The whole reason BootEntryLbaOffset exists as a name. Bytes 12..15 of an entry are the boot device
+        // address, and they are zero in this repository's own image; a reader that read the load address there
+        // reported a boot image at byte 0, inside the system area, and still called the structure verified. The
+        // corruption below is exactly that: a number at 12 that must not reach the report.
+        var report = Walk(new Options(Corrupt: image =>
+        {
+            var at = (int)(CatalogLba * Sector) + 32;
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at + 12, 4), 0x00FF_F10Eu);
+        }));
+        Assert.Equal(BootStructureStatus.VerifiedStructure, report.Status);
+        Assert.Equal((long)ImageLba, report.InitialEntry!.BootImageLba);
+        Assert.DoesNotContain("16773390", report.InitialEntry!.ToText(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData((byte)0x90)]
+    [InlineData((byte)0x91)]
+    public void EitherSectionHeaderIndicatorIsAHeaderAndNotABrokenEntry(byte indicator)
+    {
+        // 0x90 says more sections follow and 0x91 says this is the last one. tools/mkiso.py writes 0x91 before its
+        // UEFI entry — the image CI boots under genuine OVMF — so a reader that skipped only 0x90 refused the
+        // final header of every hybrid catalog it was asked about.
+        var report = Walk(new Options(SectionHeader: indicator));
+        Assert.Equal(BootStructureStatus.VerifiedStructure, report.Status);
+        Assert.Equal(1, report.SectionsSeen);   // a header is not an entry, but it is not a broken entry either
+        Assert.Equal(1, report.EntriesSeen);
+        Assert.Equal((long)ImageLba, report.InitialEntry!.BootImageLba);
     }
 
     [Fact]
@@ -437,7 +574,7 @@ public sealed class Iso9660ElToritoTests : IDisposable
     [Fact]
     public void AZeroSectorCountOnADiskMeansTheRestOfTheVolume()
     {
-        var report = Walk(new Options(SectorCount: 0, MediaType: 3));
+        var report = Walk(new Options(SectorCount: 0, MediaType: Iso9660ElToritoProbe.HardDiskMediaType));
         Assert.Equal(BootStructureStatus.VerifiedStructure, report.Status);
         Assert.Equal(report.SuppliedBytes - (ImageLba * Sector), report.InitialEntry!.ImageBytes);
         Assert.True(report.InitialEntry!.ImageBytes > 0);
@@ -473,9 +610,11 @@ public sealed class Iso9660ElToritoTests : IDisposable
     [Fact]
     public void EveryByteOfTheValidationEntryCarriesWeightAgainstAFalseVerdict()
     {
-        // A mutation sweep over the 32-byte entry: the identifier byte, the extension and the two checksum
-        // bytes are all load-bearing, so no single-byte change may leave the walk reporting a verified
-        // structure. This is the cheapest way to show the validation is not decoration.
+        // A mutation sweep over the 32-byte entry. Every byte of it is load-bearing, and not only where the
+        // format states a rule: the checksum at 28..29 cancels the other fifteen words, so changing the platform
+        // byte or one letter of the manufacturer ID breaks the arithmetic even though neither field is constrained
+        // on its own. That is the cheapest way to show the validation is not decoration — and, read the other
+        // way, it is why a rule requiring bytes 1..29 to be zero contradicted the checksum rule it sat beside.
         var untouched = Build(new Options());
         var surviving = new List<int>();
         for (var i = 0; i < 32; i++)

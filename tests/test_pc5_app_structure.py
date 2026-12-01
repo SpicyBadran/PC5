@@ -1018,6 +1018,222 @@ class Iso9660ElToritoGateTests(unittest.TestCase):
                              f"LBA {lba} × {sector} is not {expected}: the fixture's expectation was typed, and "
                              "the multiplication is the fact under test")
 
+    # ---------------------------------------------------------------------------------------------
+    # The audit: the reader's field positions, checked against the repository's own writer instead
+    # of against the fixture that sits beside the reader. Every case below was written because the
+    # first version of this parser did not agree with the image `tools/mkiso.py` produces, and the
+    # 39 hosted cases stayed green while it did not: the fixture had been written from the reader,
+    # so a reader bug and a fixture bug cancelled out. These gates are the third source.
+    # ---------------------------------------------------------------------------------------------
+    def _parser_constants(self) -> dict:
+        """The numeric field positions the reader publishes, as a table.
+
+        A C# `const int` has no runtime surface on a host without a .NET SDK, so the declaration is the only
+        place a host can read the number from — and unlike prose, a numeric declaration has exactly one
+        meaning. What the table is *for* is the next case, which does not quote it back: it executes the
+        numbers against real bytes and fails if they land on the wrong field.
+        """
+        return {name: int(value, 0) for name, value in
+                re.findall(r"public const (?:int|byte|long|ushort) (\w+) = (0x[0-9A-Fa-f]+|\d+);", self.parser)}
+
+    def _tools(self):
+        """The writer and the repository's other, independent reader, imported the way the ISO tests import them.
+
+        `tools/` is not a package, so this is a path insertion rather than an import; it happens inside the case
+        that needs it because this gate file is imported by the suite as a whole, and a module-level dependency on
+        the tools tree would make every app-structure case fail if the tools tree were ever moved.
+        """
+        import sys
+
+        for entry in (str(REPO / "tools"), str(REPO / "tests")):
+            if entry not in sys.path:
+                sys.path.insert(0, entry)
+        try:
+            import iso_manifest
+            import mbr_fixture
+            import mkiso
+        except ImportError as e:  # pragma: no cover - the tools tree ships with the repo
+            self.skipTest(f"the ISO tools are not importable here: {e}")
+        return mkiso, mbr_fixture, iso_manifest
+
+    def _writers_image(self) -> tuple[bytes, int]:
+        """A minimal ISO built by `tools/mkiso.py` itself: the writer, not a fixture of the reader.
+
+        Same construction the manifest tests use, so the bytes are ones this repository already ships a
+        reader for and boots under genuine OVMF in CI — with the UEFI section present, because the section
+        header is the field the parser got wrong.
+        """
+        mkiso, mbr_fixture, _ = self._tools()
+        boot_image = bytearray(4096)
+        boot_image[0:3] = b"\xfa\xeb\xfe"
+        boot_image[0xE00:0xE08] = b"PC5BOOT1"
+        builder = mkiso.IsoBuilder(volume_id="PC5AUDIT")
+        builder.set_bios_boot_image(bytes(boot_image), desc_offset=0xE00)
+        builder.set_mbr_code(mbr_fixture.synthetic())
+        builder.set_uefi_image(bytearray(4096))
+        builder.add_file("KERNEL.BIN", b"\xeb\x05PC5K\x01" + bytes(2048))
+        image, _ = builder.build()
+        catalog_at = self._parser_constants()
+        lba = int.from_bytes(image[catalog_at["DescriptorSetLba"] * 2048 + catalog_at["BootCatalogLbaOffset"]
+                                   + 2048:][:4], "little")   # the boot record is the sector after the PVD
+        return bytes(image), lba
+
+    def test_the_field_positions_land_on_the_fields_the_writer_fills(self):
+        """Execute the reader's offsets against the writer's bytes: the one test that could have caught the
+        whole of this campaign's finding, and the one no fixture in the reader's own assembly can replace."""
+        consts = self._parser_constants()
+        image, catalog_lba = self._writers_image()
+        cat = image[catalog_lba * 2048:(catalog_lba + 1) * 2048]
+        self.assertEqual(2048, len(cat), "the audit image is smaller than one catalog sector")
+
+        # The validation entry: identifier, then the key the format fixes, then the checksum that cancels it.
+        self.assertEqual(consts["ValidationEntryId"], cat[0],
+                         f"the writer's catalog opens with 0x{cat[0]:02x}, not 0x"
+                         f"{consts['ValidationEntryId']:02x}: one of the two readers is off by an offset")
+        key_at = consts["ValidationKeyOffset"]
+        self.assertEqual(bytes([consts["ValidationKeyFirst"], consts["ValidationKeySecond"]]), cat[key_at:key_at + 2],
+                         f"the reader looks for its key at {key_at}, and the writer puts 55 AA nowhere near it")
+        checksum_at = consts["ValidationChecksumOffset"]
+        words = [int.from_bytes(cat[i:i + 2], "little") for i in range(0, 32, 2)]
+        self.assertEqual(0, sum(words) & 0xFFFF,
+                         "the reader's checksum offset is not the word that cancels the entry: the writer's "
+                         "image sums to 0x%04x across 16 words" % (sum(words) & 0xFFFF))
+        self.assertNotEqual(0, words[checksum_at // 2],
+                            "a checksum word of zero would make the sum rule vacuous here")
+
+        # The initial entry: boot indicator, media type, sector count and load address, in the reader's words.
+        entry = cat[32:64]
+        self.assertEqual(consts["BootableFlag"], entry[0], "the default entry is not where the reader says it is")
+        lba = int.from_bytes(entry[consts["BootEntryLbaOffset"]:consts["BootEntryLbaOffset"] + 4], "little")
+        self.assertGreater(lba, 16,
+                           f"the load address at offset {consts['BootEntryLbaOffset']} points inside the system "
+                           "area, which is what reading the boot device address by mistake looks like")
+        self.assertEqual(b"\xfa\xeb\xfe", image[lba * 2048:lba * 2048 + 3],
+                         "the sector the reader calls the boot image does not begin with the boot image")
+        sectors = int.from_bytes(entry[consts["BootEntrySectorCountOffset"]:consts["BootEntrySectorCountOffset"] + 2],
+                                 "little")
+        self.assertEqual(4096, sectors * 512,
+                         f"the sector count at offset {consts['BootEntrySectorCountOffset']} does not describe "
+                         "the 4096-byte image the writer placed at that LBA")
+
+        # The section header the reader used to refuse: 0x91, the last one, announcing the EFI platform.
+        header = cat[64]
+        self.assertIn(header, (consts["SectionHeaderId"], consts["LastSectionHeaderId"]),
+                      "the writer's section header is not one of the two indicators the reader recognises, so "
+                      "one of the two is out of date")
+        self.assertEqual(0xEF, cat[65], "the section the writer announced is not the EFI one")
+
+        # And the repository's other reader, which never imports the writer, has to see the same catalog. If
+        # these two disagree, one of them is reading a field the format does not have, and the disagreement is
+        # the finding — not something to reconcile by editing whichever assertion went red.
+        _, _, iso_manifest = self._tools()
+        parsed = iso_manifest.boot_catalog(image)
+        validation = next(e for e in parsed if e["role"] == "validation")
+        self.assertEqual("PC5 Boot Catalog", validation["id"],
+                         "the catalog's manufacturer ID is not at the offset this walk reports it from")
+        self.assertEqual("x86", validation["platform"],
+                         "the platform byte is not at the offset this walk reads it from")
+        initial = next(e for e in parsed if e["role"] == "initial")
+        self.assertEqual(lba, initial["load_rba"], "the two readers disagree about the load address")
+        self.assertEqual(sectors, initial["sector_count"], "the two readers disagree about the sector count")
+
+    def test_the_retired_rules_would_have_refused_this_repositorys_own_image(self):
+        """The negative control for the finding, stated as a property of the bytes: the three rules the audit
+        removed were not merely over-strict, they refused the image CI boots. If a future edit re-adds one of
+        them, this case is the thing that says so in the same breath as the writer's answer."""
+        consts = self._parser_constants()
+        image, catalog_lba = self._writers_image()
+        cat = image[catalog_lba * 2048:(catalog_lba + 1) * 2048]
+        self.assertTrue(any(cat[i] for i in range(1, consts["ValidationChecksumOffset"])),
+                        "bytes 1..27 came out empty, which would make the retired 'extension bytes must be zero' "
+                        "rule harmless; the rule is not harmless, it refused every catalog with a platform byte "
+                        "or a manufacturer ID in it — update this case only if the writer changed, not the reader")
+        self.assertTrue(any(cat[consts["ValidationChecksumOffset"]:32]),
+                        "the checksum and key are at zero, so the retired demand for zeros across 1..29 would "
+                        "accidentally pass; it contradicts the sum rule by construction")
+        entry = cat[32:64]
+        self.assertNotEqual(b"\xaa\x55\x55\xaa", entry[28:32],
+                            "the boot entry grew the signature the format never gives it")
+        self.assertEqual(b"\x00\x00\x00\x00", entry[12:16],
+                         "the boot device address is no longer zero, so a reader that mistakes it for the load "
+                         "address would stop reporting byte 0 and start reporting a plausible-looking wrong "
+                         "sector — the reason the load address is pinned by name, not by position, in the reader")
+
+    def test_the_media_table_and_both_section_indicators_are_the_formats_own(self):
+        """Two tables the audit found mis-numbered, gated so that fixing one file without the other is red.
+
+        The media types are 0 no emulation, 1 = 1.2 MB, 2 = 1.44 MB, 3 = 2.88 MB, 4 = hard disk; the section
+        headers are 0x90 (more follow) and 0x91 (the last). The first version of the reader numbered the
+        floppy sizes one row apart and called 3 "hard disk", which also moved the rule that says what a sector
+        count of zero means, and it skipped only 0x90 — so it refused the final header of every hybrid catalog.
+        """
+        table = dict((int(k, 0), v) for k, v in
+                     re.findall(r"(\d) => \"([^\"]+)\"", self.parser))
+        self.assertEqual({0: "no emulation", 1: "1.2 MB floppy", 2: "1.44 MB floppy",
+                          3: "2.88 MB floppy", 4: "hard disk"}, table,
+                         "the reader's media table is not the format's: " + repr(table))
+        consts = self._parser_constants()
+        self.assertEqual(4, consts["HardDiskMediaType"],
+                         "hard disk emulation is type 4, and the whole-volume reading of a zero sector count "
+                         "belongs to that type alone")
+        self.assertEqual(0x90, consts["SectionHeaderId"])
+        self.assertEqual(0x91, consts["LastSectionHeaderId"])
+        self.assertIn(f"bootable == SectionHeaderId || bootable == LastSectionHeaderId", self.parser,
+                      "one of the two header indicators is no longer skipped, which is how a hybrid catalog "
+                      "gets refused as a broken entry")
+        self.assertNotIn("mediaType > 3", self.parser,
+                         "the media-type bound is back to refusing type 4, the one a GRUB image names")
+        # The other reader in this repository numbers the same five types, independently and without importing
+        # the writer, so its table is a second source rather than a mirror: what has to agree is the capacity
+        # each index names, which is the part that was mis-numbered.
+        _, _, iso_manifest = self._tools()
+
+        def megabytes(label: str):
+            found = re.search(r"(\d+(?:\.\d+)?)\s*MB", label, re.I)
+            return float(found.group(1)) if found else None
+
+        self.assertEqual({index: megabytes(name) for index, name in table.items()},
+                         {index: megabytes(name) for index, name in iso_manifest.MEDIA.items()},
+                         "the media table and this repository's other El Torito reader disagree about what a "
+                         "media-type byte means; the wording may differ, the capacities may not")
+
+        # The same five names and both indicators have to be asserted in the xUnit file, or the fix lives in
+        # one file only and the next refactor that breaks the other will still be green.
+        for name in table.values():
+            self.assertIn(f'\"{name}\"', self.cases,
+                          f"the hosted cases no longer pin the media name {name!r}")
+        for indicator in (0x90, 0x91):
+            self.assertIn(f"0x{indicator:02X}", self.cases,
+                          f"the hosted cases no longer walk a catalog whose section header says 0x{indicator:02X}")
+
+    def test_the_fixture_cannot_agree_with_a_reader_mistake_again(self):
+        """The structural half of the lesson: the fixture has to write its validation entry through the
+        offsets the reader publishes, so the two files cannot drift into a shared misreading — and it may not
+        re-invent a signature in a boot entry, which is the field that made the first fixture wrong."""
+        for name in ("ValidationChecksumOffset", "ValidationKeyOffset", "BootEntryLbaOffset",
+                     "BootEntrySectorCountOffset"):
+            self.assertIn(f"Iso9660ElToritoProbe.{name}", self.cases,
+                          f"the fixture stopped writing the field the reader calls {name}: a fixture with its "
+                          "own numbers is how a reader bug and a fixture bug cancelled out")
+        # The checksum write has to be to the named offset and to nothing else. A literal index in the same
+        # expression is the exact mistake this campaign found — the fixture summed fifteen words and wrote the
+        # answer at +30, which is the key field, and stayed green because its reader asked for the same place.
+        self.assertIn("Iso9660ElToritoProbe.ValidationChecksumOffset, 2), checksum)", self.cases,
+                      "the fixture no longer writes the validation checksum through the offset the reader names")
+        literal_offsets = re.findall(r"AsSpan\((?:catalogAt|ci) \+ (\d+)[^)]*\)", self.cases)
+        self.assertEqual([], literal_offsets,
+                         "the fixture addresses the validation entry by literal index again: " + ", ".join(
+                             f"+{o}" for o in literal_offsets)
+                         + " — which is how a checksum ended up in the key field")
+        # Structural, not a window: no byte of the fixture's boot entry may be written as a signature again.
+        # A fixed character span of the fixture would assert about the slice rather than about the file, so the
+        # rule is on the assignments themselves — entry tails carry media, counts and a load address, not keys.
+        entry_writes = re.findall(r"image\[e \+ (\d+)\] = (0x[0-9A-Fa-f]+);", self.cases)
+        for offset, value in entry_writes:
+            self.assertNotIn(int(offset), (28, 29, 30, 31),
+                             f"the fixture writes {value} to entry byte {offset} again, which is the field the "
+                             "format uses for selection criteria, not for a signature")
+
 class SystemImageIntakeGateTests(unittest.TestCase):
     """The storage-intake contract that M24's "storage state" half and M27's first step rest on, gated in
     the language every other contract here is already gated in. Whether the C# compiles and its xUnit cases

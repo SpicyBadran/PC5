@@ -88,15 +88,33 @@ public sealed record ElToritoBootEntry(
     long BootImageLba,
     long ImageBytes,
     long ImageOffset,
-    bool SectorCountIsImplicit)
+    bool SectorCountIsImplicit,
+    byte SelectionCriteriaType,
+    byte SelectionKey)
 {
-    /// <summary>The media type in the words the specification uses, never in the words of an emulation claim.</summary>
+    /// <summary>
+    /// Whether the entry's tail asks for a match before it is selected. The format's selection criteria are two
+    /// bytes — a criteria type at 28 and a vendor key at 29 — and not a signature; every image examined here
+    /// leaves them zero, which is what "always select this entry" looks like. They are carried rather than
+    /// enforced so that a conditional entry is visible instead of being either trusted or refused silently.
+    /// </summary>
+    public bool CarriesSelectionCriteria => SelectionCriteriaType != 0 || SelectionKey != 0;
+
+    /// <summary>
+    /// The media type in the words the specification uses, never in the words of an emulation claim. The
+    /// numbering is the format's own: 2 is 1.44 MB and 3 is 2.88 MB, and hard disk emulation is 4. A first
+    /// version of this reader skipped 1.44 MB and called 3 "hard disk", which is worth recording because a label
+    /// one row off reads as fluency about an image the reader never understood — and because the same off-by-one
+    /// then decides what a sector count of zero means, as <see cref="Iso9660ElToritoProbe.HardDiskMediaType"/>
+    /// explains.
+    /// </summary>
     public string MediaTypeName => MediaType switch
     {
         0 => "no emulation",
         1 => "1.2 MB floppy",
-        2 => "2.88 MB floppy",
-        3 => "hard disk",
+        2 => "1.44 MB floppy",
+        3 => "2.88 MB floppy",
+        4 => "hard disk",
         _ => "unrecognised",
     };
 
@@ -113,7 +131,12 @@ public sealed record ElToritoBootEntry(
             + ", system type=" + SystemType.ToString(CultureInfo.InvariantCulture)
             + ", " + count
             + ", load LBA=" + BootImageLba.ToString(CultureInfo.InvariantCulture)
-            + " (byte offset " + ImageOffset.ToString(CultureInfo.InvariantCulture) + ")";
+            + " (byte offset " + ImageOffset.ToString(CultureInfo.InvariantCulture) + ")"
+            + (CarriesSelectionCriteria
+                ? ", selection criteria 0x" + SelectionCriteriaType.ToString("X2", CultureInfo.InvariantCulture)
+                  + " / key 0x" + SelectionKey.ToString("X2", CultureInfo.InvariantCulture)
+                  + ", which the format asks to be matched before this entry is selected"
+                : ", unconditional");
     }
 }
 
@@ -133,6 +156,15 @@ public sealed record IsoBootStructureReport
     public long? BootCatalogLba { get; init; }
     public ElToritoBootEntry? InitialEntry { get; init; }
     public int EntriesSeen { get; init; }
+
+    /// <summary>How many section headers the catalog carried, at which slot, under either indicator.</summary>
+    public int SectionsSeen { get; init; }
+
+    /// <summary>The validation entry's platform byte, reported and never used to refuse: 0xEF is EFI.</summary>
+    public int? CatalogPlatformId { get; init; }
+
+    /// <summary>The manufacturer ID string the catalog carries, when it carries one.</summary>
+    public string? CatalogManufacturer { get; init; }
     public string? BeforeSha256 { get; init; }
     public string? AfterSha256 { get; init; }
 
@@ -182,6 +214,9 @@ public sealed record IsoBootStructureReport
                 $"structure verified: {DescriptorsRead} descriptor(s), catalog at LBA "
                 + BootCatalogLba?.ToString(CultureInfo.InvariantCulture) + ", "
                 + EntriesSeen.ToString(CultureInfo.InvariantCulture) + " entr(y/ies), "
+                + SectionsSeen.ToString(CultureInfo.InvariantCulture) + " section header(s), platform "
+                + CatalogPlatformId?.ToString("X2", CultureInfo.InvariantCulture) + ", manufacturer "
+                + (CatalogManufacturer ?? "(none)") + ". "
                 + (InitialEntry?.ToText() ?? "no initial entry"),
             _ => $"status {Status}",
         };
@@ -226,13 +261,51 @@ public static class Iso9660ElToritoProbe
 
     public const int VolumeSpaceSizeLEOffset = 80;
 
-    /// <summary>The catalog's validation-entry identifier byte, its check-type and key bytes inside an entry.</summary>
+    /// <summary>
+    /// The 4-byte load LBA inside a boot entry. The boot device address follows it at 12, and reading the load
+    /// address from there — which the first version of this reader did — yields 0 for the images this repository
+    /// writes, because their device field is empty: the walk then reports a boot image at byte 0, inside the
+    /// system area, and still calls the structure verified. A number no test could catch, because the fixture
+    /// wrote the LBA at 12 as well.
+    /// </summary>
+    public const int BootEntryLbaOffset = 8;
+
+    /// <summary>How many 512-byte virtual sectors the entry claims, at 6, before the load address.</summary>
+    public const int BootEntrySectorCountOffset = 6;
+
+    /// <summary>
+    /// The validation entry's checksum word, at 28, and the key the format fixes at 30 and 31. Both live inside
+    /// the range the first version of this reader required to be zero, which is why no conforming image could
+    /// pass: an image whose checksum cancels the words has a non-zero byte 28 by definition.
+    /// </summary>
+    public const int ValidationChecksumOffset = 28;
+
+    public const int ValidationKeyOffset = 30;
+
+    public const byte ValidationKeyFirst = 0x55;
+
+    public const byte ValidationKeySecond = 0xAA;
+
+    /// <summary>The catalog's validation-entry identifier byte.</summary>
     public const byte ValidationEntryId = 0x01;
 
+    /// <summary>0x90 opens a section and 0x91 opens the last one; both are headers and neither is a boot entry.</summary>
     public const byte SectionHeaderId = 0x90;
+
+    /// <summary>
+    /// The other section-header indicator. A reader that skips only 0x90 refuses the final section header of every
+    /// hybrid image — including the one <c>tools/mkiso.py</c> writes and CI boots under genuine OVMF, whose
+    /// UEFI section opens with 0x91 and an EFI platform byte of 0xEF.
+    /// </summary>
+    public const byte LastSectionHeaderId = 0x91;
     public const byte BootableFlag = 0x88;
-    public const byte CheckTypeHigh = 0xAA;
-    public const byte CheckTypeLow = 0x55;
+    /// <summary>
+    /// Hard disk emulation, and the one media type for which a sector count of zero means "to the end of the
+    /// volume" rather than "one 512-byte pseudo-block". This reader once had hard disk at 3, which is 2.88 MB
+    /// floppy — so the whole-volume reading was applied to a floppy image and the count-0 floppy rule to a hard
+    /// disk, and the type it refused outright was 4, the one GRUB writes.
+    /// </summary>
+    public const byte HardDiskMediaType = 4;
 
     /// <summary>
     /// How many structures the walk will trust before refusing. A 4 GB image legitimately holds far more than
@@ -475,7 +548,7 @@ public static class Iso9660ElToritoProbe
         }
         if (!TryByteOffset(catalogLba.Value, SectorSize, out var catalogPos, out var catalogError))
         {
-            return Fail(BootStructureStatus.CatalogAbsent, supplied, read, catalogError, volumeSectors);
+            return Fail(BootStructureStatus.CatalogAbsent, supplied, read, catalogError!, volumeSectors);
         }
         if (catalogPos + SectorSize > supplied)
         {
@@ -507,27 +580,40 @@ public static class Iso9660ElToritoProbe
                 $"the catalog's first byte is 0x{catalog[0]:X2}, not the 0x01 a validation entry starts with",
                 volumeSectors, catalogLba);
         }
-        for (var i = 1; i < 30; i++)
+        // Bytes 1..27 of a validation entry are not padding, and requiring them to be zero — which this reader
+        // did until the repository's own image was held against it — refuses every conforming one: byte 1 is the
+        // platform (0 x86, 1 PowerPC, 2 Mac, 0xEF EFI), 2..3 are reserved, and 4..27 are the manufacturer ID
+        // string that `tools/mkiso.py` fills with "PC5 Boot Catalog" and a Windows image fills with
+        // "Microsoft Corporation". The checksum this entry is judged by also lives inside that range, at 28, so a
+        // rule demanding zeros there contradicts the arithmetic on the next line: an image cannot both cancel its
+        // words and leave the byte zero. What the format fixes is one pair of bytes, so that pair is what gets
+        // refused, and the fields that only carry information are read out and reported instead of being ignored.
+        if (catalog[ValidationKeyOffset] != ValidationKeyFirst
+            || catalog[ValidationKeyOffset + 1] != ValidationKeySecond)
         {
-            if (catalog[i] != 0)
-            {
-                return Fail(BootStructureStatus.InvalidCatalog, supplied, read,
-                    $"the validation entry's extension byte {i} is 0x{catalog[i]:X2}; this reader implements "
-                    + "none, so it refuses rather than ignoring bytes it does not understand",
-                    volumeSectors, catalogLba);
-            }
+            return Fail(BootStructureStatus.InvalidValidationEntry, supplied, read,
+                $"the validation entry's key bytes at {ValidationKeyOffset} and {ValidationKeyOffset + 1} are "
+                + $"0x{catalog[ValidationKeyOffset]:X2} 0x{catalog[ValidationKeyOffset + 1]:X2}, not the "
+                + $"0x{ValidationKeyFirst:X2} 0x{ValidationKeySecond:X2} the format fixes there",
+                volumeSectors, catalogLba);
         }
+        var platformId = catalog[1];
+        var manufacturer = System.Text.Encoding.ASCII.GetString(catalog, 4, 24).Trim('\0', ' ');
 
         // The rule the format states as arithmetic: the 32 bytes, read as 16 little-endian words, sum to zero.
+        // The word that makes them sum is the checksum itself, at ValidationChecksumOffset — which is why a
+        // second rule demanding zeros across that range contradicts this one.
         long sum = 0;
         for (var i = 0; i < 32; i += 2)
         {
             sum += BinaryPrimitives.ReadUInt16LittleEndian(catalog.AsSpan(i, 2));
         }
+
         if ((sum & 0xFFFF) != 0)
         {
             return Fail(BootStructureStatus.InvalidValidationEntry, supplied, read,
-                $"the validation entry's 16-bit words sum to 0x{sum & 0xFFFF:X4}, not to zero",
+                $"the validation entry's 16-bit words sum to 0x{sum & 0xFFFF:X4}, not to zero, so the checksum at "
+                + $"{ValidationChecksumOffset} does not cancel the entry",
                 volumeSectors, catalogLba);
         }
 
@@ -539,6 +625,7 @@ public static class Iso9660ElToritoProbe
         }
 
         var entries = 0;
+        var sections = 0;
         ElToritoBootEntry? initial = null;
         for (var slot = 1; slot <= MaxStructures; slot++)
         {
@@ -554,9 +641,13 @@ public static class Iso9660ElToritoProbe
                 // image becomes a false refusal, and a catalog may hold one entry or sixty.
                 break;
             }
-            if (bootable == SectionHeaderId)
+            if (bootable == SectionHeaderId || bootable == LastSectionHeaderId)
             {
-                continue; // a section header occupies a slot and carries no load address of its own
+                // A section header occupies a slot and carries no load address of its own. 0x91 is the last
+                // header in the catalog and 0x90 says more follow; treating only the first as a header refuses
+                // the UEFI section of every hybrid image, including the one this repository writes.
+                sections++;
+                continue;
             }
             if (bootable != BootableFlag && bootable != 0x00)
             {
@@ -564,28 +655,29 @@ public static class Iso9660ElToritoProbe
                     $"entry {slot} opens with 0x{bootable:X2}; a boot entry says 0x88 or 0x00",
                     volumeSectors, catalogLba);
             }
-            if (catalog[baseOffset + 28] != CheckTypeHigh || catalog[baseOffset + 29] != CheckTypeLow
-                || catalog[baseOffset + 30] != CheckTypeLow || catalog[baseOffset + 31] != CheckTypeHigh)
-            {
-                return Fail(BootStructureStatus.InvalidBootEntry, supplied, read,
-                    $"entry {slot} does not carry the 0xAA 0x55 / 0x55 0xAA signature the format requires "
-                    + "at its last four bytes",
-                    volumeSectors, catalogLba);
-            }
+            // A boot entry has no signature. Its last four bytes are a selection-criteria type (28), a vendor
+            // selection key (29) and two reserved bytes (30, 31), all zero in every image read here; the
+            // 0x55 0xAA the format does fix belongs to the validation entry alone. Demanding it here was the
+            // second half of the same misreading as the checksum rule above, and it is replaced by carrying the
+            // two criteria bytes so a conditional entry is visible rather than silently selected.
+            var selectionCriteria = catalog[baseOffset + 28];
+            var selectionKey = catalog[baseOffset + 29];
 
             var mediaType = catalog[baseOffset + 1];
             var loadSegment = BinaryPrimitives.ReadUInt16LittleEndian(catalog.AsSpan(baseOffset + 2, 2));
             var systemType = catalog[baseOffset + 4];
-            var sectorCount = BinaryPrimitives.ReadUInt16LittleEndian(catalog.AsSpan(baseOffset + 6, 2));
-            var lba = BinaryPrimitives.ReadUInt32LittleEndian(catalog.AsSpan(baseOffset + 12, 4));
+            var sectorCount = BinaryPrimitives.ReadUInt16LittleEndian(
+                catalog.AsSpan(baseOffset + BootEntrySectorCountOffset, 2));
+            var lba = BinaryPrimitives.ReadUInt32LittleEndian(
+                catalog.AsSpan(baseOffset + BootEntryLbaOffset, 4));
             entries++;
 
             if (slot == 1)
             {
-                if (mediaType > 3)
+                if (mediaType > HardDiskMediaType)
                 {
                     return Fail(BootStructureStatus.UnsupportedMediaType, supplied, read,
-                        $"media type {mediaType} is not one of the four the format defines",
+                        $"media type {mediaType} is not one of the five the format defines",
                         volumeSectors, catalogLba);
                 }
 
@@ -594,11 +686,11 @@ public static class Iso9660ElToritoProbe
                 // here, because a reader that multiplied by zero would report a zero-length boot image as fine.
                 var implicitZero = sectorCount == 0;
                 long imageBytes = implicitZero
-                    ? (mediaType == 3 ? supplied - (long)lba * SectorSize : 512)
+                    ? (mediaType == HardDiskMediaType ? supplied - (long)lba * SectorSize : 512)
                     : (long)sectorCount * 512;
                 if (!TryByteOffset(lba, SectorSize, out var imageOffset, out var offsetError))
                 {
-                    return Fail(BootStructureStatus.BootImageOutOfBounds, supplied, read, offsetError,
+                    return Fail(BootStructureStatus.BootImageOutOfBounds, supplied, read, offsetError!,
                         volumeSectors, catalogLba);
                 }
                 if (imageBytes < 0 || imageOffset + imageBytes > supplied)
@@ -619,7 +711,9 @@ public static class Iso9660ElToritoProbe
                     lba,
                     imageBytes,
                     imageOffset,
-                    implicitZero);
+                    implicitZero,
+                    selectionCriteria,
+                    selectionKey);
             }
         }
 
@@ -638,6 +732,9 @@ public static class Iso9660ElToritoProbe
             BootCatalogLba = catalogLba,
             InitialEntry = initial,
             EntriesSeen = entries,
+            SectionsSeen = sections,
+            CatalogPlatformId = platformId,
+            CatalogManufacturer = manufacturer.Length == 0 ? null : manufacturer,
         };
     }
 

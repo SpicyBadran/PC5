@@ -49,10 +49,13 @@ jobs:
     name: build and verify
     runs-on: ubuntu-24.04
     # observed job time: 30m16s, cancelled at the 30-minute budget, at `5701c42d1` -- and 24m46s, green, at that
-    # head's own pull-request twin running the identical steps. The two readings are the same suite on the same
-    # commit, so the difference is runner speed and nothing else; a budget that a normal run clears by five
-    # minutes is a budget that cancels verdicts. Raised to 40 to leave headroom over the slower of the two,
-    # which is the number `WorkflowStructureTests` holds against the observation quoted here.
+    # head's own pull-request twin running the identical steps. 40 minutes turned out not to be generous: the
+    # same job on the push trigger at `768ec8895` took 31m51s and passed, while its pull-request twin took
+    # 24m48s on the same commit, so the two readings are the same suite on the same commit and the difference is
+    # runner speed and nothing else. A budget that a normal run clears by five minutes is a budget that cancels
+    # verdicts; this one clears the slowest reading on record by a little over eight, and
+    # `WorkflowStructureTests` holds the budget against every duration quoted in this block, so a reading added
+    # here is a constraint and not a comment.
     timeout-minutes: 40
     steps:
       - name: Check out the exact commit

@@ -13,8 +13,10 @@ neighbours). Every item below is a delivered change on that commit; nothing here
 Three bullets in this section are the first of the series that a hosted run answered, and each
 names its evidence rather than an intention: the newest `### Added` (the compiler agreeing with the
 parser at `841b7d4`, after `8b6cb62` could not build the fixture and `56e6f38` lost one assertion in
-it), the newest `### Changed` (a job budget measured by the pair at `5701c42d1`, 24m46s green against
-30m16s cancelled), and the newest `### Fixed` (the arithmetic that explained that single red). The two
+it), the newest `### Changed` (the same job budget, measured a second time on the trigger that had no
+reading yet — 31m51s green against 24m48s at `768ec8895`), and the newest `### Fixed` (an El Torito
+reader that agreed with its own fixture instead of with the format, and the field offsets that came out
+of comparing it to a real image). The two
 `### Added` bullets below the newest one, and the `### Changed` bullet after the budget, were filed by a
 cycle that had no hosted run and no compiler: their own text is the record of what did not happen, and no
 commit id is quoted for them because the commit that files them is the first thing they describe. A
@@ -690,7 +692,16 @@ names each bullet by what it is about as well as where it sits.
   change to either must be able to redden it. It has never run; nothing it will report is claimed here.
 
 ### Changed
-### Changed
+- **The observation behind a job budget grew a second reading, and the gate that holds the budget grew a wider
+  eye** (§110, Entry 84). `tests/test_completion.py::WorkflowStructureTests` took its durations from the one line
+  carrying `observed job time:`, so a measurement written on the next comment line was prose with no constraint on
+  it; it now scans the whole comment block and refuses an observation reduced to a single reading. That matters
+  because the block gained its second trigger: the push twin of `768ec8895` took **31m51s** for the job its
+  pull-request twin cleared in **24m48s**, so the 40-minute budget is now held against a slowest reading of 31m51s
+  plus the five-minute margin, with 8m09s to spare on the run that produced it. Mutation-proven in both directions:
+  `timeout-minutes: 30` and `36` are red, `37` and `40` green, `45m9s` added on a later comment line is red at 40,
+  and a lone quoted duration is red. `build.yml` gained no other change, and no evidence rung: a budget that stops a
+  verdict being cancelled is a property of the harness, not of the application.
 - **`build and verify`'s job budget, raised from the pair that proved it too tight** (§109, Entry 83). At
   `5701c42d1` the pull-request twin finished the job green in 24m46s while the push twin of the identical tree was
   cancelled at 30m16s by `timeout-minutes: 30` — a verdict lost to runner speed at a head that edited only
@@ -1005,6 +1016,28 @@ names each bullet by what it is about as well as where it sits.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The El Torito reader was agreeing with its own fixture, not with the format: three field offsets, one media
+  table and one section-header indicator corrected** (§110, Entry 84). `Iso9660ElToritoProbe` required bytes 1-29 of
+  a catalog validation entry to be zero (that range holds the platform byte, the manufacturer ID string and the
+  checksum word, so the rule contradicted the sum written beside it); looked for `55 AA` at 28-31 of every *boot
+  entry*, where the format puts a selection-criteria type and a vendor key; read the boot image's load address from
+  offset 12, which is the boot device address, so it reported a boot image at byte 0 of a 1.5 MB ISO while returning
+  `VerifiedStructure`; numbered the media types one row apart, calling type 3 "hard disk" and refusing 4, which also
+  moved what a sector count of zero means; and treated only `0x90` as a section header, refusing the `0x91` that this
+  repository's own hybrid catalog uses to announce its UEFI section. The offsets are now the format's, the criteria
+  pair is carried rather than refused, both header indicators are skipped and counted, and the platform byte and
+  manufacturer ID are reported instead of rejected. `app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs` was rewritten
+  to build its fixtures at the same positions — it had been written *from* the reader, which is why 39 hosted cases
+  stayed green through a whole campaign of a wrong parser — and it is 43 methods / 65 cases now, with `170 of 170`
+  the prediction the next hosted run is asked to confirm. Four gates in
+  `tests/test_pc5_app_structure.py::Iso9660ElToritoGateTests` consult neither file: they build a real ISO with
+  `tools/mkiso.py`, execute the reader's published offsets against those bytes, pin the retired refusals as
+  properties of the image, and hold the media table to `tools/iso_manifest.py`, this repository's other El Torito
+  reader, which does not import the writer and was already correct. What is not claimed: no .NET SDK exists on this
+  host, so the C# is reviewed text and arithmetic until a hosted run compiles it; and `iso_manifest`'s own inverted
+  `"final": head == 0x90` is recorded as a finding for the next cycle rather than silently corrected in a shipped
+  tool's output.
+
 - **A hosted red that named nothing, and the two mechanisms that made it nameable and then explainable** (§107,
   Entry 81). At `56e6f38` both `windows app` twins failed `PC5.Core builds and tests cross-platform` with
   `Failed! Failed: 1, Passed: 163, Skipped: 0, Total: 164` — the `CS1503` was gone (the assembly compiled and 164
