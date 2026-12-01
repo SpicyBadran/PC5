@@ -718,13 +718,27 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertTrue(any(stage["verdict"] == "unknown" and "window" in stage["stage"]
                             for stage in data["startup_sequence"]["stages"]),
                         "a verified launch must not launder the window claim: a window stage still has to sit at `unknown`, whatever its ceiling is called")
-        # A run may be named only to record what it refused to prove. This is the shape of every
-        # honest entry here today: `46207792409` is in the file because it was red at the build step,
-        # and that is exactly the kind of run a project is tempted to leave out.
+        # A run may be named only to record what it ended on. Until `46564476489` that always meant a refusal, and
+        # the rule was written as one regex over the failure words, because the temptation this file exists to
+        # resist is filing a red as though it proved something. The first green the launch job has produced turns
+        # that shape into a lie in the other direction: an entry quoting `pc5.guestboot.result ok` on a leg that
+        # booted a guest has to be fileable, or the record would be editing history by omitting its best result. So
+        # a verdict is required in either direction now, and the green direction is held to *more* than the red
+        # one: it must quote the application's own pass line and the exit code the step measured, because a
+        # "green" without the marker the application writes is a mood. The `level` pin above is untouched, so a
+        # filed green still cannot lift a ceiling — `46207792409` is in this file because it was red at the build
+        # step, and that kind of entry is exactly what a project is tempted to leave out either way.
         for run in data["runs"]:
             self.assertIn("outcome", run, f"run {run.get('id')} is listed without a verdict")
-            self.assertRegex(run["outcome"].lower(), r"fail|red|block",
-                             f"run {run.get('id')} is cited in a record whose launch never happened")
+            text = run["outcome"].lower()
+            self.assertRegex(text, r"fail|red|block|pc5\.(?:guestboot|selfcheck)\.result ok",
+                             f"run {run.get('id')} is cited without saying what it ended on: either the refusal it "
+                             "hit or the pass line the application printed")
+            if not re.search(r"fail|red|block", text):
+                self.assertRegex(run["outcome"], r"exit=0",
+                                 f"run {run.get('id')} files a green leg without quoting the exit code the step "
+                                 "measured for it, which is an unattributed success and not a measurement")
+                self.assertIn("job", run, "and a green has to name the job whose annotation it quotes")
         if not data["runs"]:
             self.assertEqual("pending", data["outcome"])
         # `verified headlessly` is the only word the evidence supports: the application launched, composed and

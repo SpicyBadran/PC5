@@ -7972,3 +7972,60 @@ above §100's 1646, which is the vocabulary gate and nothing else — `DOCS OK: 
 `GuestEvidenceTests` at fourteen, the reader's enumeration at nine, `record.json` at 80 runs, and this file at 102
 numbered sections. Every one of those figures came off a command run in this turn, which is the practice §101 was
 about.
+
+## 103. The guest job went green on a boot, and the last thing standing between the campaign and that green was a word the fixture had invented
+
+**The run.** `46564476489` (pull request, job `142361059795`) and `46564469685` (push, job `142361306856`) at
+`8fd7e8e52`: both `windows app` runs **success**. The emulator leg printed, on each twin,
+
+```
+emulator: pid=1540  exit=0 timed_out=False serial-frames=308 … INFO  [guestboot] pc5.guestboot.result ok
+emulator: pid=10220 exit=0 timed_out=False serial-frames=309 … INFO  [guestboot] pc5.guestboot.result ok
+```
+
+and the guest job's `FAILED:` annotations, eight across the attempts that never started a guest and two at the
+attempt that started one, are now **none**. The §102 diagnosis was complete: the only thing between this green and
+the green at `bc2dae92c` was `booted-held-and-stopped` becoming `booted-observed-and-stopped` in two matchers.
+
+**What the two twins establish that one would not.** Each run built its own image and its own record, so each had a
+marker nobody could reuse: nonce `54427e4d44868950` with record `sha256 e73b57e743594eb2…` on the pull request,
+nonce `6a8e69e13158db3e` with record `sha256 9e529528189670e2…` on the push, and the two serial captures differing by
+a line (308 against 309). The step counts those lines from the leg's own `logs/guest-serial.log` after the backend
+truncated the file at start, and PC5's `completion-line-observed` report requires the nonce to be inside a line the
+*guest* wrote. Two different random markers, two different frame counts, two runner instances, one conclusion: this
+is guest-originated output reaching the host through the emulator, which is the mechanism the campaign was told to
+prove and explicitly forbidden to fake.
+
+**The controls held, which is what makes the green mean the narrow thing.** The default leg answers in its own name
+(`pid=1436 / 8124, exit=4, timed_out=False`) with `engine-is-not-the-test-workload; guest-lifecycle-completed` and
+`refused before a lifecycle was owned` in its log — §100's behaviour, confirmed on a runner rather than in a
+sandbox. The leg aimed at a record naming PS5 material is still refused by `GuestSession`'s `kernel.kind` guard at
+`serial-frames=0`, so the job still cannot be satisfied by any old image: the emulation is granted for generic guest
+material and refused for the real target, which is the honest shape of the ladder.
+
+**One gate had to change shape, and it is recorded because this campaign does not edit its own checks quietly.**
+`test_the_record_claims_no_hosted_measurement` required every filed run entry to contain a failure word — "a run
+may be named only to record what it refused to prove" — which was true of all 80 entries before this one and is
+false as a rule: it would have made the first green unfileable, and a record that cannot hold its best result is
+being edited by omission. The case now demands a verdict in *either* direction, and holds the green direction to
+more than the red one: an entry with no failure word must quote the application's own pass line *and* the `exit=0`
+the step measured, and name the job it came from. The `level` pin three lines above it is untouched, so a filed
+green still cannot lift a ceiling by existing. The new branch was mutation-checked: deleting `exit=0` from run
+`46564469685`'s entry turns the case red.
+
+**The ceiling, stated as the owner's decision and not taken.** `docs/PRODUCT_VISION.md` §5 defines `E2` as *a
+generic guest boots*. Read literally against the evidence above — production backend selection through
+`IExecutionEngine`, `EmulatorGuestBackend`, `IGuestLauncher`, QEMU 11.1.0 named by the runner's own probe, the
+builder-verified Alpine kernel re-read to `be523954ad673a78…`, a per-run nonce arriving in the guest's own serial
+output, the session held and then stopped with the emulator exiting 0 and reporting no survivor, all inside a job
+that is green on both triggers — the substance of that rung is now measured rather than asserted. This record does
+not move its own level: `application-builds (E1)` stays until the owner files the promotion, because the level line
+is an instruction about what may be claimed and not a reward that a run pays out. §102 filed the question with the
+run's identity attached; this section is where the answer belongs.
+
+**Numbers, measured in this tree:** `make check` → `Ran 1647 tests` / `OK (skipped=141)`, `DOCS OK: 103 Markdown
+files, 48 make targets`, `CITATIONS OK: 263 commit reference(s)`; `record.json` at 82 runs, `LaunchEvidenceTests` at
+37 cases, `GuestEvidenceTests` at fourteen, the reader's enumeration at nine, and this file at 103 numbered sections.
+Nothing about the application changed in the commit that produced this green beyond the two matchers and their
+message: the boot itself was already earned at `bc2dae92c`, and this section exists because a defect in a checker can
+hide a result for twenty-three attempts.

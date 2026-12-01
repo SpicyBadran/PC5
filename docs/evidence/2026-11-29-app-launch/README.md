@@ -3068,4 +3068,36 @@ impossible. `application-builds (E1)` stands as this record's level for the laun
 whether the substance filed here answers `E2` for the guest track is recorded as the owner's to decide, with the
 fields the ladder asks for quoted above rather than summarised into a level.
 
-49 PR runs and 31 push twins, 80 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
+## Entry 74 — the guest job went green on a boot, and the only thing that had to change was a word the step had invented: `46564476489` / `46564469685` at `8fd7e8e`
+
+**The lines, from both twins.**
+
+```
+emulator: pid=1540  exit=0 timed_out=False serial-frames=308  … INFO  [guestboot] pc5.guestboot.result ok   (PR)
+emulator: pid=10220 exit=0 timed_out=False serial-frames=309  … INFO  [guestboot] pc5.guestboot.result ok   (push)
+```
+
+Both `windows app` runs are `success`. The guest job's own `FAILED:` count, which was eight for the attempts that
+could not start a guest, two for the attempt that started one and was argued with by a matcher, is now zero.
+
+**What the green is resting on.** The leg's exit code, the serial frames counted by the step from the leg's own
+`logs/guest-serial.log`, the session record read out of the leg's own `reports` directory naming
+`booted-observed-and-stopped`, and QEMU's stdout carrying the monitor echo of the `system_powerdown` PC5 typed at it.
+The three legs differ only in the backend and the record they were handed: the default leg refuses in its own name at
+`exit=4, timed_out=False`, and the leg aimed at PS5 material is still refused by `GuestSession`'s `kernel.kind`
+guard — the control that keeps this job from meaning "anything boots".
+
+**Why the two runs are not the same measurement, which is the point of running both.** Each run regenerated its own
+builder record and its own nonce: `54427e4d44868950` with `sha256 e73b57e743594eb2…` on the pull request,
+`6a8e69e13158db3e` with `sha256 9e529528189670e2…` on the push, and the serial streams differ by a frame (308
+against 309). A host-side string planted in the log could not have produced two different random markers arriving at
+two different line counts on two runner instances, so the pair is what separates "PC5 read the guest's own words"
+from "the job said so".
+
+**What is deliberately not claimed here.** No PS5 guest, no window, no package, no usable state; the genuine-PS5-OS
+objective is untouched by this and remains the point of the whole campaign. And no promoted level: `E2` is
+`docs/PRODUCT_VISION.md` §5's "a generic guest boots", the substance above is a generic guest booting under the
+production path with its identity, digests, argv, state transitions and shutdown on the record, and the promotion is
+filed as the owner's decision in `docs/TEST_RESULTS.md` §103 rather than taken by the run that earned it. This entry
+changes no level line: `application-builds (E1)` stands until the owner moves it.
+50 PR runs and 32 push twins, 82 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

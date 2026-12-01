@@ -1797,6 +1797,20 @@
       "job": 142344614076,
       "at": "bc2dae92c",
       "outcome": "the push twin of the booting head, filed because one leg passing is an event and a twin passing is a measurement: `emulator: pid=6536 exit=0 timed_out=False serial-frames=308 verdict-line=2026-12-01T02:22:54.0233641+00:00 INFO  [guestboot] pc5.guestboot.result ok` on a different runner instance and a different event, and an annotation set identical to the PR run's -- two `FAILED:` lines at the same positions (316 and 318 of job 142344614076), 28 notices, 1 warning. The same 308 serial frames on both makes the guest's output a property of the tree and not of the machine; the same invented token on both makes the red a property of the step and not of the guest. So the correction filed with this entry is one word and a gate over the vocabulary, and no ceiling moved: `application-builds (E1)`, because a launch the job refused is not an acceptance."
+    },
+    {
+      "id": 46564476489,
+      "kind": "pull_request",
+      "job": 142361059795,
+      "at": "8fd7e8e52",
+      "outcome": "the first green this dimension has produced, and it is green on a boot: `emulator: pid=1540 exit=0 timed_out=False serial-frames=308` carrying `pc5.guestboot.result ok`, once the step was made to grep the outcome word `GuestSession` actually writes (`booted-observed-and-stopped`) instead of the invented `booted-held-and-stopped`. The job's own `FAILED:` count went from two to zero while nothing about the legs changed: the default leg still refuses in its own name at `pid=1436 exit=4 timed_out=False serial-frames=0` with `engine-is-not-the-test-workload; guest-lifecycle-completed`, and the refused leg is still stopped by `GuestSession`'s `kernel.kind` guard at `pid=3220 exit=4`. Nothing the guest printed is copyable from one run to the next: this run's builder generated nonce `54427e4d44868950` and record `sha256 e73b57e743594eb2…`, both different from the head before it, and the 308 frames are the leg's own `guest-serial.log` counted by the step."
+    },
+    {
+      "id": 46564469685,
+      "kind": "push",
+      "job": 142361306856,
+      "at": "8fd7e8e52",
+      "outcome": "the push twin, and the twin is what turns a green into a measurement: `pid=10220 exit=0 timed_out=False serial-frames=309` with `pc5.guestboot.result ok`, its own nonce `6a8e69e13158db3e`, its own record `sha256 9e529528189670e2…`, one serial frame more than the PR run and not one annotation of disagreement anywhere else. A marker that is regenerated per run and arrives on both hosts at *different* frame counts is the shape of evidence a host-side string could not produce, which is the exact forgery this campaign forbade itself. Both `windows app` twins are green at `8fd7e8e52`; the ceiling is therefore no longer waiting on a measurement, and this record keeps `application-builds (E1)` until the owner files the promotion, because the level is an instruction about claims and not a reward for a green."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained",
