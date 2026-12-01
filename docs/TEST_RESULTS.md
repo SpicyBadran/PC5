@@ -7604,3 +7604,88 @@ harness completed, not a boot.
 
 Local files this section, before commit: `make check` → `Ran 1642 tests` / `OK (skipped=141)`, `DOCS OK`,
 `CITATIONS OK`, `PRESENTATION OK`, `BRAND OK`, and every `real-guest` bundle verifying clean.
+
+## 97. `serial-frames=0` is not a serial-stream defect at all: the run's own bytes say PC5 threw before the guest could write, and the sentence that says *why* has been filed where nobody can read it
+
+**What the question was, and what answered it.** Phase 3 asked for the argv the production backend composes, and for a
+trace of guest → UART → QEMU device → host destination → reader → parser → record, with the candidate failure
+classes separated before any hosted attempt is spent. The answer came from the repository and from QEMU's source, and
+the first thing it established is that the campaign has been reading the wrong line.
+
+**The deduction, from the run's own text.** Both emulator legs of `46526989618` / `46526980480` end with
+`ERROR [guestboot] pc5.guestboot.result failed: guest-lifecycle-completed` — one name. `GuestBootRun.RunAsync`
+joins *every* failed check into that line, so a lifecycle that completed without observing a boot would have to read
+`guest-lifecycle-completed; completion-line-observed; session-was-held`, because all three are gated on the same
+`observedBoot` (`app/src/PC5.App/Diagnostics/GuestBootRun.cs:123-126`). One name therefore means the other branch:
+`finished is null`, which is only reachable through the `catch` at `GuestBootRun.cs:107-118` — PC5's session
+**threw before the lifecycle completed**. A pre-start exception is also what makes the rest of the red consistent:
+nothing had reached the UART, so the serial file holds zero frames; and the two session-record checks fail because
+the outcome the reader looks for was never reached in the shape it expects. `serial-frames=0` is downstream of that
+throw, not a property of the serial path.
+
+**What the backend actually composes, verbatim.** `GuestImageRecord.BuildArguments`
+(`app/src/PC5.Core/Execution/GuestImageRecord.cs:61-85`) yields, in order:
+`-machine q35`, `-m <MiB>`, `-smp <n>`, `-kernel <record qemu.kernel>`, `-initrd <record qemu.initrd>`,
+`-append <record qemu.append>`, `-serial file:<PC5_HOME>/logs/guest-serial.log`, `-display none`, `-nic none`,
+`-no-reboot`, `-monitor stdio`. The record's `qemu.append` is written by `tools/guest_image.py:791` as
+`console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init` — so `console=ttyS0` reaches the kernel command line by
+construction, and it reaches QEMU as *one* argument because `ProcessGuestLauncher.Start` uses
+`ProcessStartInfo.ArgumentList` (`GuestProcess.cs:85-87`) and not a hand-joined string, which is the half that
+usually goes wrong. The serial path has one derivation on each side of the boundary and they agree: PC5 builds it
+from `Pc5Paths.Root()`, which `SettingsStore.cs:19` reads from `PC5_HOME`, and the job sets `PC5_HOME` per leg and
+reads `logs/guest-serial.log` under that same home.
+
+**Five classes closed locally, each by a record rather than by confidence.** (1) *QEMU unescaping the backslashes in
+a Windows `file:` path* — the tempting one, and wrong: `qemu_chr_parse_compat()` matches the `file:` prefix and hands
+the remainder to `qemu_opt_set(opts, "path", p)`, and `qemu_opt_set` is `opt_create(opts, name, g_strdup(value))` —
+verbatim, with escape handling confined to the `key=value` string parser this path never enters
+(`chardev/char.c`, `util/qemu-option.c`, both read from `qemu/qemu` master today). (2) *an ordering fight over the
+file* — the chardev opens `O_WRONLY|O_CREAT|O_BINARY` and adds `O_TRUNC` unless `append=on`
+(`chardev/char-file.c:71-76`); PC5 truncates before start and reads after the lifecycle, so there is one file and
+one writer. (3) *the picked emulator path never reaching PC5*, which would have made the bare name
+`qemu-system-x86_64` resolve against a runner PATH that a same-job choco install cannot refresh — the step writes
+`path` and `version` outputs at `windows-app.yml:1873-1874` and both legs' `settings.json` carry `emulatorPath`.
+(4) *relative paths in the builder record* — `--out build/guest` is relative, and so is the E2 job's
+`dir="build/guest/boot-$boot"`, which booted; and `Invoke-Pc5` sets `$psi.WorkingDirectory = $root`, so the same
+resolution applies on both hosts. (5) *the reader refusing the builder's key set* — all twelve dotted keys in
+`GuestImageRecordReader.Required` are written by the builder, and E2 is a green boot through that reader with a record
+from that builder.
+
+**What is still open is one exception, and it has a name PC5 already printed.** Four classes survive: the probe's
+own `ReadVersion` of the Windows binary; something inside `InitializeAsync` (image size/digest comparison, the
+serial directory); `StartAsync` where QEMU exits before the guest writes; and the guest half — kernel to `/init` to
+`/dev/ttyS0` — which E2 established on Linux with this builder and has never been established with this QEMU on
+Windows. Those four say different things in one line each, and PC5 writes that line: `[guestboot] <check> failed:
+<exception type and message>` in `pc5.log`. For nineteen attempts the job selected `pc5\.guestboot\.result` out of
+that log, printed it, and filed the remaining lines into `verdict-<leg>.txt` — an artifact file this project has
+never once been able to open. The cause has been in memory in the reporting step the whole time.
+
+**The instrument, and the gate that proved itself on its own author.** The step now takes the reason lines from the
+same string it already holds and emits them as a per-leg notice, `leg: PC5 said -- …`, with
+`test_the_launch_step_files_the_reason_and_not_only_the_failed_names` holding three things: the reason selection is
+its own pattern and the verdict's selection stays separate, the reason reaches a `Say` rather than a variable, and
+the block that computes it cannot touch the verdict — no `$failures`, no `throw`, no `exit`, no `$LASTEXITCODE`,
+because §95 is what happens to a diagnostic that can silence the step it was written to illuminate. The §96 gate
+then earned its keep immediately: the first draft of this instrument contained `Say "…" +` with the tail on the next
+line, and `WiringTests` reported `Start, hold, stop and report (line 2412)` before any of it was pushed. A rule that
+catches its own author writing the bug is the only kind worth having.
+
+**No local repro, stated plainly rather than glossed.** Phase 3 asked for the smallest repro with the real builder and
+a real QEMU. This sandbox has `gcc` and the real builder but no `qemu-system-x86_64`, no `dotnet` (so not even the
+reader can be executed, only read), and no route to a distribution kernel or a QEMU package — outbound access is
+allowlisted to a handful of hosts, and none of them serves either. So the trace above is code-level, and the QEMU
+side is cited from source rather than run. That is why the next hosted attempt is aimed at *reading* rather than at a
+new hypothesis: it is the only instrument available, and it now prints the answer as an annotation instead of a file.
+
+**What attempt 20 will say.** The push that files this section triggers the job, and its per-leg notices will carry
+`PC5 said -- …`. If a leg prints `[guestboot] guest-lifecycle-completed failed: Pc5Exception: …`, the campaign's next
+change is decided by that sentence and not by this file's guesses. The default leg is expected to print
+`nothing: the log holds no [guestboot] failure line` — it was killed at the limit with an unflushed `FileLog`, which
+is its own answer about the negative control: a shipped default that hangs rather than one that refuses is a finding
+about `--guest-boot` on `test-backend`, and it belongs to the *app*, not to the emulator. Nothing here moves a level:
+the application is still `application-builds (E1)`, `startup`, `window`, `generic-guest`, `genuine PS5 OS` and
+`usable state` remain five separate statements, and a pre-start exception is not a boot and not a refutation of one.
+
+Local files this section: `make check` → `Ran 1643 tests` / `OK (skipped=141)`, `DOCS OK`, `CITATIONS OK: 263`,
+`PRESENTATION OK`, `BRAND OK`. §96's `1642` is the tree one commit earlier — the case this section added is the
+difference, and the figure is written per section rather than carried forward.

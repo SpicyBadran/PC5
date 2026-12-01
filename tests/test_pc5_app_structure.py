@@ -2205,6 +2205,36 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn('--artifact "sha256:$((Get-Content build/app-sha256.txt', run,
                       "the record carries the digest too, so prose and JSON cannot disagree about it")
 
+    def test_the_launch_step_files_the_reason_and_not_only_the_failed_names(self):
+        """`pc5.guestboot.result failed: <names>` says which checks failed; the sentence beside it says why.
+
+        Nineteen attempts were read at the names. The result line is a join of failed check names, and one name
+        alone means PC5's session threw before it completed — which is what the launch legs have been reporting
+        since the first run that reached them — while the reason, `[guestboot] <check> failed: <exception>`, went
+        into `verdict-<leg>.txt`, an artifact file no reader here has ever opened. So the same selection that fills
+        that file has to reach the annotation stream, which is the only half of a hosted job this repository can
+        read; and it must reach it *as a notice*, because §95 is the record of what happens when a diagnostic can
+        touch a verdict.
+        """
+        body = self.step_body((REPO / ".github" / "workflows" / "windows-app.yml").read_text(encoding="utf-8"),
+                              "Start, hold, stop and report")
+        self.assertIn(r"Where-Object { $_ -match '\[guestboot\] \S+ failed:' }", body,
+                      "the reason lines have to be selected by their own pattern, not by the result line's")
+        self.assertIn(r"Where-Object { $_ -match 'pc5\.guestboot\.result' }", body,
+                      "and the result selection must stay separate, or the verdict starts depending on prose")
+        start = body.index("$said = @(")
+        said = body[start:body.index("\n          }", start)]
+        self.assertIn("Set-Content", said, "the instrument sits in the loop that already files the artifact")
+        self.assertNotIn("$failures", said,
+                         "the instrument cannot add a failure: it reports, it does not judge")
+        for forbidden in ("throw", "exit ", "$LASTEXITCODE"):
+            self.assertNotIn(forbidden, said, f"a diagnostic that can carry {forbidden!r} can silence the step")
+        self.assertIn('Say "$($r.name): PC5 said -- $(if ($said)', said,
+                      "the reason has to be emitted inside this block, not merely computed: a variable nobody "
+                      "prints is how `verdict-<leg>.txt` stayed unread for nineteen attempts")
+        self.assertIn('"verdict-" + $r.name + ".txt"', body,
+                      "and the artifact copy stays, so the full log is still filed for whoever can open it")
+
 
 
 class GuestEvidenceTests(unittest.TestCase):

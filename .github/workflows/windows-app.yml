@@ -2396,8 +2396,20 @@ jobs:
                          "have to clean up an emulator it owns a claim about, so this is a red and not a warning"
           }
           foreach ($r in $runs) {
+            # The same selection the artifact file gets, put where a reader can actually reach it. The result line
+            # names which checks failed and never says why; PC5 writes the reason beside it, as
+            # `[guestboot] <check> failed: <exception or outcome>`, and nineteen attempts have been read at the name
+            # while the sentence sat in `verdict-<leg>.txt` -- a file in an artifact this project has never been able
+            # to open. Annotations are the only half of a hosted job that can be read from here, so the reason goes
+            # into the stream. Nothing here can change the verdict: no `$failures`, no `throw`, and the selection is
+            # over a string this step already holds. §95's lesson is the shape of this line -- a diagnostic that can
+            # silence the step it exists to explain is worse than no diagnostic, so this one extends a statement
+            # that has printed in every run instead of adding a block that has not.
+            $said = @($r.log -split "`r?`n" | Where-Object { $_ -match '\[guestboot\] \S+ failed:' } |
+                      Select-Object -Last 3) -join ' ~ '
             ($r.log -split "`r?`n" | Where-Object { $_ -match 'guestboot|guestsession' } | Select-Object -Last 14) -join "`n" |
               Set-Content -Path (Join-Path $dir ("verdict-" + $r.name + ".txt")) -Encoding utf8
+            Say "$($r.name): PC5 said -- $(if ($said) { $said } else { 'nothing: the log holds no [guestboot] failure line, so the run ended before PC5 named a reason' })"
           }
           if ($failures.Count -gt 0) {
             foreach ($x in $failures) { Say "FAILED: $x" -Bad }
