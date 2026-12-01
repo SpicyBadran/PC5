@@ -2034,14 +2034,63 @@
       "kind": "push",
       "job": "build",
       "at": "56e6f382d",
-      "outcome": "**in progress when this row was filed, so it is filed as an unfinished run and not as coverage** — `UEFI boot under genuine OVMF` and `Real emulator guest integration` are already `success` at this head and `File the guest evidence bundle in the repository` too, while `build and verify` has no conclusion yet. The platform's word for that last one is still `in_progress`, so this row names a status and not a conclusion, deliberately; whether the host-side suite is green at `56e6f382d` is read from the platform later and never inferred from the jobs that did finish."
+      "outcome": "**cancelled**, read after the fact: `UEFI boot under genuine OVMF`, `Real emulator guest integration` and `File the guest evidence bundle in the repository` were already `success` at this head (the bundle `209eb35` filed came from this run), while `build and verify` and `publish release assets` were cancelled by the next push before concluding. Filed first as unfinished, restated here as cancelled: the row keeps both readings because the second one is only available because the first refused to guess."
     },
     {
       "id": 46593033781,
       "kind": "pull_request",
       "job": "build",
       "at": "56e6f382d",
-      "outcome": "**in progress when this row was filed** — the PR twin of `46593027342` at the same head: `UEFI boot under genuine OVMF` and `Real emulator guest integration` `success`, `File the guest evidence bundle in the repository` `skipped` on this trigger as it has been at every `build|pull_request` read here, `build and verify` with no conclusion. A status read early is not coverage, which is the sentence this row is required to carry by `test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished`."
+      "outcome": "**success** — `build and verify`, `UEFI boot under genuine OVMF` and `Real emulator guest integration` all green on the pull-request family at a head whose `windows app` twins were red with one failing C# case (46593027381 / 46593033778). The pair is the clearest statement this record has of what the two workflow families are: `build` runs the Python gates and the emulator, and cannot see an xUnit assertion; `windows app` compiles the application, and saw the failure the moment the compiler did. A green `build` at a red `windows app` head is therefore neither exoneration nor contradiction, and this row says which of those it is not."
+    },
+    {
+      "id": 46598314079,
+      "kind": "push",
+      "job": "windows app",
+      "at": "841b7d423",
+      "outcome": "**success on both triggers — the first head this campaign read where every `windows app` job is green, including the guest job on the pull-request family.** Five jobs each: `which app milestones this touches` and `Application structure gates (no .NET required)` success; `PC5.Core builds and tests cross-platform` success with the evidence record's own line `status passed (164 of 164 tests passed (0 skipped)), milestones M23, tests 164/164 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`; `PC5.exe builds and packages on Windows` success with `launch record: verified: … exit 0 with the application's own marker: … pc5.selfcheck.result ok; the step's own state: started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`, `process created=True pid=9464 exit=0`, `corehost trace: exists=True bytes=223313` and version `1.0.0+841b7d423e506d6abc1a4a0477af12d03672512f`; and `PC5.exe starts, holds and stops a real guest` success, its claim block `filed whole: 24 lines, 2735 bytes, sha256 A46770C113C073A2058A58FFA7AD0A2FCE8A12C5BA6E45E29E023718F9BC496B` with the truncation notice `the annotations printed by that step are its first ten lines: the count above is the difference`. Two things this row is the first to hold: the emulator answering on the pull-request runner (`QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)`), which is entry 79's diagnosis confirmed by the runner rather than by the workflow — no condition was changed anywhere; and the new naming step's first live output, `the result file holds no Failed case, so the red is not a test assertion (a build or a runner failure is)`, which is the green half of an instrument designed on the red one. The negative-control leg still printed its refusal inside the green job (`engine-is-not-the-test-workload`, `pc5.guestboot.result failed`), which is the designed answer, not a defect: a job whose refusal check stopped refusing would be a job that stopped checking. 164 of 164 is also the arithmetic close of entry 81: one typed constant, 145 408 bytes wrong, and exactly one red case on two platforms."
+    },
+    {
+      "id": 46598325085,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "841b7d423",
+      "outcome": "**success** — the PR twin of `46598314079` at `841b7d423`, read from its own job list: `which app milestones this touches`, `Application structure gates (no .NET required)`, `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows` and `PC5.exe starts, holds and stops a real guest` all green. The job-by-job detail above belongs to the push twin's annotations; this row is filed because the PR family is the one that had refused an emulator at every head since entry 79, and its green is the measurement that closed that question. `record.json` keeps them as two rows rather than one sentence because the two runs are two witnesses."
+    },
+    {
+      "id": 46598314118,
+      "kind": "push",
+      "job": "build",
+      "at": "841b7d423",
+      "outcome": "**cancelled** by the push that followed it (`5701c42d`), with no conclusion for `build and verify`; a cancelled run is no answer either way, and the head's `windows app` verdict above does not depend on it."
+    },
+    {
+      "id": 46598325140,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "841b7d423",
+      "outcome": "**cancelled** at the same head, for the same reason, with the same refusal to read anything into it."
+    },
+    {
+      "id": 46598537045,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "5701c42d1",
+      "outcome": "**in progress when this row was filed, so it is filed as an unfinished run and not as coverage** — a docs-only head, whose `windows app` run fires on the pull request but not on push (`on.push` is path-gated on `app/**` and the `tools/` producers), which is the rule `runs_expected` already describes rather than a gap. Read so far: `which app milestones this touches`, `Application structure gates`, `PC5.Core builds and tests cross-platform` and `PC5.exe builds and packages on Windows` are `success` and the guest job has no conclusion yet. The platform's word for that last one is `in_progress`, so this row names a status and not a conclusion, deliberately."
+    },
+    {
+      "id": 46598529982,
+      "kind": "push",
+      "job": "build",
+      "at": "5701c42d1",
+      "outcome": "**in progress when this row was filed** — `Real emulator guest integration` and `File the guest evidence bundle in the repository` already `success`, `build and verify` and `UEFI boot under genuine OVMF` with no conclusion. Not coverage, and not a forecast of it."
+    },
+    {
+      "id": 46598536828,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "5701c42d1",
+      "outcome": "**in progress when this row was filed** — `Real emulator guest integration` `success`, `File the guest evidence bundle in the repository` `skipped` on this trigger as it has been at every `build|pull_request` read here, `build and verify` and `UEFI boot under genuine OVMF` unconcluded. A status read early is not coverage, which is the sentence this row is required to carry."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",

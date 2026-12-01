@@ -8490,3 +8490,67 @@ inherited: 45 at `025b8c3~1`, 47 at
 previous draft said 47 at a head that held 49, which is the same defect as the transposed literal above — a
 number copied from an earlier reading instead of derived from the tree — so the sentence now names the
 command and the three heads it was recomputed from.
+
+## 108. The head where the compiler agreed: `164 of 164`, the pull-request guest job green, and a naming step that prints on green
+
+Filed on 2026-12-01 at `5701c42`, reading the hosted runs of `841b7d4` (the C# fix) and of the two heads before it.
+`docs/evidence/2026-11-29-app-launch/README.md` entry 82 carries the run-by-run narrative; this section carries
+what changed in the project's own accounting.
+
+**The single red at `56e6f38` was one typed constant, and the fix is one digit-pair.**
+`app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs` expected `4294967295 × 2048` to be `8796092874752`; the product
+is `8796093020160`. Nothing in this sandbox could have found that by reading: the parser's control flow is correct,
+the twin's port is correct, brace balance is unaffected, and every local gate had passed the file for two commits.
+What found it was the arithmetic itself, which is the one part of a C# test file a host without .NET can check — so
+`Iso9660ElToritoGateTests.test_the_lba_products_in_the_fixture_are_multiplications_and_not_typing` now recomputes
+each `[InlineData]` pair against `Iso9660ElToritoProbe.SectorSize`, and was red on the shipped literal before the
+literal was corrected.
+
+**Hosted, both families, both triggers, at `841b7d423`:** `windows app` is `completed success` on push
+(`46598314079`) and on pull request (`46598325085`) with all five jobs green on each. The test job's own evidence
+line reads `status passed (164 of 164 tests passed (0 skipped)), milestones M23, tests 164/164 passed, 0 failed,
+ceiling: application-builds (E1); no guest of any kind ran here` — so the ceiling sentence and the green count
+arrive in the same annotation, which is the shape this project has been asking for since §101. The packaging job
+printed `launch record: verified`, `started=True exit=0 timedOut=False initialized=True marker-chars=75
+record=True`, `process created=True pid=9464 exit=0` and `corehost trace: exists=True bytes=223313` at version
+`1.0.0+841b7d423e506d6abc1a4a0477af12d03672512f`.
+
+**The pull-request emulator refusal is closed by the runner, not by this repository.** `PC5.exe starts, holds and
+stops a real guest` was green on `pull_request`, printing `QEMU emulator version 11.1.0
+(v11.1.0-12130-ge470268ff4)` from the provisioning step. No condition was added to `windows-app.yml`, the
+`Provision QEMU … (fail, never skip, when it cannot)` step is unchanged, and the negative-control leg still refused
+inside the green job (`engine-is-not-the-test-workload; guest-lifecycle-completed`). Entry 79's reading — runner
+state, five skipped steps, not a trigger asymmetry — is confirmed by a head where the workflow is identical and the
+answer differs. A runner that stopped being the problem is not a fix to claim; the refusal step stays load-bearing
+because the next runner may be the broken one again.
+
+**The instrument built for a nameless red was verified on a green run.** `tools/app_evidence.py --name-failures
+<trx>` printed, in the hosted annotation stream: `the result file holds no Failed case, so the red is not a test
+assertion (a build or a runner failure is)`. That sentence is the difference between *the step ran and found
+nothing* and *the step did not run*, and it could only be established by a real run; the three `AppEvidenceTests`
+cases that hold it locally are a design proof, not this proof. The claim carrier also measured its own cap on green:
+24 lines / 2735 bytes / sha256 `A46770C113C073A2058A58FFA7AD0A2FCE8A12C5BA6E45E29E023718F9BC496B`, with the first
+ten lines reaching the Checks tab and the difference named.
+
+**Two counts in §107 were carrying values from earlier heads and are corrected here, in the open.** The bundle
+inventory is 37 (not 35): `941f33c` filed `8b6cb623b` and `209eb35` filed `56e6f382d`, both from green
+`Real emulator guest integration` runs at heads where `windows app` was red, and all 37 verify under
+`tools/evidence_bundle.py verify`. And `git ls-files app/` is 49, not 47: 45 at `025b8c3~1`, 47 at `025b8c3` (the
+intake's two files), 49 at `8b6cb62` (the parser and its xUnit file) — the sentence in §107 had attributed the +2 to
+the parser while counting the head before the parser landed, which is the same mistake as a typed literal: a number
+copied forward instead of derived. Both are now stated with the command and the heads they were recomputed from.
+
+**Suite and gates, re-measured at this head:** `make check` → `Ran 1667 tests in 158.328s`,
+`OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`,
+`BRAND OK`, `make check: suite and all gates passed`. The +5 over §107's 1662 is +1 `LaunchEvidenceTests` (the
+naming steps), +1 `Iso9660ElToritoGateTests` (the fixture arithmetic), +3 `AppEvidenceTests` (names, unreadable
+file, green file). The suite line is quoted from the `==> suite` leg, because `make check` prints five summaries
+and an unlabelled tail is how a count gets misattributed.
+
+**Unproven after all of it, unchanged:** the window (M23's first acceptance line still needs a person with a
+screen); the installer, MSIX, signing and store packaging (M29's line, untouched); that the bootstrapper frame is
+gone forever (`child_stack_status` is `not taken`, a consistency reading and not a sampling); and everything about
+genuine PS5 system software. `level` stays `application-builds (E1)`, `not_proven` stays ten entries, PR #55 stays
+open, and M27's milestone text is the owner's to accept. The three `5701c42` runs were `in_progress` when this
+section was written and are filed as unfinished rows, not as coverage.
+

@@ -3562,4 +3562,56 @@ behaviour is a run in its own environment. What is unchanged by all of it: the l
 (E1)`, `not_proven` stays ten entries, PR #55 stays open, and no promotion is claimed by an entry that describes
 a green guest job on somebody else's firmware.
 
-68 PR runs, 45 push twins and 2 dispatched runs, 115 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)
+## Entry 82 — the head where the compiler agreed: `164 of 164`, the guest job green on the pull request for the first time, and the naming step printing a green: `46598314079` / `46598325085` at `841b7d4`
+
+Entry 81 closed with a prediction it did not dare file as a result — one typed constant, one red case, and the
+question of greenness left to the next run. The next run happened while this file was being edited.
+
+**`windows app` is green on both triggers at `841b7d4`, every job of both runs.** `PC5.Core builds and tests
+cross-platform` reports `status passed (164 of 164 tests passed (0 skipped)), milestones M23, tests 164/164 passed,
+0 failed, ceiling: application-builds (E1); no guest of any kind ran here`. That is the arithmetic close of the
+previous entry: the fixture's four LBA pairs, one of them 145 408 bytes wrong, was the only thing failing, and
+correcting it left nothing else red on either platform. `PC5.exe builds and packages on Windows` reports the launch
+in its own words — `started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`,
+`process created=True pid=9464 exit=0`, `corehost trace: exists=True bytes=223313`, the version line
+`1.0.0+841b7d423e506d6abc1a4a0477af12d03672512f` — and `Application structure gates (no .NET required)` and
+`which app milestones this touches` are green beside it.
+
+**The pull-request guest job is green, and nothing in the workflow was changed to make it so.** `PC5.exe starts,
+holds and stops a real guest` succeeded on `pull_request` as well as on push, printing `an emulator was provisioned
+by this job and answered on its own: QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)`. Entry 79's
+conclusion was that the refusal lived in the runner's provisioning and not in any `github.event_name` condition;
+`windows-app.yml` has had no such condition added, and the step that refuses when QEMU is absent is byte-for-byte
+the step that has been refusing. A runner that stopped being the problem is the confirmation; it is not a fix this
+repository can claim, and the refusal step stays exactly as load-bearing as it was. The negative-control leg still
+printed its own refusal inside the green job (`engine-is-not-the-test-workload`, `pc5.guestboot.result failed`),
+which is what a check that can fail looks like when it is working.
+
+**The new instrument printed on green, which is the half no local test could prove.** `the result file holds no
+Failed case, so the red is not a test assertion (a build or a runner failure is)` is the notice
+`tools/app_evidence.py --name-failures` emits when the `.trx` is clean, and seeing it in a hosted annotation set is
+what distinguishes "the step ran and found nothing" from "the step did not run at all" — the same distinction this
+record draws between `not_run` and a zero. The claim carrier, meanwhile, reported its own truncation on a green
+run: `claim block filed whole: 24 lines, 2735 bytes, sha256 A46770C113C073A2058A58FFA7AD0A2FCE8A12C5BA6E45E29E023718F9BC496B`
+with `the annotations printed by that step are its first ten lines: the count above is the difference`.
+
+**Two `56e6f38` rows were restated, and one `8b6cb62` pair with them.** The `build` twins at `56e6f38` finished
+apart: the pull request's `46593033781` is `success` with `build and verify`, `UEFI boot under genuine OVMF` and
+the guest job all green **at the head whose `windows app` was red on one xUnit case**, and the push's
+`46593027342` was cancelled by the following push. The pair is the cleanest statement in this file of what the two
+families measure: `build` cannot see a C# assertion, and a green `build` under a red `windows app` neither
+exonerates the head nor contradicts it. `46591292512`/`46591297275` at `8b6cb62` are likewise recorded as
+`cancelled` where entry 80 had filed them as unfinished. Three `5701c42` rows are filed as unfinished, with the
+words the rule requires, and a docs-only head gets no `windows app|push` run because its `on.push` is path-gated —
+that is the `runs_expected` rule operating, not a gap to fill with a dispatch.
+
+**What this does not buy.** `level` stays `application-builds (E1)`, in this record and in the job's own sentence,
+which says the ceiling in the same line it reports 164/164; `not_proven` stays ten entries, none of which the green
+runs answer — the window still needs a person with a screen, self-contained delivery is still unexercised by any
+installer or signature, and the bootstrapper-frame item is a consistency reading rather than a sampling. The 37
+bundles under `docs/evidence/real-guest/` verify and 27 tests cover their decider, which is the strongest thing the
+guest track can say without the §11 audit's `emulator_executed` criterion being bound to a version line. M27 is not
+moved by this entry: a compiler agreeing with a parser is what M27's xUnit half needed, and the milestone's own
+acceptance text is a decision for the owner, not an inference from a green check mark.
+
+72 PR runs, 48 push twins and 2 dispatched runs, 122 entries in `record.json`, 12 of them quoting `pc5.selfcheck.result ok` (10 distinct heads) and 25 recording `process created=True` (23 distinct heads)

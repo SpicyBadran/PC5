@@ -10,11 +10,30 @@ Carried by `c433362` (the application and its dimension), `6a83af9` (derived fig
 `b207163` (root-level debts), `2ec836b` (governing pages) and `74fa139` (this file's
 neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
 
-The two newest `### Added` bullets and the newest `### Changed` bullet are filed by a cycle that
+The newest `### Added` bullet is the first of this series that a compiler answered, so it quotes
+run ids: `8b6cb62` was the head whose hosted job could not build the fixture, `56e6f38` the head
+that built it and lost one assertion, and `841b7d4` the head where both families went green. The
+two `### Added` bullets below it, and the newest `### Changed` bullet, were filed by a cycle that
 had no hosted run and no compiler: their own text is the record of what did not happen, and no
 commit id is quoted for them because the commit that files them is the first thing they describe.
 
 ### Added
+- **The head where the C# half went green on both triggers, and the two counts §107 had carried forward** (§108,
+  Entry 82). `841b7d4` is `completed success` for `windows app` on push (`46598314079`) and pull request
+  (`46598325085`), all five jobs on each: `164 of 164 tests passed (0 skipped)` where `56e6f38` had one red case,
+  the packaging job printing `launch record: verified` / `process created=True pid=9464 exit=0` at version
+  `1.0.0+841b7d423e50…`, and the pull-request guest job green with `QEMU emulator version 11.1.0
+  (v11.1.0-12130-ge470268ff4)` from a provisioning step this repository never touched — entry 79's runner reading
+  confirmed by an identical workflow and a different answer, with the refusal step left load-bearing and the
+  negative-control leg still refusing inside the green job. The naming instrument built for the nameless red
+  (`tools/app_evidence.py --name-failures`, `if: always()` in both build jobs) printed its green sentence on the
+  hosted run, and the claim carrier reported its own cap: 24 lines / 2735 bytes / sha256 `A46770C1…`. Two prose
+  counts were stale and are now derived in place: 37 real-guest bundles (not 35 — `941f33c` and `209eb35` filed two
+  while this file was being written), and `git ls-files app/` = 49 (45 at `025b8c3~1`, 47 at `025b8c3`, 49 at
+  `8b6cb62`), §107 having attributed the parser's +2 to a head that predated it. `level` stays
+  `application-builds (E1)`, `not_proven` stays ten, PR #55 stays open, and no milestone is moved by a green check
+  mark.
+
 - **The launch step now prints PC5's own reason lines, and the emulator's stdout/stderr tail for every leg, which is
   how `serial-frames=0` stopped being a mystery about the serial stream** (`docs/TEST_RESULTS.md` §97, §98, entry
   71). For nineteen attempts the step selected `pc5.guestboot.result` out of `pc5.log`, printed the failed check
