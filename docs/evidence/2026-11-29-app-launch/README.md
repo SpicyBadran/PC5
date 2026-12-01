@@ -4112,4 +4112,45 @@ inside one executes. The genuine original PlayStation 5 operating system running
 ever did.
 
 
-112 PR runs, 68 push twins and 2 dispatched runs, 182 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 92 — two heads, two hosted compile errors, and the one thing a sandbox cannot invent
+
+**Filed at `b8808e67f`, on 2026-12-01.** Nine runs after Entry 91's thirteen: the two that decided `79a16b0dd`,
+the two twins at `b8808e67f`, three legs still without a conclusion when this was read, and the duplicate
+`build` run that pushing `recovery/campaign31-79a16b0` bought — a recovery ref is a real push, and it queues a
+real run, which is worth knowing before a cycle files three of them.
+
+**What the compiler said, twice.** At `79a16b0dd`: `CS1660` and `CS1503` on `SettingsAndLogTests.cs:88-89`,
+because the settings-boundary case asked for `Assert.Contains(collection, predicate, message)` and the image
+has no such overload — the third argument binds to an `IEqualityComparer` form that takes no lambda. Fixed, and
+at `b8808e67f` the compiler moved on to `CS0117: 'Vector256' does not contain a definition for
+'IsSupported'` (and the same for `Vector128`/`Vector512`) in the new CPU surface: those static classes expose
+`IsHardwareAccelerated` and `Count`, and `IsSupported` belongs to the ISA classes. The register width is now
+*derived* from the classes the surface already settled, so the number and the list can never disagree about
+the same process, and `test_the_surface_asks_the_runtime_and_not_the_vector_types` refuses the three names
+across all of `app/src` at `make check` — the local answer to a discovery only a hosted run could make.
+Each head bought exactly one defect's removal; nothing about either red was a product fault.
+
+**What stayed green through both.** `Application structure gates (no .NET required)` succeeded on all four
+`windows app` runs, so the Python suite and both record recounts in these heads were executed by a runner
+while their C# did not build — and `Real emulator guest integration` 142885600203 passed at `79a16b0dd` with
+its filing job `skipped`, because the guest job compiles `PC5.Core` and the real-guest project and never
+touches the broken suite. That asymmetry is the reason this record has never allowed a bundle and an xUnit
+tally to vouch for each other, and the reason §113 exists.
+
+**The CPU row, which is what this was for.** `HostInstructionSetSurface` reads the twelve instruction-set
+classes the runtime will answer for, per process architecture, and `RuntimeHostProbe` prints them as
+`host-instruction-sets` with `Supported = false`: measured, and the answer to the guest-facing question is
+that PC5 has no CPUID surface to answer with. `cpu-features` keeps its null and its `not queried` sentence.
+The boot map's `cpu` row — which had claimed the host reports "the flags PC5's own guest needs" while nothing
+queried a flag, and had cited `tools/app_evidence.py` as evidence of CPU work — was narrowed to the
+measurement that exists and re-cited to the files that make it; five gate cases in `HostCpuSurfaceGateTests`
+refuse the old sentence, the old citation, a paraphrased ceiling, a measured row softened back to unknown, and
+the vector-type mistake, and all five were mutation-proved with `python3 -B`.
+
+**Ceiling.** `application-builds (E1)`, unchanged by thirteen cases and two heads: no CPUID value has been
+read, no guest has been given a CPU feature mask, the PUP is still a 135-byte pointer, and the genuine
+original PlayStation 5 operating system running inside `PC5.exe` on Windows 11 remains the sentence this
+project does not hold.
+
+
+116 PR runs, 73 push twins and 2 dispatched runs, 191 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)

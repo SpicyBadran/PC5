@@ -39,7 +39,7 @@ public static class HostInstructionSetSurface
     /// <summary>The classes the runtime was asked about, in the order the report prints them.</summary>
     public static readonly IReadOnlyList<string> QueriedClasses = new[]
     {
-        "X86Base", "Sse2", "Sse4.2", "Popcnt", "Aes", "Avx", "Avx2", "Bmi1", "Bmi2",
+        "X86Base", "Sse2", "Sse4.2", "Popcnt", "Aes", "Avx", "Avx2", "Bmi1", "Bmi2", "Avx512BW",
         "AdvSimd", "ArmAes",
     };
 
@@ -85,13 +85,26 @@ public static class HostInstructionSetSurface
                 Add(enabled, skipped, "Avx2", System.Runtime.Intrinsics.X86.Avx2.IsSupported);
                 Add(enabled, skipped, "Bmi1", System.Runtime.Intrinsics.X86.Bmi1.IsSupported);
                 Add(enabled, skipped, "Bmi2", System.Runtime.Intrinsics.X86.Bmi2.IsSupported);
-                vectorRegisterBytes = System.Runtime.Intrinsics.Vector128.IsSupported ? 16 : 0;
-                if (System.Runtime.Intrinsics.Vector256.IsSupported)
+                Add(enabled, skipped, "Avx512BW", System.Runtime.Intrinsics.X86.Avx512BW.IsSupported);
+
+                // The widest register is derived from the classes the read above already settled, not from
+                // `Vector128`/`Vector256`/`Vector512`: run `46717066851` printed `CS0117: 'Vector256' does
+                // not contain a definition for 'IsSupported'` four times over, because those static classes
+                // expose `IsHardwareAccelerated` and `Count`, and `IsSupported` belongs to the ISA classes.
+                // Deriving it here also means the number and the list can never disagree, which two separate
+                // probes of the same runtime could.
+                vectorRegisterBytes = 0;
+                if (enabled.Contains("Sse2"))
+                {
+                    vectorRegisterBytes = 16;
+                }
+
+                if (enabled.Contains("Avx2"))
                 {
                     vectorRegisterBytes = 32;
                 }
 
-                if (System.Runtime.Intrinsics.Vector512.IsSupported)
+                if (enabled.Contains("Avx512BW"))
                 {
                     vectorRegisterBytes = 64;
                 }
@@ -106,7 +119,8 @@ public static class HostInstructionSetSurface
             }
             else
             {
-                foreach (var name in new[] { "Sse2", "Sse4.2", "Popcnt", "Aes", "Avx", "Avx2", "Bmi1", "Bmi2" })
+                foreach (var name in new[] { "Sse2", "Sse4.2", "Popcnt", "Aes", "Avx", "Avx2", "Bmi1", "Bmi2",
+                                              "Avx512BW" })
                 {
                     skipped.Add(name);
                 }
@@ -119,13 +133,13 @@ public static class HostInstructionSetSurface
         {
             Add(enabled, skipped, "AdvSimd", System.Runtime.Intrinsics.Arm.AdvSimd.IsSupported);
             Add(enabled, skipped, "ArmAes", System.Runtime.Intrinsics.Arm.Aes.IsSupported);
-            vectorRegisterBytes = System.Runtime.Intrinsics.Vector128.IsSupported ? 16 : 0;
-            if (System.Runtime.Intrinsics.Vector256.IsSupported)
+            if (enabled.Contains("AdvSimd"))
             {
-                vectorRegisterBytes = 32;
+                vectorRegisterBytes = 16;
             }
 
-            foreach (var name in new[] { "Sse2", "Sse4.2", "Popcnt", "Aes", "Avx", "Avx2", "Bmi1", "Bmi2" })
+            foreach (var name in new[] { "Sse2", "Sse4.2", "Popcnt", "Aes", "Avx", "Avx2", "Bmi1", "Bmi2",
+                                          "Avx512BW" })
             {
                 skipped.Add(name);
             }

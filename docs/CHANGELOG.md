@@ -1169,7 +1169,10 @@ later cycle that inserts above them invalidates nothing.
   both `windows app` runs at `79a16b0dd` — the third argument binding to an `IEqualityComparer` overload that
   takes no lambda — so the refusal is now asserted as `Problems().Any(…)`, and every `.cs` file under `app/`
   was scanned for the same shape. An earlier cycle's lesson, applied to assertions: the overload set is a
-  property of the runner's image, and this sandbox has none.
+  property of the runner's image, and this sandbox has none. The head that fixed it produced the next one —
+  `CS0117` for `Vector128`/`Vector256`/`Vector512`.`IsSupported`, three members that do not exist — so the
+  register width is derived from the ISA classes instead, and a fifth gate case refuses those three names
+  anywhere under `app/src` at `make check`.
 
 - **The boot map cited a CPU measurement that did not exist, and cited the wrong file for the one it meant**
   (§115). `cpu.capability.observed_here` claimed "the host reports the x86-64 long mode and the flags PC5's own

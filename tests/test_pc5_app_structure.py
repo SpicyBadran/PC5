@@ -1747,6 +1747,30 @@ class HostCpuSurfaceGateTests(unittest.TestCase):
         self.assertIn("host-instruction-sets", implemented["note"],
                       "the note no longer names the finding a reader can go and look for")
 
+    def test_the_surface_asks_the_runtime_and_not_the_vector_types(self):
+        """`Vector128.IsSupported` does not exist, and only a compiler can say so — so this says it locally.
+
+        Run `46717066851` at `b8808e67f` printed `CS0117: 'Vector256' does not contain a definition for
+        'IsSupported'` four times, five lines after the head that fixed the previous hosted red. The members on
+        those static classes are `IsHardwareAccelerated` and `Count`; `IsSupported` belongs to the ISA classes.
+        A sandbox with no .NET cannot discover that by reading documentation it does not have, but it can
+        refuse the exact mistake, which is what a case like this is for: the next author who reaches for a
+        vector-width `IsSupported` is told at `make check` instead of by a runner twelve minutes later.
+        """
+        offenders = sorted({
+            path.relative_to(REPO).as_posix()
+            for path in (REPO / "app" / "src").rglob("*.cs")
+            if re.search(r"\bVector(?:128|256|512)\.IsSupported\b", path.read_text(encoding="utf-8"))
+        })
+        self.assertEqual([], offenders,
+                         "the runtime has no `IsSupported` on those types (CS0117, run `46717066851`); derive "
+                         "the register width from the ISA classes the surface already reads: "
+                         + ", ".join(offenders))
+        self.assertIn('vectorRegisterBytes = 0;', self.surface)
+        self.assertIn('if (enabled.Contains("Avx512BW"))', self.surface,
+                      "the width stopped being derived from the classes the report lists, so the two can "
+                      "disagree about the same process")
+
     def test_the_surface_tests_pin_shape_rather_than_a_host(self):
         """No assertion may depend on which CPU runs the suite, and the shape still has to be checked."""
         for needle in ("EveryClassTheSurfaceClaimsToQueryIsAccountedForExactlyOnce",

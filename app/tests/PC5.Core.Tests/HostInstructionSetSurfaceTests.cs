@@ -78,7 +78,8 @@ public sealed class HostInstructionSetSurfaceTests
             // On the family this host does own, "not applicable" is the ARM half plus whatever the runtime
             // refused; the two are separated in prose by the row's meaning line, not by inventing a third
             // list, so the assertion here is only that an empty enabled set is impossible for an x64 process.
-            Assert.Contains("Sse2", report.EnabledClasses.Concat(report.NotApplicableClasses), StringComparer.Ordinal);
+            Assert.Contains("Sse2", report.EnabledClasses.Concat(report.NotApplicableClasses).ToList(),
+                            StringComparer.Ordinal);
             Assert.True(report.EnabledClasses.Count >= 1,
                         "an x86-64 process with no enabled classes at all means the probe read nothing");
         }

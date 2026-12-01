@@ -9233,6 +9233,16 @@ because the guest job builds `PC5.Core` and the real-guest project, not the suit
 asymmetry is why the guest evidence and the xUnit tally are separate claims in this file, and it is the same
 reason §113 was written.
 
+**The next head moved on to a different CS.** At `b8808e67f` the `SettingsAndLogTests` overload was gone and
+the same two triggers printed `CS0117: 'Vector256' does not contain a definition for 'IsSupported'` — and the
+same sentence for `Vector128` and `Vector512` — because the CPU surface had reached for a vector-width
+capability that the runtime does not expose on those static classes (`IsHardwareAccelerated` and `Count` are
+what they carry; `IsSupported` belongs to the ISA classes). The width is now derived from the classes the
+surface already settled, so the list and the number cannot disagree about one process, and a fifth gate case
+scans every `app/src` file for those three names and refuses them at `make check`. A sandbox without a
+compiler cannot discover an absent member by reasoning; it can make sure the same absence is never reached for
+twice.
+
 **Two stale sentences in this project's own documents, found on the way.** `docs/research/PUP_FORMAT_FINDINGS.md`
 still described "one of exactly three sentences" bounding a verdict — written before the not-read pair was split
 and before an integrity finding needed bounding — and `docs/architecture/COMPATIBILITY_READINESS.md` described a
