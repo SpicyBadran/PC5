@@ -42,6 +42,17 @@ public sealed record Pc5Settings
     /// </summary>
     public string? GuestImageRecord { get; init; }
 
+    /// <summary>
+    /// Path to a <c>pc5-system-image/1</c> intake descriptor naming a candidate system image: an identity,
+    /// a payload path, and the payload's declared SHA-256 and byte count. Optional, and never defaulted:
+    /// with no descriptor the application reports that intake is not configured, because a guessed path is
+    /// how a missing payload turns into a quiet success. Like <see cref="GuestImageRecord"/> this is a path
+    /// to a record rather than the values themselves, so a settings file cannot carry a digest chosen to
+    /// match whatever happens to be on disk. What a descriptor may name is limited by the intake itself:
+    /// PS5 system software is refused before it is read, hashed or copied.
+    /// </summary>
+    public string? SystemImageIntake { get; init; }
+
     /// <summary>How long the guest backend waits for its marker before calling the attempt a failure.</summary>
     public int BootTimeoutSeconds { get; init; } = 180;
 
@@ -98,6 +109,14 @@ public sealed record Pc5Settings
         {
             problems.Add($"guestImageRecord {record} is not an absolute path; a record found by the working "
                          + "directory is a record that can change between two launches");
+        }
+
+        if (SystemImageIntake is { Length: > 0 } intake && PathChecks.IsRelative(intake))
+        {
+            problems.Add($"systemImageIntake {intake} is not an absolute path; an intake descriptor found by a "
+                         + "relative path resolves against whichever directory the application happened to start "
+                         + "in, which makes the file being classified a property of the launcher rather than of "
+                         + "the settings a person edited");
         }
 
         if (BootTimeoutSeconds < 5 || BootTimeoutSeconds > 3600)

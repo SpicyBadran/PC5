@@ -968,8 +968,27 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The guest job's claim block lost its tail in the annotation channel, and the fix is a carrier rather than a
+  shorter sentence** (`docs/TEST_RESULTS.md` §106, entry 78). The Actions service keeps ten annotations per step, and
+  the step that says what the guest run proved has more than ten lines to say, so every run — green or red — published
+  a claim with its final items missing and nothing in the payload admitting it. The cause was checked before anything
+  was changed: this repository's emitter does not cap (the guest step's `Say` prints one `::notice::` per call, with no
+  counter), the tool that does cap (`tools/ci_annotations.py --limit`) is not what produced those lines, the API
+  returned 29 annotations for the job at two different heads so no per-job ceiling is involved, and two unrelated
+  steps each stop at exactly ten. The raw log holds the whole block and is unreachable from where the evidence is
+  written. So `Say` now accumulates as the launch step already does, the step files the accumulation to
+  `build/guest-boot/claim.txt`, a new step with fresh budget annotates its measured line count and SHA-256 (and
+  refuses with `::error::` if a run said the block and filed nothing), and `pc5-app-guest-claim` carries the file.
+  `LaunchEvidenceTests` grew a case pinning all four parts, mutation-checked by deleting the accumulator and by
+  hardcoding the count as `14`; no annotation anywhere now claims to be complete. Filed with attempt 26's readings:
+  both workflow families green on one SHA on one trigger at last (`46574569450` and `46574569444` at `7d23e3fce`, with
+  the two designed skips named), the head's two PR runs `action_required` because the head is a bot commit, the
+  recovery-ref creation shown to start its own `build` run at the same SHA on a different ref, four bundles verifying
+  at `e2_earned=True (11/11)`, and the launch README's three colliding `Entry 64` headings repaired into a contiguous
+  `43..78` with 36 references shifted and no content changed. `level` stays `application-builds (E1)`; the ceiling
+  decision is set out both ways in §106 and made by the owner, not here.
 - **The head of PR #55 had no `windows app` run, and the fix was a dispatch rather than an inference**
-  (`docs/TEST_RESULTS.md` §105, entry 76). `windows-app.yml` fires on pushes that touch `app/**` or its `tools/`
+  (`docs/TEST_RESULTS.md` §105, entry 78). `windows-app.yml` fires on pushes that touch `app/**` or its `tools/`
   producers, so `267353907` — a bundle-filing commit — had none, while its PR runs awaited maintainer approval
   (`action_required`). Instead of reasoning from a previous SHA, the workflow was dispatched (`46570752266`): all
   five jobs `success`, `emulator: pid=5940 exit=0 timed_out=False serial-frames=307` with `pc5.guestboot.result ok`,
@@ -982,7 +1001,7 @@ commit id is quoted for them because the commit that files them is the first thi
   digest for the same 280576 bytes re-records the identity limit: a binary digest binds the run's artifact, not the
   commit.
 - **The E2 grantor's `emulator_executed` criterion had never been scored in its refusal path, and mapping its eleven
-  criteria for the owner's ceiling decision is what showed it** (`docs/TEST_RESULTS.md` §104, entry 75). Every case
+  criteria for the owner's ceiling decision is what showed it** (`docs/TEST_RESULTS.md` §104, entry 77). Every case
   in `tests/test_real_guest_evidence.py` builds a fixture that supplies `qemu-version.txt`, so the criterion was met
   in all 26 and its absence was untested: a job that failed to record the emulator's own `--version` output would not
   have been shown to lose the level, even though the tool carries the sentence for exactly that case.
@@ -1000,7 +1019,7 @@ commit id is quoted for them because the commit that files them is the first thi
   untouched. No ceiling moved here: `docs/evidence/real-guest/902584db1/` verifying at `e2_earned=True (11/11)` is
   offered as the assessment the owner decides on.
 - **The guest job grepped for an outcome word the application has never written, so it could not go green even in
-  the run where the guest booted** (`docs/TEST_RESULTS.md` §102, entries 79–80). `46559496930` and `46559490383` at
+  the run where the guest booted** (`docs/TEST_RESULTS.md` §102, `record.json` runs 79–80). `46559496930` and `46559490383` at
   `bc2dae92c` both report `emulator: pid=9064 / 6536, exit=0, timed_out=False, serial-frames=308` with
   `pc5.guestboot.result ok` and QEMU echoing the `system_powerdown` PC5 sent it — the first boot this campaign has
   observed, after twenty-two attempts in which the serial log held nothing. The job is red on two `FAILED:` lines
@@ -1022,7 +1041,7 @@ commit id is quoted for them because the commit that files them is the first thi
   `Refuse` sites ending on a `+`, and `cbf3bb0` has the same 12 with the 8 folded to 0. Nothing else moves — the
   gate that protects the exemption is behavioural on purpose, and a gate that counted the workflow's lines would
   make every future annotation a record-keeping failure — so this is a prose correction with a measurement attached,
-  and §96 and evidence entry 70 stay as filed.
+  and §96 and evidence entry 72 stay as filed.
 - **The launch job asked its two negative legs to hold for exactly as long as it was willing to wait for them, so
   their verdicts were being killed before they were written** (`docs/TEST_RESULTS.md` §100). `PC5_GUEST_HOLD_SECONDS`
   was 120 for all three homes while the default and refused legs ran under `-Limit 120`: `GuestBootRun` writes its
@@ -1058,9 +1077,9 @@ commit id is quoted for them because the commit that files them is the first thi
   of the same shape in the guest job now assign before they speak — the workflow's own idiom — and `WiringTests` grew
   a gate that rejects a command line ending on `+` while leaving assignment and expression context alone, with both
   directions tested on fixtures the case owns so the exemption cannot silently stop meaning anything
-  (`docs/TEST_RESULTS.md` §96, entry 70).
+  (`docs/TEST_RESULTS.md` §96, entry 72).
 - **Two counts in the launch campaign were undercounts, and both are now stated with the annotation ranges they were
-  counted from.** Entry 68 said nine `FAILED:` annotations at attempt 15 and entry 69 carried seven remaining at
+  counted from.** Entry 70 said nine `FAILED:` annotations at attempt 15 and entry 71 carried seven remaining at
   attempt 19; the annotation sets hold ten at `4a3cec8` (job `142181417962`, lines 216–234, two of them this job's
   own false path refusals) and eight at `9152094` (jobs `142233059142`, lines 251–265, and `142232809488`, the twins
   agreeing). The cause is the one this project keeps naming — a number remembered from notes instead of recomputed

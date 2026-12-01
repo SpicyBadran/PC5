@@ -1761,7 +1761,7 @@
       "kind": "pull_request",
       "job": 142314508058,
       "at": "1a05ba275",
-      "outcome": "the attempt that answered the question entry 70 left open, with the reason notice as its only new instrument. The emulator leg reported `Pc5Exception: the guest process exited with code 1 before writing `PC5-GUEST-BOOT-COMPLETE`; last guest line: the serial log is empty`, and the refused leg reported PC5's own PS5 guard refusing by `kernel.kind`. So `serial-frames=0` is the consequence of a failed emulator start rather than a lost annotation stream, and every class about the serial path losing the marker is closed by the absence itself. The default leg contradicted the previous section's prediction in the informative direction: it printed `engine-is-not-the-test-workload failed: backend `test-backend` (PC5 test backend (not PS5))` and was then killed inside the hold, so its log holds a failure line and no result line. Eight `FAILED:` annotations, unchanged; still no guest; still E1."
+      "outcome": "the attempt that answered the question entry 72 left open, with the reason notice as its only new instrument. The emulator leg reported `Pc5Exception: the guest process exited with code 1 before writing `PC5-GUEST-BOOT-COMPLETE`; last guest line: the serial log is empty`, and the refused leg reported PC5's own PS5 guard refusing by `kernel.kind`. So `serial-frames=0` is the consequence of a failed emulator start rather than a lost annotation stream, and every class about the serial path losing the marker is closed by the absence itself. The default leg contradicted the previous section's prediction in the informative direction: it printed `engine-is-not-the-test-workload failed: backend `test-backend` (PC5 test backend (not PS5))` and was then killed inside the hold, so its log holds a failure line and no result line. Eight `FAILED:` annotations, unchanged; still no guest; still E1."
     },
     {
       "id": 46550485010,
@@ -1782,7 +1782,7 @@
       "kind": "push",
       "job": 142322412651,
       "at": "7c2799930",
-      "outcome": "the push twin of the answering head, and the twin is what makes it a defect: the same QEMU sentence, byte-identical, on a different event and a different runner instance. The default leg printed its refusal line and no result line -- the 120 s hold inside a 120 s step -- which is the collision entry 72 records separately rather than folding into this one. No boot, no session, no level moved, and both twins are red on the same eight annotations: the missing `pc5.guestboot.result` line is one of the eight, and §100 attributes it to a deadline the job set for itself, not to the guest."
+      "outcome": "the push twin of the answering head, and the twin is what makes it a defect: the same QEMU sentence, byte-identical, on a different event and a different runner instance. The default leg printed its refusal line and no result line -- the 120 s hold inside a 120 s step -- which is the collision entry 74 records separately rather than folding into this one. No boot, no session, no level moved, and both twins are red on the same eight annotations: the missing `pc5.guestboot.result` line is one of the eight, and §100 attributes it to a deadline the job set for itself, not to the guest."
     },
     {
       "id": 46559496930,
@@ -1846,9 +1846,79 @@
       "job": 142382721432,
       "at": "267353907",
       "outcome": "the head PR #55 stands on, and the first `workflow_dispatch` entry this record carries. It exists because `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run, and its PR runs (`46566862494`, and `46566862506` on the build side) sit `completed/action_required` awaiting a maintainer's approval — an owner action this workspace neither takes nor assumes. All five jobs are `success` — `PC5.exe builds and packages on Windows` `142381018380`, `Application structure gates` `142381018660`, `which app milestones this touches` `142381018682`, `PC5.Core builds and tests cross-platform` `142381018804`, `PC5.exe starts, holds and stops a real guest` `142382721432` — and the guest leg reads `emulator: pid=5940 exit=0 timed_out=False serial-frames=307 verdict-line=2026-12-01T03:55:23.1943406+00:00 INFO  [guestboot] pc5.guestboot.result ok`, with both controls refusing in their own names (`default: pid=5132 exit=4 … engine-is-not-the-test-workload; guest-lifecycle-completed`, `refused: pid=2492 exit=4 … guest-lifecycle-completed`). Per-run identity moved as it should (nonce `a63943b4ac6307d0`, image record `sha256 4da63acbefeccfcd…`) and the pinned kernel did not (`be523954ad673a78…`, 10863616 bytes). One number settles a question §104 left open: this job carries 29 annotations, and **two different steps stop at exactly ten lines each** — the milestone claim block at L92 to L101 and the per-leg reads at L306 to L324 — so a per-step cap of ten is the better account of why the boot claim's tail and the `did not prove` list are absent, rather than the step running out of things to say. It is still a cap inferred from the surviving channel, because `gh run view --log` returns zero bytes from this sandbox. A third `PC5.exe` digest for the same 280576 bytes (`51F5ED6EF459E761…`, after `526EE308D890D455…` and `BBCE9611CA7A65C2…`) re-records §104's limit in the strongest available form: the packaged binary's digest is a property of the run's artifact, and the accurate claim is the step's own — tied to the packaging job by 1 digest filed in `app-windows-evidence.json`"
+    },
+    {
+      "id": 46573762272,
+      "kind": "pull_request",
+      "job": 142392734642,
+      "at": "42af2ceb3",
+      "outcome": "`windows app` on the pull-request trigger at the head that was current when it started: **success**, guest job `142392734642` reading `emulator: pid=4360 exit=0 timed_out=False serial-frames=309` with `pc5.guestboot.result ok`, and both controls refusing in their own names. This head was later superseded, so its `build` twins are the next two entries — a green from one family is not coverage from both, and the record files the pairing as broken here rather than rounding up."
+        },
+        {
+      "id": 46573762269,
+      "kind": "pull_request",
+      "job": null,
+      "at": "42af2ceb3",
+      "outcome": "the `build` twin at the same head, **cancelled** — and cancelled by the campaign's own activity: `build.yml`'s `build-${{ github.ref }}` group with `cancel-in-progress: true` treats every push to the branch as a supersede, including a push that only files evidence for a previous run. Nothing is read into it in either direction."
+        },
+        {
+      "id": 46573753629,
+      "kind": "push",
+      "job": null,
+      "at": "42af2ceb3",
+      "outcome": "`build` on push at the same head, also **cancelled**, after the same mechanism. Its `File the guest evidence bundle` job had already finished, which produces the pair this record insists on stating in both halves: `docs/evidence/real-guest/42af2ceb3/` exists in the repository and verifies at 22 members with `e2_earned=True (11/11 criteria met)`, and the run that filed it ended cancelled. A cancelled run is still not a green, and a filed bundle does not become false because its job was interrupted afterwards — the bundle's own text says it re-decides nothing."
+        },
+        {
+      "id": 46574569450,
+      "kind": "pull_request",
+      "job": 142395095473,
+      "at": "7d23e3fce",
+      "outcome": "the fifth green, and the one that changes the pairing claim: **success** with all five jobs green (`142393717290` milestones, `142393717621` structure gates, `142393717754` packaging, `142393717791` PC5.Core, `142395095473` guest), guest leg reading `emulator: pid=9208 exit=0 timed_out=False serial-frames=308` with `pc5.guestboot.result ok`, `refused: pid=9032 exit=4` and `default: pid=7740 exit=4` both refusing, and 29 annotations reaching the API. The packaged `PC5.exe` digest here is `1B3E5B8CED52A7DE…` — a fourth value for the same 280576 bytes across four runs of identical `app/**` content, which finishes the argument §104 started: the binary's digest identifies an artifact of a run, and the step's own 'tied to the packaging job by 1 digest(s) filed in `app-windows-evidence.json`' is all the identity that can be claimed."
+        },
+        {
+      "id": 46574569444,
+      "kind": "pull_request",
+      "job": 142393832150,
+      "at": "7d23e3fce",
+      "outcome": "the run that makes the entry above a *pair*: `build` on the same trigger at the same commit, **success** — `build and verify` `142393832150`, `Real emulator guest integration` `142393832488` and `UEFI boot under genuine OVMF` `142393832572` all `success`, with `File the guest evidence bundle` `142394720148` and `publish release assets` `142404891654` **skipped**. Those two skips are the workflow's own design rather than an evasion: filing is restricted to push events so a PR cannot write to the branch, and asset publishing waits for a tag. So for the first time in 26 attempts, both families are green on one SHA on one trigger, and the skipped jobs are named instead of being left out of the sentence."
+        },
+        {
+      "id": 46574562653,
+      "kind": "push",
+      "job": null,
+      "at": "7d23e3fce",
+      "outcome": "`build` on push at the same head, **cancelled** — by the `workflow_dispatch` this cycle requested for the next head, through the same branch-level group. It had already filed `docs/evidence/real-guest/7d23e3fce/`, which verifies here at 22 members, `e2_earned=True (11/11 criteria met)`, `run_id` `46574562653`, `event` `push`, and it declares its own gaps in the bundle: `absent` lists `build_exit:boot-1` and `build_exit:boot-2`, and `not_claimed` opens with 'this bundle is a copy of what one run wrote; it re-decides nothing'. Recorded that way because a campaign that reports the bundle but not the cancellation, or the cancellation but not the bundle, is describing a different run than the one that happened."
+        },
+        {
+      "id": 46575105397,
+      "kind": "workflow_dispatch",
+      "job": null,
+      "at": "c2053ae25",
+      "outcome": "`windows app` at the head PR #55 stands on, requested because the head is a bot's bundle filing and that workflow's `on:push` is path-gated to `app/**` and its `tools/` producers: **success**, all five jobs. Its annotation set was deliberately not mined in this cycle — the green and the run identity are the fact being filed, and the boot claim itself is already carried by the four adjacent entries — so no new numbers of its own are quoted here."
+        },
+        {
+      "id": 46574874202,
+      "kind": "pull_request",
+      "job": null,
+      "at": "c2053ae25",
+      "outcome": "`windows app` on the pull-request trigger at the head: **`action_required`**, actor `github-actions[bot]`. That is the mechanism this cycle identified, and it is the owner's to act on: the head commit was written by the evidence workflow's own token, so the PR runs it provokes wait for a maintainer's approval — every push *this workspace* made ran immediately (`46574569450`, `46574569444`), while both heads the bot advanced sit waiting (`286a45743` and `c2053ae25`). No approval was requested, simulated or assumed here, and the head's coverage was obtained by dispatching the affected workflow instead — which is a re-run, not a substitute for the trigger."
+        },
+        {
+      "id": 46574874134,
+      "kind": "pull_request",
+      "job": null,
+      "at": "c2053ae25",
+      "outcome": "the `build` half of the same pair, also **`action_required`** with the same bot actor and the same cause, filed as its own entry because each run answers only for itself. Together with the entry above it is the reason the head cannot yet be described as green on its own triggers, and why the exact owner action is named in §106 rather than worked around."
+        },
+        {
+      "id": 46577984206,
+      "kind": "push",
+      "job": null,
+      "at": "c2053ae25",
+      "outcome": "a `build` run at the head that is **not** head coverage, filed so that nobody reads it as such: creating this cycle's preservation ref `recovery/pr55-head-c2053ae25` is a push to the repository, and `build.yml` fires on `push: branches: ['**']` with no path filter — so the ref now carries its own in-flight build at the same SHA. Two runs with one `head_sha` and two different refs is the exact confusion this record's trigger column exists to prevent, which is why `headBranch` is written into this entry rather than being inferred from the SHA."
     }
   ],
-  "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The first case the rule covers is `46570752266` at `267353907`, filed below as its own entry with `kind` set to `workflow_dispatch` so it cannot be read as a trigger that fired",
+  "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
   "question": "Can PC5.exe be launched, and can its initialization be checked, on a host that cannot show a window?",
   "mechanism": {
     "argument": "--diagnostics",
@@ -2372,9 +2442,9 @@
     }
   },
   "gates_added": [
-                        {
+        {
       "gate": "tests/test_pc5_app_structure.py::LaunchEvidenceTests",
-      "cases": 37,
+      "cases": 38,
       "host": "python3, no .NET",
       "verdict": "the metagate caught its own bookkeeping twice more after it was written: it reported `24 recorded vs 25 in the file` when a new case went unfiled, and it reported `21 vs 23` when instrument F's two gates were added, so the numbers in this file are derived from the tree by a script and never written from memory. It also caught this commit (23 recorded vs 24 in the file), which is the fourth time the file has been corrected from the tree rather than from memory. The gate also refused, correctly, to let a rung of the ceiling ladder be coined from this filing: it pins `application-builds (E1)` and demands the `ceiling_refused` field beside the verified outcome The twenty-ninth is the portable half of the runner's parser: a single-quoted PowerShell string containing an apostrophe closes early, the whole step fails to parse, and a step that never starts files nothing -- which is how run `46456886621` reported a bare exit code over a stray possessive. It scans every pwsh block of both jobs, was checked against `aacc214` (flags two lines) and against this tree (finds none), and requires app-guest-boot to parse before it provisions. The thirtieth is the rule the parse gate of run `46461278388` paid for: a command argument in PowerShell ends at a literal, so a literal followed by an operator in argument position is an unexpected token and the whole step is rejected - and when that shape sits in the step written to report parse failures, the report is a red job with no annotation in it. It checks brackets balanced, single quotes even and that operator shape over the 21 `pwsh` blocks of the workflow, masking string bodies first because a whole-file scan flagged a bash `case 8.0.4*)` pattern as an unbalanced paren, and it asserts the block count so a subset cannot certify scripts nobody read. Against `48b60d8` it finds exactly the line that broke; against this tree, nothing. The thirty-first is what the first real provisioning answer (run `46480709648`) taught: the step searched for a file named `qemu-system-x86_64.exe`, took the first one the recursion returned -- the Android SDK's emulator fork, which is on the host because the image ships the Android emulator -- accepted it on its name, and got nothing back from `--version`, which also meant the install route never ran. The gate now refuses that shape: one banner test every candidate passes through, exactly one `QEMU emulator version` pattern in the step so the job compares an answer and never writes one, no first-hit acceptance in the search, the package manager's exit code filed before any refusal, `winget` measured rather than assumed, and each rejected candidate named in the log the upload carries. The thirty-second stops the kernel step from re-typing the rule it got wrong: the identity of the downloaded file is asked of `tools/guest_image.py --identify-kernel`, the builder's own `kernel_identity`, the digest the tool reported is compared against a second `Get-FileHash` of the same path, and no offset literal appears in the step's code -- comments excepted, because the sentence describing the mistake is what keeps it described. It fails on the step as it stood at `46483729943` (offset literals, no `--identify-kernel`, two refusal writes instead of three) and passes here. The thirty-third is the correspondence between a step and the tool it reads: it pulls the two regexes the image step uses to parse the builder's record out of the YAML itself, runs the real builder and `tools/guest_image.py --print-env`, and requires both patterns to match the real output and the record's completion line to carry the nonce the step read. Run `46509046726` is the reason: the step asked for `[0-9a-f]{32}` where the builder derives sixteen hex digits -- and that invented width was the whole of it. This verdict used to report a second defect, a doubled backslash handed to .NET verbatim, inferred from an annotation whose own JSON escaping had doubled the character; the pre-fix line at `4d513ab` carries a single backslash and a working escape class, so the claim is retracted here and the assertion stays only as a rule for whoever edits the step next. It asserts the absence of an invented width, the presence of the ask-the-builder call, and that no extracted pattern carries a doubled backslash; mutating the step toward the suspected shape trips the width assertion, which proves the assertion bites and not that the shape was ever there. The thirty-fourth is the same class one step later on the same ladder: run `46512428130` settled each leg's record by matching a forward-slash pattern against the backslash path the application wrote back into its own settings file, so a correctly aimed leg was refused for the spelling of the matcher, and the case now takes the two record paths the homes step composes and requires every such pattern to answer to both separator shapes -- with the dead single-separator pattern asserted as a counter-example too, because a check that cannot fail is not a check. Both path checks were later re-blamed on the wrong thing and corrected against themselves: run 46518917219 at d726887 carried the both-separator matchers and still refused both legs, because the read-back was scraped out of settings.json as text and a path inside JSON has its separators escaped, so the value carried two of every character; the case is renamed to say what the fix is -- decode the settings file, then match either separator shape -- and it now asserts ConvertFrom-Json as the source and the raw-text scrape as absent. The thirty-fifth case was added for the diagnostic tail described below and removed in the same cycle: three runs at 0bd503e, ee8a8f1 and 36d4714 died inside step 12 before printing a single per-leg notice, against three runs before them that printed all of them, and the only difference is that block -- which is why it is gone rather than fixed, since its cause is not established and a diagnostic that silences the evidence it was written to expose is worse than no diagnostic. The non-ASCII join separator was replaced with || first and exonerated by 36d4714, so the sentence this case used to carry -- that a diagnostic must not be able to colour a run -- stands as a rule for whoever writes the next one, and the read-back decoding above is what survived.",
       "case_names": [
@@ -2392,6 +2462,7 @@
             "test_the_control_is_written_so_this_host_can_check_it_at_all",
             "test_the_control_itself_touches_nothing_it_should_not",
             "test_the_deliverable_is_identified_by_its_full_digest",
+            "test_the_guest_claim_block_is_filed_whole_because_the_annotation_channel_caps_at_ten",
             "test_the_guest_job_greps_only_for_outcomes_the_application_can_write",
             "test_the_headless_check_runs_to_completion_before_the_constructor_returns",
             "test_the_headless_path_is_taken_before_any_xaml_is_touched",
@@ -2429,7 +2500,7 @@
             "test_the_workflow_and_the_self_check_agree_on_the_marker"
       ]
     },
-    {
+        {
       "gate": "tests/test_app_evidence.py::LaunchRecordTests",
       "cases": 32,
       "host": "python3, no .NET",
@@ -2469,7 +2540,7 @@
         "test_the_window_claim_is_refused_at_the_tool_boundary"
       ]
     },
-    {
+        {
       "gate": "tests/test_app_evidence.py::BuildLogTests",
       "cases": 6,
       "host": "python3, no .NET",
@@ -2540,7 +2611,7 @@
       "host": "python3, no emulator, no .NET — the decider is run as a subprocess over fixtures",
       "verdict": "the gate that makes the CI job's verdict checkable on a host that cannot host the experiment. Each case is a way a run could *look* like a guest booted — a marker whose boot id is the building host's, a boot id already present in the provisioning log, a serial log without the built kernel's version, a stale log, a marker printed twice, one nonce reused across two boots, a shell step that started QEMU instead of the backend, an image that no longer hashes to its record, an emulator that survived its stop, an unclassified stop, a TestWorkload scored as a generic guest, and a record asserting a PlayStation — and the positive fixture is refused if any single criterion breaks. The strongest case needs no fixture at all: it compiles tools/guest_init.c, runs the payload on this host, and requires exit 1, because the boot id in the output is this machine's. Two of the twenty-two found live defects in the tool under test while being written (a cpio reader that parsed zero entries; a comparison against expected rather than printed nonces), which is the only reason a fixture suite is worth its lines"
     },
-    {
+        {
       "gate": "tests/test_guest_image.py::GuestImageTests",
       "cases": 22,
       "case_names": [
@@ -2595,6 +2666,19 @@
       ],
       "host": "python3, no .NET, no Windows runner — the workflow's text is the fixture",
       "verdict": "the job graph and the annotation channels a reviewer can actually read, plus two width/order rules that runs `46416934222` and `46459142100` were the evidence for: a consumer of `app-hashes.txt` may compare no more digits than the producer records and must name `app-windows-evidence.json` as the source of the whole digest; and no step may read a `steps.<id>.` context that no *earlier* step of the same job wrote, because an unresolved expression is not a workflow error -- its text reaches the shell, where it stops the script from parsing. Both cases were checked against the commits that carried the bugs and fail there, so neither is a caption for the current file. The sixteenth refuses an unguarded claim: the last step of this job used to print its `proved:` list from literals, and printed it green on run `46461278388`, a job that chose no binary and provisioned no emulator. Every affirmative sentence in that step must now sit one level inside the guard that reads back the stage's own output, and the case checks the indentation of each one, proved non-vacuous by un-indenting a claim and watching it fail; the parse step gained `id: parse` so the verdict can name the stage that killed the job. Run `46486413592` then found that the continuation case beside these had been reading a prefix: its job split ended at `|$`, which in multiline mode stops at the first blank line, so 4 of the workflow's 40 steps were examined and 36 were certified unseen -- and its bash marker test asked for two backslashes, which no line carries. Both are fixed, both rules now run over every step, and each walk asserts how many steps it collected, because a green that comes from a prefix is indistinguishable from a green that comes from the file. The rule extended over that coverage is pwsh's: a command argument ends at the line break even with a parenthesis open, so `Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE` across two lines is a parse error, found exactly once at `981a273` and never here."
+    }
+  ,
+    {
+      "gate": "tests/test_pc5_app_structure.py::SystemImageIntakeGateTests",
+      "cases": 4,
+      "case_names": [
+        "test_every_status_the_type_can_report_is_reached_by_a_test",
+        "test_the_refusal_is_decided_before_the_payload_is_read",
+        "test_the_settings_key_exists_and_is_validated_like_its_sibling",
+        "test_no_claim_of_mounting_copying_or_running_reaches_the_surface"
+      ],
+      "host": "python3, no .NET and no Windows runner - the C# text of the intake and of its own xUnit file is the fixture; the hosted `dotnet test` of app/src/PC5.Core on Linux and the packaging build of the same library on Windows are what compile it",
+      "verdict": "The four cases hold what the xUnit file cannot hold from the inside: every status the enum can report is reached by a test, the PS5 refusal is decided before the payload is opened (ordering is the guard, and a fixture passes either way), the settings key is validated and named in a problem message rather than declared and ignored the way `guestImageRecord` was for two campaigns, and no verb stronger than measuring - mounting, copying, installing, booting - reaches the intake surface. Added with the intake itself rather than after a run exposed a gap, which is the sequence this record keeps asking for."
     }
   ],
   "not_proven": [

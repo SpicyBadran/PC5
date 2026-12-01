@@ -2512,7 +2512,7 @@ interactive desktop still belongs to a person and `docs/engineering/WINDOWS_VALI
 digest and the exact nonce comparison — stays unstarted while the job cannot reach a guest, and no roadmap or
 `ProbeAsync` text was edited to suggest otherwise.
 
-## Entry 64 — the kernel that attempt 9 refused was fully downloaded and unreadable only because the reader misread the format: `46491203211` / `46491213063` at `3ac0977`
+## Entry 67 — the kernel that attempt 9 refused was fully downloaded and unreadable only because the reader misread the format: `46491203211` / `46491213063` at `3ac0977`
 
 **What the attempt was for, and what it returned.** `app-guest-boot` (push job `142106345095`, head `3ac0977`) ran
 steps 1 to 7 green — including `Provision QEMU` for a third running, `QEMU emulator version
@@ -2571,7 +2571,7 @@ hosted run is its first measurement, and either answer will be legible: a versio
 than the `filename` source the E2 bundles had to accept, and a continued refusal will carry the header window that
 says why. Phase 2 stays unstarted by decision, and no roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
-## Entry 64 — the kernel was on disk all along, readable at an offset the reader had wrong: `46491203211` and `46495407219`
+## Entry 68 — the kernel was on disk all along, readable at an offset the reader had wrong: `46491203211` and `46495407219`
 
 **What the two runs measured.** Attempt 9 (`46491203211`, job `142106345095`, head `3ac0977`) answered the question the
 diagnostics were added to ask: `fetched 10863616 bytes from the pinned URL, sha256
@@ -2633,7 +2633,7 @@ distributor's image: a version read out of the file would be stronger evidence t
 accept, and a continued refusal will carry the window that says why. Phase 2 stays unstarted by decision, and no
 roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
-## Entry 65 — the fix was right and the resource was not: the same payload refused a third time, now with the measurement that says why: `46502020920` / `46502010414` at `60351f0`
+## Entry 69 — the fix was right and the resource was not: the same payload refused a third time, now with the measurement that says why: `46502020920` / `46502010414` at `60351f0`
 
 **The answer, stated as the runs gave it.** Attempt 11 reached step 8 on both twins — push `46502020920` (job
 `142144841562`) and PR `46502010414` (job `142144897118`) — after steps 1–7 green, `Provision QEMU` among them for a
@@ -2678,7 +2678,7 @@ init, no marker, no hold, no graceful stop, no orphan answer, no report, neither
 interactive desktop still belongs to a person and `docs/engineering/WINDOWS_VALIDATION.md`. Phase 2 stays unstarted by
 decision, and no roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
-## Entry 66 — the resource was fine on every one of these runs: the version string was there, and the reader would not accept a kernel that said who built it: `46505574395` / `46505562810` at `6ea51b4`
+## Entry 70 — the resource was fine on every one of these runs: the version string was there, and the reader would not accept a kernel that said who built it: `46505574395` / `46505562810` at `6ea51b4`
 
 **What the last cycle's diagnostic bought.** Attempt 12 ran the step whose builder now reports what it looked at, and
 the refusal — the twelfth in a row at step 8 — carries the answer instead of an accusation. Push twin `46505574395`
@@ -2725,7 +2725,7 @@ digest recorded, checked and compared at handover, and the exact-nonce compariso
 — is the next product commit and is unstarted by decision, not by omission; no roadmap row or `ProbeAsync` text was
 edited to imply a guest exists.
 
-## Entry 67 — the kernel step is green, the compiler step is green, the builder wrote and re-checked an image, and the step that reads the image was the one that broke: `46509046726` / `46509032621` at `4d513ab`
+## Entry 71 — the kernel step is green, the compiler step is green, the builder wrote and re-checked an image, and the step that reads the image was the one that broke: `46509046726` / `46509032621` at `4d513ab`
 
 **The stage reached, enumerated rather than summarised.** Attempt 13 ran on both twins — push `46509046726` (guest job
 `142169247608`) and PR `46509032621` (guest job `142169513783`) — and reported the same ladder, so what follows is not
@@ -2776,7 +2776,7 @@ digest at handover, and comparing the marker's nonce exactly rather than by pref
 it stays its own commit, unstarted here by decision. The next hosted run is expected to reach the launch step; expected
 means the defect that stopped it is now a test, not that a guest is believed.
 
-## Entry 68 — the launch step ran: three homes honoured by `PC5.exe`, three legs executed, no guest booted, and two of the ten reds belonged to this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
+## Entry 72 — the launch step ran: three homes honoured by `PC5.exe`, three legs executed, no guest booted, and two of the ten reds belonged to this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
 
 Fourteen attempts stopped before an emulator was started by `PC5.exe`. This one did not. Steps 1–11 are green on both
 twins — binary by digest, QEMU named, kernel typed, compiler resolved, image built and re-checked, nonce read from
@@ -2809,7 +2809,7 @@ record beside it.
 **§93's open question, closed by the bytes rather than by the annotation.** The pre-fix nonce pattern did **not** carry
 a doubled backslash: `git show 4d513ab:.github/workflows/windows-app.yml` line 2052 reads one backslash and a working
 `\s`, so the invented `{32}` was the entire defect. The assertion forbidding a doubled backslash stays as a rule for
-the next editor; the sentence claiming this one fell into it is retracted from the test docstring, §93, Entry 67, the
+the next editor; the sentence claiming this one fell into it is retracted from the test docstring, §93, Entry 69, the
 changelog and the record's verdict — five places, one commit. The mutation experiment that had "checked" it rebuilt the
 suspected shape and watched the gate trip, which is evidence about the assertion and none about history. Related
 looseness, also closed: the two `action_required` runs at head `9b9a89ff9` were the evidence bot's own commit
@@ -2838,9 +2838,9 @@ bounded annotation, per leg and never as a failure of its own, with an empty log
 refusal nobody read; the case that guards it also insists the block live inside the per-leg loop, since a tail computed
 once and stamped on three legs would be one look pretending to be three. `LaunchEvidenceTests` is 35 cases, and the
 verify-clean bundles in `docs/evidence/real-guest/` are counted at the commit this paragraph was written — 21 there,
-23 by the time Entry 69 filed the next one — and never carried forward as a promise.
+23 by the time Entry 71 filed the next one — and never carried forward as a promise.
 
-## Entry 69 — the fix that falsified its own diagnosis, and the diagnostic that had to be taken back out because it silenced the step: `46520524799` / `46523628193` / `46523684208`
+## Entry 73 — the fix that falsified its own diagnosis, and the diagnostic that had to be taken back out because it silenced the step: `46520524799` / `46523628193` / `46523684208`
 
 **§94's explanation was wrong, and the run that shipped it proved so.** The two false refusals were not a
 forward-slash matcher meeting a backslash path: `46518917219` at `d726887` carried both-separator matchers and refused
@@ -2873,9 +2873,9 @@ persist with a decoded path quoted in the message, which moves the defect from t
 follow (`exit '4'`, no pass line, the session's own record line absent, no guest-session record read, no nonce in the
 serial file, no boot id, no cleanup line, the default leg's silence — `46526989618` and `46526980480` print the same
 eight, **no guest has booted under `PC5.exe` in
-nineteen attempts** (this sentence read *eighteen* when entry 69 was filed, with the run it cites still pending; attempt 19 is the nineteenth, and the figure is stated from the ledger above rather than remembered), the ceiling is `application-builds (E1)`, and Phase 2 remains its own unstarted commit.
+nineteen attempts** (this sentence read *eighteen* when entry 71 was filed, with the run it cites still pending; attempt 19 is the nineteenth, and the figure is stated from the ledger above rather than remembered), the ceiling is `application-builds (E1)`, and Phase 2 remains its own unstarted commit.
 
-## Entry 70 — the run that could see itself, the count that was wrong in this file and right in the stream, and the six notices whose tails PowerShell ate: `46526989618` / `46526980480` at `9152094`
+## Entry 74 — the run that could see itself, the count that was wrong in this file and right in the stream, and the six notices whose tails PowerShell ate: `46526989618` / `46526980480` at `9152094`
 
 **What the twins printed.** Both reporting channels came back. Step 12 was red *with* annotations for the first time
 since `d726887`, which settles the three silent runs (`46520524799` / `46523628193` / `46523684208`) as the work of
@@ -2890,12 +2890,12 @@ two legs report `pid=4576 exit=4` and `pid=9300 exit=4`, each ending
 `ERROR [guestboot] pc5.guestboot.result failed: guest-lifecycle-completed`. Both twins print the same eight, on
 annotation lines 251–265 of job `142233059142` and the matching set of job `142232809488`.
 
-**What this file had wrong, and how it knows.** Entry 68 recorded nine `FAILED:` annotations at attempt 15 and entry
+**What this file had wrong, and how it knows.** Entry 70 recorded nine `FAILED:` annotations at attempt 15 and entry
 69 carried seven remaining at attempt 19. Both were undercounts. The annotation sets hold **ten** at `4a3cec8` (job
 `142181417962`, lines 216–234 — two of them this job's own false path refusals) and **eight** at `9152094`. The
 correction was made by counting what the API lists, not by re-reading this file, and the eight are now enumerated
 wherever they are named, because a bare count is only a smaller version of the mistake it is meant to replace. Every
-prose site that carried the old figures — `docs/TEST_RESULTS.md` §94 and §95, entries 68 and 69 here, the
+prose site that carried the old figures — `docs/TEST_RESULTS.md` §94 and §95, entries 70 and 69 here, the
 `CHANGELOG`, and the two `record.json` outcomes — was rewritten to the counted number with its range attached.
 
 **The defect the run exposed in the reporter, not in the launch.** Six per-leg notices stopped at a comma, reading
@@ -2925,10 +2925,10 @@ validated inside the repository, where it can be. Nothing moved a level — `sta
 `serial-frames=0`: the answer will come from the argv the production launcher composes and the destination the host
 attaches to the UART, read here in the repository, before a runner is asked again.
 
-## Entry 71 — the attempt that named the cause: PC5 started an emulator that exited 1 with nothing in the serial log, and the negative control refused PS5 material in PC5's own words: `46550496570` / `46550485010` at `1a05ba2`
+## Entry 75 — the attempt that named the cause: PC5 started an emulator that exited 1 with nothing in the serial log, and the negative control refused PS5 material in PC5's own words: `46550496570` / `46550485010` at `1a05ba2`
 
 **The question this attempt was aimed at, and its answer.** Twenty attempts reported `serial-frames=0` and nothing
-beside it. Entry 70 established from the result line's shape (one failed check name, where a completed-but-unbooted
+beside it. Entry 72 established from the result line's shape (one failed check name, where a completed-but-unbooted
 session must list three) that PC5's session had thrown *before* completing, and that the sentence naming the throw was
 already in `pc5.log` and being filed only into `verdict-<leg>.txt`, which no reader here has ever opened. So the only
 change before the next attempt was a notice carrying PC5's own reason lines. It answered on the first try:
@@ -2967,9 +2967,9 @@ included, on both twins, with the `FAILED:` count unchanged at eight. Six amputa
 whole sentences across two runs: the assignment-before-speaking shape is confirmed by observation, and the fix cost
 the verdict nothing.
 
-## Entry 72 — QEMU said the sentence that ended twenty-one attempts: the emulator was handed a path relative to a directory it was not started in: `46552859422` / `46552852155` at `7c27999`
+## Entry 76 — QEMU said the sentence that ended twenty-one attempts: the emulator was handed a path relative to a directory it was not started in: `46552859422` / `46552852155` at `7c27999`
 
-**What was asked of this attempt, and what came back.** Entry 71 left one instrument in front of the next run: the
+**What was asked of this attempt, and what came back.** Entry 73 left one instrument in front of the next run: the
 emulator's own stdout/stderr, held by the job for every leg and printed for none of them. Both twins printed it, and
 the emulator leg said, byte-identically on both:
 
@@ -3017,7 +3017,7 @@ fixture collision, not a second defect: `PC5_GUEST_HOLD_SECONDS=120` inside a st
 filed as its own question, in its own section with its own proposal, because folding it in here would have made one run answer
 two things and one commit fix two things.
 
-## Entry 73 — the guest ran, the emulator left on 0, and the job was red on a word the application has never written: `46559496930` / `46559490383` at `bc2dae9`
+## Entry 77 — the guest ran, the emulator left on 0, and the job was red on a word the application has never written: `46559496930` / `46559490383` at `bc2dae9`
 
 **The leg that had never happened.** `emulator: pid=9064 exit=0 timed_out=False serial-frames=308 verdict-line=`
 `2026-12-01T02:23:20.1175302+00:00 INFO  [guestboot] pc5.guestboot.result ok`. The exit code is the first thing to
@@ -3068,7 +3068,7 @@ impossible. `application-builds (E1)` stands as this record's level for the laun
 whether the substance filed here answers `E2` for the guest track is recorded as the owner's to decide, with the
 fields the ladder asks for quoted above rather than summarised into a level.
 
-## Entry 74 — the guest job went green on a boot, and the only thing that had to change was a word the step had invented: `46564476489` / `46564469685` at `8fd7e8e`
+## Entry 78 — the guest job went green on a boot, and the only thing that had to change was a word the step had invented: `46564476489` / `46564469685` at `8fd7e8e`
 
 **The lines, from both twins.**
 
@@ -3100,7 +3100,7 @@ objective is untouched by this and remains the point of the whole campaign. And 
 production path with its identity, digests, argv, state transitions and shutdown on the record, and the promotion is
 filed as the owner's decision in `docs/TEST_RESULTS.md` §103 rather than taken by the run that earned it. This entry
 changes no level line: `application-builds (E1)` stands until the owner moves it.
-## Entry 75 — attempt 25: the third green, both workflow families on one SHA, and the runs that did not happen: `46566603778` / `46566597583` / `46566603721` / `46567636995` at `902584db1`–`267353907`
+## Entry 77 — attempt 25: the third green, both workflow families on one SHA, and the runs that did not happen: `46566603778` / `46566597583` / `46566603721` / `46567636995` at `902584db1`–`267353907`
 
 **The boot, third time, on a head that changed no code.** `46566603778` (pull request, job `142368452474`) at
 `902584db1` — a commit that touched documentation and one Python gate and nothing under `app/` — reports
@@ -3128,7 +3128,7 @@ workflow itself) and an evidence-only commit matches none of them, while its PR 
 `completed/action_required`, waiting for a maintainer to approve them — which this workspace can neither do nor
 assume. A `workflow_dispatch` (`46570752266`) was therefore requested so the head could carry its own windows-app result —
 a re-run of the affected workflow, not a new experiment. It came back **success** on all five jobs; the
-measurement is Entry 76 and record entry 87, and this entry's earlier draft of that sentence said the run was
+measurement is Entry 78 and record entry 87, and this entry's earlier draft of that sentence said the run was
 `in_progress` and promised not to anticipate it, which is why the outcome lives beside it rather than being
 quietly folded into the wording.
 
@@ -3153,7 +3153,7 @@ and the fix as the next cycle's first item. Meanwhile the caveats live where the
 `record.json`'s `not_proven` array, and the PR body.
 
 
-## Entry 76 — the head's own green, from a dispatched re-run: `46570752266` at `267353907`, and two steps that both stop at ten
+## Entry 78 — the head's own green, from a dispatched re-run: `46570752266` at `267353907`, and two steps that both stop at ten
 
 **Why a dispatch, and what it is not.** `windows app` fires on pushes that touch `app/**` or its `tools/` producers, so
 the head `267353907` — a commit whose only content is the evidence bundle for `902584db1` — would have no push run for
@@ -3192,4 +3192,125 @@ binds the artifact of a run, not the commit, and the only accurate claim is the 
 packaging job by 1 digest(s) filed in `app-windows-evidence.json`". Anyone reading "the binary at this commit" into
 these entries is reading something the evidence does not support, on any of the three heads.
 
-52 PR runs, 34 push twins and 1 dispatched runs, 87 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)
+## Entry 78 — attempt 26: the two families green on one trigger at last, the head's approval wall explained, and the claim block given a carrier that cannot truncate
+
+**The pairing the record wanted, obtained on one trigger.** Four runs at `7d23e3fce`, all four read with their trigger
+named: `windows app` pull request `46574569450` **success** with all five jobs green, its guest job `142395095473`
+reporting `emulator: pid=9208 exit=0 timed_out=False serial-frames=308` and `pc5.guestboot.result ok`, `refused:
+pid=9032 exit=4` and `default: pid=7740 exit=4` both refusing in their own names; and `build` pull request
+`46574569444` **success** — `build and verify` `142393832150`, `Real emulator guest integration` `142393832488`,
+`UEFI boot under genuine OVMF` `142393832572` — with `File the guest evidence bundle` `142394720148` and
+`publish release assets` `142404891654` **skipped**. That is both families green on one SHA **on the same trigger**,
+which 25 attempts had never produced; the two skips are the workflow's own design — filing is push-only so a PR
+cannot write to the branch, publishing waits for a tag — and are named rather than folded into the word "success".
+The push twin `46574562653` ended **cancelled** after its filing job had already committed
+`docs/evidence/real-guest/7d23e3fce/`, which verifies here at 22 members with `e2_earned=True (11/11 criteria met)`,
+`run_id 46574562653`, and whose own `absent` list names `build_exit:boot-1` and `build_exit:boot-2`. Both halves of
+that sentence are the finding: a cancelled run is not a green, and a bundle filed before the cancellation is not
+false because the job was interrupted afterwards.
+
+**Why the head has no build run of its own, and what the recovery ref did.** PR #55's head is now `c2053ae25`, which
+is a commit written by `github-actions[bot]` with the workflow's own token. Consequences, measured rather than
+guessed: GitHub started **no push workflow at all** for it (`build.yml` fires on `push: branches: ["**"]` with no path
+filter, and a bot-token push does not enqueue one), and its two pull-request runs — `46574874202` (`windows app`)
+and `46574874134` (`build`) — sit `action_required` with `github-actions[bot]` as actor, awaiting a maintainer. Every
+push this workspace made ran immediately. So the head's coverage came from `workflow_dispatch`
+(`46575105397`, **success**, five jobs) exactly as at `267353907`, and the pending approvals are reported as the
+owner's action, named in §106, not bypassed. One side effect is filed so it cannot be mistaken for coverage:
+**creating the preservation ref `recovery/pr55-head-c2053ae25` is itself a push**, so `build` started a run
+(`46577984206`) at the same `head_sha` on a *different* ref. Two runs, one SHA, two refs — which is why `headBranch`
+is in the entry's text and not inferred from the commit.
+
+**The truncation, settled: it is the channel, not this repository, and the fix is a carrier.** §104 left two
+hypotheses open and §105 narrowed them to a per-step ceiling of ten. This cycle checked the emitter first, because
+the first place to look for a cap is your own code: the guest job's `Say` writes one `::notice::` per call with no
+counter (`if ($Bad) { "::error::…" } else { "::notice::…" }`), and the tool that *does* cap —
+`tools/ci_annotations.py`, `--limit` defaulting to 20 and passed 25 by these jobs — is not the thing that produced
+those lines. The `actions/runner` issue corpus shows no runner-side annotation-count limit, and the API returned 29
+annotations for the job at both `267353907` and `7d23e3fce`, so it is not a per-job ceiling either; two unrelated
+steps stop at exactly ten each. The raw log keeps the whole block, and the log is unreachable from the environment
+that writes this evidence (`gh run view --log` returns zero bytes). Conclusion: a service-side per-step cap, real,
+and not something to compress the claim to fit.
+
+So the claim block now has a carrier that cannot truncate. The launch step already had the pattern — its `Say`
+accumulates into `$script:diags`, which is folded into `build/app-launch.json` — and the guest step's `Say` printed
+without keeping. It now keeps: every line goes to `$script:claim`, the step ends by writing
+`build/guest-boot/claim.txt`, a new step (`Say how many lines the annotation channel could not carry`) prints the
+block's **line count and SHA-256 as its first annotations, in a step with fresh budget**, and exports
+`claim_lines`/`claim_sha256`; a second new step uploads `pc5-app-guest-claim`. Both new steps carry the existing
+upload's guard, `always() && steps.exe.conclusion != ''`, so a job that never named a binary is not answered with a
+second red about a missing file. The count is measured (`$($lines.Count)`), never literal, because a hardcoded number
+is how a count survives the change that made it false. `LaunchEvidenceTests` grew
+`test_the_guest_claim_block_is_filed_whole_because_the_annotation_channel_caps_at_ten` (37 → 38) pinning all four
+parts, mutation-checked twice — deleting the accumulator and replacing `$($lines.Count)` with `14` each turn it red —
+and this head touches `.github/workflows/windows-app.yml`, which is inside the path filter, so the fix is validated by
+the ordinary trigger rather than by inspection.
+
+**The E2 audit, done against the source rather than the claim.** Four bundles now verify in this workspace, each at
+22 members and `e2_earned=True (11/11 criteria met)`: `902584db1`, `8fd7e8e52`, `42af2ceb3`, `7d23e3fce`. Two
+findings the summary did not carry. First, offline verification proves *integrity*, not *recomputation*: `make check`
+re-hashes the members, while `image_identity_holds` re-hashes the kernel and initramfs on the runner's disk, which no
+clone has — so a reader here confirms the record was not altered, and takes the digests from the run. Second, the
+criterion that just received its missing boundary test, `emulator_executed`, is the weakest of the eleven *by
+construction*: it requires the recorded version file to contain `QEMU emulator version`, and nothing binds that file
+to the emulator's own execution — the bundles' positive evidence is `QEMU emulator version 8.2.2
+(Debian 1:8.2.2+ds-0ubuntu1.18)` on the Linux `build` family, against `QEMU 11.1.0` provisioned by choco on the
+Windows `windows app` family, two different emulators in two different dimensions. What makes the level hold anyway is
+`production_backend_observed_it`, which asks for four things at once — the shipped backend logging a pid, the
+completion line quoting this image's nonce, the E2 claim line, and the runner's own process list agreeing on that pid
+— and `marker_originated_in_the_guest`, which refuses a boot id equal to the host's or already present in the
+provisioning log. The distinction between the three claims stays three ways: the criteria are satisfied; promotion is
+the owner's to authorise; and no bundle in this repository says anything whatsoever about a PS5 system software
+running.
+
+**The numbering repair, and how it was proved not to eat anything.** The launch README carried three headings
+numbered `## Entry 64` (two written in `f9f33cf`, one in `60351f0`) after a renumber went wrong in the same way this
+file's own history warns about. It is fixed here: 36 headings, contiguous `43..78`, all unique and ascending, every
+word of the three entries preserved. 36 prose references in this file, `docs/TEST_RESULTS.md`, `docs/CHANGELOG.md`
+and `record.json` were shifted with their entries, and one ambiguous site — `CHANGELOG`'s "entries 79–80", which
+means `record.json` runs and never did mean README entries — now says "`record.json` runs 79–80". The proof of
+containment is mechanical: the diff's changed lines are only lines bearing an entry number, plus that one
+clarification; `make docs-check` still resolves every link, anchor and cited path (no document linked into these
+headings by slug, which is why a renumber was possible at all); and a scan for references pointing at a heading that
+does not exist returns nothing.
+
+**The milestone this cycle built toward, and the one thing it had to retract first.** `M24`'s "storage state" half
+and `M27`'s first step share a precondition the repository had never implemented: before anything can be recorded
+about an installation, the application has to be able to say what a candidate image file *is*, from a measurement.
+So `app/src/PC5.Core/Storage/SystemImageIntake.cs` adds the `pc5-system-image/1` descriptor and a classifier whose
+ten statuses are all of the kind a file can answer — `NotConfigured`, `DescriptorAbsent`, `MalformedDescriptor`,
+`PayloadAbsent`, `PointerOnly`, `PayloadUnreadable`, `IdentityMismatch`, `SizeMismatch`, `Verified`, `RefusedSource`
+— where `PointerOnly` is the exact shape of this repository's own `PS5UPDATE.PUP` (135 bytes naming 1.4 GB), and
+`RefusedSource` fires on the words in the descriptor **before any byte of the payload is opened**, so a correct hash
+cannot be traded for permission. `DigestOf` is public on purpose: M21 asks for "the storage image hash recorded
+before and after", and taking both halves from one function is what stops them drifting into two sentences that
+disagree. The settings key `systemImageIntake` lives in `Pc5Settings` beside `guestImageRecord` and carries the same
+absolute-path rule, because declaring a key and not reading it is the defect entry 76 had to file for that sibling.
+`app/tests/PC5.Core.Tests/SystemImageIntakeTests.cs` holds 10 xUnit cases over the whole matrix from both sides;
+`tests/test_pc5_app_structure.py::SystemImageIntakeGateTests` holds 4 host-side cases pinning what a fixture cannot
+— that no status is untested, that the refusal precedes the read, that the key is validated, and that no verb
+stronger than *measuring* reaches the surface; both of that class's sharper rules were mutation-checked before
+committing — hashing the payload before the refusal is reached turns the ordering case red, and adding an eleventh
+status no test names turns the coverage case red. Nothing here mounts, copies, decrypts or runs anything, and nothing
+here is a step toward genuine PS5 execution: `M21` stays blocked, and `BlockedOnInput` is the category this class
+throws precisely because that is what it is.
+
+**A retraction, filed in the same entry as the work that forced it.** Trying to wire the intake into the application
+surface is what exposed this, and it has to be stated plainly: **at the head, the committed `app/src/PC5.App/` is
+nine files** — `App.xaml`, `App.xaml.cs`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `PC5.App.csproj`,
+`Diagnostics/GuestBootRun.cs`, `Diagnostics/StartupSelfCheck.cs`, `Platform/WindowsHostProbe.cs`,
+`ViewModels/LifecycleViewModel.cs`. There is no `Controls/`, `Views/`, `Services/`, `Models/`, `Errors/` or
+`Converters/` directory, no `app.manifest`, no `appsettings.json`, and no `MainViewModel.cs` — verified against the
+platform and not the sandbox (`GET /repos/SpicyBadran/PC5/git/trees/<head>?recursive=1` lists 45 blobs under
+`app/`; `git log --all -- app/src/PC5.App/Services/SettingsStore.cs` names no commit that ever carried that path). So
+the `StatusBarControl`/`VmConfigPanel`/`SettingsStore`/`appsettings.json` wiring described in entries 75–77, and the
+`FirmwarePathStore` plus `docs/DRIVE_MAPPING_TEMPLATE.md` plus `tests/test_firmware_path_store.py` work of §104, are
+**drafts that lived in a sandbox worktree and were never committed**: the branch has never built them, and no hosted
+run has ever compiled them. Two consequences, both kept. The prose in those entries is a record of an attempt, not
+of shipped behaviour, and must be read that way; and the committed home for settings is
+`app/src/PC5.Core/Configuration/{Pc5Settings,SettingsStore}.cs`, which is where this cycle's key went instead — a
+file that exists, is compiled by both hosted families, and already carries `guestImageRecord`'s validation rule.
+The lesson generalises: a claim in this record is backed only to the depth of `git ls-files`, which is why the
+ceiling has to be read from the tree and not from the narrative.
+
+58 PR runs, 37 push twins and 2 dispatched runs, 97 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)

@@ -7557,7 +7557,7 @@ twins (`142233059142` lines 251–265, `142232809488`), and the two twins agreei
 than a story. The eight: `exit '4'`; no pass line; the session's own record line absent; no guest-session record read;
 the nonce absent from the serial file; no boot id; no cleanup line; and the default leg's silence. The cause is the
 one this file has now named three times — a number remembered from notes instead of recomputed from the record — and
-the fix is the same: every count in §94, §95 and entry 68 was rewritten to the counted figure, and the figure carries
+the fix is the same: every count in §94, §95 and entry 70 was rewritten to the counted figure, and the figure carries
 its job id and line range so the next reader does not have to trust it.
 
 **Attempt 19 is the first run that could see itself, and what it saw confirms the decode fix.** Steps 1–11 and 13–14
@@ -7745,7 +7745,7 @@ reason is read, a change to the command line or to the image can be called a fix
 
 Local files this section: `make check` → `Ran 1643 tests` / `OK (skipped=141)`, `DOCS OK`, `CITATIONS OK`,
 `PRESENTATION OK`, `BRAND OK`. `record.json` carries the four runs of this cycle (`cbf3bb0` × 2, `1a05ba2` × 2) as
-entries 73–76, and entry 71 beside them in the evidence README; its closing count line is the gate's regenerated
+entries 75–78, and entry 73 beside them in the evidence README; its closing count line is the gate's regenerated
 figure, not a remembered one.
 
 ## 99. QEMU's own sentence named the defect, and it was never in the serial stream: a path the emulator had to resolve for itself, resolved from the wrong directory
@@ -7895,7 +7895,7 @@ checked at both heads rather than argued: `9152094` has **12** continuation-shap
 break, so the twelve are whole whenever they fire, and the eight were halves. §96's sentence says the twelve
 "arrived whole", which is a statement about the shape of those sites and not a claim that twelve of them printed in
 those two runs — the runs' annotation channel is where a firing could be seen, and this record does not enumerate the
-`$failures` messages of either head beyond the eight `FAILED:` lines entry 69 counts. The distinction is written down
+`$failures` messages of either head beyond the eight `FAILED:` lines entry 71 counts. The distinction is written down
 here so the sentence is not read as a measurement it was never meant to be.
 
 **Why nothing went red.** No gate counts those lines. `WiringTests`' own gate for this exemption is behavioural — it
@@ -7905,7 +7905,7 @@ record-keeping failure. `docs_check` resolves links, anchors, commands and cited
 wrong number in a paragraph is invisible to `make check`, and the only defence is the practice this campaign keeps
 arriving at: run the command in the same turn as the sentence, and say which channel the number came from.
 
-**What changed in the repository.** Nothing but prose. §96 and evidence entry 70 stay as filed, because they are
+**What changed in the repository.** Nothing but prose. §96 and evidence entry 72 stay as filed, because they are
 records of what was believed and read at their heads; the correction lives here, and `docs/CHANGELOG.md` gains a
 bullet under **Fixed** that carries the measured counts forward. `Ran 1646 tests` / `OK (skipped=141)` for the tree of
 §100 is unchanged by this section, since a section adds no case; the tree that files this one reports its own total
@@ -7964,7 +7964,7 @@ on the token above; that a PS5 guest ran — no leg has ever done one, and the `
 impossible; and that the ceiling moved. `docs/PRODUCT_VISION.md` §5 makes `E2` "a generic guest boots", which is the
 substance this run carries, and this record's own level line still reads `application-builds (E1)` because the filed
 verdict is a red. Whether the substance or the verdict governs the promotion is the owner's call, so it is recorded
-here as a question with its evidence attached — runs 79 and 80, §102, evidence entry 73 — rather than taken.
+here as a question with its evidence attached — runs 79 and 80, §102, evidence entry 75 — rather than taken.
 
 **Numbers, measured in the tree that files them:** `make check` → `Ran 1647 tests` / `OK (skipped=141)` — one case
 above §100's 1646, which is the vocabulary gate and nothing else — `DOCS OK: 103 Markdown files, 48 make targets`,
@@ -8095,7 +8095,7 @@ the record files the `build` family beside the `windows app` family — while le
 `ceiling_refused` field and the ban on coining a rung untouched. The strictness moved, not loosened: a green entry
 that quotes `pc5.guestboot.*` must still carry `exit=0` and the job id it came from, which is the §103 rule. An E2
 decision on the guest track is a change to the ladder state in `PRODUCT_VISION.md` and its roadmap row, and it is the
-owner's; the substance for it is here, in entry 75, and in the PR body, and no level is moved by this section.
+owner's; the substance for it is here, in entry 77, and in the PR body, and no level is moved by this section.
 
 **What the readable channel cannot show, and why nothing was rebuilt on top of it.** The guest job's own claim block
 is emitted as fourteen `::notice::` lines, and in **every** run examined — the reds at `bc2dae92c`, the green at
@@ -8155,7 +8155,7 @@ two line-ranges as its justification.
 280576 bytes, tied to the packaging job by 1 digest(s) filed in app-windows-evidence.json` — a third digest for the
 same byte count across three heads whose `app/**` content is identical. If any reader is tempted to write "this
 commit's binary", these three values are the refutation; the step's own phrasing is the ceiling, and it is quoted
-rather than paraphrased in both this section and entry 76.
+rather than paraphrased in both this section and entry 78.
 
 **Numbers, measured in this tree:** `record.json` at 87 entries (52 PR, 34 push, 1 dispatched — the third tally added
 so a dispatch cannot inflate a trigger's count, with the README's closing line and its gate regenerated in the same
@@ -8168,3 +8168,145 @@ twice would make the derived tallies describe more heads than were seen, so uniq
 `OK (skipped=141)`, `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) across 11
 documents`, `PRESENTATION OK`, `BRAND OK` — one case above §104's tree, which is exactly this addition and nothing
 else. No ceiling moved: `level` is still `application-builds (E1)`.
+
+## 106. Attempt 26: the CI matrix read run by run, the annotation channel given a lossless carrier, the eleven criteria audited against their source, and the ceiling decision set out both ways
+
+**The matrix, at the head PR #55 stands on (`c2053ae25`).** Every run attached to that SHA, with its trigger and its
+conclusion as the platform reports it, and nothing inferred from a run at an earlier head:
+
+| workflow | trigger | run | conclusion | what it can be used for |
+| --- | --- | --- | --- | --- |
+| `windows app` | `workflow_dispatch` | `46575105397` | **success** | the head's windows-app coverage; five jobs, guest leg green |
+| `windows app` | `pull_request` | `46574874202` | `action_required` | nothing — awaits a maintainer, actor `github-actions[bot]` |
+| `build` | `pull_request` | `46574874134` | `action_required` | nothing — same cause |
+| `build` | `push` | — | no run at all | a bot-token push does not enqueue one; `build.yml` has no path filter to blame |
+| `build` | `push` on `recovery/pr55-head-c2053ae25` | `46577984206` | in flight when this section was written | **not** head coverage: same `head_sha`, different ref |
+
+The nearest complete pairing is one commit back, and it is the strongest in the campaign's history: at `7d23e3fce`,
+`windows app` pull request `46574569450` and `build` pull request `46574569444` are **both success on the same
+trigger** — five jobs green on one side (`142393717290`, `142393717621`, `142393717754`, `142393717791`, guest
+`142395095473`) and three green plus two designed skips on the other (`142393832150`, `142393832488`, `142393832572`;
+`142394720148` filing and `142404891654` publishing, both push/tag-only by the workflow's own rules). The guest leg
+there reads `emulator: pid=9208 exit=0 timed_out=False serial-frames=308` with `pc5.guestboot.result ok`, and the two
+controls `refused: pid=9032 exit=4` / `default: pid=7740 exit=4` refuse in their own names.
+
+**Which runs branch protection requires, and why approval is needed.** This workspace cannot read it: `GET
+repos/SpicyBadran/PC5/branches/main/protection` returns `403 Resource not accessible by integration`, so the list of
+required contexts is not observable from here and is not asserted below — the four app contexts that appear on the PR
+(`build`, `Real emulator guest integration`, `UEFI boot under genuine OVMF`, `PC5.exe starts, holds and stops a real
+guest`, plus the Windows packaging/gates jobs) are what the two workflows define, not what protection demands. The
+approval wall has a single cause in the data: **the head commit's author is `github-actions[bot]` using a workflow
+token**, which (a) does not enqueue push-triggered workflows and (b) leaves the pull-request runs it provokes at
+`action_required`. Both are visible in this session's own pairs — every push made from this workspace ran at once
+(`46574569450`/`46574569444` at `7d23e3fce`, `46573762272` at `42af2ceb3`), every bot-advanced head waited
+(`286a45743`, `c2053ae25`). **The owner action, exactly:** approve `46574874202` and `46574874134` from the PR's
+Checks tab (or re-run them once the branch is quiet), which is one click per run and the only way to get a
+maintainer-independent PR-triggered pair at the head; nothing here can or should do it, and no concurrency setting was
+touched to route around it.
+
+**The annotation ceiling, resolved, and the lossless alternative implemented.** §104 and §105 left two candidate
+causes. They are now distinguishable, and neither points at this repository's code: the guest job's `Say` prints one
+`::notice::` per call with no counter or slice; `tools/ci_annotations.py`, the only component here that caps
+(`--limit`, default 20, passed 25 by these jobs), does not emit those lines; the API returned **29** annotations for
+the job at `267353907` and again at `7d23e3fce`, so there is no per-job ceiling; and within each of those runs two
+unrelated steps stop at exactly ten (the claim block, L92–L101, and the per-leg reads, L306–L324). The remaining text
+lives in the raw job log, which this environment cannot reach (`gh run view --log` yields zero bytes and
+`gh run download` fails), and the `actions/runner` corpus carries no annotation-count limit that would put the cap
+client-side. So: a service-side, per-step ceiling of ten, real, and not a reason to shorten a claim to fit it — the
+claim block is what the campaign would have to read in full, and a channel that shows six of thirteen items must stop
+being the only carrier. The change made here is the smallest one that removes the failure mode, copied from a pattern
+this workflow already proves works: the launch step's `Say` accumulates into `$script:diags` and its record carries
+the accumulation, so the guest step's `Say` now accumulates into `$script:claim`, ends by writing the whole block to
+`build/guest-boot/claim.txt`, and hands it to a new upload artifact `pc5-app-guest-claim`. Between them a new step
+prints, as the first annotations of a step with fresh budget, `claim block filed whole: N lines, B bytes, sha256
+…` and `the annotations printed by that step are its first ten lines: the count above is the difference` — turning an
+invisible loss into a number a reader can check — and exports `claim_lines`/`claim_sha256`. Both new steps use the
+existing upload's guard `always() && steps.exe.conclusion != ''`, and the file-write step refuses with `::error::`
+if a run said the block and filed nothing. `LaunchEvidenceTests` now pins all of it
+(`test_the_guest_claim_block_is_filed_whole_because_the_annotation_channel_caps_at_ten`, 37 → 38 cases), including
+that the count is measured rather than written: removing the accumulator or hardcoding `14` each turn it red. No
+annotation text is claimed to be complete anywhere in the evidence — the annotation says it is the first ten, and the
+artifact holds the rest.
+
+**The eleven criteria, audited rather than accepted.** Each was read in `tools/real_guest_evidence.py`, matched to its
+refusal-path test in `tests/test_real_guest_evidence.py` (27 cases), and checked against four bundles that verify in
+this tree (`902584db1`, `8fd7e8e52`, `42af2ceb3`, `7d23e3fce`, each 22 members, `e2_earned=True`, `unmet: []`). Two
+asymmetries are recorded because a summary that only counts greens would miss them. (1) Offline `make check`
+re-hashes bundle *members*; `image_identity_holds` re-hashes the kernel and initramfs *on the runner*, so what a
+reviewer can prove here is that nothing was altered after filing, and the digests of the actual binaries are the
+run's word — the tool even says so, `source: build/guest/e2-record.json, read and copied, never rewritten`. (2) The
+newest boundary test, on `emulator_executed`, is worth having and does not make that criterion strong: it checks that
+the recorded version file contains `QEMU emulator version`, and nothing ties that file to the process that booted the
+guest; the bundles carry `QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)` from the Linux `build` family
+while the Windows `windows app` family names QEMU 11.1.0 from choco — two emulators, two dimensions, both honest. The
+load is carried by `production_backend_observed_it` (backend-logged pid + completion line quoting this image's nonce +
+E2 claim line + the runner's process list agreeing) and by `marker_originated_in_the_guest` (a boot id that equals the
+host's, or already appears in the provisioning log, is refused). Verified in the same pass: the duplicate-run guard
+(`test_no_run_is_filed_twice`, which turns red when one entry is filed twice — `88 != 87`), the three-way kind tally
+that makes a dispatch uncountable as a trigger, the widened verdict rule that admits `cancelled`/`skipped`/
+`action_required` while holding a green to `exit=0` and a job id, and that no existing refusal boundary was weakened —
+`GuestSession`'s `kernel.kind` refusal and the `Pc5TestBackend` refusal are untouched and both still fire on the
+hosted legs.
+
+**The ceiling, presented as the two decisions the owner can actually make.**
+
+*Alternative A — promote the guest track to `E2`.* Its case: `PRODUCT_VISION.md` §5 defines `E2` as *a generic guest
+boots*; the repository's own grantor computes 11/11 for four filed, digest-verified bundles across two workflow
+families; the launch job has booted a guest five times with per-run nonces, a fixed input digest and both controls
+refusing; every criterion is refused at its boundary by a named test. What A asserts, precisely: that a generic guest
+boots under PC5's production backend on a hosted runner. What A does **not** assert, and must never be paraphrased
+into: any PS5-related execution (that is `E3` and above), that a boot reproduces off a runner, or that the packaged
+binary is identified by commit. Mechanically, A changes the ladder state in `docs/PRODUCT_VISION.md` §5 and the
+matching roadmap row, is checked by `make presentation-check` and `make docs-check`, and does **not** touch
+`record.json`'s `level` — which describes the launch dimension and stays `application-builds (E1)` under
+`test_the_record_claims_no_hosted_measurement`.
+*Alternative B — retain `E1` for both dimensions and record what would justify promotion.* Its case: the ceiling in
+this repository has always been the string a shipped UI is able to print, and the launch dimension still has no
+verified window, no user-visible lifecycle and no reproducible local run — so a single `E2` line would describe the
+guest machinery rather than the product. B is not a refusal of the evidence: it is a decision that the ladder's rung is
+earned by the application, and the promotion record would then say what `E2` would need on the app side — a boot
+observed through the windowed path a person confirms (the manual-launch evidence, `docs/evidence/2026-11-26-manual-launch/`),
+the claim reachable from a developer machine, and at least one run where the artifact's identity is bound to the
+commit rather than to the packaging job. Both A and B leave the objective untouched, and both are defensible; the
+choice is the owner's and this cycle made neither.
+
+**Evidence storage, investigated rather than assumed.** The four options were measured against the tree. Keeping it as
+is costs review: 724 of 831 files and +87848 of +123057 added lines are `docs/evidence/real-guest/**` (33 bundle directories, ~6.4 MB), of which 494 files are raw per-boot logs (+61708 lines); the reviewable core is 107 files / ~35k lines. A
+dedicated evidence PR is cheap and keeps GitHub's own storage, but splits a bundle from the commit it certifies —
+`bundle.json` carries `commit`, `run_id`, `event` and per-member digests precisely so a reader can tie the two, and
+separating them means `make check` stops re-hashing evidence that describes the very commit it is running on.
+Artifacts alone are worse: the workflow itself already says the blob host is unreachable from where evidence is
+written, so an artifact is unreadable exactly where the record is maintained. The least disruptive option is therefore
+the one already in place, with one addition — keep the in-repo bundle (immutable, digest-pinned, re-hashed on every
+host) and let the *review surface* be a compact manifest: `bundle.json` is 206 lines and already carries verdict,
+provenance, member digests and the `absent`/`not_claimed` lists, so a reviewer can read one file per head and skip the
+462 logs, and nothing needs to move. If the owner would rather shrink the diff anyway, the split to recommend is
+`docs/evidence/real-guest/*/files/**` out (keeping every `bundle.json` in place), not the whole tree out — the
+manifests are what make the payloads resolvable. **Nothing was relocated here**; the recommendation is a
+recommendation, and every reference in the tree still resolves as it stands.
+
+**The intake, and what the attempt to surface it uncovered.** `app/src/PC5.Core/Storage/SystemImageIntake.cs`
+classifies a `pc5-system-image/1` descriptor as `NotConfigured`, `DescriptorAbsent`, `MalformedDescriptor`,
+`PayloadAbsent`, `PointerOnly`, `PayloadUnreadable`, `IdentityMismatch`, `SizeMismatch`, `Verified` or
+`RefusedSource`, reading the payload only to hash it and refusing an input that names PS5 system software *before*
+opening it; `DigestOf` is the shared before/after measurement `M21` asks for; `Pc5Settings` gained
+`systemImageIntake` with the same absolute-path rule as `guestImageRecord`. Ten xUnit cases in
+`app/tests/PC5.Core.Tests/SystemImageIntakeTests.cs` and four in
+`tests/test_pc5_app_structure.py::SystemImageIntakeGateTests` cover it, the latter because status coverage, refusal
+ordering, key validation and vocabulary are properties the host can check and a fixture cannot. And the retraction
+this section would be dishonest without: at this head the committed `app/src/PC5.App/` holds **nine** files, with no
+`Controls/`, `Views/`, `Services/`, `Models/`, `Errors/`, `Converters/`, no `app.manifest`, no `appsettings.json` and
+no `MainViewModel.cs` (`GET /repos/SpicyBadran/PC5/git/trees/<head>?recursive=1` lists 45 blobs under `app/`, and no
+commit in any ref ever carried `app/src/PC5.App/Services/SettingsStore.cs`). The UI wiring narrated in entries 75–77
+and the path-store work of §104 were sandbox drafts that were never committed, so no hosted job has ever compiled
+them; the ceiling has to be read from `git ls-files`, which is said here rather than left to a reader who trusts the
+prose. It changes no verdict: `level` stays `application-builds (E1)`, and the two files this cycle adds under
+`PC5.Core` are compiled by both hosted families.
+
+**Numbers, measured in this tree:** `record.json` at 97 runs (58 pull-request, 37 push, 2 dispatched — the tallies
+required to sum to the total by `test_the_readmes_closing_count_line_is_recomputed_not_remembered`), the launch
+README at 36 headings, contiguous `43..78`, all unique; `LaunchEvidenceTests` 38, `RealGuestEvidenceTests` 27,
+`GuestEvidenceTests` 14, `LaunchRecordTests` 4; `make check` output quoted in the commit that files this section.
+No ceiling moved, no merge, no force-push, no recovery ref altered — the third preservation ref
+(`recovery/pr55-head-c2053ae25` = `c2053ae2558566b0694d4283082e3a4cab0d222a`) was added, and the two existing ones
+were left exactly as they were.

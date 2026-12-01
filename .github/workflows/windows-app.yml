@@ -2509,7 +2509,21 @@ jobs:
           # channel that survives the log being unreachable (EXP-T), which is why the refusal steps use it. A
           # verdict nobody can read is a verdict that was never filed. `::notice::` text is also the one place a
           # percent sign has to be escaped, so it is escaped rather than hoped over.
-          function Say([string]$text) { Write-Output "::notice::$($text -replace '%', '%25')" }
+          # `Say` does two jobs, and the second is why this file says what it says here. The Actions service keeps
+          # ten annotations per step, and this step has more than ten lines to say, so the channel a reader of the
+          # API can reach shows a claim with its tail missing -- measured, not documented: run `46575105397` carries
+          # 29 annotations for this job, and two unrelated steps of it stop at exactly ten lines each (the claim
+          # block and the per-leg reads). The complete text is in the raw log, which is not reachable from where the
+          # evidence is written (`gh run view --log` returns no bytes), so a verdict nobody can read in full is a
+          # verdict with an unmeasurable hole. Hence: every line is also accumulated, exactly as the launch step
+          # above accumulates its own into its record, and the two steps that follow file the accumulation whole and
+          # annotate its digest -- which turns a silent truncation into a number a reader can check.
+          $script:claim = @()
+          function Say([string]$text) {
+            $line = "$text"
+            if ($line) { $script:claim += $line }
+            Write-Output "::notice::$($line -replace '%', '%25')"
+          }
           $parseVerdict = '${{ steps.parse.conclusion }}'
           $exeSha = '${{ steps.exe.outputs.sha256 }}'
           $qemuPath = '${{ steps.qemu.outputs.path }}'
@@ -2587,3 +2601,44 @@ jobs:
             Say 'no refusals.txt was written. On a run that died in its own parse gate that is the expected shape;'
             Say 'on any other run it means a step refused without saying so, which is itself the defect to chase'
           }
+
+          # The file is the text, not a rendering of it: the annotation path flattens newlines and rewrites `|`,
+          # which is fine for a channel that shows a reader one line at a time and wrong for the copy that is
+          # meant to be complete. Written under `build/guest-boot`, the directory this job already treats as its
+          # evidence home, so no new path convention is invented to hold the old words.
+          $claimFile = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/claim.txt'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $claimFile) | Out-Null
+          $script:claim | Set-Content -LiteralPath $claimFile -Encoding utf8
+
+      - name: Say how many lines the annotation channel could not carry
+        # A new step, on purpose: the per-step budget is what runs out, so a fact placed here is a fact that
+        # arrives. Nothing else in the job can say "eleven lines were dropped", because saying it in the same
+        # step is saying it past the tenth line. The `steps.exe.conclusion` guard is the upload step's own: a job
+        # that never identified a binary has no claim block to file, and answering that with a second red about a
+        # missing file would bury the first red's reason.
+        if: always() && steps.exe.conclusion != ''
+        shell: pwsh
+        run: |
+          $claimFile = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/claim.txt'
+          if (-not (Test-Path -LiteralPath $claimFile)) {
+            Write-Output '::error::no build/guest-boot/claim.txt was filed, so the truncated annotations are the only copy of that block that exists, and which lines are missing is unknowable from here'
+            exit 1
+          }
+          $lines = @(Get-Content -LiteralPath $claimFile -Encoding utf8)
+          $bytes = (Get-Item -LiteralPath $claimFile).Length
+          $sha = (Get-FileHash -LiteralPath $claimFile -Algorithm SHA256).Hash
+          Write-Output "::notice::claim block filed whole: $($lines.Count) lines, $bytes bytes, sha256 $sha, in the pc5-app-guest-claim artifact and in build/guest-boot/claim.txt"
+          Write-Output "::notice::the annotations printed by that step are its first ten lines: the count above is the difference, and a run whose count is ten or fewer lost nothing"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ('claim_lines=' + $lines.Count)
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ('claim_sha256=' + $sha)
+
+      - name: Upload the claim block the annotations could not carry
+        # `if-no-files-found: error` for the same reason the upload above has it: a job that said the thing and
+        # then filed nothing has lost its own evidence, and that is a defect rather than a quiet success.
+        if: always() && steps.exe.conclusion != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc5-app-guest-claim
+          path: |
+            build/guest-boot/claim.txt
+          if-no-files-found: error

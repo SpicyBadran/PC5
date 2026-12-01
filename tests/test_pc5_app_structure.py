@@ -886,6 +886,69 @@ class LaunchRecordTests(unittest.TestCase):
             self.assertIn(run["kind"], ("pull_request", "push", "workflow_dispatch"),
                           f"run {run['id']} carries a kind no tally counts")
 
+
+class SystemImageIntakeGateTests(unittest.TestCase):
+    """The storage-intake contract that M24's "storage state" half and M27's first step rest on, gated in
+    the language every other contract here is already gated in. Whether the C# compiles and its xUnit cases
+    pass is answered by the hosted jobs that build this directory on Linux and on Windows; what these cases
+    answer is whether the contract is still the one those tests were written for, since a rule with no test
+    on the host side can rot between two hosted runs and nobody's local checkout would notice."""
+
+    REPO = Path(__file__).resolve().parents[1]
+    INTAKE = REPO / "app" / "src" / "PC5.Core" / "Storage" / "SystemImageIntake.cs"
+    TESTS = REPO / "app" / "tests" / "PC5.Core.Tests" / "SystemImageIntakeTests.cs"
+    SETTINGS = REPO / "app" / "src" / "PC5.Core" / "Configuration" / "Pc5Settings.cs"
+
+    @classmethod
+    def setUpClass(cls):
+        # Same convention as every other gate in this file: a checkout without the app tree skips.
+        for path in (cls.INTAKE, cls.TESTS, cls.SETTINGS):
+            if not path.exists():
+                raise unittest.SkipTest(f"{path.relative_to(cls.REPO)} is not in the checkout")
+        cls.intake = cls.INTAKE.read_text(encoding="utf-8")
+        cls.cases = cls.TESTS.read_text(encoding="utf-8")
+        cls.settings = cls.SETTINGS.read_text(encoding="utf-8")
+
+    def test_every_status_the_type_can_report_is_reached_by_a_test(self):
+        """A status no test reaches is a status free to be wrong. Attempt 25 learned that the hard way on
+        `emulator_executed`, which had carried no boundary test for nine campaigns; this applies the same
+        rule before the fact, comparing the enum's members with the fixtures that name them so an eleventh
+        status cannot ship unmeasured."""
+        body = self.intake[self.intake.index("public enum SystemImageStatus"):]
+        body = body[: body.index("\n}") + 2]
+        declared = set(re.findall(r"^(?:\s{4})(\w+),$", body, re.M))
+        self.assertTrue(declared, "the enum has no members to check")
+        untested = sorted(s for s in declared if f"SystemImageStatus.{s}" not in self.cases)
+        self.assertEqual([], untested, "statuses no test reaches: " + ", ".join(untested))
+
+    def test_the_refusal_is_decided_before_the_payload_is_read(self):
+        """Ordering is the guard, and a fixture passes either way, so it is pinned on the text: the branch
+        that refuses on the identity must precede the branch that opens the file. Move it below the digest
+        and a matching hash becomes a way past a refusal, which is the difference between a boundary and a
+        formality."""
+        refused = self.intake.index("SystemImageStatus.RefusedSource,")
+        self.assertLess(refused, self.intake.index("DigestOf(d.PayloadPath)"),
+                        "the refusal now runs after the payload has been hashed, so content decides permission")
+        self.assertIn("IsRefusedIdentity", self.intake[:refused], "the refusal is no longer driven by the markers")
+
+    def test_the_settings_key_exists_and_is_validated_like_its_sibling(self):
+        """Attempt 24's lesson, restated for this key: a property declared and never read is worse than no
+        property, because the settings file then looks like it configured something. So the key has to be
+        named in a problem message, not merely declared."""
+        self.assertIn("public string? SystemImageIntake { get; init; }", self.settings,
+                      "the intake descriptor has no settings key to be configured through")
+        self.assertIn("systemImageIntake", self.settings,
+                      "the key is declared but never validated or named in a problem message")
+
+    def test_no_claim_of_mounting_copying_or_running_reaches_the_surface(self):
+        """The sentence this type prints may say that a file was measured and nothing else. Gated on
+        vocabulary because the pressure under a blocked milestone is exactly the verb someone adds to a
+        status name or a UI string, and no local check would catch the drift."""
+        for word in ("mounted the volume", "installation succeeded", "ready to boot", "payload accepted for "
+                     "install", "PS5 system software verified"):
+            self.assertNotIn(word, self.intake + self.settings,
+                             f"the intake surface now asserts {word!r}, which no measurement here supports")
+
 class LaunchEvidenceTests(unittest.TestCase):
     @staticmethod
     def step_body(text, name):
@@ -908,7 +971,51 @@ class LaunchEvidenceTests(unittest.TestCase):
     `exit 0` from a GUI executable flattens all three. The gates below hold the seam that separates
     them: the application's own marker in its own log, and nothing else, counts as initialization.
     """
+    def test_the_guest_claim_block_is_filed_whole_because_the_annotation_channel_caps_at_ten(self) -> None:
+        """A truncated evidence channel has to be measurable, and the measurement has to be in the repo.
 
+        The service keeps ten annotations per step, and the guest job's claim block is longer than ten lines, so
+        the readable copy of the run's own verdict loses its tail — on every run, red or green, which is why
+        reading the annotations alone once reported a boot claim as complete when two of its thirteen items were
+        simply absent. The fix is not to compress the claim to fit a limit nobody here controls: it is to keep the
+        whole block, file it, and print its line count and digest from a step with fresh budget, so a reader can
+        tell how much the channel dropped. This gate pins the four parts that make that true, because each one is
+        separately removable without any test noticing — and a silently-removable evidence path is the failure
+        this file exists for.
+        """
+        text = WORKFLOW.read_text(encoding="utf-8")
+        claim = self.step_body(text, "Say what this job proved, and what it did not")
+        self.assertIn("$script:claim += $line", claim,
+                      "the claim step has to accumulate what it prints: printing alone is what the cap truncates")
+        self.assertIn("build/guest-boot/claim.txt", claim,
+                      "and it has to file the accumulation under the directory this job already treats as evidence")
+        self.assertIn("Set-Content -LiteralPath $claimFile", claim,
+                      "the whole-block write, not another annotation")
+
+        digest = self.step_body(text, "Say how many lines the annotation channel could not carry")
+        self.assertIn("$sha = (Get-FileHash -LiteralPath $claimFile -Algorithm SHA256).Hash", digest,
+                      "the digest is what makes the truncation checkable against the artifact")
+        self.assertIn("$($lines.Count)", digest,
+                      "the line count has to be measured in the step, not written into it: a literal is how a "
+                      "count survives a change that made it false")
+        self.assertIn("no build/guest-boot/claim.txt", digest,
+                      "and a job that said the thing without filing it has to say that, rather than go green quietly")
+        self.assertIn("claim_lines=", digest, "the step exports the count, so a later step can gate on it")
+        self.assertNotIn("::notice::claim block filed whole: 14", digest,
+                         "no annotation may hardcode how many lines there are")
+
+        marker = "name: Upload the claim block"
+        self.assertIn(marker, text,
+                      "the complete block needs an upload step of its own; the job's other upload runs before the claim")
+        # `step_body` stops at the next `- name:`, and this step is last in the job, so its body is read as the tail.
+        body = text[text.index(marker):]
+        self.assertIn("name: pc5-app-guest-claim", body, "under a name a reader of the run can ask for")
+        self.assertIn("build/guest-boot/claim.txt", body, "and carrying exactly the file the claim step wrote")
+        self.assertIn("if-no-files-found: error", body,
+                      "a job that filed nothing must not be able to finish green on the strength of an empty upload")
+        self.assertIn("steps.exe.conclusion != ''", body,
+                      "and it follows the existing upload's guard, so a job that never named a binary is not "
+                      "answered with a second failure about missing files")
     def test_the_launch_step_quotes_the_way_powershell_parses(self):
         """Four silent red runs were a quoting error in the step, not a defect in PC5.
 
