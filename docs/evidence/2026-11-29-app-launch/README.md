@@ -3017,4 +3017,55 @@ fixture collision, not a second defect: `PC5_GUEST_HOLD_SECONDS=120` inside a st
 filed as its own question, in its own section with its own proposal, because folding it in here would have made one run answer
 two things and one commit fix two things.
 
-48 PR runs and 30 push twins, 78 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
+## Entry 73 — the guest ran, the emulator left on 0, and the job was red on a word the application has never written: `46559496930` / `46559490383` at `bc2dae9`
+
+**The leg that had never happened.** `emulator: pid=9064 exit=0 timed_out=False serial-frames=308 verdict-line=`
+`2026-12-01T02:23:20.1175302+00:00 INFO  [guestboot] pc5.guestboot.result ok`. The exit code is the first thing to
+notice, because every previous attempt of this leg ended 4 (`guest-lifecycle-completed`, refused) or 1 (QEMU
+declining to load a kernel it could not find). The second is `serial-frames=308`: the step counts non-empty lines in
+the leg's own `logs/guest-serial.log`, and that file had held zero lines in twenty-two attempts. The third is QEMU's
+stdout, which the notice introduced in §98 kept: `QEMU 11.1.0 monitor - type 'help' for more information` followed by
+`(qemu) s^[[K^[[Dsy^[[K^[[D...system_powerdown` — the monitor echoing, one character at a time, the shutdown command
+PC5 sent it. That is the emulator accepting a quit path, and it is the difference between an emulator that was
+started and an emulator that was *used*.
+
+**Both twins, because a pair is what makes it a measurement.** The push twin `46559490383` reports
+`pid=6536 … serial-frames=308 … pc5.guestboot.result ok` on a different runner instance, and the annotation sets are
+identical: two `FAILED:` lines, 28 notices, 1 warning, on each. The frame count agreeing to the line is the reason
+this entry can say the guest produced its output rather than the host having arranged for some.
+
+**What the two reds are.** Both belong to the step, and both are one word:
+
+```
+if ($e.log -notmatch 'pc5\.guestsession\.result booted-held-and-stopped') { … }
+if ($e.record -notmatch 'booted-held-and-stopped') { … }
+```
+
+`GuestSession` declares exactly four endings — `OutcomeBooted = "booted-observed-and-stopped"`, `OutcomeCancelled =
+"cancelled-by-request"`, `OutcomeRefused = "refused-before-start"`, `OutcomeFailed = "started-and-failed"` — and the
+booted one has never been spelled `booted-held-and-stopped` anywhere under `app/`. So no run of this job could have
+been green: not the run where the guest never started, not the run where QEMU exited 1, and not this run, where the
+application booted the guest, held the session, stopped it, and wrote its own record. That is a worse shape than a
+weak assertion. A weak assertion under-reports; an unanswerable one reports falsely and then spends twenty-two
+attempts of attention, and teaches the reader to treat a red as noise.
+
+**The fix, and the gate that keeps it a fix.** Both matchers now name the application's token, and
+`test_the_guest_job_greps_only_for_outcomes_the_application_can_write` makes the rule general instead of a pin: it
+reads the four constants out of `GuestSession.cs`, asserts the set has not silently grown, and requires every
+session-outcome word the step mentions to be one the producer can write. The record message also stops claiming a
+missing artifact when it read a file: `$e.record` is empty exactly when no `guest-session-*.json` was read from the
+leg's own `reports` directory, and the two facts now print differently, because run `46512428130` is the last time
+this job sent a reader to the wrong place with a confident sentence.
+
+**What is claimed here, and what is not.** Claimed, from the leg's own words: PC5.exe built and packaged in CI, ran
+under the production backend selection, composed `EmulatorGuestBackend` through `IGuestLauncher`, started QEMU 11.1.0
+with a kernel the builder verified by digest (`be523954…`, Alpine `vmlinuz-virt`, and the record's `sha256 77976cf2…`
+re-checked before use), read 308 frames of guest-originated serial output, observed the completion line carrying the
+nonce `af5744be0edd098c` that the builder generated and only the record could supply, held the session, stopped the
+guest, and exited 0 with `pc5.guestboot.result ok`. Not claimed: that the job accepted it — it did not, on the token
+above — and not claimed: that a PS5 guest ran, which no leg has ever done and which the `refused` leg exists to keep
+impossible. `application-builds (E1)` stands as this record's level for the launch dimension, and the question of
+whether the substance filed here answers `E2` for the guest track is recorded as the owner's to decide, with the
+fields the ladder asks for quoted above rather than summarised into a level.
+
+49 PR runs and 31 push twins, 80 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

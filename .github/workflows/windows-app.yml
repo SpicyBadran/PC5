@@ -2397,17 +2397,31 @@ jobs:
           $e = $runs[2]
           if ($e.exit -ne 0) { $failures += "the guest run exited '$($e.exit)', not 0" }
           if ($e.log -notmatch 'pc5\.guestboot\.result ok') { $failures += "the guest run printed no pass line" }
-          if ($e.log -notmatch 'pc5\.guestsession\.result booted-held-and-stopped') {
-            $failures += "the session's own record line is absent or names another outcome"
+          # The token is the application's, not a description of it: `GuestSession` declares exactly four endings
+          # (`OutcomeBooted`/`OutcomeCancelled`/`OutcomeRefused`/`OutcomeFailed`) and the booted one reads
+          # `booted-observed-and-stopped`. `held` is what this step used to ask for, and no run could ever have
+          # answered: the guest job was red at `46559496930` and its twin on a word that appears nowhere under
+          # `app/`, in the same breath as the leg printing `pc5.guestboot.result ok` with 308 serial frames.
+          # A matcher has to name a string the producer can write, and
+          # `test_the_guest_job_greps_only_for_outcomes_the_application_can_write` keeps that true.
+          if ($e.log -notmatch 'pc5\.guestsession\.result booted-observed-and-stopped') {
+            $failures += "the session's own record line is absent from the leg's log, or names an outcome other " +
+                         "than the booted one: the four endings PC5 can write are booted-observed-and-stopped, " +
+                         "cancelled-by-request, refused-before-start and started-and-failed"
           }
-          if ($e.record -notmatch 'booted-held-and-stopped') {
-            # The message names no directory: this check can only see that `$e.record` holds no such line, and
-            # run 46512428130 proved why guessing one is expensive -- the message printed
-            # 'D:\a\PC5\PC5/build/guest-boot/pc5-emulator/reports', a path that exists on no operating system,
-            # while the file the step had actually read sat under the leg's own PC5_HOME. A refusal that misnames
-            # where it looked sends the next reader to look in the wrong place.
-            $failures += "no guest-session record was read for this leg at all, so the outcome its log claims " +
-                         "has no file behind it"
+          if ($e.record -notmatch 'booted-observed-and-stopped') {
+            # Two different facts, and the step can tell them apart: `$e.record` is empty exactly when no
+            # `guest-session-*.json` was read out of the leg's own `reports` directory, and non-empty when a file
+            # was read whose outcome is another one. Run `46559496930` printed the second case's file with the
+            # first case's message, which is how a wording bug becomes somebody else's missing-artifact hunt.
+            # The message still names no directory on purpose: see the note below about `46512428130`.
+            $failures += $(if ($e.record) {
+              "the leg's guest-session record was read, and its outcome is not the booted one: the file is here, " +
+              "so this is a disagreement about what happened and not a missing artifact"
+            } else {
+              "no guest-session record was read for this leg at all, so the outcome its log claims " +
+              "has no file behind it"
+            })
           }
           if ($e.serial -notmatch ('PC5-GUEST-BOOT-COMPLETE nonce=' + [regex]::Escape($nonce))) {
             $failures += "the serial file under this run's own PC5_HOME does not hold the nonce compiled into the " +

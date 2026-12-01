@@ -968,6 +968,22 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The guest job grepped for an outcome word the application has never written, so it could not go green even in
+  the run where the guest booted** (`docs/TEST_RESULTS.md` §102, entries 79–80). `46559496930` and `46559490383` at
+  `bc2dae92c` both report `emulator: pid=9064 / 6536, exit=0, timed_out=False, serial-frames=308` with
+  `pc5.guestboot.result ok` and QEMU echoing the `system_powerdown` PC5 sent it — the first boot this campaign has
+  observed, after twenty-two attempts in which the serial log held nothing. The job is red on two `FAILED:` lines
+  because the step asks the leg's log and record file for `booted-held-and-stopped`, and `GuestSession`'s four
+  declared endings are `booted-observed-and-stopped`, `cancelled-by-request`, `refused-before-start` and
+  `started-and-failed`: the string existed only in the workflow, and no run could ever have satisfied it. Both
+  matchers now name the application's token;
+  `test_the_guest_job_greps_only_for_outcomes_the_application_can_write` replaces the pin with a rule — the four
+  constants are read out of `GuestSession.cs` and every outcome word the step mentions has to be one of them — and the
+  record message distinguishes "no file was read" from "a file was read and disagrees", which run `46512428130` had
+  already shown is a real difference. What is *not* moved: the ceiling. `application-builds (E1)` stands in this
+  record while the filed verdict is a red, and whether the substance of runs 79–80 answers `E2` for the guest track is
+  filed as the owner's decision with the run's identity, digests, argv, state transitions, shutdown and job ids
+  quoted beside it.
 - **§96's defence of the trailing-`+` exemption cited 40 `::error::` continuation lines; the workflow has 16, and
   the two heads involved hold 31 lines mentioning `::error::`** (`docs/TEST_RESULTS.md` §101). The figure was
   remembered instead of recomputed, in the section whose subject is exactly that. The mechanism it was defending is

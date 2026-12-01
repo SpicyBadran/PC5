@@ -7910,3 +7910,65 @@ records of what was believed and read at their heads; the correction lives here,
 bullet under **Fixed** that carries the measured counts forward. `Ran 1646 tests` / `OK (skipped=141)` for the tree of
 §100 is unchanged by this section, since a section adds no case; the tree that files this one reports its own total
 in the commit message and not here, for the reason just given.
+
+## 102. The guest ran: `exit=0`, 308 serial frames, `pc5.guestboot.result ok` — and the job was red on a word the application has never written
+
+**The measurement, quoted from the run.** `46559496930` (pull request, job `142344907073`) and its push twin
+`46559490383` (job `142344614076`) both ran at `bc2dae92c`, the head carrying the two fixes §99 and §100 filed. The
+emulator leg printed, on each:
+
+```
+emulator: pid=9064 exit=0 timed_out=False serial-frames=308 verdict-line=… INFO  [guestboot] pc5.guestboot.result ok
+emulator: emulator stdout/stderr -- QEMU 11.1.0 monitor - type 'help' for more information / (qemu) s^[[K^[[Dsy^[[K…
+```
+
+The exit code is the first thing worth reading, because that leg ended 4 for as long as it refused the lifecycle and
+ended 1 when QEMU declined to load the kernel at `7c2799930`. `serial-frames=308` is the second: the step counts
+non-empty lines of the leg's own `logs/guest-serial.log`, and that file held zero lines in every one of the twenty-two
+attempts before this one. The monitor echo is the third — `(qemu)` taking `system_powerdown` a character at a time is
+QEMU accepting the shutdown PC5's backend sent, which is the difference between an emulator that was started and an
+emulator that was used. The two legs that must *not* boot behaved exactly as designed: the refused leg is still
+refused by `GuestSession`'s `kernel.kind` guard at `serial-frames=0`, and the default leg now answers in its own name
+(`exit=4 timed_out=False`, verdict `pc5.guestboot.result failed: engine-is-not-the-test-workload;
+guest-lifecycle-completed`, `refused before a lifecycle was owned` in its log) instead of being killed at the limit.
+
+**The job is still red, and the cause is one word.** Its two `FAILED:` annotations — lines 316 and 318 of either
+job — are `the session's own record line is absent or names another outcome` and `no guest-session record was read
+for this leg at all, so the outcome its log claims has no file behind it`. Both are the same step checking
+`booted-held-and-stopped` against the leg's log and its record file. `GuestSession` writes four outcome words and that
+is not one of them: `OutcomeBooted = "booted-observed-and-stopped"`, `OutcomeCancelled = "cancelled-by-request"`,
+`OutcomeRefused = "refused-before-start"`, `OutcomeFailed = "started-and-failed"`. The string `booted-held-and-stopped`
+appears nowhere under `app/` — only in the workflow. So the check was a prediction of the application's vocabulary
+rather than a reading of it, and it has been unable to pass since the day it was written: not at the attempts where
+the guest never started, not at the attempt where QEMU exited 1, and not at the attempt where the guest actually
+booted. A fixture that cannot be satisfied is worse than a fixture that is weak, because it reports falsely while
+looking strict, and it costs attention: this run's real content sat underneath two reds that were about spelling.
+
+**The fix, and why the gate is not a pin.** Both matchers now name the booted token the application writes. The
+local rule is general: `test_the_guest_job_greps_only_for_outcomes_the_application_can_write` reads the declared set
+out of `GuestSession.cs`, asserts it is still those four and no more — so a fifth outcome becomes a decision about
+whether the hosted job should notice it — and requires every session-outcome word the step mentions to be in that
+set. The mutation was run: restoring `booted-held-and-stopped` to either matcher turns the gate red. The record
+message was corrected in the same breath, because it lied about a different thing: `$e.record` is empty precisely when
+no `guest-session-*.json` was read from the leg's `reports` directory, and non-empty when a file was read whose
+outcome differs; the two now print differently. `46512428130` is why the message still names no directory.
+
+**What this run does and does not establish.** Established, in the application's own words and not in inference: the
+production path ran end to end — `IExecutionEngine` selection, `EmulatorGuestBackend`, `IGuestLauncher`, a QEMU
+started with a builder-verified kernel (`be523954ad673a78…`, 10863616 bytes, re-read to the same digest by the step),
+a guest whose serial output PC5 read back, the completion nonce `af5744be0edd098c` known only through the record the
+builder wrote and re-checked (`record sha256 77976cf279ee0495…`, "nonce read from the builder's own `--print-env` and
+found intact inside the record's completion line"), a session that was held, a guest that was stopped, and an exit of
+0 carrying `pc5.guestboot.result ok`. Not established, and not claimed: that the *job* accepted the run — it did not,
+on the token above; that a PS5 guest ran — no leg has ever done one, and the `refused` leg exists to keep that
+impossible; and that the ceiling moved. `docs/PRODUCT_VISION.md` §5 makes `E2` "a generic guest boots", which is the
+substance this run carries, and this record's own level line still reads `application-builds (E1)` because the filed
+verdict is a red. Whether the substance or the verdict governs the promotion is the owner's call, so it is recorded
+here as a question with its evidence attached — runs 79 and 80, §102, evidence entry 73 — rather than taken.
+
+**Numbers, measured in the tree that files them:** `make check` → `Ran 1647 tests` / `OK (skipped=141)` — one case
+above §100's 1646, which is the vocabulary gate and nothing else — `DOCS OK: 103 Markdown files, 48 make targets`,
+`CITATIONS OK: 263 commit reference(s)`, `PRESENTATION OK`, `BRAND OK`; `LaunchEvidenceTests` at 37 cases,
+`GuestEvidenceTests` at fourteen, the reader's enumeration at nine, `record.json` at 80 runs, and this file at 102
+numbered sections. Every one of those figures came off a command run in this turn, which is the practice §101 was
+about.

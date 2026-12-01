@@ -51,6 +51,12 @@ def _bzimage_with_banner() -> bytes:
 
 WORKFLOW = REPO / ".github" / "workflows" / "windows-app.yml"
 
+# Outcome words of the shape `GuestSession` declares, so a hosted matcher can be checked against the
+# producer's vocabulary without hard-coding which of them a step is allowed to want.
+GUEST_OUTCOME_TOKEN = re.compile(r"\b(booted-[a-z]+-and-[a-z]+|cancelled-by-[a-z]+|refused-before-[a-z]+" 
+                                 r"|started-and-[a-z]+)\b")
+
+
 #: References that would make PC5.Core a Windows library wearing a portable name.
 FORBIDDEN_IN_CORE = (
     "Microsoft.UI",
@@ -2236,6 +2242,37 @@ class LaunchEvidenceTests(unittest.TestCase):
                       "up as a red and not as another silent timeout")
         self.assertIn("if ($d.log -notmatch 'pc5\\.guestboot\\.result failed: engine-is-not-the-test-workload')",
                       body, "and the control is stated positively: the refusal has to arrive as a verdict")
+
+    def test_the_guest_job_greps_only_for_outcomes_the_application_can_write(self):
+        """A matcher has to name a string the producer can write.
+
+        The guest job's own verdict check asked the emulator leg for `pc5.guestsession.result booted-held-and-stopped`,
+        and `GuestSession` has never written that word: its four endings are declared constants, and the booted one is
+        `booted-observed-and-stopped`. No run could have satisfied the check, so `46559496930` and its push twin came
+        back red on a vocabulary bug in the fixture while the leg beside the red printed `pc5.guestboot.result ok`
+        with 308 serial frames behind it. That is the shape of defect this gate exists for: not a weak assertion, but
+        an assertion that cannot be answered, which is worse -- a weak assertion under-reports, an unanswerable one
+        reports falsely and then teaches the reader to distrust the red.
+
+        The rule is a set difference rather than a pin, because the fix is not "expect this token instead": the step
+        may name any token the application declares and may not name one it does not. The declared set is asserted
+        in full so that a fifth outcome in `GuestSession` shows up here as a decision about whether the hosted job
+        should notice it, and not as a silent widening of what counts as a booted guest.
+        """
+        declared = set(re.findall(
+            r'public const string Outcome\w+ = "([a-z0-9-]+)"',
+            (APP / "src" / "PC5.Core" / "Execution" / "GuestSession.cs").read_text(encoding="utf-8")))
+        self.assertEqual({"booted-observed-and-stopped", "cancelled-by-request", "refused-before-start",
+                          "started-and-failed"}, declared,
+                         "the endings a session can end in are a closed set, and this gate reads them from the "
+                         "source that writes them; a new one is a decision about the hosted checks, not a detail")
+        step = self.step_body(WORKFLOW.read_text(encoding="utf-8"), "Start, hold, stop and report")
+        used = set(GUEST_OUTCOME_TOKEN.findall(step))
+        self.assertTrue(used, "the step is expected to name at least one session outcome; finding none means the "
+                              "matcher this gate protects has been deleted, which is not a pass")
+        self.assertEqual([], sorted(used - declared),
+                         "the guest job greps for outcome words `GuestSession` cannot write; the job would then be "
+                         "red for a reason the application has no way to fix")
 
     def test_the_launch_step_files_the_reason_and_not_only_the_failed_names(self):
         """`pc5.guestboot.result failed: <names>` says which checks failed; the sentence beside it says why.
