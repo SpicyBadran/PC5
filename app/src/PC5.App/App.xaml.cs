@@ -193,7 +193,11 @@ public sealed class HostComposition
             Log.Warn("app.006", $"no guest image record: {string.Join("; ", unread.Problems)}");
         }
 
-        Services.Register<IHostCapabilityProbe>(new Platform.WindowsHostProbe());
+        // The configured firmware path goes to the probe as an argument, not as a constant read later:
+        // `FirmwareInput()` used to call `Describe(null)` here, which meant the capability report of a
+        // packaged app that *had* a package configured still said none was configured. A report that
+        // cannot see the setting is not a conservative report, it is a blind one.
+        Services.Register<IHostCapabilityProbe>(new Platform.WindowsHostProbe(settings.FirmwarePath));
     }
 
     /// <summary>The guest this process could run — an image, a marker and a serial path, all from the builder's own

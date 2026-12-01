@@ -134,6 +134,43 @@ def local_lfs_store(repo: str, oid: str | None) -> dict:
     return report
 
 
+def _batch_post(repo_slug: str, body: dict, token: str | None, timeout: int) -> tuple[int | None, dict | None, str | None]:
+    """One LFS batch request. Returns (status, parsed body or None, error string or None)."""
+    url = f"https://github.com/{repo_slug}.git/info/lfs/objects/batch"
+    headers = {"Accept": "application/vnd.git-lfs+json", "Content-Type": "application/vnd.git-lfs+json"}
+    if token:
+        import base64
+        headers["Authorization"] = "Basic " + base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    request = urllib.request.Request(url, data=json.dumps(body).encode("ascii"), headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, json.loads(response.read().decode("utf-8")), None
+    except urllib.error.HTTPError as error:  # a 4xx still carries the LFS body, which is the measurement
+        try:
+            return error.code, json.loads(error.read().decode("utf-8")), None
+        except (ValueError, OSError):
+            return error.code, None, "response body was not git-lfs json"
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as error:
+        return None, None, f"{type(error).__name__}: {error}"
+
+
+def attestation(download_offered: bool, mismatch_error_code: int | None) -> bool | None:
+    """Decide whether the store *attested* the size, from the two probes' shapes.
+
+    True only when a download was offered for the declared size **and** a request for a different size
+    was refused with an error code. The refusal is what distinguishes a server that consulted its own
+    record from one that echoed the number it was given, and it is decided here, in a pure function, so
+    the rule can be tested without a network and without a store that cooperates.
+
+    `None` is reserved for the caller's own failure to read the second probe, which is a different fact
+    from a probe that came back without an error: an unanswerable question is recorded as unanswerable
+    rather than as a failed one, so `probe_store` sets it directly rather than routing it through here.
+    """
+    if not download_offered:
+        return False
+    return mismatch_error_code is not None
+
+
 def store_facts(oid: str, entry: dict) -> dict:
     """The only three facts a batch response may contribute to a record: exists, named, how big.
 
@@ -158,27 +195,41 @@ def probe_store(repo_slug: str, oid: str, declared_size: int, token: str | None,
     "the payload exists and this host cannot reach the storage" from "the payload was never here",
     and it is the most this record is allowed to say.
     """
-    url = f"https://github.com/{repo_slug}.git/info/lfs/objects/batch"
-    body = json.dumps({"operation": "download", "transfers": ["basic"],
-                       "objects": [{"oid": oid, "size": declared_size}]}).encode("ascii")
-    headers = {"Accept": "application/vnd.git-lfs+json", "Content-Type": "application/vnd.git-lfs+json"}
-    if token:
-        import base64
-        headers["Authorization"] = "Basic " + base64.b64encode(f"x-access-token:{token}".encode()).decode()
     result: dict = {"endpoint": "github.com (LFS batch API)", "attempted": True, "reachable": False,
                     "object_named_by_store": False, "store_declared_size_bytes": None, "http_status": None}
-    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-            result["http_status"] = response.status
-            result["reachable"] = True
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, OSError) as error:
-        result["error"] = f"{type(error).__name__}: {error}"
+    status, payload, error = _batch_post(repo_slug, {"operation": "download", "transfers": ["basic"],
+                                                      "objects": [{"oid": oid, "size": declared_size}]},
+                                         token, timeout)
+    if payload is None:
+        result["error"] = error or "no parsable response"
+        result["http_status"] = status
         return result
+    result["reachable"] = True
+    result["http_status"] = status
     for entry in payload.get("objects", []):
         if entry.get("oid") == oid:
             result.update(store_facts(oid, entry))
+
+    # The differential probe, and the reason it is here. A batch response that echoes the size the
+    # request *asked for* proves nothing: GitHub's endpoint was measured to answer a nonexistent oid
+    # with `404 Object does not exist on the server` and a *wrong* size with `422 Object <oid> is not
+    # N bytes`, which means it consults its own record. Asking for one byte more therefore separates
+    # "the store has an object of this size" from "the store repeated my number", and only the first
+    # is worth recording. Both halves are required: a download action alone would also be returned by a
+    # server that never validates.
+    status2, payload2, error2 = _batch_post(repo_slug, {"operation": "download", "transfers": ["basic"],
+                                                         "objects": [{"oid": oid, "size": declared_size + 1}]},
+                                            token, timeout)
+    result["mismatch_probe_http_status"] = status2
+    if payload2 is None:
+        result["size_attested_by_store"] = None
+        result["mismatch_probe_error"] = error2 or "no parsable response"
+        result["note"] = "the attestation question is unanswered, not answered no: the first probe still stands"
+    else:
+        entry2 = next((e for e in payload2.get("objects", []) if e.get("oid") == oid), {})
+        code = (entry2.get("error") or {}).get("code")
+        result["mismatch_probe_error_code"] = code
+        result["size_attested_by_store"] = attestation(bool(result.get("download_action_offered")), code)
     return result
 
 
@@ -226,8 +277,15 @@ def build_record(path: str, *, repo: str | None = None, probe: bool = False,
         record["remote_store"] = probe_store(repo_slug, record["lfs"]["declared_oid_sha256"],
                                              record["lfs"]["declared_size_bytes"], token)
         if record["remote_store"].get("download_action_offered"):
-            record["payload_availability"] = ("named by the repository's LFS store, unreachable from this "
-                                              "host: the storage origin is outside the allowed egress set")
+            attested = record["remote_store"].get("size_attested_by_store")
+            record["payload_availability"] = ("in the repository's LFS store, unreachable from this host: the "
+                                              "storage origin is outside the allowed egress set" if attested else
+                                              "a download action was offered for the declared object; the store's "
+                                              "own record of its size was not confirmed from here")
+            if attested:
+                record["size_status"] = ("attested by the store: the declared size was echoed for the declared "
+                                         "oid and refused for a size one byte off, so the number is the store's "
+                                         "record and not an echo of this request")
             record["retrieval_recipe"] = [
                 "git lfs install",
                 f"git lfs pull --include {record['filename']}",

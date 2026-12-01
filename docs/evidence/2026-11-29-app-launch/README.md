@@ -3729,4 +3729,61 @@ and Windows, and the guest job failed only because there was no `PC5.exe` to sta
 question is unanswered rather than passed. Runs `46612264772` (push) and `46612275209` (pull request) are filed
 above as `failure`; the head that carries the retargeted case is recorded when it concludes.
 
-78 PR runs, 51 push twins and 2 dispatched runs, 131 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)
+## Entry 85 — the head that shipped unrunnable C# fixed it without a compiler, and the record names the risk it cannot see
+
+**What was read this time.** All four runs at `d91ab2dee` concluded, which is the first time in this file that a head's
+`build` and `windows app` rows are all green on both triggers — measured before this cycle's own push, since this cycle
+is the thing that cancels its predecessor. `46614405144` and `46614416756` print `170 of 170 tests passed (0 skipped)`,
+the retarget §110 filed arriving as a green case rather than a red one, and the two `7c22e0d7e` build twins that those
+rows left as `in_progress` came back `completed cancelled` — caused here, by the push of `d91ab2d`, and restated as a
+cancelled run with an actor rather than kept as an open question.
+
+**The failure this cycle was about, and it is a self-portrait.** `d33fff4` added `app/src/PC5.Core/Firmware/PupContainer.cs`
+and `app/tests/PC5.Core.Tests/PupContainerTests.cs`. No C# compiler exists in this sandbox — `dotnet`, `mono`, `csc` all
+absent, checked before writing a line — so those two files were written blind and shipped blind, and the honest state of
+them is *unverified*, which the new docs say in as many words instead of leaving it to be inferred. The first thing done
+afterwards was to ask the one tool in this repository built for exactly that, and it had nothing to say:
+`tools/app_evidence.py --name-failures <run>` reads the run's **annotations**, and its own help text says so
+("re-query the run's annotations"); a green run writes none, and the only shape it parses is the one its test
+asserts. The tool was correct and the input was empty. What was *not* available is a compiler, so the claim that
+the new C# is sound cannot be made from this host at all, and nothing below makes it.
+
+**The ceiling, now filed on the instrument.** `app_evidence.py`'s header described what the file derives — a TRX,
+never a wish — and said nothing about what `--name-failures` cannot see, so that sentence is now in the header,
+alongside the sibling tool's standing note beside its own format claim (`tools/real_guest_evidence.py:152`:
+the parse depends on the workflow still emitting the shape, whose assertion lives elsewhere in the tree).
+A finding that belongs to an instrument is filed on the instrument, not only in an entry about it.
+
+**What was done instead of waiting for a red run.** Three static checks were built that a hosted run cannot fake, and
+each was broken on purpose to watch it fail: a brace/paren/bracket balance over both new files, computed *excluding*
+string and verbatim literals because the fixture's XML doc comments contain unbalanced delimiters and the first version
+of the check counted those (it reported `{` = 7 against `}` = 6 on a file that compiles); a generated-file agreement test
+that re-runs `tools/pup_fixture.py` and byte-compares its output with both committed fixtures, so a hand-edit to the
+C# expectations turns the **Python** suite red on any host — which is the only compiler-free defence available, and is
+what `make pup-fixture-check` is for; and a verdict-map bijection, since the generator refuses to emit a verdict it has
+no enum name for and a test refuses an enum member no generated case reaches. The C# reader is additionally pinned to
+the Python reader on the two numbers that make them the same instrument: a shared read window `1 << 16`
+(`ProbeWindowBytes`, compared numerically across the two source files) and the rule that the window is never sized from
+the file being inspected.
+
+**The gates this cycle added, with their case counts read from the file.** The table is the record's own rule: a
+`gates_added` entry in `record.json` that the prose does not name is a gate nobody can find, and a prose count that
+the file does not hold is a number from memory.
+
+| Gate | Cases | Host | Verdict |
+|---|---|---|---|
+| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 7 | `python3`, no .NET | passed; proved by mutation — two cases went red when the app probe was reverted to `Describe(null)` and when the container finding was deleted, both returned on restore |
+| `tests/test_pc5_app_structure.py::CompatibilityReadinessGateTests` | 7 | `python3`, no .NET | passed; four went red against a doctored matrix (a raised ceiling, an invented evidence path, a `derived` boot flag, a dropped next-dependency) and all seven returned from the pre-mutation copy |
+| `tests/test_pup_format.py::CrossLanguageAgreement` | 4 | `python3`, no .NET | passed; re-renders both committed fixtures and byte-compares them, and it is the gate that failed for real at 136 KiB against the app tree's per-file size limit |
+
+**What this cycle refuses to state.** `tests/fixtures/` and the generated C# fixture record no version and no size for
+any retail package — the 1,423,697,408 figure lives in `docs/evidence/2026-12-01-pup-identity/record.json` as the
+*pointer's declaration*, and a test asserts the fixture never grows a blob anywhere near it. No firmware version appears
+in `pup_format.py`, `pup_identity.py`, `PupContainer.cs` or any of their tests, and `firmware_version_verified` is
+`null` with a stated reason, because the only version string in this corpus is attached to a package publicly measured
+at 1,418,890,240 bytes, which is not our declared size. The `level` of this record is unchanged at
+`application-builds (E1)`; 170/170 on Windows means the C# compiles and passes its own tests, and `PupContainerTests`
+cases passing there is the *first* evidence that the container reader works at runtime, not evidence that any firmware
+was read. PR #55 stays open and unmerged.
+
+80 PR runs, 53 push twins and 2 dispatched runs, 135 entries in `record.json`, 13 of them quoting `pc5.selfcheck.result ok` (11 distinct heads) and 26 recording `process created=True` (24 distinct heads)

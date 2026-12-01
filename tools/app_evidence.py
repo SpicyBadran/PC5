@@ -12,6 +12,14 @@ prints a record. It has no argument that can say "passed" on its own, and it ref
 
 Statuses are exactly the vocabulary the roadmap is allowed to show: passed, failed, blocked,
 not_run, unknown. `not_run` never becomes `failed`, and `unknown` never becomes `passed`.
+
+`--name-failures` has a ceiling worth stating where the flag is defined, because it is the ceiling of
+this whole file's second half: it reads the run's *annotations*, and a green run writes none. Its output is
+therefore either a list of failure titles or the sentence that there were none to name — which is a statement
+about the annotation stream, not a proof about the code. The same limit is written into the workflow that calls
+it and, for the sibling that parses a hosted `RealGuestCheck` line, into `tools/real_guest_evidence.py` beside
+its own shape note: a tool that reports no failures on a run that produced no annotations is reporting what it
+was given, and a check of that shape belongs beside the assertion that pins the format it parses.
 """
 
 from __future__ import annotations

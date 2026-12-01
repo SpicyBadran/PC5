@@ -1296,6 +1296,221 @@ class SystemImageIntakeGateTests(unittest.TestCase):
             self.assertNotIn(word, self.intake + self.settings,
                              f"the intake surface now asserts {word!r}, which no measurement here supports")
 
+class PupContainerGateTests(unittest.TestCase):
+    """The firmware-container reader the *packaged app* uses, gated where no local tool can compile it.
+
+    Campaign 29 added a second opinion about the repository's own `PS5UPDATE.PUP`: the Python reader that
+    writes the evidence records, and a C# reader the Windows app calls when it writes a host-capability
+    report. The hosted jobs answer whether the C# compiles and its xUnit cases pass. What these cases
+    answer is whether the app-side contract is still the one those hosted tests were written for, because
+    the failure mode here is a *quiet* one: a verdict renamed, a meaning line frozen into a constant, or a
+    probe that stops looking at the user's configured path all keep building, keep passing, and start
+    reporting something other than what was measured.
+    """
+
+    REPO = Path(__file__).resolve().parents[1]
+    CONTAINER = REPO / "app" / "src" / "PC5.Core" / "Firmware" / "PupContainer.cs"
+    ARTIFACT = REPO / "app" / "src" / "PC5.Core" / "Firmware" / "FirmwareArtifact.cs"
+    FIXTURE = REPO / "app" / "tests" / "PC5.Core.Tests" / "PupCrossLanguageFixture.cs"
+    PROBE = REPO / "app" / "src" / "PC5.App" / "Platform" / "WindowsHostProbe.cs"
+    COMPOSITION = REPO / "app" / "src" / "PC5.App" / "App.xaml.cs"
+    PY_FORMAT = REPO / "tools" / "pup_format.py"
+    MAKEFILE = REPO / "Makefile"
+
+    @classmethod
+    def setUpClass(cls):
+        for path in (cls.CONTAINER, cls.ARTIFACT, cls.FIXTURE, cls.PROBE, cls.COMPOSITION, cls.PY_FORMAT):
+            if not path.exists():
+                raise unittest.SkipTest(f"{path.relative_to(cls.REPO)} is not in the checkout")
+        cls.container = cls.CONTAINER.read_text(encoding="utf-8")
+        cls.artifact = cls.ARTIFACT.read_text(encoding="utf-8")
+        cls.fixture = cls.FIXTURE.read_text(encoding="utf-8")
+        cls.probe = cls.PROBE.read_text(encoding="utf-8")
+        cls.composition = cls.COMPOSITION.read_text(encoding="utf-8")
+        cls.py_format = cls.PY_FORMAT.read_text(encoding="utf-8")
+
+    def _enum_members(self, source, header, terminator):
+        body = source[source.index(header):]
+        body = body[: body.index(terminator) + len(terminator)]
+        return set(re.findall(r"^(?:\s{4})(\w+),$", body, re.M))
+
+    def test_every_verdict_the_reader_can_report_is_reached_by_a_generated_case(self):
+        """A verdict no case reaches is a verdict free to be wrong, so coverage of the enum is asserted."""
+        declared = self._enum_members(self.container, "public enum PupContainerVerdict", "\n}")
+        self.assertGreaterEqual(len(declared), 6, "the enum has no members to check")
+        emitted = set(re.findall(r"PupContainerVerdict\.(\w+),", self.fixture))
+        # `Absent` is decided by `Probe` from the filesystem, which no byte blob can express; it is the
+        # one member excluded, and the exclusion is stated rather than left as a gap in the counts.
+        self.assertEqual({"Absent"}, declared - emitted,
+                         "verdicts no generated case reaches: " + ", ".join(sorted(declared - emitted - {"Absent"})))
+
+    def test_both_readers_share_one_read_window(self):
+        """The bound is the safety property, so it is compared across the two files numerically.
+
+        A cap that exists in one language and not the other is the difference between "PC5 reads a header"
+        and "PC5 opened the user's 1.4 GB package during a capability probe".
+        """
+        python = re.search(r"MAX_READ_BYTES = (.+)", self.py_format).group(1).strip()
+        csharp = re.search(r"MaxReadBytes = (.+?);", self.container).group(1).strip()
+        self.assertEqual(eval(python, {"__builtins__": {}}), eval(csharp, {"__builtins__": {}}),
+                         "the Python and C# read windows no longer match")
+        self.assertNotIn("new byte[(int)Math.Min", self.container,
+                         "the C# window is sized from the file it is reading, which is the bug the bound exists to stop")
+
+    def test_the_app_probe_reads_the_configured_path_not_a_constant(self):
+        """The defect this campaign fixed on the app side, pinned so it cannot come back.
+
+        `FirmwareInput()` used to call `Describe(null)`: the packaged app's capability report said "no
+        authorised package has been configured" whatever the user had configured. Both halves are checked:
+        the composition passes the setting, and the probe uses the field rather than a literal.
+        """
+        self.assertRegex(self.composition, r"new Platform\.WindowsHostProbe\(settings\.FirmwarePath\)",
+                         "the probe is constructed without the configured path again")
+        registered = self.composition.index("new Platform.WindowsHostProbe(")
+        settings_line = self.composition.index("Services.Register(settings);")
+        self.assertLess(settings_line, registered, "the probe is built before the settings object exists")
+        self.assertIn("FirmwareArtifactProbe.Describe(FirmwarePath)", self.probe,
+                      "the input finding no longer measures the path the probe was given")
+        self.assertNotIn("Describe(null)", self.probe, "a literal null is back where a measurement belongs")
+
+    def test_the_firmware_meaning_is_composed_from_the_measurement(self):
+        """Every artifact status has to have its own sentence, or one status is reported as another.
+
+        The previous code printed one constant for all six states, which is how "nothing configured" could
+        be said about a directory holding a real package. Parsing the enum from the file it is declared in
+        is what makes this gate fail when someone adds a seventh status without saying what it means.
+        """
+        statuses = self._enum_members(self.artifact, "public enum FirmwareArtifactStatus", "\n}")
+        self.assertGreaterEqual(len(statuses), 6, "the artifact enum has no members to check")
+        missing = [name for name in sorted(statuses) if f"FirmwareArtifactStatus.{name} =>" not in self.probe]
+        self.assertEqual([], missing, "statuses with no meaning line in the app: " + ", ".join(missing))
+
+    def test_the_container_dimension_is_added_and_separate(self):
+        """Structure must not be folded into availability: they are different questions with different ceilings."""
+        self.assertIn('findings.Add(ContainerStructure());', self.probe)
+        self.assertIn('Name = "ps5-container-structure"', self.probe)
+        input_index = self.probe.index('Name = "genuine-ps5-system-software-input"')
+        container_index = self.probe.index('Name = "ps5-container-structure"')
+        self.assertLess(input_index, container_index, "the two findings are no longer in the order the report prints")
+        for word in ("ready to boot", "firmware verified", "system software understood", "can execute"):
+            self.assertNotIn(word, self.probe, f"the container finding now asserts {word!r}")
+
+    def test_the_report_surface_carries_a_ceiling_for_both_findings(self):
+        """NotProven is what keeps a capability list from being read as a compatibility claim."""
+        named = len(re.findall(r'Name = "[a-z0-9-]+",', self.probe))
+        proven = len(re.findall(r"NotProven = ", self.probe))
+        self.assertGreaterEqual(named, 5, "fewer findings than the probe declares: the counts stopped matching")
+        self.assertEqual(named, proven,
+                         f"{named} findings and {proven} NotProven lines: a finding without a ceiling")
+
+    def test_the_fixture_is_generated_and_the_generator_is_a_make_target(self):
+        """A generated file that can be hand-edited is a generated file that will be."""
+        self.assertIn("GENERATED FILE -- do not edit by hand", self.fixture)
+        self.assertIn("tools/pup_fixture.py", self.fixture)
+        makefile = self.MAKEFILE.read_text(encoding="utf-8")
+        self.assertIn("pup-fixture-check:\n\t@python3 tools/pup_fixture.py --check", makefile,
+                      "the staleness gate has no target to run it")
+
+
+class CompatibilityReadinessGateTests(unittest.TestCase):
+    """The machine-readable readiness matrix, gated as data rather than trusted as prose.
+
+    The matrix exists to make one kind of mistake impossible: raising one dimension because another
+    succeeded. A page can say "the dimensions are independent" and be false; a file with twelve named
+    forbidden inferences and a per-dimension evidence list can be *checked*, which is why this class
+    reads the JSON the way the app reads it. Every case below is a rule the matrix would break if a
+    future campaign quietly made an answer easier to over-read.
+    """
+
+    REPO = Path(__file__).resolve().parents[1]
+    MATRIX = REPO / "docs" / "architecture" / "COMPATIBILITY_READINESS.json"
+    LEDGER = REPO / "docs" / "research" / "SOURCE_LEDGER.md"
+    FINDINGS = REPO / "docs" / "research" / "PUP_FORMAT_FINDINGS.md"
+    EVIDENCE = REPO / "docs" / "evidence" / "2026-12-01-pup-identity" / "record.json"
+
+    @classmethod
+    def setUpClass(cls):
+        for path in (cls.MATRIX, cls.LEDGER, cls.FINDINGS, cls.EVIDENCE):
+            if not path.exists():
+                raise unittest.SkipTest(f"{path.relative_to(cls.REPO)} is not in the checkout")
+        cls.matrix = json.loads(cls.MATRIX.read_text(encoding="utf-8"))
+        cls.evidence_record = json.loads(cls.EVIDENCE.read_text(encoding="utf-8"))
+
+    def test_every_dimension_can_be_checked_rather_than_believed(self):
+        dimensions = self.matrix["dimensions"]
+        self.assertEqual(10, len(dimensions), "the dimension count moved: the matrix and the campaign brief disagree")
+        ids = [d["id"] for d in dimensions]
+        self.assertEqual(len(ids), len(set(ids)), "two dimensions share an id")
+        for dimension in dimensions:
+            with self.subTest(dimension["id"]):
+                for key in ("statement", "state", "acceptance_criteria", "evidence", "next_dependency",
+                            "ceiling_at_this_state"):
+                    self.assertIn(key, dimension, f"no {key}")
+                self.assertTrue(dimension["acceptance_criteria"], "acceptance criteria with no criteria")
+                self.assertTrue(dimension["next_dependency"].strip(), "a next dependency that defers nothing")
+                self.assertEqual("application-builds (E1)", dimension["ceiling_at_this_state"],
+                                 "a dimension claims a ceiling the ceiling owner has not granted")
+                for path in dimension["evidence"]:
+                    resolved = self.REPO / path
+                    self.assertTrue(resolved.exists(), f"evidence path does not exist: {path}")
+
+    def test_ready_to_boot_stays_false_and_stays_underived(self):
+        """The field is present so its derivation can be refused; the refusal is the assertion."""
+        flag = self.matrix["ready_to_boot"]
+        self.assertFalse(flag["value"])
+        self.assertTrue(flag["derivation"].startswith("none"), "a derivation appeared for the boot flag")
+        text = self.MATRIX.read_text(encoding="utf-8")
+        for forbidden in ("hash_match => ", "-> true", "=> true"):
+            self.assertNotIn(forbidden, text, f"the matrix now computes a claim from an input: {forbidden!r}")
+
+    def test_the_forbidden_inferences_are_pairs_of_claims_not_prose(self):
+        pairs = self.matrix["forbidden_inferences"]
+        self.assertGreaterEqual(len(pairs), 10, "the list shrank below the claims this project had to retract")
+        for pair in pairs:
+            self.assertEqual(2, len(pair), "an inference with only one half is a sentence, not a pair")
+            self.assertTrue(all(isinstance(half, str) and half.strip() for half in pair))
+
+    def test_the_ceiling_is_mirrored_and_not_owned(self):
+        """One owner for the ceiling; the matrix copies it, and the copy is checked against the original."""
+        self.assertEqual(self.matrix["level"], "application-builds (E1)")
+        tool = (self.REPO / "tools" / "app_evidence.py").read_text(encoding="utf-8")
+        self.assertIn('MAXIMUM_CLAIM = "application-builds (E1); no guest of any kind ran here"', tool,
+                      "the ceiling owner changed and the matrix was not regenerated")
+
+    def test_the_pup_dimension_matches_the_measured_record(self):
+        """The matrix may not read more favourably than the record it cites.
+
+        Aimed at the specific temptation this campaign created: a store attestation is a real advance, and
+        an advance in *availability* is not an advance in *understanding*. So the dimension's state is
+        compared with the verdict the tool actually produced.
+        """
+        dimension = next(d for d in self.matrix["dimensions"] if d["id"] == "pup_verification")
+        self.assertEqual("pointer-only", self.evidence_record["container_verdict"])
+        self.assertFalse(self.evidence_record["payload_available_in_this_checkout"])
+        self.assertIs(None, self.evidence_record["firmware_version_verified"])
+        self.assertIn("attested", str(self.evidence_record.get("size_status", "")))
+        self.assertIn("partially-met", dimension["state"])
+        for word in ("payload verified", "firmware confirmed", "ready to boot"):
+            self.assertNotIn(word, json.dumps(dimension), f"the dimension asserts {word!r}")
+
+    def test_the_format_dimension_records_the_boundary_it_hitting(self):
+        dimension = next(d for d in self.matrix["dimensions"] if d["id"] == "format_understanding")
+        self.assertIn("met-for-what-is-documentable", dimension["state"])
+        joined = json.dumps(dimension)
+        for phrase in ("mutation-proved", "same verdict", "encrypted"):
+            self.assertIn(phrase, joined, f"the dimension no longer names its own limit: {phrase}")
+
+    def test_the_ledger_grades_every_source_it_relies_on(self):
+        """A claim with no graded row is a claim with no provenance, whatever the prose says."""
+        ledger = self.LEDGER.read_text(encoding="utf-8")
+        graded = re.findall(r"^\| \d+ \|", ledger, re.M)
+        self.assertGreaterEqual(len(graded), 12, "the ledger shrank below the campaign's claims")
+        for confidence in ("high", "medium", "low", "suspicion"):
+            self.assertIn(confidence, ledger, f"the ledger no longer uses {confidence}")
+        # The row that must exist: a claim considered and refused, so it stays refused.
+        self.assertIn("excluded from every status line", ledger)
+
+
 class LaunchEvidenceTests(unittest.TestCase):
     @staticmethod
     def step_body(text, name):

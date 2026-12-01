@@ -364,6 +364,23 @@ class IdentityRecord(_Scratch):
         self.assertFalse(other["object_named_by_store"])
         self.assertFalse(other["download_action_offered"])
 
+    def test_size_attestation_needs_both_halves(self) -> None:
+        """An echoed size proves nothing; a refused wrong size does. The rule is decided in one function.
+
+        Measured on the repository's own store on 2026-12-01: the declared oid with its declared size
+        returned a `download` action, and the same oid with a size one byte larger returned
+        `422 Object … is not 1 bytes`. A nonexistent oid returned `404 Object does not exist on the
+        server`. So the endpoint consults its own record, and only a pair of answers like this one
+        entitles PC5 to write that a payload's size is attested rather than declared.
+        """
+        self.assertTrue(pup_identity.attestation(True, 422))
+        self.assertFalse(pup_identity.attestation(True, None),
+                         "a store that never checks the size was echoing, not attesting")
+        self.assertFalse(pup_identity.attestation(False, 422),
+                         "no download offered means no object, whatever the second probe said")
+        self.assertFalse(pup_identity.attestation(False, None),
+                         "an absent download action is a decided no, not an unknown")
+
     def test_record_of_an_absent_path_is_a_result(self) -> None:
         report = pup_format.inspect("/nonexistent/PS5UPDATE.PUP")
         self.assertEqual(pup_format.ABSENT, report["verdict"])

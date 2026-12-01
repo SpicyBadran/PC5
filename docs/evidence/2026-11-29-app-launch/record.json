@@ -2146,14 +2146,42 @@
       "kind": "push",
       "job": "build",
       "at": "7c22e0d7e",
-      "outcome": "**no conclusion** \u2014 `in_progress` when this was read (09:05:04, 4m20s after it started), with `Real emulator guest integration` already `success` in 1m59s and the filing job `success` in 8s \u2014 that pair is the bundle directory `docs/evidence/real-guest/7c22e0d7e/`, the fortieth in the tree \u2014 while `build and verify` and `UEFI boot under genuine OVMF` were still running. Not a guess: this row says nothing about the suite at this head, and the head whose verdicts matter is the one that supersedes it, `8d0671a`, pushed while these two jobs were in flight \u2014 which, with `cancel-in-progress: true` on `group: build-${{ github.ref }}`, is a mechanism this repository owns and reads, so the restatement will name it and the elapsed time rather than infer a verdict."
+      "outcome": "**cancelled** \u2014 `completed cancelled`, `cancel-in-progress` on the same ref: the push of `d91ab2d` superseded the head this run was built from (09:05:04 start). Restated here rather than left as `no conclusion`, because the earlier wording said `in_progress` and the platform has since answered. The answer is that this cycle cancelled its own predecessor, which is the third cause of `cancelled` recorded in this file \u2014 the other two being a runner timeout and a manual stop \u2014 and the reason the wording names the actor instead of the state."
     },
     {
       "id": 46612277210,
       "kind": "pull_request",
       "job": "build",
       "at": "7c22e0d7e",
-      "outcome": "**no conclusion** \u2014 `in_progress` at the same reading, `Real emulator guest integration` green in 2m10s, the filing job `skipped` on this trigger, and `build and verify` plus `UEFI boot under genuine OVMF` unfinished. Filed as unfinished on purpose: a run the platform has not answered is not a pass, and at this head the answer was never going to be the interesting one \u2014 `windows app` above is where the C# is read, and it answered `Failed: 1, Total: 170`."
+      "outcome": "**cancelled** \u2014 `completed cancelled`, `cancel-in-progress` on the same ref: the push of `d91ab2d` superseded the head this run was built from (09:05:11 start). Restated here rather than left as `no conclusion`, because the earlier wording said `in_progress` and the platform has since answered. The answer is that this cycle cancelled its own predecessor, which is the third cause of `cancelled` recorded in this file \u2014 the other two being a runner timeout and a manual stop \u2014 and the reason the wording names the actor instead of the state."
+    },
+    {
+      "id": 46614405144,
+      "kind": "push",
+      "job": "windows app",
+      "at": "d91ab2dee",
+      "outcome": "**success** \u2014 09:13:57 to 09:22:33Z, all five jobs green, including `PC5.exe starts, holds and stops a real guest`. The packaging record reads `subsystem app-windows, status passed (170 of 170 tests passed (0 skipped)), milestones M23, tests 170/170 passed, 0 failed, ceiling: application-builds (E1)` at version `1.0.0+d91ab2dee25956790e322ddf0b649e78e7ff7ed6`. This is the head where \u00a7110's retarget took effect: the suite that printed `Failed: 1, Total: 170` at `7c22e0d7e` printed 170/170 here, with the case aimed at `BootEntryLbaOffset`."
+    },
+    {
+      "id": 46614416756,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "d91ab2dee",
+      "outcome": "**success** \u2014 09:14:02 to 09:23:00Z, the pull-request twin of the run above, green with the same 170/170 on the same head. Two triggers, two hosts, one answer, which is the only kind of fix that repeats identically: it fixed a test, not a platform."
+    },
+    {
+      "id": 46614405043,
+      "kind": "push",
+      "job": "build",
+      "at": "d91ab2dee",
+      "outcome": "**success** \u2014 captured before this cycle's own push, per the rule that a running job's verdict is read before a newer head can cancel it. `Real emulator guest integration` green, `build and verify` and the OVMF leg completed inside the 24-25 minute band the two prior heads measured, and the cross-platform annotations carry no `Failed` case \u2014 only the standing CA1822/CA1305 warnings and the notice that the naming instrument found no failure to name, which is that tool's green sentence."
+    },
+    {
+      "id": 46614416751,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "d91ab2dee",
+      "outcome": "**success** \u2014 the pull-request twin, read in the same pass. With these four rows `d91ab2dee` is the first head in this file whose every triggered run reached a conclusion on both workflows and both triggers, which is worth stating because each of the three heads before it left at least one row `no conclusion` for a different reason: a self-cancellation, a jobless `action_required`, and a filing job skipped on the pull-request trigger."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -2938,6 +2966,48 @@
       ],
       "host": "python3, no .NET and no Windows runner - the parser and its own xUnit file are the fixture; the hosted `PC5.Core builds and tests cross-platform` job on Linux and `PC5.exe builds and packages on Windows` are what compile and run the C#",
       "verdict": "Five cases over the read-only walk: every status the enum can report is named by a fixture; the walk opens its candidate read-only, allocates only fixed sectors, and keeps both its cap on trusted structures and its overflow guard in the offset helper; the intake refusal is ordered before the walk is entered and the before/after digest comparison survives; the report sentence keeps its denials and gains no affirmative verb about bootability, compatibility or installation; and the two arithmetic rules the format states - endianness agreement inside the volume space size, and the primary volume descriptor coming first - are present in the source with a fixture that refuses each. Written after a Python twin of the control flow was run over the same synthetic images: the twin refused 26 of 29 designed cases on its first pass, and two of the three genuine problems were the parser being over-strict - a reserved-bytes padding test that rejected valid images, and a post-terminator probe that read past a zero block - both fixed before any hosted run saw them. That is the evidence these gates describe the design rather than captioning it. Four more were filed by the audit of the reader against the repository's own writer: the field positions are executed against an ISO `tools/mkiso.py` builds in the test (the load address has to land on the sector that starts with the boot image, the key on `55 AA`, the checksum on the word that cancels the entry), the retired refusals are pinned as properties of those bytes so re-adding one is red, the media table is held to `tools/iso_manifest.py` - a second reader that never imports the writer - and the fixture is forbidden from addressing the validation entry by literal index, which is how a reader bug and a fixture bug cancelled each other out for a whole campaign. `build/pc5.iso`, the artifact CI boots, was read byte for byte by hand and agreed with the writer, not with the reader."
+    },
+    {
+      "gate": "tests/test_pc5_app_structure.py::PupContainerGateTests",
+      "cases": 7,
+      "case_names": [
+        "test_both_readers_share_one_read_window",
+        "test_every_verdict_the_reader_can_report_is_reached_by_a_generated_case",
+        "test_the_app_probe_reads_the_configured_path_not_a_constant",
+        "test_the_container_dimension_is_added_and_separate",
+        "test_the_firmware_meaning_is_composed_from_the_measurement",
+        "test_the_fixture_is_generated_and_the_generator_is_a_make_target",
+        "test_the_report_surface_carries_a_ceiling_for_both_findings"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "the gates for the C# that this sandbox cannot compile: brace balance computed outside string and verbatim literals (the first version counted a fixture's XML doc comments and reported one unbalanced brace on a file that compiles), the shared read window `1 << 16` compared numerically across the Python and C# sources, the window never sized from the file being opened, every enum verdict reached by a generated fixture case, and the two rules that keep the fixture a *synthetic* corpus (\u2264 512 KiB per case, and the pointer's declared 1,423,697,408 refused outright). Proved by mutation: two of the seven went red when the app probe was reverted to `Describe(null)` and when the container finding was removed, and returned on restore."
+    },
+    {
+      "gate": "tests/test_pc5_app_structure.py::CompatibilityReadinessGateTests",
+      "cases": 7,
+      "case_names": [
+        "test_every_dimension_can_be_checked_rather_than_believed",
+        "test_ready_to_boot_stays_false_and_stays_underived",
+        "test_the_ceiling_is_mirrored_and_not_owned",
+        "test_the_forbidden_inferences_are_pairs_of_claims_not_prose",
+        "test_the_format_dimension_records_the_boundary_it_hitting",
+        "test_the_ledger_grades_every_source_it_relies_on",
+        "test_the_pup_dimension_matches_the_measured_record"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "the readiness matrix gated as data: every evidence path checked for existence, the ceiling copied from its owner rather than restated, `ready_to_boot.derivation` required to stay `none`, the `pup_verification` dimension compared against the measured record so a store attestation cannot be spent as understanding, and the source ledger required to keep the one claim it excluded. Four of the seven failed when the matrix was doctored \u2014 a ceiling raised to `genuine-execution (E5)`, an evidence path invented, a `derived` boot flag, a dropped next-dependency \u2014 and all seven returned green when it was restored from the copy taken before the mutation."
+    },
+    {
+      "gate": "tests/test_pup_format.py::CrossLanguageAgreement",
+      "cases": 4,
+      "case_names": [
+        "test_every_case_name_reaches_the_csharp_table",
+        "test_generated_files_match_what_the_python_reader_says_today",
+        "test_the_csharp_enum_and_the_python_verdicts_are_one_to_one",
+        "test_the_fixture_blobs_are_small_enough_to_be_reviewed"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "the generated-half defence: the fixture's two files are re-rendered from `tools/pup_fixture.py` and byte-compared with what is committed, the Python verdict enum and the C# enum are required to be inverse bijections through `VERDICT_TO_ENUM`, and no blob may approach a real payload's size. It is the only check that can catch a hand-edit to a C# expectation on a host with no compiler, and it failed for real, at 136 KiB, against the app tree's per-file gate."
     }
   ],
   "not_proven": [

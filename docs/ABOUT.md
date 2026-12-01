@@ -39,7 +39,7 @@ PC5 is not a Sony product and contains no Sony software. The identity names the 
 | **Evidence class at the destination** | execution evidence produced by the software itself (levels[4]) |
 | **Hardware-enablement substrate** | Linux tier (optional host) — role `hardware-enablement`, `required_for_product: false`, exits at `M8` (ADR-020) |
 | **Licence** | **GPL-3.0-only** — the grant in [`LICENSING.md`](../LICENSING.md), the official body in [`LICENSE`](../LICENSE) verified verbatim; no third-party source archive is vendored ([ADR-025](TECHNICAL_DECISIONS.md)) |
-| **Roadmap authority** | [PC5_ARCHITECTURE_SPEC_v2.md](architecture/PC5_ARCHITECTURE_SPEC_v2.md), document version `4`, updated 2026-11-28 |
+| **Roadmap authority** | [PC5_ARCHITECTURE_SPEC_v2.md](architecture/PC5_ARCHITECTURE_SPEC_v2.md), document version `4`, updated 2026-12-01 |
 
 **What the destination cannot be satisfied by** — stated in the roadmap so that no page, figure or release note can quietly substitute one of these for the real thing:
 

@@ -21,9 +21,47 @@ of comparing it to a real image). The two
 cycle that had no hosted run and no compiler: their own text is the record of what did not happen, and no
 commit id is quoted for them because the commit that files them is the first thing they describe. A
 section that describes its bullets by position needs that position checked, which is why this paragraph
-names each bullet by what it is about as well as where it sits.
+names each bullet by what it is about as well as where it sits. Six bullets now sit above those: a container
+reader in both languages (`### Added`), a readiness matrix with a `ready_to_boot` field that has no derivation
+(`### Added`), a store measurement that distinguishes an echo from a record (`### Changed`), the roadmap rows
+whose blockers were re-measured (`### Changed`), an app probe that could not see its own input (`### Fixed`),
+and an inverted `final` byte in a manifest writer (`### Fixed`). Each names `§111` rather than a position, so a
+later cycle that inserts above them invalidates nothing.
 
 ### Added
+- **A PUP container reader in both languages, and the fixture that stops them disagreeing** (§111).
+  `tools/pup_format.py` probes the *two* mutually exclusive public layouts of `slb2` instead of adopting either —
+  the 2013 unpacker's 512-byte-block table at `0x20`, and the 2026 breakdown's 64-bit-offset table at `0x30` with
+  three flag bits, written up from a `.PUP.dec` file and therefore not a description of a retail package's readable
+  region at all. Verdicts are `absent / pointer-only / present-not-a-pup / present-pup-header /
+  present-pup-table-unreadable / present-pup-opaque-table / present-pup-truncated`, and the opaque one is
+  first-class because that is the expected shape of a real 1.4 GB retail payload: entropy measured over the whole
+  readable region past the fixed header, ≥ 4096 bytes before the word *ciphertext* is allowed. The runtime twin is
+  `app/src/PC5.Core/Firmware/PupContainer.cs` — in `PC5.Core`, because `FileStream` is forbidden in `PC5.App` — and
+  its tests are not written from itself: `tools/pup_fixture.py` runs the **Python** reader over 21 blobs (both
+  layouts, nine refusals, the repository's own pointer, pointer-shaped near-misses) and *emits*
+  `app/tests/PC5.Core.Tests/PupCrossLanguageFixture.cs`, blobs travelling as base64-of-gzip because the app tree
+  gates every file at 64 KiB and raw base64 blew through it at 136 KiB. `make pup-fixture` regenerates, `make
+  pup-fixture-check` fails on drift, and `tests/test_pup_format.py` re-renders the file and byte-compares it, so
+  editing a C# expectation to match a C# change turns the Python suite red on any host. 33 cases, ten of them
+  mutation-proved: a dropped rule must fail exactly one case, and the harness refuses to report a result when its
+  own substitution matched nothing. **The C# has never been compiled here** — `dotnet`, `mono` and `csc` are all
+  absent from the sandbox that wrote it — which the fixture and the gates constrain and no sentence on this page
+  may upgrade.
+- **`docs/architecture/COMPATIBILITY_READINESS.json`, a machine-readable answer to "is it ready", and the refusal
+  to derive the one field that matters** (§111). Ten dimensions, each with acceptance criteria, evidence paths, a
+  next dependency and a ceiling; twelve *thing-that-is-true → thing-it-does-not-establish* pairs; a
+  `ready_to_boot` field whose `value` is `false` and whose `derivation` is the string `none`, present so the
+  refusal to compute it is visible rather than implied. `CompatibilityReadinessGateTests` (7 cases) is what makes
+  it data instead of prose: it checks every evidence path exists, that each dimension still carries the
+  `application-builds (E1)` ceiling the ceiling owner holds, that the `pup_verification` dimension cannot read more
+  favourably than the record it cites, and that no `=> true` arrow has crept into the file. Two dimensions moved,
+  eight did not, and the ones that moved moved in *availability*, not in understanding. Alongside it:
+  `docs/research/PUP_FORMAT_FINDINGS.md` (what is measured, what is permission to look, and the corrections),
+  `docs/research/SOURCE_LEDGER.md` (fourteen graded claims, one quarantined, three falsification commands),
+  and `docs/engineering/PUP_INSPECTION_PIPELINE.md` (the path from tracked file to filed record, step by step,
+  with the rights each step needs and the sentence each one must not be used to say).
+
 - **The head where the C# half went green on both triggers, and the two counts §107 had carried forward** (§108,
   Entry 82). `841b7d4` is `completed success` for `windows app` on push (`46598314079`) and pull request
   (`46598325085`), all five jobs on each: `164 of 164 tests passed (0 skipped)` where `56e6f38` had one red case,
@@ -692,6 +730,34 @@ names each bullet by what it is about as well as where it sits.
   change to either must be able to redden it. It has never run; nothing it will report is claimed here.
 
 ### Changed
+- **What the store actually said, measured with a control instead of asked for an echo** (§111,
+  `docs/evidence/2026-12-01-pup-identity/record.json`). This repository has three dated rows about whether the LFS
+  object behind `PS5UPDATE.PUP` exists, and each read one signal: whether `actions.download` appeared. That signal
+  cannot distinguish a server that looked the size up from one that repeated the size it was given, so
+  `tools/pup_identity.py --probe-store` now asks three questions: declared oid at declared size → `200` with
+  `actions.download` and no `error`; the same oid one byte larger → `422 Object 42ea0e5a… is not 1 bytes`; an oid
+  that cannot exist → `404 Object does not exist on the server`. The middle answer is the finding — an endpoint that
+  corrects a wrong size consulted its own record — so the object's existence and its `1423697408` bytes are now
+  *attested by the store*, recorded as `size_attested_by_store: true` and decided by a pure function
+  (`attestation()`, with its own case) so that no cooperative server is needed to test the rule. Slug
+  capitalisation is irrelevant: `SpicyBadran/PC5.git` and `SpicyBadran/pc5.git` answer identically, which retires
+  the hypothesis that an earlier 404-vs-200 disagreement was a URL typo. What has **not** changed is the half this
+  project kept having to relearn: no payload byte has been read here, the presigned href's origin is outside the
+  sandbox's egress, `git-lfs` is not installed, `.git/lfs` does not exist, and the record carries
+  `payload_availability` naming that blocker instead of leaving it to be inferred. The URL itself is dropped inside
+  `store_facts()` — a pure projection with a hostile-input case — and the committed file was grepped for the blob
+  host and for `Authorization` before it was staged. `docs/PS5_SYSTEM_SOFTWARE_TARGET.md` gains a fourth dated row;
+  `docs/research/PS5_FIRMWARE_AND_PUP.md` gains the instrument that explains why the first three could all be true.
+- **The two roadmap rows whose blockers had gone stale, re-measured instead of quietly edited** (§111).
+  M27's blocker read *"stays research until the bytes exist in the store"*; the bytes do exist in the store, so the
+  blocker is now stated as what it is — this host's egress plus the owner's retrieval decision, not a missing
+  object — and two of its four acceptance clauses are recorded as moved by shipped mechanism rather than prose.
+  M25 gained the two documents that hold its first and fourth clauses (the graded ledger, the findings page that
+  keeps a contradiction unresolved on purpose) and the machine record that holds its second. Both rows now list
+  `PupContainer.cs`, `PupContainerTests.cs` and the cross-language fixture, and both say in their own notes that the
+  C# is unverified on the host that wrote it. `updated` moved to 2026-12-01 and the derived figures in `README.md`
+  and `docs/ABOUT.md` were regenerated rather than retyped.
+
 - **The observation behind a job budget grew a second reading, and the gate that holds the budget grew a wider
   eye** (§110, Entry 84). `tests/test_completion.py::WorkflowStructureTests` took its durations from the one line
   carrying `observed job time:`, so a measurement written on the next comment line was prose with no constraint on
@@ -1016,6 +1082,28 @@ names each bullet by what it is about as well as where it sits.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **An app capability probe that could not see the file the user configured, and a manifest that called its last
+  section not-final** (§111). `WindowsHostProbe.FirmwareInput()` called `FirmwareArtifactProbe.Describe(null)` — a
+  literal `null` inside PC5's own capability report — and printed one constant `Meaning` for all six artifact states,
+  so a packaged `PC5.exe` with a real 1.4 GB payload at `settings.FirmwarePath` would have reported that nothing was
+  configured. Every reader of that report would have been correctly informed by a blind instrument. `App.xaml.cs` now
+  passes the configured path through, each status composes its own sentence, and a **second** finding
+  `ps5-container-structure` carries the container verdict and the entropy that decided it — separate on purpose,
+  because *input present* and *structure readable* are different facts and merging them is how "verified" becomes
+  "bootable" in someone else's summary. No XAML was touched: this host cannot compile the UI, and a report the app
+  writes to its own `Reports` directory plus the self-check that runs the same services is what could be verified.
+  `PupContainerGateTests` (7) pins all of that, including the window: the C# read window and the Python one are
+  compared numerically across the two files, and the C# may never size its window from the file it opens. Two
+  smaller ones from the same reading: `tools/iso_manifest.py` labelled a boot-catalog section header with
+  `"final": head == 0x90`, the inverse of El Torito's `0x90` = more follow / `0x91` = last, so every manifest this
+  repository files said its final section was not final while `tools/mkiso.py:396` writes `catalog[64] = 0x91` under
+  the comment at line 395 that states the pair — now `final: true`,
+  verified against the built image's own byte and pinned by a case that rewrites the catalog to hold *both*
+  indicators, because the image alone cannot exercise the other branch; and the container reader's truncation rule
+  measured the table from one layout's `0x30`, which is where a valid 2013 package's records had already been
+  running for 16 bytes, so a good container could be reported truncated by a margin the format does not have.
+  `docs/TEST_RESULTS.md` §110's "next cycle's first item" is this bullet's third clause, and it is done.
+
 - **The El Torito reader was agreeing with its own fixture, not with the format: three field offsets, one media
   table and one section-header indicator corrected** (§110, Entry 84). `Iso9660ElToritoProbe` required bytes 1-29 of
   a catalog validation entry to be zero (that range holds the platform byte, the manufacturer ID string and the

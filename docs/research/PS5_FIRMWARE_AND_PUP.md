@@ -229,3 +229,34 @@ moves no ceiling: no `SLB2` magic at `0x00`, no header, no package type and no v
 this checkout, because knowing them needs bytes this cycle did not fetch. The identification already on file
 above — `26.07-14.22.00.00-00.00.00.0.1`, superseded by a `14.23` recovery at `6d3a9525a68c349b…` — rests on
 third-party package metadata and is unaffected in either direction.
+
+
+## Fourth instrument, a different kind of answer (2026-12-01)
+
+The three sections above disagree about whether the store holds the object, and each answer was read off
+one signal: whether `actions.download` appeared. That signal has a weakness worth naming — a server that
+echoes the size from the request would look identical to a server that looked the size up. So this cycle
+asked the store three questions instead of one, unauthenticated, through `tools/pup_identity.py`:
+
+```
+declared oid, declared size      → HTTP 200, actions.download offered, no error member
+declared oid, size + 1 byte      → HTTP 200, {"code": 422, "message": "Object 42ea0e5a… is not 1 bytes"}
+an oid that cannot exist         → HTTP 200, {"code": 404, "message": "Object does not exist on the server"}
+```
+
+The refusal in the second row is the whole difference: an endpoint that corrects a wrong size has consulted
+its own record. **The payload's existence and size are therefore attested, not declared** — 1,423,697,408
+bytes, hashing to `42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb`, is the store's number
+rather than this checkout's hope. Slug capitalisation makes no difference; both spellings answer the same way.
+
+The pointer in the tree was re-read in the same minute and is unchanged: 135 bytes, mode 644, the single
+blob `f76e9560…` that `bff449e` wrote, and `git log --all -- PS5UPDATE.PUP` still names exactly one commit
+and one object, so no commit in this clone has ever carried payload bytes.
+
+**What this does not buy.** No byte of the payload has been read from this host, and the reason is
+specific: the presigned href's origin is outside the sandbox's egress list, which the tool now records as
+`payload_availability` rather than leaving it as an inference a reader has to make. Nor does an attested
+size touch the format question: this document's §2 expectation (`SLB2` at `0x00`, a table at `0x30`) is
+still an instruction about where to look, not a result. What moved is the *kind* of blocker, from "input
+missing" to "input available, sized by the store, unread here" — and the third item in that sentence is
+the only one PC5 has no instrument for.

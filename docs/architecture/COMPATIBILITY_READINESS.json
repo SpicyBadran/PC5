@@ -1,0 +1,205 @@
+{
+  "schema": "pc5.compatibility-readiness/1",
+  "generated": "2026-12-01",
+  "purpose": "one machine-readable answer per progress dimension, so that no run, document or UI can raise one dimension by succeeding at another",
+  "why_it_exists": "Campaign 29's owner rule: 'do not let the agent claim it booted the original PS5 OS because it parsed the PUP'. A prose rule is enforceable only by reading the prose, so the rule is recorded here as data with the pairs that must never be conflated, and tools/test_pc5_app_structure.py fails when a dimension loses its evidence, its acceptance criteria or its next dependency.",
+  "level": "application-builds (E1)",
+  "level_source": "tools/app_evidence.py::MAXIMUM_CLAIM and the subsystem records in docs/evidence/2026-11-29-app-launch/record.json; this file mirrors the ceiling and is checked against it, so the ceiling has exactly one owner",
+  "not_proven_count": 10,
+  "ready_to_boot": {
+    "value": false,
+    "derivation": "none. There is no function in this repository that computes this field from any other, and adding one is refused by design: a hash match, a readable table, a green suite and a booted generic guest are all inputs a derived boot flag would have to ignore",
+    "may_only_change_when": [
+      "the genuine PS5 system software executes under PC5",
+      "the execution is observed by an instrument that names what it watched",
+      "the owner authorizes the security-dependent steps that precede it"
+    ]
+  },
+  "forbidden_inferences": [
+    ["a PUP file exists", "the PUP's contents are understood"],
+    ["the payload hash matches a declared object id", "the package is bootable, current, or genuine"],
+    ["a container magic is recognised", "an executable kernel was found"],
+    ["an entry table is consistent with a published layout", "its components are decrypted or readable"],
+    ["a bootable ISO is produced", "any PlayStation 5 would boot it"],
+    ["PC5 builds and runs on Windows 11", "PS5 compatibility progress"],
+    ["x86-64 instruction execution works", "the PS5 operating system would execute"],
+    ["DirectX 12 is available on the host", "the guest GPU is RDNA 2 compatible"],
+    ["the host has 16 GiB of RAM", "the PS5 memory model is satisfied"],
+    ["QEMU or a hypervisor boots a generic Linux guest", "stages 11 and 12 of the guest ladder are met"],
+    ["every hosted CI gate is green", "the ceiling should rise"],
+    ["a subsystem status says passed", "the weakest criterion of the level is satisfied"]
+  ],
+  "dimensions": [
+    {
+      "id": "application",
+      "statement": "PC5.exe builds, launches, holds a window and stops cleanly on the target OS",
+      "state": "met-on-hosted-runners",
+      "acceptance_criteria": [
+        "a packaged PC5.exe starts on a Windows runner and the lifecycle holds it without a manual nudge",
+        "the run is recorded by run id and head sha, not by a version string that could belong to a merge ref",
+        "the app's own subsystem record states its ceiling"
+      ],
+      "evidence": [
+        "docs/evidence/2026-11-29-app-launch/record.json",
+        "docs/TEST_RESULTS.md",
+        "app/tests/PC5.Core.Tests"
+      ],
+      "next_dependency": "packaged install and uninstall on a clean Windows 11 machine (M29), which no CI runner has done",
+      "ceiling_at_this_state": "application-builds (E1)"
+    },
+    {
+      "id": "pup_verification",
+      "statement": "the bytes PC5 treats as its target input are identified, sized and hashed as themselves",
+      "state": "partially-met: pointer identified, payload existence and size attested by the store, no payload byte read",
+      "acceptance_criteria": [
+        "the file's size and SHA-256 are measured, and the record names what that hash covers",
+        "the declared object id and size are stored as declarations, separately from any measured digest",
+        "the store's answer is a differential measurement (a download action offered, and a wrong size refused), not an echoed number",
+        "a checkout that has only the pointer can never report a payload hash match"
+      ],
+      "evidence": [
+        "docs/evidence/2026-12-01-pup-identity/record.json",
+        "tools/pup_identity.py",
+        "app/src/PC5.Core/Firmware/FirmwareArtifact.cs",
+        "tests/test_pup_format.py"
+      ],
+      "next_dependency": "a host with git-lfs and egress to the LFS blob origin, then `git lfs pull --include PS5UPDATE.PUP` and a sha256 comparison against the declared oid",
+      "ceiling_at_this_state": "application-builds (E1)"
+    },
+    {
+      "id": "format_understanding",
+      "statement": "the container's structure is read the way its documentation permits, and the limits of that documentation are recorded",
+      "state": "met-for-what-is-documentable: both disputed layouts probed, refusals tested, the contradiction recorded instead of resolved",
+      "acceptance_criteria": [
+        "the reader recognises the magic and the table position the wiki states, and adopts neither disputed record layout as fact",
+        "an encrypted or unreadable table is reported as such, with the measurement that decided it",
+        "a file shorter than its announced table is refused rather than half-parsed",
+        "every refusal rule is mutation-proved, so a check cannot rot into a formality unnoticed",
+        "the runtime reader and the offline reader reach the same verdict on the same bytes, by a generated fixture"
+      ],
+      "evidence": [
+        "docs/research/PUP_FORMAT_FINDINGS.md",
+        "tools/pup_format.py",
+        "tools/mkpup.py",
+        "app/src/PC5.Core/Firmware/PupContainer.cs",
+        "app/tests/PC5.Core.Tests/PupCrossLanguageFixture.cs"
+      ],
+      "next_dependency": "bytes: nothing further is knowable about a retail container offline, and the boundary is the project's own rule, not a missing tool",
+      "ceiling_at_this_state": "application-builds (E1)"
+    },
+    {
+      "id": "architecture_research",
+      "statement": "what the console is made of, and what PC5 would have to present, is documented with sources graded",
+      "state": "in-progress: subsystem contracts and the dependency chain exist and are current; the ledger for this cycle's claims is filed",
+      "acceptance_criteria": [
+        "every claim names its source and its tier",
+        "contradictions between sources are recorded rather than settled by preference",
+        "unverified statements are labelled and never enter a status line"
+      ],
+      "evidence": [
+        "docs/research/SOURCE_LEDGER.md",
+        "docs/architecture/PS5_PLATFORM_CONTRACT.md",
+        "docs/research/PS5_SYSTEM_SOFTWARE_MAP.md"
+      ],
+      "next_dependency": "none blocking: this dimension is a documentation duty that every campaign extends",
+      "ceiling_at_this_state": "application-builds (E1)"
+    },
+    {
+      "id": "cpu",
+      "statement": "the host can execute the guest's instruction set and privileged-state expectations",
+      "state": "not-proven-for-the-genuine-system-software",
+      "acceptance_criteria": [
+        "the host's x86-64 features are probed, not asserted from the platform string",
+        "the guest's required privileged behaviour is specified by the platform contract, and PC5's own conformance for it is measured"
+      ],
+      "evidence": [
+        "docs/architecture/PS5_PLATFORM_CONTRACT.md",
+        "tools/app_evidence.py"
+      ],
+      "next_dependency": "the genuine software's CPU expectations are unknown to PC5: they are a property of code inside an encrypted container",
+      "ceiling_at_this_state": "application-builds (E1)",
+      "note": "instruction-set compatibility is not OS compatibility; this dimension must never be quoted as evidence for one"
+    },
+    {
+      "id": "gpu",
+      "statement": "a host graphics surface can present what the guest GPU would present",
+      "state": "not-proven",
+      "acceptance_criteria": [
+        "the host adapter is identified from the OS's own record",
+        "a documented API's promises are kept apart from what PC5 has measured on it"
+      ],
+      "evidence": [
+        "docs/research/VIRTUALIZATION_BACKENDS.md",
+        "app/src/PC5.App/Platform/WindowsHostProbe.cs"
+      ],
+      "next_dependency": "no RDNA 2 command stream has been decoded by PC5, and DirectX 12 availability says nothing about it",
+      "ceiling_at_this_state": "application-builds (E1)"
+    },
+    {
+      "id": "memory",
+      "statement": "the memory model the guest needs can be provided, addressed and sized as the guest expects",
+      "state": "not-proven",
+      "acceptance_criteria": [
+        "host capacity is reported as capacity, never as compatibility",
+        "any unified or segmented model PC5 implements is tested against its own specification"
+      ],
+      "evidence": [
+        "docs/architecture/PS5_PLATFORM_CONTRACT.md"
+      ],
+      "next_dependency": "the genuine software's memory layout is inside the encrypted container; PC5's own model is bounded by what it has built",
+      "ceiling_at_this_state": "application-builds (E1)"
+    },
+    {
+      "id": "storage",
+      "statement": "PC5 can produce, read and verify the images a boot would consume",
+      "state": "met-for-pc5s-own-formats: an ISO writer, an independent reader, an El Torito walk with 65 cases, and a claim-file intake that refuses what it cannot verify",
+      "acceptance_criteria": [
+        "the writer's output is parsed by an independent reader, not by the writer's own bookkeeping",
+        "every El Torito field PC5 asserts is pinned to the standard's offset or a third-party sample",
+        "a candidate image is classified by measurement and refused on any inconsistency"
+      ],
+      "evidence": [
+        "app/src/PC5.Core/Storage/Iso9660ElTorito.cs",
+        "app/src/PC5.Core/Storage/SystemImageIntake.cs",
+        "tools/iso_manifest.py",
+        "tests/test_iso_manifest.py"
+      ],
+      "next_dependency": "none for PC5's own images; a genuine package's filesystem layout is a property of its encrypted contents",
+      "ceiling_at_this_state": "application-builds (E1)"
+    },
+    {
+      "id": "boot_chain",
+      "statement": "the sequence a firmware would follow, from volume descriptor to loaded image, is understood and exercised end to end",
+      "state": "partially-met: PC5's own chain is exercised against its own ISO; the genuine chain's dependencies are enumerated and classified",
+      "acceptance_criteria": [
+        "every dependency is labelled known, inferred, unverified, hardware-dependent or security-dependent",
+        "a booted generic guest is recorded at the stage it reached, and never higher",
+        "no stage advances because a check of the previous stage succeeded"
+      ],
+      "evidence": [
+        "docs/playstation/BOOT_FEASIBILITY.md",
+        "docs/UPDATE_SYSTEM.md"
+      ],
+      "next_dependency": "the security-dependent steps are refused by the project's rules until the owner authorizes otherwise; that is a decision, not a schedule",
+      "ceiling_at_this_state": "application-builds (E1)"
+    },
+    {
+      "id": "genuine_execution",
+      "statement": "the genuine Sony PS5 operating system runs inside PC5.exe on Windows 11",
+      "state": "not-proven, and unreachable without the steps this project will not take unaided",
+      "acceptance_criteria": [
+        "the software's own output is observed, in a record that names the instrument",
+        "no substitute counts: a simulator, a Linux guest, a recreated dashboard or a printed menu is recorded as what it is",
+        "the twelve-stage guest ladder's stages 11 and 12 stay unfilled by any generic guest"
+      ],
+      "evidence": [
+        "docs/PRODUCT_VISION.md",
+        "docs/research/PUP_FORMAT_FINDINGS.md"
+      ],
+      "next_dependency": "everything above this row, plus the owner's authorization at the two security-dependent steps",
+      "ceiling_at_this_state": "application-builds (E1)"
+    }
+  ],
+  "independence_rule": "each dimension's state is set from its own evidence list only; the file is rejected by tests/test_pc5_app_structure.py if any dimension is missing acceptance criteria or a next dependency, because a dimension without those is a claim rather than a measurement",
+  "not_a_goal_this_file_serves": "this matrix is not a progress bar and has no aggregate: a dimension at 'met' next to one at 'not-proven' is the accurate picture, and any field that averaged them would be a lie with a decimal point in it"
+}

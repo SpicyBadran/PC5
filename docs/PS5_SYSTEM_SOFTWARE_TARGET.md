@@ -29,6 +29,18 @@ package is the **target input of the mission**, not a curiosity.
 | declared size | **1,423,697,408 bytes** (≈ 1.33 GiB) | pointer content |
 | object present in LFS storage | **yes, as measured on 2026-11-16**: HTTP 200 with a `download` action for that oid and size, without credentials | `POST /SpicyBadran/pc5.git/info/lfs/objects/batch` (read-only metadata query; no payload fetched) |
 | object present in LFS storage, **re-measured 2026-11-24 and again 2026-11-30** | **no — the pointer is dangling**: HTTP 200 carrying `"error": {"code": 404, "message": "Object does not exist on the server"}`, and no `actions` key, returned identically without credentials and with an authenticated token | `curl -s -X POST https://github.com/SpicyBadran/PC5.git/info/lfs/objects/batch -H "Accept: application/vnd.git-lfs+json" -H "Content-Type: application/vnd.git-lfs+json" -d '{"operation":"download","transfers":["basic"],"objects":[{"oid":"sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb","size":1423697408}]}'` |
+**Re-measured 2026-12-01: the answer held, and it can now be distinguished from an echo.** The same
+unauthenticated batch POST returns `actions.download` for oid `42ea0e5a…063fb` at `1423697408` bytes, with
+`SpicyBadran/PC5.git` and `SpicyBadran/pc5.git` behaving identically; a request for the same oid at a size
+one byte larger returns `422 Object 42ea0e5a… is not 1 bytes`; and a request for an oid that cannot exist
+returns `404 Object does not exist on the server`. The middle response is the new fact: an endpoint that
+refuses a wrong size had to consult its own record, so the payload's **existence and size are attested by
+the store**, not merely restated from the pointer. What has not changed is the second half of the sentence —
+no byte of that object has been read here, the blob origin is outside this sandbox's egress, and `git-lfs`
+is not installed in it. Recorded by `tools/pup_identity.py --probe-store` as
+`docs/evidence/2026-12-01-pup-identity/record.json`, whose `size_attested_by_store` field is the machine
+version of this paragraph.
+
 **Re-measured 2026-11-30: the answer changed.** The same unauthenticated batch POST now returns
 `HTTP 200` with `objects[0].actions.download` and an `expires_at`, and no `error` member — the store holds the
 object. The row above is kept because it is what was measured on the date it names. What has not changed is this

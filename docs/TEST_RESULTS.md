@@ -8706,3 +8706,133 @@ is a smaller claim than "bootable", smaller still than "PS5", and it was wrong f
 compared it to a byte. The architectural advance this unlocks is the one §107 and §108 set up and this section
 clears the way for: `SystemImageIntake` handing a verified candidate to a structural reader that can be trusted to
 describe what it found — including the two findings it should refuse — in the next campaign.
+
+
+## 111. The artifact is a pointer, the store attests a size, and a format turns out to be two contradictory claims
+
+**Why this section exists.** The campaign began with two statements in the project's own history that looked
+like a contradiction — "a ~1.4 GB retail `PS5UPDATE.PUP` was uploaded" and "the repository contains a
+135-byte Git LFS pointer" — and ended with both confirmed, one instrument richer, and a new kind of answer
+about the payload: its size is now the **store's** number rather than the pointer's. Between those two ends
+sat the part that mattered, which is that a *filename had been treated as an artifact* more than once in this
+corpus, and that the format itself is not one description but two that cannot both be true of the same file.
+
+**What was measured, with the instrument named each time.** `os.path.getsize` → 135 bytes, mode 644;
+`sha256sum` → `6e8f5a459551316397f1946cce4d540a56c0b790854c2c0d94c442ca86e73b42`, which is the digest of the
+pointer text; the pointer's payload declaration → `oid sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb`,
+`size 1423697408` (1.42 GB, 1.33 GiB — one number, two units, both correct); `git ls-files -s` →
+`100644 f76e9560542a1fee578f1f286fedb85e05dea0b5 stage 0`, whose blob is byte-identical to the working file;
+`git log --all -- PS5UPDATE.PUP` → exactly one commit (`bff449e`, 2026-11-16, *"Create PS5UPDATE.PUP"*, +3
+lines) and `git rev-list --all --objects` for that path → exactly one 135-byte blob, so **no commit in this
+clone has ever held payload bytes**; `.git/lfs` → absent, `git-lfs` → not installed; disk → 18 G free, so the
+blocker is not space. All of it machine-recorded in `docs/evidence/2026-12-01-pup-identity/record.json` by
+`tools/pup_identity.py`, and the payload's own byte count read by the tools: **zero**.
+
+**The differential probe, which is the finding and not the fetch.** Earlier cycles asked the repository's LFS
+endpoint one question — *is there a download action?* — and got answers that changed between 2026-11-16,
+2026-11-24, 2026-11-29 and 2026-11-30, which is a suspicious pattern for a signal that depends on one key.
+This cycle asked three questions: the declared oid at its declared size → `HTTP 200` with `actions.download`
+and no `error`; the same oid at one byte more → `422 Object 42ea0e5a… is not 1 bytes`; an oid that cannot
+exist → `404 Object does not exist on the server`. A server that corrects a wrong size had consulted its own
+record, so *existence and size are attested*. Slug capitalisation is irrelevant (`SpicyBadran/PC5.git` and
+`SpicyBadran/pc5.git` answer identically, which retires a hypothesis that the earlier disagreement between
+two files was a URL typo). And the fetch is still impossible here: the presigned href's origin
+`github-cloud.githubusercontent.com` fails at TLS, `media`/`objects`/`raw.githubusercontent.com` return `000`,
+and the record says so in `payload_availability` rather than leaving a reader to infer it. The credential in
+that URL is dropped inside a pure projection (`store_facts`), with a test that hands the projection a hostile
+entry — `href`, `header`, `Authorization` — and asserts none of it survives; the committed record was also
+grepped for the blob host before it was staged.
+
+**Two layouts, mutually exclusive, and the decision not to pick one.** The PS5 Developer Wiki gives exactly
+two offsets: `SLB2` at `0x00`, "a file table" at `0x30`. Everything past that is contested. The 2013
+`slb2tools` unpacker describes a `0x20` header, sizes in **512-byte blocks**, and records carrying a block
+offset, a byte size, two unknowns and a 32-byte name. A 2026 community breakdown of a 5.50 package describes
+a `0x30` header with **64-bit** header and data sizes and records of entry id, compressed size, uncompressed
+size, byte offset and three flag bits — and it is written up from a `.PUP.dec` file, i.e. from *after*
+decryption, so it does not describe the readable region of a retail package at all. A third source reports
+that on a retail 14.10 package only a 64-byte header is plaintext, with ~7.997 bits of entropy per byte
+across 1.17 GB. `tools/pup_format.py` therefore **probes both and reports which is consistent**, in a module
+docstring that says adopting either would be a claim rather than a measurement. `unidentified` and
+`present-pup-table-unreadable` are first-class verdicts; the honest ceiling for offline PUP inspection is a
+64-byte header, a hash and an entropy number, and PC5 now has tools whose output says exactly that.
+
+**Ten refusals, each mutation-proved, and two defects caught by writing them.** The fixture writer
+`tools/mkpup.py` emits containers in *both* layouts plus an `--opaque` mode that fills from `0x30` onward
+with a 64-bit xorshift, because a weak filler tests the reader's arithmetic instead of its judgement; 33
+cases in `tests/test_pup_format.py` cover both positives and the eight refusals (noise names, bytes past a
+name's terminator, duplicate names, overlapping entries, undocumented flag bits, an announced table that does
+not fit, counts past the sanity floor, a zero header version), and a mutation harness that refuses to report
+a result when its own substitution matched nothing — a lesson carried forward from §110, where an `assert`
+inside a script printed a fake green. Two real bugs surfaced while doing that:
+
+1. **a layout-agnostic verdict had borrowed one layout's constant.** The truncation rule measured the table
+   from `0x30`, which is the *newer* layout's start; the older one begins at `0x20`. A valid 2013 package
+   could be reported truncated by a 16-byte margin, and the bug was invisible to every test written against
+   the layout the rule had borrowed. It now measures from `min(0x20, 0x30)`, with a case whose file size sits
+   inside that gap so the rule cannot be satisfied by either layout's own arithmetic.
+2. **the opaque rule was unreachable, and would have been a lie if it had been reachable.** Measuring entropy
+   over two records — 96 bytes — cannot reach the threshold uniform data reaches; the rule read as a defence
+   while being decided by sample length. It now measures the whole readable region past the fixed header and
+   requires ≥ 4096 bytes before it will use the word ciphertext at all. The same bug existed in the first cut
+   of the writer: padding the header *before* writing the table put the records where no reader looks.
+
+**The reader that could not see what the user configured.** `WindowsHostProbe.FirmwareInput()` called
+`FirmwareArtifactProbe.Describe(null)` — a hardcoded null in the app's own capability report — and printed one
+constant `Meaning` for all six artifact states. The consequence is the kind this campaign is about: a packaged
+`PC5.exe` with a real 1.4 GB payload at its configured path would still have reported *"no authorised package
+has been configured for this build to verify"*, and every reader of that report would have been correctly
+informed by an instrument that was blind. `App.xaml.cs` now constructs the probe with `settings.FirmwarePath`,
+each of the six statuses composes its own sentence, and a **second** finding `ps5-container-structure` carries
+the container verdict from `PupContainer.Probe` — separate on purpose, because *input present* and *structure
+readable* are different facts and merging them is how "verified" becomes "bootable" in someone's summary. No
+XAML was touched: this host cannot compile the UI, and an unverifiable binding is worse than a report.
+
+**`iso_manifest`'s inverted byte, from "next cycle's first item" to fixed.** §110 recorded that
+`tools/iso_manifest.py` labelled a section header with `"final": head == 0x90`, the inverse of the format's
+`0x90` = more follow / `0x91` = last, and deliberately did not fix it because the field belongs to a shipped
+tool's output and to every manifest this repository files. The fix here is one expression, and it is verified
+against the artifact rather than the code: the built image's catalog byte at offset 64 is `0x91`, and the
+manifest now reports `final: true` for its UEFI section where it reported `false` before — the writer's own
+comment at `tools/mkiso.py:395` states the pair. Pinned by a case that reads the shipped image *and* rewrites
+the catalog to hold both indicators, because the image alone cannot show the `0x90` branch. The `firmware.py`
+summary gained the same kind of check for the pointer: `sha256_of` names what the digest covers, printed in
+the text output as well as the JSON, because a bare hash beside a `.PUP` path is how a pointer gets quoted as
+a package.
+
+**Two readers, one table, and no hand-typed expectation.** The C# `PupContainer` is the runtime twin, and its
+tests must not be written from itself. `tools/pup_fixture.py` runs the **Python** reader over 21 blobs
+(synthetic positives, both layouts, every refusal, the repository's own pointer, pointer-shaped near-misses)
+and *emits* the expected verdicts, entropy, layouts and entry fields into
+`app/tests/PC5.Core.Tests/PupCrossLanguageFixture.cs`; blobs travel as base64-of-gzip because the app tree has
+a 64 KiB-per-file gate that raw base64 blew through at 136 KiB, which is the kind of constraint a generator
+should discover by being checked rather than by being told. `tests/test_pup_format.py` re-derives that file and
+fails on any drift — so editing an expectation in C# to match a C# change turns the Python suite red — and
+`PupContainerGateTests` additionally pins that every verdict in the enum is reached by a generated case, that
+both readers share one read window (`1 << 16`, compared numerically across the two files), that the C# window
+is never sized from the file it reads, and that a generated fixture may not smuggle a real package (≤ 512 KiB
+per case, and the declared 1,423,697,408 is refused outright).
+
+**What the campaign refuses to claim.** No firmware version is recorded for this object anywhere in the tree:
+`pup_format.py`, `pup_identity.py` and `PupContainer` have **no code path that can print one**, the identity
+record carries `firmware_version_verified: null` with the reason in the adjacent field, and the version string
+older documents carry (`26.07-14.22.00.00-…`) is graded in `docs/research/SOURCE_LEDGER.md` as resting on
+third-party metadata about a package publicly reported at **1,418,890,240** bytes — not our size, so not our
+build, and our object has no read version field. `docs/architecture/COMPATIBILITY_READINESS.json` is the
+machine-readable answer to the owner's readiness question: ten dimensions, each with acceptance criteria,
+evidence paths that the gate checks exist, a next dependency and a ceiling, twelve
+*thing-that-is-true → thing-it-does-not-establish* pairs, and a `ready_to_boot` field whose `derivation` is
+the string `none` — present so that the refusal to compute it is visible, and gated so that computing it is a
+test failure. Two dimensions moved (`pup_verification` to partially met with a named blocker,
+`format_understanding` to *met-for-what-is-documentable*); `cpu`, `gpu`, `memory` and `genuine_execution` did
+not, because the property each asks about lives inside bytes nobody here has read.
+
+**Numbers, re-measured immediately before this section was filed rather than remembered.** Local suite:
+`Ran 1720 tests` at this tree (from `1672` at `d91ab2d` — `++48`: 33 in `tests/test_pup_format.py`, 1 in
+`tests/test_iso_manifest.py`, 7 and 7 in the two new gate classes, all in the suite `make check` runs),
+`DOCS OK: 107 Markdown files, 50 make targets`, `CITATIONS OK: 263 commit reference(s)`.
+`docs/evidence/real-guest/` holds **41** verified bundles, the 41st (`d91ab2dee`) filed by the evidence bot two
+commits before this work began, which is why the count in §110 was 40 and correct when it was written.
+PR #55 head is now `d33fff4`, base `main` still `9b20228`, `mergeable` `MERGEABLE`,
+`mergeStateStatus` `UNSTABLE`. `level` remains `application-builds (E1)` and the ten `not_proven` dimensions
+stand: a container reader that works, an app probe that can finally see its own input, and a store that admits
+it has the payload are all facts about availability and correctness. None of them is a PlayStation 5 booting.

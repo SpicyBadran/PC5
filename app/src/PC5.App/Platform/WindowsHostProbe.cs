@@ -14,6 +14,20 @@ namespace Pc5.App.Platform;
 /// </summary>
 public sealed class WindowsHostProbe : IHostCapabilityProbe
 {
+    /// <summary>
+    /// The package the user configured, if any. Optional because the probe is also constructed by tests
+    /// and by the cross-platform path with no settings object in hand; `null` means "nothing was
+    /// configured for this process", which the findings below report as themselves rather than as an
+    /// absence of firmware.
+    /// </summary>
+    public WindowsHostProbe(string? firmwarePath = null)
+    {
+        FirmwarePath = firmwarePath;
+    }
+
+    /// <summary>The path this probe will look at, exactly as configured. Never guessed, never defaulted.</summary>
+    public string? FirmwarePath { get; }
+
     public string Id => "windows-host";
 
     public async Task<HostCapabilities> DetectAsync(CancellationToken cancellationToken = default)
@@ -35,6 +49,7 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
 
         findings.Add(GraphicsSurface());
         findings.Add(VirtualMachinePlatformRole());
+        findings.Add(ContainerStructure());
 
         return portable with
         {
@@ -137,16 +152,66 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
         };
     }
 
-    private static CapabilityFinding FirmwareInput()
+    /// <summary>
+    /// Whether the *input* is here, in the only sense this host can measure: identity against the object
+    /// the repository's pointer declares. Nothing in this finding is about the input's contents, and the
+    /// meaning line is now composed from the measurement instead of asserting a constant, because a
+    /// report that said "nothing configured" while a 1.4 GB package sat at the configured path was not
+    /// cautious, it was wrong.
+    /// </summary>
+    private CapabilityFinding FirmwareInput()
     {
-        var report = FirmwareArtifactProbe.Describe(null);
+        var report = FirmwareArtifactProbe.Describe(FirmwarePath);
         return new CapabilityFinding
         {
             Name = "genuine-ps5-system-software-input",
             Supported = report.Status == FirmwareArtifactStatus.PresentHashMatches ? true : null,
-            Evidence = $"firmware probe status: {report.Status}",
-            Meaning = "no authorised package has been configured for this build to verify",
+            Evidence = $"firmware probe status: {report.Status}; path: {report.Path ?? "(none)"}",
+            Meaning = report.Status switch
+            {
+                FirmwareArtifactStatus.Absent => "nothing is configured, or the configured path does not exist",
+                FirmwareArtifactStatus.PointerOnly =>
+                    "the tracked path holds a Git LFS pointer: a payload of that size is declared, and is not here",
+                FirmwareArtifactStatus.Unreadable => "a payload exists and could not be read by this process",
+                FirmwareArtifactStatus.PresentUncompared =>
+                    "a payload was read and hashed, with nothing declared to compare it against",
+                FirmwareArtifactStatus.PresentHashDiffers =>
+                    "the bytes at the configured path are not the object the repository declares: an unrelated file",
+                FirmwareArtifactStatus.PresentHashMatches =>
+                    "the payload the repository declares is present, byte for byte, and nothing beyond that",
+                _ => "unknown",
+            },
             NotProven = "that any such package is obtainable lawfully, or that its contents could execute",
         };
     }
+
+    /// <summary>
+    /// The second, independent question: what does the container itself say? Kept apart from the input
+    /// finding on purpose. A payload can be present and hashed while its table is ciphertext, and a
+    /// table can be readable while every component inside it remains encrypted; folding the two into one
+    /// line is how "verified" starts to mean "runnable".
+    /// </summary>
+    private CapabilityFinding ContainerStructure()
+    {
+        var report = PupContainer.Probe(FirmwarePath ?? string.Empty);
+        return new CapabilityFinding
+        {
+            Name = "ps5-container-structure",
+            Supported = report.Verdict switch
+            {
+                PupContainerVerdict.HeaderReadable => true,
+                PupContainerVerdict.Absent or PupContainerVerdict.NotAPup or PupContainerVerdict.PointerOnly => null,
+                _ => false,
+            },
+            Evidence = $"container verdict: {report.Verdict}; layouts: " +
+                       (report.LayoutsConsistent.Count > 0 ? string.Join(", ", report.LayoutsConsistent) : "(none)") +
+                       $"; entropy per byte over the table region: {PupCrossLanguageFormat(report.TableEntropy)}",
+            Meaning = report.Detail,
+            NotProven = report.NotProven,
+        };
+    }
+
+    /// <summary>Printed the way the cross-language fixture prints it, so the report and the tests agree.</summary>
+    private static string PupCrossLanguageFormat(double entropy) =>
+        entropy.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
 }

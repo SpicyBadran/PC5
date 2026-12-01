@@ -153,7 +153,7 @@ the data.
 | | |
 |---|---|
 | Product version | `0.2.0` (single source: `Makefile VERSION`) |
-| Roadmap document | `4`, updated 2026-11-28 |
+| Roadmap document | `4`, updated 2026-12-01 |
 | Milestones | 43 in 15 workstreams |
 | Complete | 10 |
 | In progress | 9 |

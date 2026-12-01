@@ -48,18 +48,24 @@
   },
   "package_classification": null,
   "path": "PS5UPDATE.PUP",
-  "payload_availability": "named by the repository's LFS store, unreachable from this host: the storage origin is outside the allowed egress set",
+  "payload_availability": "in the repository's LFS store, unreachable from this host: the storage origin is outside the allowed egress set",
   "payload_available_in_this_checkout": false,
   "pointer_matches_index": true,
-  "recorded_utc": "2026-12-01T09:39:33+00:00",
+  "recorded_utc": "2026-12-01T09:59:24+00:00",
   "remote_store": {
+    "actions_offered": [
+      "download"
+    ],
     "attempted": true,
     "download_action_offered": true,
     "endpoint": "github.com (LFS batch API)",
     "http_status": 200,
+    "mismatch_probe_error_code": 422,
+    "mismatch_probe_http_status": 200,
     "object_error": null,
     "object_named_by_store": true,
     "reachable": true,
+    "size_attested_by_store": true,
     "store_declared_size_bytes": 1423697408
   },
   "retrieval_recipe": [
@@ -68,6 +74,7 @@
     "sha256sum PS5UPDATE.PUP   # must equal the declared oid below",
     "42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb"
   ],
+  "size_status": "attested by the store: the declared size was echoed for the declared oid and refused for a size one byte off, so the number is the store's record and not an echo of this request",
   "tool": "pc5-pup-identity 0.1.0",
   "what_the_hash_above_covers": "the bytes of the file at `path`, which for a pointer means the pointer text and nothing else"
 }
