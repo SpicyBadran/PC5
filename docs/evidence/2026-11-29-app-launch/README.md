@@ -3489,4 +3489,69 @@ with the explicit words that an unfinished row is not a conclusion — the rule 
 `CS1503` fix compiles is a fact the next push produces and a later row records; the two `build` rows above are not
 evidence about it, and no run id for a head that has not been pushed appears anywhere in this file.
 
-66 PR runs, 43 push twins and 2 dispatched runs, 111 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)
+## Entry 81 — attempt 27 read the platform's answer, and the answer was a typed number: `46593027381` / `46593033778` at `56e6f38`
+
+Entry 80 closed with a sentence that refused to forecast: *whether the `CS1503` fix compiles is a fact the next
+push produces and a later row records*. The push happened, and this entry is that record.
+
+**The compile error is gone, and that is a result, not a step back.** Both `windows app` twins at `56e6f38` are
+still `completed failure`, but the test job now reads `Failed! Failed: 1, Passed: 163, Skipped: 0, Total: 164` —
+403 ms on the push, 497 ms on the pull request. The assembly compiled and 164 cases ran where previously none did,
+which is the evidence the widening of `CatalogLbaField` was needed rather than cosmetic. `Application structure
+gates (no .NET required)` stayed green on both, as it must: it reads the C# as text and could not see either
+failure.
+
+**The red could not be named from here, and that was the interesting part.** Four channels were tried for the one
+failing case's name and three are dead ends worth recording so the next person does not walk them: the annotation
+API returns the summary line plus 17 build warnings and no test name; `actions/jobs/<id>/logs` returns `EOF`
+through `gh api` and `302` for zero bytes through `curl`; `gh run view --log` decodes to nothing; the artifact
+`pc5-app-core-diagnostics`, which does carry the `.trx`, was not reachable either. Only the annotations endpoint
+works from this sandbox, and it is capped and summarised. The warnings pointed somewhere plausible — `CA1305` at
+`app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs:386`, a culture-sensitive `ToString` — and the honest move was
+to refuse that hypothesis rather than fix it: a locale reading predicts failures at the *other* 40-odd
+`ToString` sites and at neither of the two jobs' identical `dotnet test` lines, so it explains nothing about why
+exactly one case is red.
+
+**What ruled the culture reading out was the count, not the warning.** The Windows packaging job ran the same
+assembly on the same commit and printed the identical `Failed: 1, Passed: 163, Skipped: 0, Total: 164`, and its
+`dotnet test` also carries a `--logger trx` whose console tail the reporter matched the same way. Two runners, two
+cultures, one red row out of 164 in ~450 ms — that is the shape of a deterministic arithmetic disagreement, not of
+a locale. `CA1305` is a warning about a `ToString` and this repository sets `TreatWarningsAsErrors` to `false`, so
+it could not have failed anything; recording it as the suspect for a cycle is the cost of a channel that reports a
+tally without a name, which is why the instrument below was built.
+
+**The cause was found by doing the arithmetic.** The same file, twelve lines below the suspected one, pins
+`LbaToOffsetIsSectorSizeMultiplicationAndNothingElse` with a hand-typed expectation: `4294967295 × 2048` was
+written as `8796092874752`, and the product is `8796093020160` — 145 408 bytes apart, one digit transposed in a
+13-character literal. Exactly one assertion in that assembly could fail on a runner that agrees with every other
+one, and this is it. `Iso9660ElToritoGateTests.test_the_lba_products_in_the_fixture_are_multiplications_and_not_typing`
+now recomputes all four `[InlineData]` pairs against the sector size the parser publishes, so this class of
+mistake is caught on a host with no .NET SDK at all; the gate is red on the shipped literal and on a second
+mis-typed pair, green on the corrected file.
+
+**And the instrument that would have named it is now in the workflow.** `tools/app_evidence.py --name-failures
+<path.trx>` reads `UnitTestResult` elements, prints each `Failed` case's `testName` and first message line as a
+`::notice::`, says plainly when the file is absent or unparseable, and exits 0 in every branch. Both build jobs
+call it in an `if: always()` step after their annotation pass. It exists because the console is not a record: the
+reporter in `tools/ci_annotations.py` already tries to read that name out of `dotnet test`'s prose, and the
+runner is free to change the prose — which is exactly what happened here, since the tally matched and the
+per-case line did not. `LaunchEvidenceTests.test_the_hosted_test_run_names_its_failed_cases_from_the_result_file`
+holds the two steps, their `always()`, their own result-file paths and the exit-0 rule in force (39 → 41 cases
+across this cycle, with `Iso9660ElToritoGateTests` at 6).
+
+**Two `8b6cb62` rows were restated rather than left to rot.** `46591292512` and `46591297275` were filed at entry
+80 as unfinished, and they finished as `cancelled`: `UEFI boot under genuine OVMF`, `build and verify` and
+`publish release assets` all carry the platform's cancellation, while the two guest jobs on the push are
+`success`. The rows stay, with the cancellation spelled out, because a run that did not conclude is evidence about
+nothing and the file has to keep saying so instead of quietly becoming vague. The four `56e6f38` rows are filed the
+same careful way — the two `windows app` twins with the numbers above, and the two `build` twins with
+`build and verify` **in progress when this row was filed**, which is the sentence
+`test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished` requires and the reason it exists.
+
+**What this says and does not say.** A green `make check` here cannot see a C# type error and, as of this entry,
+cannot see a mistyped constant either; the only authority for the code is a compiler, and the only authority for
+behaviour is a run in its own environment. What is unchanged by all of it: the level stays `application-builds
+(E1)`, `not_proven` stays ten entries, PR #55 stays open, and no promotion is claimed by an entry that describes
+a green guest job on somebody else's firmware.
+
+68 PR runs, 45 push twins and 2 dispatched runs, 115 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)

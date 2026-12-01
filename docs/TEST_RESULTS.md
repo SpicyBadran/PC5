@@ -8449,18 +8449,40 @@ must also carry `not as coverage`, `no conclusion`, `unfinished`, `not a guess`,
 different, and only the pair makes an early filing safe. Its own assertion that at least one filed row is unfinished
 is there so the case cannot quietly become vacuous when the last in-progress row reaches a conclusion.
 
+**The second hosted red, and the one thing a host can check without a compiler.** The push that carried the
+fixture fix reached `56e6f38`, where both `windows app` twins went red on `Failed! Failed: 1, Passed: 163,
+Skipped: 0, Total: 164` — the assembly compiled and 164 cases ran, so the `CS1503` was really gone, and one
+assertion disagreed with the parser. No case name was obtainable from this sandbox: the annotations endpoint
+returned the tally plus 17 build warnings and nothing else, `actions/jobs/<id>/logs` answered `EOF` through `gh api`
+and a zero-byte `302` through `curl`, and `gh run view --log` decoded to nothing. The tally line the same warnings
+pointed at was `CA1305` at `Iso9660ElToritoTests.cs:386`, a culture-sensitive `byte.ToString()`; that reading was
+refused rather than fixed, because `TreatWarningsAsErrors` is `false` here (a warning cannot fail a build), because
+a locale argument predicts many failures rather than one, and because the Windows job at the same commit printed the
+*identical* one-red-of-164 tally on a different culture. What was left is arithmetic, and arithmetic is checkable
+without .NET: `LbaToOffsetIsSectorSizeMultiplicationAndNothingElse` expects `4294967295 × 2048` to be
+8796092874752, and the product is 8796093020160 — 145 408 bytes apart, one digit transposed in a 13-character
+literal that was typed instead of multiplied. Corrected, and pinned by a new gate that recomputes all four
+`[InlineData]` pairs from the sector size the parser publishes: red on the shipped literal, red on a second
+mis-typed pair, green on the file as it now stands. Two rules came out of the unnameable half of the same red:
+`tools/app_evidence.py --name-failures <trx>` reads `UnitTestResult` elements and prints each failed case's name and
+first message line as a `::notice::` (exits 0 always, including when the file is absent or unparseable, so a step
+that explains a red cannot add one), and both build jobs call it in an `if: always()` step — held in force by
+`LaunchEvidenceTests.test_the_hosted_test_run_names_its_failed_cases_from_the_result_file`.
+
 **Not tested, and not claimed.** No real PS5 image was parsed — none exists in this repository, and no test reads
 one; every fixture is bytes written by the test. No ISO9660 filesystem reader, no directory-record or path-table
 walk, no UEFI-system-entry payload beyond its descriptor, no multi-catalog section chain, no Joliet or Rock Ridge, no
 decompression, no chunked boot table, no mounting, no copying, no writing, no execution. And no claim at any level
 that a parsed structure is PS5 system software, that anything found here boots, or that `M21` moved: a verified El
 Torito entry is a structure. **After the filing, re-measured rather than predicted:** `make check` =
-`Ran 1662 tests … OK (skipped=141)` — and the delta is fully attributed, because an unexplained +7 in a suite is
-the same defect class as an unexplained annotation: **+5** `Iso9660ElToritoGateTests` (new class), **+1**
-`LaunchEvidenceTests` (the emulator-refusal case), **+1** `GuestEvidenceTests` (the numbering gate), **+1**
-`LaunchEvidenceTests` again (the unfinished-run rule forced by the hosted red below) = 1662, with no test renamed,
-skipped or removed anywhere else; the suite first read 1661 in this cycle, before that last case existed, and 1654
-was the pre-campaign baseline carried by §106.
+`Ran 1667 tests … OK (skipped=141)` — and the delta is fully attributed, because an unexplained +12 in a suite is
+the same defect class as an unexplained annotation: **+5** `Iso9660ElToritoGateTests` (new class) and **+1** more
+(the fixture-arithmetic case), **+1** `LaunchEvidenceTests` (the emulator-refusal case), **+1**
+`GuestEvidenceTests` (the numbering gate), **+1** `LaunchEvidenceTests` again (the unfinished-run rule forced by
+the hosted red below), **+1** `LaunchEvidenceTests` once more (the result-file naming steps), and **+3**
+`AppEvidenceTests` (the naming mode: names, unreadable files, and a green file saying so) = 1667, with no test
+renamed, skipped or removed anywhere else; the suite read 1661 earlier in this cycle, then 1662, and 1654 was the
+pre-campaign baseline carried by §106.
 `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263 commit reference(s) resolve across 11 documents`,
 `PRESENTATION OK`, `BRAND OK`, and 35/35 bundles verifying. `git ls-files app/` = 47, which is the 45 the previous
 entry measured plus the parser and its xUnit file, and the hosted tree API returns the same 47 at `bb8de6aa3`.

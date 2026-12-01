@@ -190,6 +190,18 @@ jobs:
           python3 tools/ci_annotations.py --in build/logs/dotnet-core-test.log --limit 25 --status $status
           exit $status
 
+      # Present because the console is not a record. At `56e6f38` the step above was red with
+      # `Failed! Failed: 1, Passed: 163` and no case name attached: `tools/ci_annotations.py` reads the
+      # runner's prose, and the shape it looks for is the runner's to change. The raw log does hold the
+      # name, and is served from a blob host that `gh run view --log` returns as zero bytes from this
+      # environment — so the answer has to come from the file `dotnet test` writes for machines, not the one
+      # it writes for terminals. `|| true` because a step that reports a red must not be able to cause one.
+      - name: Name the failed cases from the result file (reported, never gating)
+        if: always()
+        shell: bash
+        run: |
+          python3 tools/app_evidence.py --name-failures build/app-trx/core.trx || true
+
       # All three modules, not just the structure ones: run `46111098559` failed the step that
       # ran all three on a built tree, and the follow-up that ran one module on the same tree
       # passed, so the difference is still unattributed. Asking only half the question would be
@@ -460,6 +472,16 @@ jobs:
           # Reading the failing test's name out of the log costs one line.
           python tools/ci_annotations.py --in build/logs/dotnet-app-test.log --limit 25 --status $status
           exit $status
+
+      # The Windows half of the same instrument: the two jobs write different result files, and a name has to
+      # come from whichever one this job produced. Reported, never gating — a red here is read as evidence
+      # about an assertion, and a green is silent, exactly as the Linux step above.
+      - name: Name the failed cases from the Windows result file (reported, never gating)
+        if: always()
+        shell: pwsh
+        run: |
+          python tools/app_evidence.py --name-failures build\app-trx\core-windows.trx
+          exit 0
 
       # The publish step was removed rather than translated. `dotnet publish -p:PublishProfile=Default`
       # had already been deleted from this file as an invented flag, and its replacement was only

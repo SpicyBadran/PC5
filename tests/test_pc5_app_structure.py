@@ -995,6 +995,29 @@ class Iso9660ElToritoGateTests(unittest.TestCase):
                       "no fixture refuses the self-contradicting descriptor")
         self.assertIn("PvdFirst: false", self.cases, "no fixture refuses a set that does not start with the PVD")
 
+    def test_the_lba_products_in_the_fixture_are_multiplications_and_not_typing(self):
+        """The one assertion in the xUnit file that is arithmetic rather than behaviour, and the only kind of
+        mistake in it that a host can catch without a compiler.
+
+        `LbaToOffsetIsSectorSizeMultiplicationAndNothingElse` pins four `[InlineData]` pairs, and their expected
+        values are literals on purpose: an expectation computed by `lba * 2048` in the test would be the parser
+        checking itself. That independence is also the risk — the hosted run at `56e6f38` was red on one test
+        because a literal had been typed rather than multiplied (`4294967295 × 2048` came out as
+        8796092874752 instead of 8796093020160, one digit transposed). No amount of brace balance, namespace
+        qualification or control-flow porting sees that; recomputing the pair does, so the arithmetic in the
+        fixture is verified here, against the sector size the parser itself publishes, on any host with Python.
+        """
+        body = self.cases
+        start = body.index("LbaToOffsetIsSectorSizeMultiplicationAndNothingElse")
+        pairs = re.findall(r"\[InlineData\((\d+)L?, *(\d+)L?\)\]", body[:start][-700:])
+        self.assertEqual(4, len(pairs), "the four boundary pairs are what this case holds; anything else is a "
+                                       "different test and has to be re-aimed on purpose")
+        sector = int(re.search(r"public const int SectorSize = (\d+);", self.parser).group(1))
+        for lba, expected in pairs:
+            self.assertEqual(int(lba) * sector, int(expected),
+                             f"LBA {lba} × {sector} is not {expected}: the fixture's expectation was typed, and "
+                             "the multiplication is the fact under test")
+
 class SystemImageIntakeGateTests(unittest.TestCase):
     """The storage-intake contract that M24's "storage state" half and M27's first step rest on, gated in
     the language every other contract here is already gated in. Whether the C# compiles and its xUnit cases
@@ -2600,6 +2623,46 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("exit 1", body, "the provisioning refusal stopped refusing: an unavailable emulator "
                                        "must end the job, not annotate it")
 
+
+    def test_the_hosted_test_run_names_its_failed_cases_from_the_result_file(self):
+        """A red `dotnet test` is only actionable when the failing case is named, and the name must not come
+        from console prose.
+
+        Both build jobs were red at `56e6f38` with `Failed! Failed: 1, Passed: 163` and nothing else: the
+        annotation pass reads prose, `dotnet test` is free to change its shape, and the raw log that does hold
+        the name is unreachable from this environment (`gh run view --log` returns zero bytes, and the artifact
+        host behind it is outside the sandbox's egress). So the instrument is the `.trx` the runner writes for
+        machines, read by `tools/app_evidence.py --name-failures`, and the two steps are `if: always()` with the
+        exit code swallowed — a step that reports a red must not be able to cause one. Mutation-checked: deleting
+        either step turns this case red, and so does pointing the reader at the result record's console tail
+        instead of the XML.
+        """
+        text = WORKFLOW.read_text(encoding="utf-8")
+        tool = (REPO / "tools/app_evidence.py").read_text(encoding="utf-8")
+        for label, path in (("Name the failed cases from the result file (reported, never gating)",
+                            "build/app-trx/core.trx"),
+                           ("Name the failed cases from the Windows result file (reported, never gating)",
+                            "build\\app-trx\\core-windows.trx")):
+            self.assertIn(f"- name: {label}", text, f"{label} is gone: a red hosted test would name no case again")
+            head = text[text.index(f"- name: {label}"):]
+            self.assertRegex(head[:200], r"if: always\(\)",
+                             f"{label} is gated, so a job that died earlier would answer with a second red")
+            self.assertIn(path, head[:600], f"{label} does not read this job's own result file")
+            self.assertIn("--name-failures", head[:600], f"{label} reads something other than the naming mode")
+        self.assertIn("|| true", text[text.index("Name the failed cases from the result file"):],
+                      "the Linux step can fail the job it is only meant to explain")
+        self.assertIn("exit 0", text[text.index("Name the failed cases from the Windows result file"):],
+                      "the Windows step can fail the job it is only meant to explain")
+        self.assertIn("UnitTestResult", tool, "the reader is no longer reading the result file's cases")
+        reader = tool[tool.index("def failed_tests"):]
+        reader = reader[:reader.index("\ndef ")]
+        self.assertIn('"Failed"', reader, "the reader no longer filters to failures, so a green run prints "
+                                          "every case as though it were a finding")
+        branch = tool[tool.index("if args.name_failures"):tool.index("    record = build(args)")]
+        self.assertIn("return 0", branch, "the naming mode can change a verdict, which is the one thing "
+                                          "it is forbidden to do")
+        self.assertNotIn("return 1", branch, "and an exit 1 here would be a second, unrelated reason for the "
+                                              "job to be red")
 
     def test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished(self):
         """`in_progress` is admissible in the record's vocabulary, so a row has to earn it.

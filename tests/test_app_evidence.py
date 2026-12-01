@@ -120,6 +120,58 @@ class AppEvidenceTests(unittest.TestCase):
             self.assertEqual("not_run", echo["research"])
 
 
+
+    # --- naming the failed case: the reason `--name-failures` exists is that the console shape was not enough.
+    # At `56e6f38` the hosted `PC5.Core builds and tests cross-platform` job printed `Failed: 1, Passed: 163`
+    # and no name, because the annotation pass reads prose and the runner's prose had changed. The result file
+    # is the record; these three cases are what makes the reader of it verifiable without a .NET SDK.
+    def test_a_failed_case_is_named_from_the_result_file_and_not_from_console_prose(self):
+        with tempfile.TemporaryDirectory() as root:
+            body = trx(["Passed"]).replace(
+                "    <UnitTestResult testName=\"t0\" outcome=\"Passed\" duration=\"00:00:00.010\" />",
+                "    <UnitTestResult testName=\"PC5.Core.Tests.Iso9660ElToritoTests.ATypeZeroDescriptorIsRefused\" "
+                "outcome=\"Failed\" duration=\"00:00:00.010\">"
+                "<Output><ErrorInfo><Message>Assert.Contains() Failure: Sub-string not found\n"
+                "Not found: \"boot system\"</Message></ErrorInfo></Output></UnitTestResult>"
+                "    <UnitTestResult testName=\"PC5.Core.Tests.Iso9660ElToritoTests.TheWalkWritesNothing\" "
+                "outcome=\"Failed\" duration=\"00:00:00.010\">"
+                "<Output><ErrorInfo><Message>Assert.Equal() Failure: Collections differ</Message></ErrorInfo></Output>"
+                "</UnitTestResult>")
+            out = run("--name-failures", str(self.write(root, body)), "--limit", "10")
+            self.assertEqual(0, out.returncode, "naming a red may never add a second reason to be red")
+            lines = out.stdout.strip().splitlines()
+            self.assertEqual("::notice::failed cases in the result file: 2", lines[0])
+            self.assertIn("ATypeZeroDescriptorIsRefused: Assert.Contains() Failure: Sub-string not found", lines[1])
+            self.assertIn("TheWalkWritesNothing: Assert.Equal() Failure: Collections differ", lines[2])
+            self.assertNotIn("Passed", out.stdout, "a passed case is not a failure and must not be printed as one")
+            capped = run("--name-failures", str(self.write(root, body)), "--limit", "1").stdout
+            self.assertIn("the 1 below are the first; the file holds the rest", capped,
+                          "a cap that does not announce itself is how ten lines start to look like the whole truth")
+            self.assertEqual(1, capped.strip().count("\n::notice::PC5.Core"), "the cap has to actually cap")
+
+    def test_an_unreadable_result_file_is_reported_as_inability_to_read_and_not_as_a_green(self):
+        with tempfile.TemporaryDirectory() as root:
+            missing = run("--name-failures", str(Path(root) / "absent.trx"))
+            self.assertEqual(0, missing.returncode)
+            self.assertIn("::warning::no TRX at", missing.stdout)
+            self.assertIn("produced no result file", missing.stdout)
+            broken = run("--name-failures", str(self.write(root, "<TestRun><")))
+            self.assertEqual(0, broken.returncode)
+            self.assertIn("::warning::unreadable TRX", broken.stdout)
+            for out in (missing, broken):
+                self.assertNotIn("no Failed case", out.stdout,
+                                 "not being able to look is not the same finding as looking and seeing nothing")
+
+    def test_a_green_result_file_says_the_red_is_not_a_test_assertion(self):
+        # The step runs on `always()`, so it also prints on green runs and on runs whose job died in a build
+        # step. "There is no failed case here" is the sentence that keeps a red *build* from being read as a
+        # red *test* -- the same distinction this file draws between `not_run` and zero failures.
+        with tempfile.TemporaryDirectory() as root:
+            out = run("--name-failures", str(self.write(root, trx(["Passed"] * 4))))
+            self.assertEqual(0, out.returncode)
+            self.assertIn("holds no Failed case", out.stdout)
+            self.assertIn("not a test assertion", out.stdout)
+
 class LaunchRecordTests(unittest.TestCase):
     """`--launch` is the difference between "a compiler accepted PC5" and "PC5 ran".
 

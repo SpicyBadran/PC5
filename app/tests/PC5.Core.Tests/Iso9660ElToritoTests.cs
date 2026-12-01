@@ -191,10 +191,16 @@ public sealed class Iso9660ElToritoTests : IDisposable
     }
 
     [Theory]
+    // The expectations are literals on purpose — an assertion computed the same way as the code under test proves
+    // nothing — which is exactly why they have to be *checked* literals. This head's first hosted run found
+    // `4294967295 × 2048` typed as 8796092874752, a digit transposition that no amount of brace counting or
+    // control-flow porting can see; the correct product is 8796093020160, and
+    // `Iso9660ElToritoGateTests.test_the_lba_products_in_the_fixture_are_multiplications_and_not_typing`
+    // recomputes each pair here from then on.
     [InlineData(0L, 0L)]
     [InlineData(16L, 32768L)]
     [InlineData(20L, 40960L)]
-    [InlineData(4294967295L, 8796092874752L)]
+    [InlineData(4294967295L, 8796093020160L)]
     public void LbaToOffsetIsSectorSizeMultiplicationAndNothingElse(long lba, long expected)
     {
         Assert.True(Iso9660ElToritoProbe.TryByteOffset(lba, Sector, out var offset, out var error));

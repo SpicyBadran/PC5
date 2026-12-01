@@ -968,6 +968,23 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A hosted red that named nothing, and the two mechanisms that made it nameable and then explainable** (§107,
+  Entry 81). At `56e6f38` both `windows app` twins failed `PC5.Core builds and tests cross-platform` with
+  `Failed! Failed: 1, Passed: 163, Skipped: 0, Total: 164` — the `CS1503` was gone (the assembly compiled and 164
+  cases ran, which is the evidence that widening `CatalogLbaField` was needed rather than cosmetic), and one
+  assertion disagreed with the parser on `ubuntu-24.04` and `windows-2022` alike. The case's name could not be
+  fetched: annotations carry the tally, `actions/jobs/<id>/logs` answers `EOF`/zero bytes, `gh run view --log`
+  decodes to nothing. `tools/app_evidence.py --name-failures` now reads the `.trx` — `UnitTestResult` elements with
+  `outcome="Failed"`, their `testName` and first message line printed as `::notice::`, an absent or unparseable
+  file reported as an inability to read rather than as zero failures, exit 0 in every branch — and both build jobs
+  call it from an `if: always()` step. `Iso9660ElToritoGateTests` grew the case that recomputes the fixture's four
+  `[InlineData]` LBA products from the parser's published sector size, because the actual cause was a typed
+  constant: `4294967295 × 2048` had been written as 8796092874752 instead of 8796093020160. The `CA1305` warning the
+  same annotation set offered as an explanation is filed as refused, not fixed: warnings do not fail this build
+  (`TreatWarningsAsErrors` is `false`), a culture reading predicts many reds rather than one, and the identical
+  tally on two platforms is arithmetic. Two `8b6cb62` `build` rows were restated from `in_progress` to their
+  measured `cancelled` rather than deleted, and the four `56e6f38` runs were filed, the two unfinished ones with
+  the admitting words their own gate requires.
 - **A read-only ISO 9660 / El Torito boot-structure walk, and the PR-vs-push failure traced to runner state rather
   than to a trigger condition** (§107, Entry 79). `windows app` was green on push and red on `pull_request` at the
   same head `bb8de6aa3`; `windows-app.yml` has no `github.event_name` condition anywhere and no `secrets.` reference,

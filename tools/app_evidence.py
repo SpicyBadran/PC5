@@ -25,6 +25,12 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
+#: The escaping rules for `::` workflow commands belong to the annotation tool, and importing them is the
+#: alternative to a second copy that can drift: `quote` decides what a message may contain, and two
+#: deciders is how an annotation ends up printing a parameter block early.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_annotations  # noqa: E402 -- same-directory sibling; one writer for the escape rules
+
 SCHEMA = "pc5.app-evidence/1"
 OUTCOMES = ("Passed", "Failed", "NotExecuted", "Timeout", "Aborted", "Inconclusive",
             "Pre-init failure", "Post-init failure")
@@ -64,6 +70,57 @@ def parse_trx(path: Path) -> tuple[dict, str | None]:
         "skipped": counts["NotExecuted"] + counts["other"],
     }
     return tests, None
+
+
+def failed_tests(path: Path) -> tuple[list, str | None]:
+    """`([(fully qualified case name, first message line)], error)` for the TRX at `path`.
+
+    The console prose is not the source here. `tools/ci_annotations.py` already tries to read a failing
+    case's name out of `dotnet test`'s output, and the hosted run at `56e6f38` is the evidence that the
+    attempt is shape-dependent: the tally line matched, the per-case line did not, and the Checks tab
+    therefore said `Failed: 1, Passed: 163` with no name attached — while the raw log, which does hold the
+    name, is served from a blob host this sandbox cannot reach. The result file has no such problem: it is
+    XML with the case name in an attribute, so one read of it survives every change a runner makes to its
+    console layout. Absent and unparseable files are reported as an inability to read, never as an empty
+    list, because "no failures" and "no data" are different findings and this repository has already paid
+    for conflating them.
+    """
+    if not path.exists():
+        return [], f"no TRX at {path}: the test step produced no result file"
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError) as exc:
+        return [], f"unreadable TRX: {exc}"
+    out = []
+    for result in root.iter(f"{TRX_NS}UnitTestResult"):
+        if (result.get("outcome") or "").strip() != "Failed":
+            continue
+        name = (result.get("testName") or "(unnamed case)").strip()
+        message = ""
+        for info in result.iter(f"{TRX_NS}Message"):
+            message = (info.text or "").strip()
+            break
+        first = message.splitlines()[0].strip() if message else "no message recorded"
+        out.append((name, first))
+    return out, None
+
+
+def format_failures(entries: list, error: str | None, limit: int = 10) -> list:
+    """The workflow-command lines for `failed_tests`, capped, and always printable as a notice.
+
+    Capped because the annotation channel is ten-ish lines wide per step and this step is not the place to
+    rediscover that; the count is printed first so a reader can see whether the cap bit. Never an `::error::`:
+    a naming step that could fail a job would be a second, unrelated reason for the job to be red.
+    """
+    if error:
+        return [f"::warning::{ci_annotations.quote(error)}"]
+    if not entries:
+        return ["::notice::the result file holds no Failed case, so the red is not a test assertion "
+                "(a build or a runner failure is)"]
+    lines = [f"::notice::failed cases in the result file: {len(entries)}"
+             + (f" (the {limit} below are the first; the file holds the rest)" if len(entries) > limit else "")]
+    lines += [f"::notice::{ci_annotations.quote(name)}: {ci_annotations.quote(text)}" for name, text in entries[:limit]]
+    return lines
 
 
 def decide(tests: dict, error: str | None, forced: str | None) -> tuple[str, str]:
@@ -624,10 +681,23 @@ def main(argv: list[str] | None = None) -> int:
                         help="read-only echoes like legacy-kernel=path.json; absent files read not_run")
     parser.add_argument("--buildlog", default="",
                         help="the tee'd MSBuild log; its error lines are quoted verbatim into the record")
+    parser.add_argument("--name-failures", dest="name_failures", default="",
+                        help="read the TRX at this path and print each Failed case's name as a notice; "
+                             "never changes a verdict (exits 0 even when the file cannot be read)")
+    parser.add_argument("--limit", type=int, default=10, help="how many failed cases --name-failures prints")
     parser.add_argument("--launch", default="",
                         help="JSON written by the CI launch step (exit code, marker line, log path); "
                              "read-only, and refused if it claims a window was shown")
     args = parser.parse_args(argv)
+
+    if args.name_failures:
+        # A separate mode, not a field of the record: the record's verdict must stay exactly what the tests
+        # earned, and this exists only to put names where an annotation channel lost them. Exit code is 0 in
+        # every branch, including the unreadable ones, because a step that reports a red cannot add a second.
+        entries, error = failed_tests(Path(args.name_failures))
+        for line in format_failures(entries, error, limit=args.limit):
+            print(line)
+        return 0
 
     record = build(args)
     text = json.dumps(record, indent=2, sort_keys=True) + "\n"
