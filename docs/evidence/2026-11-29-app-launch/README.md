@@ -2776,7 +2776,7 @@ digest at handover, and comparing the marker's nonce exactly rather than by pref
 it stays its own commit, unstarted here by decision. The next hosted run is expected to reach the launch step; expected
 means the defect that stopped it is now a test, not that a guest is believed.
 
-## Entry 68 — the launch step ran: three homes honoured by `PC5.exe`, three legs executed, no guest booted, and two of the nine reds belonged to this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
+## Entry 68 — the launch step ran: three homes honoured by `PC5.exe`, three legs executed, no guest booted, and two of the ten reds belonged to this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
 
 Fourteen attempts stopped before an emulator was started by `PC5.exe`. This one did not. Steps 1–11 are green on both
 twins — binary by digest, QEMU named, kernel typed, compiler resolved, image built and re-checked, nonce read from
@@ -2794,7 +2794,7 @@ back from that leg's own `settings.json`, is the one the step wrote for it (`tes
 | launch, guest init, marker, hold, stop, report | **reached, and failed** | `pid=2208 exit=4 timed_out=False serial-frames=0 … pc5.guestboot.result failed: guest-lifecycle-completed` |
 | the two negative controls | **executed, uninformative** | the control exited `4` too, so it refused for some reason and the run cannot say which |
 
-**Two of the nine refusals were the step refusing a correct run — and the first diagnosis of why was itself wrong.**
+**Two of the ten refusals were the step refusing a correct run — and the first diagnosis of why was itself wrong.**
 `$runs[2].record_read_back -notmatch 'build/guest/guest-evidence\.json'` looked like a forward-slash pattern meeting
 .NET's backslashes, and both matchers were widened. Run `46518917219` shipped that fix and refused both legs again.
 The value was never a path: it is the raw text of `settings.json` between two quotes, and JSON escapes every
@@ -2829,8 +2829,9 @@ self-re-check **passed**; record handover and backend selection **passed**; **th
 and graceful stop, orphan answer, report, and both negative controls remain unexecuted *as controls*, having been
 entered as runs. `docs/engineering/WINDOWS_VALIDATION.md` still belongs to a person with a screen.
 
-**One commit later in this cycle, so the next red can be read from here.** After both false matchers were fixed, seven
-refusals and a silent default leg would remain, and none of them could say why `PC5.exe` stopped at
+**One commit later in this cycle, so the next red can be read from here.** After both false matchers were fixed, eight
+refusals and a silent default leg would remain (ten were printed, two were false — the entry above first said nine and
+seven, and §96 corrects both figures from the annotation set rather than from memory), and none of them could say why `PC5.exe` stopped at
 `guest-lifecycle-completed` — the application's own named refusals are in the leg's `pc5.log`, an artifact on a blob
 host outside this sandbox's egress. The launch step therefore files each failed leg's last eight log lines as one
 bounded annotation, per leg and never as a failure of its own, with an empty log called out as a different fact from a
@@ -2868,10 +2869,60 @@ expose is worse than none. Its rule survives in prose: a diagnostic must never b
 **What the next run answers, stated narrowly.** The two path checks have never been seen passing, because every run
 carrying the decode fix died before reporting. Expect the per-leg notices to return; then either the
 `record path`/`refusal control` refusals are gone — which confirms escaped JSON was their entire cause — or they
-persist with a decoded path quoted in the message, which moves the defect from the value to the check. The seven that
-follow (`exit '4'`, no pass line, no session record, no nonce in the serial file, no boot id, no cleanup line, the
-default leg's silence) are the launch's own and unchanged: **no guest has booted under `PC5.exe` in eighteen
-attempts**, the ceiling is `application-builds (E1)`, and Phase 2 remains its own unstarted commit.
+persist with a decoded path quoted in the message, which moves the defect from the value to the check. The eight that
+follow (`exit '4'`, no pass line, the session's own record line absent, no guest-session record read, no nonce in the
+serial file, no boot id, no cleanup line, the default leg's silence — `46526989618` and `46526980480` print the same
+eight, **no guest has booted under `PC5.exe` in
+nineteen attempts** (this sentence read *eighteen* when entry 69 was filed, with the run it cites still pending; attempt 19 is the nineteenth, and the figure is stated from the ledger above rather than remembered), the ceiling is `application-builds (E1)`, and Phase 2 remains its own unstarted commit.
 
+## Entry 70 — the run that could see itself, the count that was wrong in this file and right in the stream, and the six notices whose tails PowerShell ate: `46526989618` / `46526980480` at `9152094`
 
-44 PR runs and 26 push twins, 70 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
+**What the twins printed.** Both reporting channels came back. Step 12 was red *with* annotations for the first time
+since `d726887`, which settles the three silent runs (`46520524799` / `46523628193` / `46523684208`) as the work of
+the diagnostic block since reverted — exonerated by observation, the only kind of exoneration this campaign accepts.
+The `ConvertFrom-Json` decode fix is confirmed by an absence in the good direction: the `record path` and
+`refusal control` refusals that fired at `4a3cec8` and again at `d726887` did not fire, so escaped JSON was their
+entire cause and the read-back value was never wrong. What remains red is the launch, eight ways: `exit '4'`; no pass
+line; the session's own record line absent; no guest-session record read; the nonce absent from the serial file; no
+boot id; no cleanup line; and the default leg's silence — `pid=3276 exit=killed at the limit timed_out=True
+serial-frames=0 verdict-line=`, no `pc5.guestboot.result` line in its own log, empty stdout/stderr tail. The other
+two legs report `pid=4576 exit=4` and `pid=9300 exit=4`, each ending
+`ERROR [guestboot] pc5.guestboot.result failed: guest-lifecycle-completed`. Both twins print the same eight, on
+annotation lines 251–265 of job `142233059142` and the matching set of job `142232809488`.
+
+**What this file had wrong, and how it knows.** Entry 68 recorded nine `FAILED:` annotations at attempt 15 and entry
+69 carried seven remaining at attempt 19. Both were undercounts. The annotation sets hold **ten** at `4a3cec8` (job
+`142181417962`, lines 216–234 — two of them this job's own false path refusals) and **eight** at `9152094`. The
+correction was made by counting what the API lists, not by re-reading this file, and the eight are now enumerated
+wherever they are named, because a bare count is only a smaller version of the mistake it is meant to replace. Every
+prose site that carried the old figures — `docs/TEST_RESULTS.md` §94 and §95, entries 68 and 69 here, the
+`CHANGELOG`, and the two `record.json` outcomes — was rewritten to the counted number with its range attached.
+
+**The defect the run exposed in the reporter, not in the launch.** Six per-leg notices stopped at a comma, reading
+`::notice::leg 'default': the settings file is 'test-backend', ` with nothing after it. The workflow wrote each as
+`Say "first half " +` with `"second half"` on the next line. PowerShell ends a *command's* arguments at the line
+break even though the operator is still waiting for its right operand, so the annotation goes out truncated, the
+tail is evaluated as a bare string, and the step reports success. `Say` is how this job emits annotations, which
+makes a truncated `Say` the worst reporting failure available: evidence lost without a red mark. The same steps'
+twelve `$failures += "…" + "…"` messages arrived whole in the same run, because an assignment is an expression and an
+expression continues.
+
+**The fix, and the gate that keeps it.** Both `Say` sites now assign first — `$aim = "…" +` / `"…"` / `Say $aim`,
+and `$reached = …` / `Say $reached` — which is the idiom this workflow already used elsewhere in the same step. Two
+cases were added to `WiringTests`: one rejects any pwsh line that opens a command and ends on `+`, naming the step
+and the file line, and certifies that it read every step in the file; the other feeds the detector both shapes on
+fixtures the case owns, so the exemptions are proven rather than assumed and the gate cannot pass by matching
+nothing. The gate then found **six more sites of the identical shape** — `Refuse "… " +` in the digest and
+provisioning steps — which are folded the same way; those branches have never fired, so their truncation is inferred
+from the shape and each site says so, rather than claiming an observation it does not have. The 40 `"::error::…" +`
+lines were left exactly as they are: expression statements, printing their tails correctly in every run that executed
+them. A gate that rejected those would have been a tax with a green light on the far side.
+
+**What is not claimed here.** No hosted attempt was spent on this fix, on instruction: the shape was corrected and
+validated inside the repository, where it can be. Nothing moved a level — `startup`, `window`, `generic-guest`,
+`genuine PS5 OS` and `usable state` remain five separate statements, the application's ceiling remains
+`application-builds (E1)`, and a completed guest *lifecycle* is not a guest *boot*. The next attempt belongs to
+`serial-frames=0`: the answer will come from the argv the production launcher composes and the destination the host
+attaches to the UART, read here in the repository, before a runner is asked again.
+
+45 PR runs and 27 push twins, 72 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.

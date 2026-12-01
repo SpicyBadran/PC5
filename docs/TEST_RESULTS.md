@@ -7399,7 +7399,7 @@ stays its own commit and is unstarted here. Local totals: `Ran 1639 tests in 137
 `DOCS OK: 103 Markdown files, 48 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PSM conformance: 261/261`,
 `make check` green.
 
-## 94. The launch step ran for the first time: three homes honoured, three legs executed, no guest booted — and two of the nine reds were this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
+## 94. The launch step ran for the first time: three homes honoured, three legs executed, no guest booted — and two of the ten reds were this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
 
 Attempt 13 died inside the image step. Attempt 14's fix reached the launch. **Steps 1 through 11 are green for the
 first time on this job**, both twins: the binary chosen by digest, QEMU provisioned and named, the kernel fetched and
@@ -7417,7 +7417,7 @@ with `serial-frames=0`, so no guest emitted a single serial line, and the defaul
 and was `killed at the limit`. The distinction matters and is kept: **PC5 started, chose, and refused**; PC5 did not
 start a guest.
 
-**Two of the nine `FAILED:` lines were false, and the explanation this section first printed for them was false too.**
+**Two of the ten `FAILED:` lines were false, and the explanation this section first printed for them was false too.**
 The step settles each leg's aim against the record path read back from that leg's `settings.json`; runs `46512416530`
 and `46512428130` refused two correctly aimed legs, and §94 as first written said why: a forward-slash matcher meeting a
 backslash path. That was inferred from the annotation's own escaping — the same move §93 was retracted for, one section
@@ -7454,7 +7454,7 @@ Both twins said the same thing, which is what makes it a defect rather than a st
 word for word across the two jobs, including both false reds. The digests differ per builder run by design and are not
 a discrepancy.
 
-**Filed in the same cycle, one commit later, because the red that survives these fixes needs to be readable.** the two false reds were the only two of nine that were false; the other seven, and the default
+**Filed in the same cycle, one commit later, because the red that survives these fixes needs to be readable.** the two false reds were the only two of ten that were false; the other eight, and the default
 leg's silence, stand.
 What neither twin could say is *why* `PC5.exe` stopped at `guest-lifecycle-completed`, because the named refusal
 notices live in the leg's own `pc5.log`, uploaded and intact, on a blob host this sandbox cannot reach. So the step now
@@ -7511,14 +7511,18 @@ The rule the removed case carried is kept in prose, since it was true and is wor
 be able to colour a run, and a diagnostic that silences the evidence it was written to expose is worse than no
 diagnostic. `LaunchEvidenceTests` is back to 34 cases and the record says why the thirty-fifth lived for one cycle.
 
-**What the next run is for.** `4a3cec8`'s nine refusals are the last complete verdict this job produced; the two path
+**What the next run is for.** `4a3cec8`'s ten refusals are the last complete verdict this job produced; the two path
 checks have not yet been observed passing, because every run carrying the decoding fix died before it could report. So
 the expectation is narrow and named: per-leg notices return, and `record path`/`refusal control` either disappear from
 the `FAILED:` set — confirming that escaped JSON text was their whole cause — or they persist with a decoded path in
 the message, which would make the check itself, not the value, the remaining defect. Either answer is a fact; the
-seven that follow them — `exit '4'`, no pass line, no session record, no nonce in the serial file, no boot id, no
-cleanup line, and the default leg's silence — are the launch's own, and they still point at the same unanswered
-question about why the emulated serial port stayed empty.
+eight that follow them are the launch's own. **The count in this sentence was itself wrong when it was written, and the
+error is worth naming because it is the same one in a smaller hat:** I had the total as nine, so nine minus two read as
+seven, and `4a3cec8` in fact printed ten — `FAILED:` lines at annotation lines 216 through 234 of job `142181417962`,
+recounted from the API rather than from my notes. The eight, as the answering run printed them, are: `exit '4'`, no pass
+line, the session's own record line absent, no guest-session record read, no nonce in the serial file, no boot id, no
+cleanup line, and the default leg's silence. Both twins agree on the number — eight on `142233059142`, eight on
+`142232809488` — which is the derivation, and §96 records the answer the prediction was waiting for.
 
 **Ceiling.** Nothing here moves it: no guest booted under `PC5.exe` in eighteen attempts, `PC5.exe` stays
 `application-builds (E1)`, the harness's `E2` remains re-derivable from the verify-clean bundles in
@@ -7530,3 +7534,73 @@ files, 48 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `PS
 `real-guest` bundles verifying clean, and `make check: suite and all gates passed`. The `1641 tests in 136.910s`
 §94's closing line reports is the same tree with the case that has since been withdrawn, which is the difference
 between the two figures and is written here so nobody has to re-derive it from a diff.
+
+## 96. The count in this file was wrong and the annotation stream was right, and the message shape that quietly ate six of them: `46526989618` / `46526980480` at `9152094`
+
+**Phase 0 first, because a report is worth nothing if the tree it describes is not saved.** The remote had moved past
+the last local commit: `origin/arena/5e36f38b-pc5` had advanced to `20423720a`, the evidence bot's own filing of the
+`9152094fa` bundle, with `9152094` its parent — so nothing here was orphaned and nothing needed a merge. The local tree
+was fast-forwarded to that commit and the same SHA was pushed as an independent backup ref,
+`recovery/arena-loss-20261201`, verified three ways (`git ls-remote`, `gh api git/ref/heads/…`,
+`gh api branches/…`). An annotated tag was pinned at it as well, and then **removed**, because the presentation
+generator counts tags: adding `recovery-arena-loss-20261201` rewrote the README's `Release readiness` row from
+"`none` on this history" to "2 tag(s) here", letting a preservation ref change what a release-readiness line claims.
+A backup that edits the evidence is not a backup. The branch stays; the tag does not. PR #55 was left open and
+untouched — it is `MERGEABLE` with `UNSTABLE` state because `build`, the UEFI boot test and the guest integration are
+`pending` on the new head, and no owner authorization to merge was given or needed.
+
+**The count in §95 was wrong, in this file's own direction of error.** §94 recorded "nine" `FAILED:` annotations at
+attempt 15 and §95 carried "seven" remaining at attempt 19. Counted from the annotation sets themselves, unfiltered:
+`46512416530` / `46512428130` at `4a3cec8` (job `142181417962`) printed **ten**, on annotation lines 216–234, two of
+which were this job's own false path refusals; `46526989618` / `46526980480` at `9152094` printed **eight** on both
+twins (`142233059142` lines 251–265, `142232809488`), and the two twins agreeing is what makes it a defect rather
+than a story. The eight: `exit '4'`; no pass line; the session's own record line absent; no guest-session record read;
+the nonce absent from the serial file; no boot id; no cleanup line; and the default leg's silence. The cause is the
+one this file has now named three times — a number remembered from notes instead of recomputed from the record — and
+the fix is the same: every count in §94, §95 and entry 68 was rewritten to the counted figure, and the figure carries
+its job id and line range so the next reader does not have to trust it.
+
+**Attempt 19 is the first run that could see itself, and what it saw confirms the decode fix.** Steps 1–11 and 13–14
+green, step 12 red with annotations again after three runs of silence, so the reverted diagnostic is exonerated by
+observation rather than by argument. Both false path refusals are gone: the `record path` / `refusal control` pair
+that had refused `4a3cec8` and `d726887` in a row stopped refusing once the read-back came from `ConvertFrom-Json`
+instead of a text scrape. The per-leg notices returned — except for their second half, which is the next paragraph.
+The launch itself is unchanged in kind: the default leg reports `pid=3276 exit=killed at the limit timed_out=True
+serial-frames=0 verdict-line=` with no `pc5.guestboot.result` line anywhere in its own log and an empty stdout/stderr
+tail, while the refused and emulator legs report `pid=4576 exit=4` and `pid=9300 exit=4`, each ending
+`ERROR [guestboot] pc5.guestboot.result failed: guest-lifecycle-completed`. Nineteen attempts, no guest boot, ceiling
+`application-builds (E1)`.
+
+**Six per-leg notices were losing their tails, and no test could see it.** `Say "the leg read
+back '…', " +` followed by `"image record '…'"` on the next line is not one message: a PowerShell command's arguments
+end at the line break even when an operator is still waiting for its right operand, so the annotation goes out
+truncated at the comma, the remainder is evaluated as a bare string and lands on stdout where no reader looks for a
+verdict, and nothing errors. That is exactly what the stream showed — all six per-leg notices stopped at the comma in
+`46512428130` and again in `46526989618`, on every leg, in both runs. The same steps' twelve `$failures += "…" +
+"…"` messages arrived whole, because an assignment is an expression and an expression continues. So the rule is about
+context, and this is why the gate is not "no trailing `+`": a scan that crude would have had to reject the 40
+`"::error::…" +` lines in this workflow, which are expression statements and print their tails correctly in every run
+that has ever executed them.
+
+**The fix is the file's own idiom, applied where the idiom was missed.** The workflow already writes
+`$line = "… " +` / `"…"` then `Say $line` (and did so at line 2459 before the two regressions). Both `Say` sites are
+now assigned before being spoken, and the gate — `test_no_pwsh_message_is_left_hanging_on_a_trailing_plus` in
+`WiringTests` — flags any pwsh line that opens a *command* and ends on a `+`, naming the step and the file line,
+while leaving assignment, expression and one-line calls alone;
+`test_the_orphan_tail_rule_fires_on_a_message_and_not_on_an_assignment` feeds it both shapes on text the case owns,
+because a gate that only ever sees clean input is a description with an assert attached. The gate then found **six
+more sites of the same shape** that this cycle had not been looking for: `Refuse "… " +` in
+`Choose the binary by digest, not by path` and its neighbours. Those six branches have never fired — the step is
+green — so their truncation is inferred from the shape and not observed, which is how the comment at each site states
+it. They are folded the same way, so a refusal that does fire arrives with its whole sentence on all three channels
+the helper writes.
+
+**What this section does not claim.** It spends no hosted attempt: the `Say` shape is fixed and validated locally, and
+the next run is owed to the question it cannot answer — why `serial-frames=0` on both guest legs — which is being
+traced here in the repository, from the argv the production builder composes, before anything else is pushed at a
+runner. No level moved: the app is still `E1`, `startup`, `window`, `generic-guest`, `genuine PS5 OS` and `usable
+state` remain five separate statements, and the guest legs' `exit=4 … guest-lifecycle-completed` is a lifecycle the
+harness completed, not a boot.
+
+Local files this section, before commit: `make check` → `Ran 1642 tests` / `OK (skipped=141)`, `DOCS OK`,
+`CITATIONS OK`, `PRESENTATION OK`, `BRAND OK`, and every `real-guest` bundle verifying clean.

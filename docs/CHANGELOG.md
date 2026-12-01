@@ -956,6 +956,24 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A `Say` whose message hung on a trailing `+` was printing half a sentence, and six per-leg notices in
+  `app-guest-boot` had been losing their explanations that way in every run that executed them** (`46512428130`,
+  `46526989618`). PowerShell ends a command's arguments at the line break even with the operator still waiting for
+  its right operand, so `Say "first half " +` followed by `"second half"` emits the first half, evaluates the second
+  as a bare string, and reports nothing wrong; the same steps' twelve `$failures += "…" + "…"` messages arrived
+  whole, because an assignment is an expression and an expression continues. Both `Say` sites and six `Refuse` sites
+  of the same shape in the guest job now assign before they speak — the workflow's own idiom — and `WiringTests` grew
+  a gate that rejects a command line ending on `+` while leaving assignment and expression context alone, with both
+  directions tested on fixtures the case owns so the exemption cannot silently stop meaning anything
+  (`docs/TEST_RESULTS.md` §96, entry 70).
+- **Two counts in the launch campaign were undercounts, and both are now stated with the annotation ranges they were
+  counted from.** Entry 68 said nine `FAILED:` annotations at attempt 15 and entry 69 carried seven remaining at
+  attempt 19; the annotation sets hold ten at `4a3cec8` (job `142181417962`, lines 216–234, two of them this job's
+  own false path refusals) and eight at `9152094` (jobs `142233059142`, lines 251–265, and `142232809488`, the twins
+  agreeing). The cause is the one this project keeps naming — a number remembered from notes instead of recomputed
+  from the record — so the fix is the same as it has been: re-derive it, cite the range, and let
+  `test_the_readmes_closing_count_line_is_recomputed_not_remembered` regenerate the derived README sentence instead
+  of letting a human edit it.
 
 - **A value read out of a JSON file has to be decoded before it is compared, and a diagnostic that silences the step
   it illuminates gets withdrawn.** `tools/guest_image.py`'s record handover was refused in four runs by a check that
@@ -976,7 +994,8 @@ commit id is quoted for them because the commit that files them is the first thi
   built and re-checked, the nonce read from `--print-env`, the three homes honoured by `PC5.exe` itself — each leg's
   backend read back from that leg's own `settings.json` as the one the step wrote. No guest booted (`exit=4`,
   `serial-frames=0`, outcome `guest-lifecycle-completed`; the default leg answered nothing and was killed at the
-  limit), and two of the step's nine refusals were false. They were first blamed on a forward-slash matcher meeting a
+  limit), and two of the step's ten refusals were false (the count was first written as nine, and eight as seven; both
+  are recomputed from the annotation set in §96). They were first blamed on a forward-slash matcher meeting a
   backslash path, and the widened matchers shipped in `d726887` — whereupon `46518917219` refused both legs again,
   because `record_read_back` was scraped out of `settings.json` as text and a path inside JSON has every separator
   escaped: the value carried two of every character and satisfied no comparison at any width. `backend`, scraped by the

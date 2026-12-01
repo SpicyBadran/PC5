@@ -1672,13 +1672,23 @@ jobs:
           }
           $found = @(Get-ChildItem -Path $art -Filter PC5.exe -Recurse -ErrorAction SilentlyContinue)
           if ($found.Count -eq 0) {
-            Refuse "no PC5.exe anywhere under ${art}: the packaging job's layout changed, and this job will not " +
+            # Assigned, then passed: a bareword command's arguments end at the line break, so a message
+            # written as `Refuse "a" +` / `"b"` would deliver "a" alone -- the shape that cost six
+            # annotations in runs 46512428130 and 46526989618. An assignment continues, so the tail is
+            # part of the message that every channel (annotation, refusals.txt, summary) then carries.
+            $why = "no PC5.exe anywhere under ${art}: the packaging job's layout changed, and this job will not " +
               "run some other copy of the application it found lying around"
+            Refuse $why
           }
           $hashes = @($found | ForEach-Object { (Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash })
           if (($hashes | Select-Object -Unique).Count -ne 1) {
-            Refuse "the artifact holds $($found.Count) different PC5.exe files; which one is the deliverable is " +
+            # Assigned, then passed: a bareword command's arguments end at the line break, so a message
+            # written as `Refuse "a" +` / `"b"` would deliver "a" alone -- the shape that cost six
+            # annotations in runs 46512428130 and 46526989618. An assignment continues, so the tail is
+            # part of the message that every channel (annotation, refusals.txt, summary) then carries.
+            $why = "the artifact holds $($found.Count) different PC5.exe files; which one is the deliverable is " +
               "the packaging job's decision to state, not this job's to guess"
+            Refuse $why
           }
           $exe = $found[0].FullName
           $hash = $hashes[0]
@@ -1698,8 +1708,13 @@ jobs:
           if ($manifest) {
             $wanted = '^{0}\s+PC5\.exe$' -f $hash.Substring(0, 12)
             if (-not (Select-String -Path $manifest.FullName -Pattern $wanted -Quiet)) {
-              Refuse "$exe hashes to $hash, and no line of $($manifest.Name) pairs that 12-hex prefix with " +
+              # Assigned, then passed: a bareword command's arguments end at the line break, so a message
+              # written as `Refuse "a" +` / `"b"` would deliver "a" alone -- the shape that cost six
+              # annotations in runs 46512428130 and 46526989618. An assignment continues, so the tail is
+              # part of the message that every channel (annotation, refusals.txt, summary) then carries.
+              $why = "$exe hashes to $hash, and no line of $($manifest.Name) pairs that 12-hex prefix with " +
                 "PC5.exe: the artifact's own listing does not describe the file this step found"
+              Refuse $why
             }
             $crosscheck = 'prefix-12'
             $tie = "the 12-hex prefix in $($manifest.Name)"
@@ -1710,8 +1725,13 @@ jobs:
             $rec = $null
             try { $rec = Get-Content -Raw -LiteralPath $evidence.FullName | ConvertFrom-Json } catch { $rec = $null }
             if ($null -eq $rec) {
-              Refuse "$($evidence.Name) is in the artifact and is not JSON, so the digest this job would run " +
+              # Assigned, then passed: a bareword command's arguments end at the line break, so a message
+              # written as `Refuse "a" +` / `"b"` would deliver "a" alone -- the shape that cost six
+              # annotations in runs 46512428130 and 46526989618. An assignment continues, so the tail is
+              # part of the message that every channel (annotation, refusals.txt, summary) then carries.
+              $why = "$($evidence.Name) is in the artifact and is not JSON, so the digest this job would run " +
                 "against is not recorded anywhere it can be checked"
+              Refuse $why
             }
             $filed = @()
             if ($rec.launch.sha256) { $filed += "$($rec.launch.sha256)" }
@@ -1720,12 +1740,22 @@ jobs:
             }
             $filed = @($filed | Where-Object { $_ } | Select-Object -Unique)
             if ($filed.Count -eq 0) {
-              Refuse "$($evidence.Name) files no `sha256:<64 hex>` artifact reference and no `launch.sha256`, " +
+              # Assigned, then passed: a bareword command's arguments end at the line break, so a message
+              # written as `Refuse "a" +` / `"b"` would deliver "a" alone -- the shape that cost six
+              # annotations in runs 46512428130 and 46526989618. An assignment continues, so the tail is
+              # part of the message that every channel (annotation, refusals.txt, summary) then carries.
+              $why = "$($evidence.Name) files no `sha256:<64 hex>` artifact reference and no `launch.sha256`, " +
                 "so this job would be running a binary whose digest its producer never stated"
+              Refuse $why
             }
             if ($hash.ToLowerInvariant() -notin ($filed | ForEach-Object { $_.ToLowerInvariant() })) {
-              Refuse "$exe hashes to $hash, which is not among the $($filed.Count) digest(s) the packaging job " +
+              # Assigned, then passed: a bareword command's arguments end at the line break, so a message
+              # written as `Refuse "a" +` / `"b"` would deliver "a" alone -- the shape that cost six
+              # annotations in runs 46512428130 and 46526989618. An assignment continues, so the tail is
+              # part of the message that every channel (annotation, refusals.txt, summary) then carries.
+              $why = "$exe hashes to $hash, which is not among the $($filed.Count) digest(s) the packaging job " +
                 "filed for this artifact: the bytes here are not the bytes that job reported"
+              Refuse $why
             }
             $crosscheck = 'full-digest'
             $tie = "$($filed.Count) digest(s) filed in $($evidence.Name)"
@@ -2266,8 +2296,15 @@ jobs:
             # Filed after the verdict is known, because the artifact is what a reader has when the annotations
             # have been lost, and a run file without the line it was judged on is a transcript of nothing.
             $r | ConvertTo-Json -Depth 4 -Compress | Set-Content -Path (Join-Path $dir ("run-" + $r.name + ".json")) -Encoding utf8
-            Say "$($r.name): backend as read back from its own settings file is '$($r.backend_read_back)', " +
-                "image record '$($r.record_read_back)'"
+            # Built in one statement, not joined with a trailing '+': the same shape in this step's first
+            # version lost its tail six times out of six -- runs 46512428130 and 46526989618 each annotated
+            # `... settings file is 'test-backend', ` and stopped, while every `$failures += "..." + "..."` in the
+            # same runs arrived whole. The difference is context: a command's arguments end at the line break, so
+            # what follows the '+' is not part of the message, and nothing complains -- a refusal whose explanation
+            # is quietly dropped is worse than a shorter one, because it reads as a complete sentence.
+            $aim = "$($r.name): backend as read back from its own settings file is '$($r.backend_read_back)', " +
+                   "image record '$($r.record_read_back)'"
+            Say $aim
             Say "$($r.name): pid=$($r.pid) exit=$($r.exit) timed_out=$($r.timed_out) serial-frames=$($r.frames) verdict-line=$line"
             if (-not $line) {
               # An empty log is not silence from PC5; it is this step failing to find PC5. Run `46240557562`
@@ -2371,8 +2408,14 @@ jobs:
           Add-Content -Path $env:GITHUB_OUTPUT -Value "guest_pid=$($e.pid)"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "serial_frames=$($e.frames)"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "bootid=$((([regex]::Match($e.serial, 'bootid=([0-9a-f]{8})')).Groups[1].Value))"
-          Say "PC5.exe started a real Linux guest, read its completion line out of the serial file under its own " +
-              "PC5_HOME, held the session, stopped it, and reported the outcome and the record path in pc5.log"
+          # Same shape as the notice above, folded for the same reason, with one honest difference: this line
+          # has never run -- no guest has booted -- so nothing here claims its tail was lost in anger. It is the
+          # first message the job would print on success, and a success notice that lost its second half would be
+          # the one no test would ever catch.
+          $reached = "PC5.exe started a real Linux guest, read its completion line out of the serial file under " +
+                     "its own PC5_HOME, held the session, stopped it, and reported the outcome and the record " +
+                     "path in pc5.log"
+          Say $reached
 
       - name: Upload the three runs, their logs and the image record they ran against
         # `steps.exe.conclusion != ''` rather than a bare `always()`: the run step's verdict is irrelevant to

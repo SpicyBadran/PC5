@@ -260,6 +260,64 @@ class CLITests(unittest.TestCase):
             Path(path).unlink(missing_ok=True)
 
 
+_NAME_LINE = re.compile(r"^\s*- name: ")
+
+#: PowerShell tokens that open a statement rather than name a command. A line starting with one of these is
+#: never a message being printed, so the orphaned-tail rule below leaves it alone.
+_PWSH_STATEMENT_KEYWORDS = frozenset(
+    """if elseif else while until for foreach do switch param return break continue try catch finally
+    function filter workflow class data inusing using begin process end exit throw . ..""".split()
+)
+
+
+def pwsh_orphaned_tails(text):
+    """Every pwsh line that ends a *command call* with a trailing `+`, with the file line it sits on.
+
+    A command's arguments end at the line break -- even inside brackets, even when the operator is still waiting
+    for its right operand -- so `Say "half a sentence " +` followed by `"the rest"` on the next line is not one
+    message. It is `Say "half a sentence "`, and then a second statement whose value is a bare string: the
+    annotation goes out with its tail missing, the tail lands on stdout where no reader looks for a verdict, and
+    nothing errors. Assignment context is a different story and is deliberately not flagged, because
+    `$failures += "a" +` / newline / `"b"` is an *expression*, the continuation is honoured, and this workflow's
+    multi-line `FAILED:` annotations arrive whole as the proof. The rule is about context, not about `+`.
+    """
+    offenders = []
+    step = "<no step>"
+    in_pwsh_run = False
+    run_indent = None
+    previous = ""
+    for n, line in enumerate(text.split("\n"), 1):
+        stripped = line.strip()
+        if _NAME_LINE.match(line):
+            step = stripped[len("- name:"):].strip().strip("'\"")
+            in_pwsh_run = False
+            previous = stripped
+            continue
+        if not in_pwsh_run:
+            if stripped == "shell: pwsh":
+                previous = stripped
+            elif stripped in ("run: |", "run: >") and previous == "shell: pwsh":
+                in_pwsh_run, run_indent = True, len(line) - len(line.lstrip())
+            elif stripped:
+                previous = stripped
+            continue
+        if stripped and (len(line) - len(line.lstrip())) <= run_indent:
+            in_pwsh_run = False
+            previous = stripped
+            continue
+        if stripped.endswith("+") and not previous.endswith("+"):
+            first = stripped.split(None, 1)[0] if stripped else ""
+            # Only a line that *opens a command* is at risk. A line that opens with a quoted string or a `$` is
+            # expression context, where the continuation is honoured -- and the runs prove it, because the 40
+            # `"::error::…" +` sites in this workflow print their tails whole in every annotation. `Refuse` and
+            # `Say` are the bareword callers here, and they are what the six truncated notices named.
+            opens_a_command = re.match(r"^[A-Za-z_][\w-]*\s", stripped) is not None
+            if opens_a_command and first.strip("@$()").split(".")[0] not in _PWSH_STATEMENT_KEYWORDS:
+                offenders.append("%s (line %d): %s" % (step, n, stripped[:78]))
+        previous = stripped
+    return offenders
+
+
 class WiringTests(unittest.TestCase):
     """The workflow must call this tool and must not let it decide the outcome."""
 
@@ -771,6 +829,66 @@ class WiringTests(unittest.TestCase):
         self.assertEqual([], unclosed,
                          "a pwsh command argument cannot be continued across a line break by an open "
                          "parenthesis; pass a variable instead: " + "; ".join(unclosed))
+
+
+    def test_no_pwsh_message_is_left_hanging_on_a_trailing_plus(self):
+        """A `Say` whose message hangs on a trailing `+` prints half a sentence and reports nothing at all.
+
+        The workflow is its own evidence, twice over. Its per-leg notice was written as `Say "... settings file is
+        'test-backend', " +` with `"image record '…'"` on the next line, and in run `46512428130` and again in
+        `46526989618` all six of those annotations stopped at the comma -- the `image record` half never reached the
+        stream, on any leg, in either run. In the same steps the twelve multi-line `$failures += "…" + "…"` messages
+        arrived complete, because an assignment is an expression and an expression continues. So the rule is about
+        context, and a check that merely looked for `+` at the end of a line would have to be wrong in one direction
+        or the other. The scan certifies that it read the whole file, the way the option-continuation gate beside it
+        does, because a gate that reads a prefix reports silence as health.
+        """
+        offenders = pwsh_orphaned_tails(self.text)
+        self.assertEqual([], offenders,
+                         "these pwsh command calls end on an operator, so their tails execute as bare strings and "
+                         "the annotation loses its explanation: " + "; ".join(offenders))
+        # The exempted idiom has to still be there. If the assignment continuations ever disappear, the assertion
+        # above stops distinguishing anything and passes for the wrong reason.
+        continuations = re.findall(r'^\s+\$failures \+= ".*" \+$', self.text, re.M)
+        self.assertGreaterEqual(len(continuations), 8,
+                                "the assignment-context continuations this rule exempts are no longer in the file "
+                                f"(found {len(continuations)}), so this case can no longer tell the two apart")
+
+    def test_the_orphan_tail_rule_fires_on_a_message_and_not_on_an_assignment(self):
+        """Both directions, on text this case owns, so neither half can pass by matching nothing.
+
+        The shape that cost six annotations must be named with its step and its line; the shape that printed whole
+        in the same run must be left alone. Without the second half the first is a description with an assert
+        attached, which is the failure mode this repository now checks for by name.
+        """
+        broken = """      - name: Launch and report
+        shell: pwsh
+        run: |
+          Say "the leg read back 'qemu-generic-guest', " +
+              "image record 'x'"
+          $failures += "the guest run's record path is 'x', not the image " +
+                       "this job built and re-checked"
+"""
+        hits = pwsh_orphaned_tails(broken)
+        self.assertEqual(1, len(hits),
+                         "the Say continuation must be reported and the assignment continuation must not: "
+                         + "; ".join(hits))
+        self.assertIn("Launch and report", hits[0], "an offender has to name the step a reader would open")
+        self.assertIn("line 4", hits[0], "and the line number, because the message is the only address left")
+        self.assertIn("Say", hits[0])
+        clean = """      - name: Launch and report
+        shell: pwsh
+        run: |
+          $msg = "one message, continued " +
+                 "in expression context"
+          Say $msg
+          if ($x) {
+            $failures += "a refusal that says " + "enough to act on"
+          }
+"""
+        self.assertEqual([], pwsh_orphaned_tails(clean),
+                         "assignment, expression and a one-line Say must all stay unreported, or the gate is a "
+                         "tax instead of a rule")
 
 
 if __name__ == "__main__":
