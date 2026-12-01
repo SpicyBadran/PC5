@@ -755,8 +755,10 @@ later cycle that inserts above them invalidates nothing.
   M25 gained the two documents that hold its first and fourth clauses (the graded ledger, the findings page that
   keeps a contradiction unresolved on purpose) and the machine record that holds its second. Both rows now list
   `PupContainer.cs`, `PupContainerTests.cs` and the cross-language fixture, and both say in their own notes that the
-  C# is unverified on the host that wrote it. `updated` moved to 2026-12-01 and the derived figures in `README.md`
-  and `docs/ABOUT.md` were regenerated rather than retyped.
+  C# is unverified on the host that wrote it. `updated` moved to 2026-12-01 and every derived block was regenerated rather than retyped — the figures in
+  `README.md` and `docs/ABOUT.md` by `make presentation`, and the milestone block in
+  `docs/architecture/PC5_MILESTONE_GRAPH.md` by `tools/roadmap.py sync`, which is the one the suite's
+  `test_architecture.py` compares against the data and which this cycle's first pass forgot.
 
 - **The observation behind a job budget grew a second reading, and the gate that holds the budget grew a wider
   eye** (§110, Entry 84). `tests/test_completion.py::WorkflowStructureTests` took its durations from the one line
