@@ -4036,4 +4036,79 @@ eleven-criterion pipeline is green at the head Campaign 30 leaves this record at
 running are named as running rather than counted as passed.
 
 
-102 PR runs, 65 push twins and 2 dispatched runs, 169 entries in `record.json`, 15 of them quoting `pc5.selfcheck.result ok` (13 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 91 — the runs Campaign 30 left unread, and the wiring gap that reading exposed
+
+**Read at `e1a09aa50`, on 2026-12-01, thirteen runs at once.** Campaign 30 closed with its own last two heads
+still unfiled, so Phase Zero of this campaign did nothing but read: `3983a5b40`, `9f29bd9ad`, `2417581c2`,
+`6bfbcb218` and `e1a09aa50`, every run each of them produced, job by job, with annotations pulled per job id
+because a hosted job's `.stats` reports `0/0/0/0` even on a leg that printed a test count. Four of the
+thirteen were `cancelled`, four were `action_required` with zero jobs, and five concluded. The one that matters
+is the push `build` run `46688499010` at `6bfbcb218`: `Ran 1773 tests in 456.711s`, `OK (skipped=13)`, guest
+integration green, `UEFI boot under genuine OVMF` green, and the filing job writing `e1a09aa50` — the 48th
+bundle, **11 of 11 criteria met, `e2_earned: true`**, with eight files in `boot-1` including both serial logs
+and the wrong-image control's.
+
+**The addendum Entry 90 owed, paid.** That entry quoted `46686031071` as `in_progress`. It finished
+`completed cancelled` at 16:13:10: the guest job (142780350345, 16:10:59) and the filing job (142787434421,
+16:11:15) both got through, and `build and verify` (142780349632) and `UEFI boot` (142780350384) were killed
+at 16:13:08 by the push that followed. The bundle at that head exists; its compile verdict does not. Entry 90
+is left as it was written, because a record that quietly edits its own past is a record that cannot be
+audited, and this paragraph is where the correction lives.
+
+**One pair that disagrees without either leg being wrong.** At `6bfbcb218` the `pull_request` and `push`
+`build` runs reached the same `Ran 1773 tests`, `OK (skipped=13)` — 770.803 s against 456.711 s — but their
+filing jobs differ: the push event's **success**, the pull request's **skipped**. One bundle per head is the
+design; a reader who counts jobs and a reader who counts bundles get different numbers here, and both are
+right about what they counted.
+
+**What this campaign actually changed in the code.** Campaign 30 shipped `PupContainer.VerifyIntegrity` with
+five named states, thirty-four hosted xUnit cases and no caller outside a test — the review caught it, and the
+fix is not another API. `WindowsHostProbe` now composes a third finding, `ps5-container-integrity`, from
+`PupContainer.Probe` and `PupContainer.VerifyIntegrity(path, FirmwareExpectedSha256, container)`: the same
+probe result the structure row prints is the one the integrity call is handed, so the two rows cannot disagree
+about whether the file was opened; the finding's `NotProven` is `integrity.Ceiling`, the record's own sentence,
+never a caveat the report invented; and `NotRequested`, `NotComputed` and `NotAPayload` each print `unknown`
+under a sentence of their own, because "nobody asked", "this build declined to hash it" and "these bytes are a
+pointer" are three different things a reader can act on. The expectation arrives through
+`Pc5Settings.FirmwareExpectedSha256`, absent by default, and a malformed one is refused by `Problems()` —
+`Save()` will not write a settings file past it, so a truncated digest cannot arrive as a `mismatch`. The
+shipped `PC5.exe --diagnostics` path now carries `integrity-finding-is-wired-and-bounded`, which is the only
+hosted proof the wiring is the application's and not a test's.
+
+**The El Torito audit, and the harness that lied first.** Phase Five re-opened the classification §110 filed as
+"confirmed, deliberately unfixed": `tools/iso_manifest.py` labelled a boot-catalog section header
+`"final": head == 0x90`, the inverse of the format's `0x90` = another header follows / `0x91` = this is the
+last. It was checked against three sources that are not the reader under test — the writer `tools/mkiso.py`
+emits `0x91` for its single UEFI section, `tests/test_uefi.py:327` asserts that byte out of the raw sector,
+and `Iso9660ElTorito.cs` names both constants — and all three agree with the fixed reader, so **nothing was
+reclassified and no filed manifest was re-derived**, which is what an audit of a fix has to be allowed to
+conclude. What was added is the coverage the built image cannot show: a trailing `0x90` is now filed as
+`final: False` with the entry list unchanged (a reader that *repaired* the indicator would produce a manifest
+describing an image nobody built); a BIOS-only catalog carries no `final` key at all; and the catalog's
+32-byte slots are walked as raw bytes accepting only `0x00`, `0x44`, `0x88`, `0x90`, `0x91` without ever
+calling `boot_catalog()`. Two of the three mutants of that pair looked like survivors — inverted indicator,
+writer emitting `0x90` — until the suite was re-run with `python3 -B`: `python3 -m unittest` reuses a cached
+`.pyc` whose source mtime matches to the whole second, so a mutant written and tested inside one second is not
+the code under test. With the cache out of the way the two turned five cases red across two files. The rule
+now sits in `docs/engineering/PUP_INSPECTION_PIPELINE.md` step 5, beside the restore-from-`/tmp` rule.
+
+**What the new gates read.**
+
+| gate | cases | what it holds |
+| --- | --- | --- |
+| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 14 | the three-argument call, the ordering that prints structure before integrity, `NotProven = integrity.Ceiling`, and one meaning arm per `PupIntegrityState` parsed from the enum declaration — so a sixth state cannot be printed by accident |
+| `tests/test_pup_format.py::WiringCoverageTests` | 3 | that `expect_oid` is keyword-only with no default, that the app's expectation chain is present as source, and that the repository's own `PS5UPDATE.PUP` inspected against its own declared digest still reports `not_a_payload` with no `computed_sha256` key at all |
+| `app/tests/PC5.Core.Tests/PupContainerTests.cs` | +1 | `TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart`: four settings configurations, four distinct states, four distinct ceilings, none of them the container caveat |
+| `app/tests/PC5.Core.Tests/SettingsAndLogTests.cs` | +1 | round-trip of `firmwareExpectedSha256`, and seven malformed spellings refused at the boundary without a file being written |
+| `tests/test_iso_manifest.py::ManifestContentTest` | 11 | the three catalog cases above, mutation-proved with `python3 -B`, and the reason a false survivor is cheaper than a false pass: this failure mode cannot make a weak test look strong, only a strong one look weak |
+
+**Ceiling, in the same sentence as the wiring.** `application-builds (E1)`. A finding that reaches a user is
+worth more than an API that does not, and that is the whole claim: the shipped binary will now say, truthfully
+and with its own limit attached, that the bytes at a configured path do or do not hash to what somebody
+expected. It does not follow that a package was obtained, that a container was decrypted, or that anything
+inside one executes. The genuine original PlayStation 5 operating system running inside `PC5.exe` on Windows
+11 remains unmeasured, and 11 of 11 at `6bfbcb218` is a measurement of the pipeline that would notice if it
+ever did.
+
+
+112 PR runs, 68 push twins and 2 dispatched runs, 182 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)

@@ -20,13 +20,21 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
     /// configured for this process", which the findings below report as themselves rather than as an
     /// absence of firmware.
     /// </summary>
-    public WindowsHostProbe(string? firmwarePath = null)
+    public WindowsHostProbe(string? firmwarePath = null, string? firmwareExpectedSha256 = null)
     {
         FirmwarePath = firmwarePath;
+        FirmwareExpectedSha256 = firmwareExpectedSha256;
     }
 
     /// <summary>The path this probe will look at, exactly as configured. Never guessed, never defaulted.</summary>
     public string? FirmwarePath { get; }
+
+    /// <summary>
+    /// The digest the bytes at <see cref="FirmwarePath"/> are expected to have, exactly as configured. May be
+    /// null, and null is the common case: it is the reason the integrity finding has a state named
+    /// <c>not_requested</c> instead of always having a verdict.
+    /// </summary>
+    public string? FirmwareExpectedSha256 { get; }
 
     public string Id => "windows-host";
 
@@ -50,6 +58,7 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
         findings.Add(GraphicsSurface());
         findings.Add(VirtualMachinePlatformRole());
         findings.Add(ContainerStructure());
+        findings.Add(ContainerIntegrity());
 
         return portable with
         {
@@ -210,6 +219,74 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
             NotProven = report.NotProven,
         };
     }
+
+    /// <summary>
+    /// The third question the app may ask about the configured path: not what the container is, and not
+    /// whether it is here, but whether the bytes at the path are the bytes somebody expected.
+    /// </summary>
+    /// <remarks>
+    /// Three findings, three ceilings, on purpose. The input row answers "is the payload here", the
+    /// structure row answers "is the table legible", and this row answers "do these bytes hash to what was
+    /// declared" — and the last of those is the one a reader most often mistakes for the other two, which
+    /// is why the pointer case is reported as an agreement between two strings with its own ceiling rather
+    /// than as a verification. The probe's container verdict is passed in rather than recomputed, so the
+    /// refusal to call a pointer a payload is the *same* refusal the structure row already made.
+    /// </remarks>
+    private CapabilityFinding ContainerIntegrity()
+    {
+        var container = PupContainer.Probe(FirmwarePath ?? string.Empty);
+        var integrity = PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container);
+        return new CapabilityFinding
+        {
+            Name = "ps5-container-integrity",
+            Supported = integrity.State switch
+            {
+                PupIntegrityState.Match => true,
+                PupIntegrityState.Mismatch => false,
+
+                // `not_requested`, `not_computed` and `not_a_payload` are all "this host has not compared the
+                // bytes", and rendering any of them as `no` would be a claim in the other direction: a
+                // pointer file is not a failed payload, it is a payload nobody has. Written out one state at
+                // a time rather than as a default, so a sixth state added to the library has to be decided
+                // here before the report can print it — the rule `FirmwareInput` follows for its own enum.
+                PupIntegrityState.NotRequested => null,
+                PupIntegrityState.NotComputed => null,
+                PupIntegrityState.NotAPayload => null,
+                _ => null,
+            },
+            Evidence = $"state={integrity.State.ToString().ToLowerInvariant()}; "
+                + $"subject={(container.Verdict == PupContainerVerdict.PointerOnly ? "pointer-text" : "bytes-at-path")}; "
+                + $"expected={(integrity.ExpectedSha256 is null ? "none configured" : integrity.ExpectedSha256)}; "
+                + $"computed={(integrity.ComputedSha256 is null ? "not computed" : integrity.ComputedSha256)}; "
+                + $"hashed-bytes={(integrity.HashedBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0")}; "
+                + $"size-bytes={(integrity.SizeBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none")}; "
+                + $"hash-ceiling-bytes={(integrity.HashCeilingBytes ?? PupContainer.MaxHashBytes).ToString(System.Globalization.CultureInfo.InvariantCulture)}; "
+                + $"declaration-agrees={(integrity.DeclarationAgrees is null ? "n/a" : integrity.DeclarationAgrees.Value ? "yes" : "no")}",
+            Meaning = IntegrityMeaning(integrity.State, integrity.Detail),
+            NotProven = integrity.Ceiling,
+        };
+    }
+
+    /// <summary>
+    /// What each integrity state means for the user, said before the library's own sentence and not instead
+    /// of it. The framing matters per state because the three "no comparison happened" states look alike in a
+    /// summary and mean different things to a person holding a file: nobody expected anything, this build
+    /// declined to hash it, and the file is a pointer whose payload is elsewhere.
+    /// </summary>
+    private static string IntegrityMeaning(PupIntegrityState state, string detail) =>
+        state switch
+        {
+            PupIntegrityState.Match => $"the bytes at the configured path were hashed and equal the expectation: {detail}",
+            PupIntegrityState.Mismatch =>
+                $"the bytes at the configured path were hashed and are not the expected ones: {detail}",
+            PupIntegrityState.NotRequested =>
+                $"nothing was configured as the expectation, so nothing was compared: {detail}",
+            PupIntegrityState.NotComputed =>
+                $"the file is larger than this build hashes, so no digest of it exists here: {detail}",
+            PupIntegrityState.NotAPayload =>
+                $"the file is a Git LFS pointer, so the only two things compared were strings: {detail}",
+            _ => $"the reader reached a state the application has no sentence for: {detail}",
+        };
 
     /// <summary>Printed the way the cross-language fixture prints it, so the report and the tests agree.</summary>
     private static string PupCrossLanguageFormat(double entropy) =>

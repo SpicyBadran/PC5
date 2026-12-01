@@ -9099,3 +9099,110 @@ object; `pup_format` still answers `pointer-only`; `git ls-files -s PS5UPDATE.PU
 offset was guessed, no decryption was performed, and nothing here says a PlayStation 5 operating system ran
 on Windows 11 — the sentence that stays false after this campaign, and the one the whole structure above
 exists to keep from being accidentally asserted.
+
+## 115. A tested API that nothing called, and the thirteen runs that came before noticing
+
+**Read from the tree at `e1a09aa50`, 2026-12-01.** §114 ended with the pipeline green at the head Campaign 30
+left behind. Before this campaign added a line of code it read every run created after that head: five commits
+(`3983a5b40`, `9f29bd9ad`, `2417581c2`, `6bfbcb218`, and the filing head `e1a09aa50`), thirteen runs, filed
+into `docs/evidence/2026-11-29-app-launch/record.json` as thirteen rows. Four were `cancelled` by the branch's
+own concurrency group, four came back `action_required` with **zero jobs** — no annotation, no log, no failed
+test to name, which is recorded as a status and not as a softening of anything — and five concluded. The one
+the campaign rests on is the push `build` run `46688499010` at `6bfbcb218`: `Ran 1773 tests in 456.711s`,
+`OK (skipped=13)`, guest integration green, `UEFI boot under genuine OVMF` green, and the 48th bundle filed
+by the head two commits later, `e1a09aa50`, carrying `criteria_met: 11 / criteria_total: 11` and
+`e2_earned: true`. Its `windows app` twin reported the shipped binary's own words: `205 of 205 tests passed
+(0 skipped)`, `findings-answer: 9 finding(s), unestablished: 4`, and `pc5.selfcheck.result ok`.
+
+**The pair that disagrees without either half being wrong.** At the same commit, the pull-request `build` run
+`46688516309` reached the identical `Ran 1773 tests` in 770.803 s — 314 s longer, waiting behind its twin —
+and its `File the guest evidence bundle in the repository` job came back **`skipped`** while the push event's
+came back **`success`**. One bundle per head is the design; a count of jobs and a count of bundles are
+therefore different numbers on purpose, and this is the sentence a reader needs before concluding that
+evidence went missing.
+
+**What the campaign fixed, and why it was not another parser.** Campaign 30 shipped `PupContainer.VerifyIntegrity`
+— five states, thirty-four hosted xUnit cases, a cross-language ceiling — and no production path that called it.
+A reviewer reading the diff would find a well-tested API; a user reading `PC5.exe` would find a report that said
+nothing about whether the bytes at the configured path were the bytes anybody expected. The change is wiring:
+`WindowsHostProbe` now composes a third finding, `ps5-container-integrity`, from `PupContainer.Probe` plus
+`PupContainer.VerifyIntegrity(path, settings.FirmwareExpectedSha256, probe)`. Three decisions in it are the
+substance rather than the plumbing:
+
+* the *same* probe result the structure row prints is handed to the integrity call, so the two rows cannot
+  disagree about whether the file was opened (each has its own read window, its own ceiling and its own
+  answer);
+* the finding's `NotProven` is `integrity.Ceiling`, the sentence the record chose, never one the report
+  invented — an earlier version of this exact code printed the container caveat on a comparison that had not
+  happened, which is the same class of defect §112 chased through two hosted runs;
+* `not_requested`, `not_computed` and `not_a_payload` all render `unknown`, each with a meaning arm of its
+  own parsed from the enum declaration, because "nobody asked", "this build declines to hash past its own
+  bound" and "these bytes are a pointer, not a payload" are three different errands for the reader.
+
+The expectation is configured, never inferred: `Pc5Settings.FirmwareExpectedSha256` is absent by default, and
+`tools/pup_format.py::inspect` keeps `expect_oid` keyword-only with no default, so neither reader can fill an
+expectation in from the `oid sha256:` the inspected pointer declares. A tool that hashes a file and checks the
+digest the file itself names can only agree with itself, and it would print that agreement as `match`.
+`Pc5Settings.IsExpectedDigestShape` refuses a malformed digest in `Problems()`, so `Save()` declines to write
+the file — a 40-digit string is not a weaker expectation, it is a different claim, and `mismatch` is a
+statement about bytes that nobody here is entitled to make.
+
+**Six cases, three of them gates on the seam.** `tests/test_pup_format.py` grew `WiringCoverageTests` (3):
+that `expect_oid` is keyword-only and defaultless; that the whole chain — property, no default, refusal inside
+`Problems()`, the composition's second argument, the self-check's case name — exists as source; and that the
+repository's own `PS5UPDATE.PUP`, inspected against its own declared digest, still says `not_a_payload`,
+reports no `computed_sha256` key at all, and keeps the payload's 1,423,697,408 bytes a declaration.
+`PupContainerGateTests` grew three more, including `test_the_integrity_api_has_a_production_caller`, which
+reads the call, the ordering and the ceiling assignment rather than the API. On the C# side
+`TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart` walks the four configurations a settings file can
+produce and asserts four distinct states with four distinct ceilings, none of them `CeilingContainer`; and
+`AFirmwareExpectationRoundTripsAndAMalformedOneIsRefusedAtTheBoundary` puts seven malformed spellings through
+the store. Local tally after the change: **`Ran 1760 tests`, `OK (skipped=141)`** — 1751 before it, plus
+exactly the nine Python cases this campaign added (three `WiringCoverageTests`, three `PupContainerGateTests`,
+three catalog cases) — with `make check` green on all five gates (DOCS 108/50, CITATIONS 263, PRESENTATION,
+BRAND). The figure is quoted from the runner's own line rather than from summing `countTestCases()` over
+modules, and it is deliberately *not* reconciled with the hosted `Ran 1773 tests` at `6bfbcb218`: those two
+trees differ by exactly these nine cases, so 22 cases are collected on a runner that are not collected in this
+sandbox, which direction that gap runs is not established here, and adjusting a total until it matches another
+host is how this file has overstated itself before. The two new xUnit cases bring the hosted Core leg to 207
+**only if the next run says so**; §113 is the standing reason this file does not pre-empt a compiler.
+
+**The El Torito audit, and what it did not need.** Phase Five re-opened the one classification the previous
+cycle recorded as "confirmed but deliberately unfixed": `tools/iso_manifest.py` used to label a boot-catalog
+section header `"final": head == 0x90` — the inverse of the format, where `0x90` announces another section
+header and `0x91` closes the catalog. The claim is re-checked here against three sources that are not the
+reader under test: the writer `tools/mkiso.py` emits `0x91` for its single UEFI section; `tests/test_uefi.py`
+asserts `cat[64] == 0x91` straight out of the sector without importing the manifest tool; and
+`app/src/PC5.Core/Storage/Iso9660ElTorito.cs` names both constants (`SectionHeaderId = 0x90`,
+`LastSectionHeaderId = 0x91`) and refuses a catalog whose media byte is off by one. All three say what the
+fixed reader says, so no classification changed and no shipped manifest was re-derived. Three cases were added
+where the existing pair could not reach: a trailing `0x90` is now filed as `final: False` with the entry list
+byte-identical to the well-formed catalog's — the reader must report a malformed indicator, not repair it,
+because a repaired field is a manifest describing an image nobody built — a BIOS-only image carries no
+`final` key at all, and the catalog's 32-byte slots are walked as raw bytes and accepted only from the five
+indicators the format defines (`0x00`, `0x44`, `0x88`, `0x90`, `0x91`), with no call to `boot_catalog()`
+anywhere in that case.
+
+**A mutation harness can lie through the bytecode cache, and two of this campaign's ten did.** `python3 -m
+unittest` reuses a cached `.pyc` when the source's recorded mtime matches to the whole second, so a mutant
+written and tested within one second runs the *old* code and appears to survive. Inverting the indicator pair
+again, and making the writer emit `0x90` for its only section, both looked uncaught until the suite was run
+with `-B`: then the first turned two cases red and the second turned three red in `tests/test_iso_manifest.py`
+plus two in `tests/test_uefi.py`. The rule now sits in `docs/engineering/PUP_INSPECTION_PIPELINE.md` step 5,
+next to the restore-from-`/tmp` rule that Campaign 30 learned the hard way. A false survivor costs a wasted
+test-strengthening; a false *pass* is not what this failure mode produces, so the record's earlier mutation
+claims stand and are not being retracted by this paragraph.
+
+**Two stale sentences in this project's own documents, found on the way.** `docs/research/PUP_FORMAT_FINDINGS.md`
+still described "one of exactly three sentences" bounding a verdict — written before the not-read pair was split
+and before an integrity finding needed bounding — and `docs/architecture/COMPATIBILITY_READINESS.md` described a
+gate parsing three. Both now say four verdict ceilings and four integrity ceilings, with the correction filed in
+that page's own §6 table rather than quietly applied, because a document that edits its past cannot be audited.
+
+**Ceiling.** `application-builds (E1)`. A finding that reaches a user is worth more than an API that does not,
+and that is the whole claim: from the next build, `PC5.exe` states truthfully whether the bytes at a configured
+path hash to what somebody expected, with the limit of that statement printed on the same row. No PS5 package was
+obtained, read, decrypted or run; the payload stays 1,423,697,408 bytes of pointer-declared nothing,
+`pup_format` still answers `pointer-only` for `PS5UPDATE.PUP`, and nothing in this section says a PlayStation 5
+operating system ran on Windows 11 — which remains the sentence PC5 does not hold, and the reason every gate
+above exists.

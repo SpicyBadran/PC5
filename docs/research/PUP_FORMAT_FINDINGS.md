@@ -138,13 +138,18 @@ false green). Two of the ten found real problems *while being written*:
   `identify()` recognises the pointer as `git-lfs-pointer` instead of `unidentified`, so the tool cannot
   be the place where "we have the PUP" is silently re-established.
 
-**The ceiling is part of the verdict, not a comment under it.** Every report carries one of exactly three
+**The ceiling is part of the verdict, not a comment under it.** Every report carries one of exactly four
 sentences naming what the reader did *not* establish, and the choice is made by a lookup that raises on an
 unmapped verdict, so adding a verdict without adding its ceiling is an error rather than a silent clean report.
-Three sentences because there are three findings to bound: nothing was read (so no claim about containers,
-versions or payloads survives); a pointer was read (so not even the object's existence in a store follows from
-*this* report, whatever a separate store probe says about it); a container was read (so structure does not
-establish version, completeness, authenticity or executability). The C# `Absent` branch shipped the second defect
+Four sentences because there are four findings to bound: nothing was at the path (so no claim about containers,
+versions or payloads survives); something was at the path and would not open (the same silence, with a
+different errand for the reader — Campaign 30 split these two, because until then one sentence covered both
+and a missing file was reported in the words of a refused one); a pointer was read (so not even the object's
+existence in a store follows from *this* report, whatever a separate store probe says about it); a container
+was read (so structure does not establish version, completeness, authenticity or executability). A fifth
+family of sentences bounds an *integrity* comparison rather than a format — `not_requested`, `not_computed`,
+`not_a_payload`, and one shared by `match` and `mismatch` — because a digest finding needs a different
+caveat: that it compared bytes, and nothing about what the bytes are for. The C# `Absent` branch shipped the second defect
 this section describes — a missing-path report carrying the container sentence, which asserts that a container was
 examined — and `d33fff428`'s hosted run found it by failing one xUnit case; §112 has the whole account. The
 sentences are now shared data: `ast.literal_eval` reads them from this tool's constants, one regex reads them from
@@ -201,6 +206,8 @@ boundary is not a network problem.
 | `tools/iso_manifest.py` | `"final": head == 0x90`, the inverse of the format's `0x90` = more follow / `0x91` = last — filed last cycle as "the next cycle's first item" | corrected, and pinned by a case that flips the built image's catalog to hold both indicators |
 | `app/src/PC5.App/Platform/WindowsHostProbe.cs` | `FirmwareInput()` called `Describe(null)`, so the packaged app's capability report said "no authorised package has been configured" whatever the user had configured, with one constant `Meaning` for all six states | the probe is constructed with `settings.FirmwarePath`; the meaning line is composed per status; a second, separate finding `ps5-container-structure` carries the container verdict, and the two are never merged |
 | `docs/research/PS5_FIRMWARE_AND_PUP.md` §2 | the layout question recorded as one community description | both layouts, the contradiction, and the encrypted-table report, each with its tier |
+| this page, §3 | "one of exactly three sentences", written before the not-read pair was split and before an integrity finding existed to be bounded | four verdict ceilings and four integrity ceilings, enumerated here in the same breath as the rule that made them necessary (§115) |
+| `app/src/PC5.App/Platform/WindowsHostProbe.cs`, Campaign 31 | the integrity API shipped tested and uncalled: five states, thirty-four cases, and no production path that could reach them | a third finding `ps5-container-integrity`, built from the configuration's `FirmwareExpectedSha256` and bounded by the record's own ceiling, with the shipped `--diagnostics` self-check asserting that it is wired |
 
 ## 7. What is ready for the next cycle, and what is not
 

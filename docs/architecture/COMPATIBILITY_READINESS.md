@@ -77,4 +77,6 @@ filed, in the same record, at the same head.
 
 What the pair does establish is narrower and worth having: the reader builds, the cross-language fixture agrees in
 both directions on two operating systems, and a defect in a *warning* is caught locally from here on — `CeilingTests`
-in the Python suite, and a gate that parses the three sentences out of both grammars and compares their values.
+in the Python suite, and gates that parse the ceiling sentences out of both grammars and compare their values — four bounding a
+verdict and four bounding an integrity comparison, eight strings in circulation, and one place for each to be
+written.

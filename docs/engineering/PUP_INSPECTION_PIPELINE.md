@@ -37,7 +37,7 @@ the payload itself stays outside the repository, as `.gitignore`'s `firmware/` e
 
 ## 2. What the Windows app does with the same question
 
-`PC5.exe` asks the two questions it is allowed to ask, separately, in its host-capability report:
+`PC5.exe` asks the three questions it is allowed to ask, separately, in its host-capability report:
 
 * `genuine-ps5-system-software-input` — `FirmwareArtifactProbe.Describe(settings.FirmwarePath)`: is the
   configured path a pointer, an unreadable payload, a payload that differs from the declaration, or a
@@ -46,10 +46,35 @@ the payload itself stays outside the repository, as `.gitignore`'s `firmware/` e
   1.4 GB package at its configured path reported that nothing was configured.
 * `ps5-container-structure` — `PupContainer.Probe`: the bounded structural verdict from the same bytes,
   with the layouts it is consistent with and the entropy that decided an opaque table.
+* `ps5-container-integrity` — `PupContainer.VerifyIntegrity(path, settings.FirmwareExpectedSha256, probe)`:
+  whether the bytes at the path hash to what the *configuration* said they would, in one of five states —
+  `not_requested`, `not_computed`, `not_a_payload`, `match`, `mismatch` — with the state's own ceiling
+  printed as the finding's limit. Added in Campaign 31, because the API had existed since Campaign 30 with
+  thirty-four tests and no caller: a reachable API is a different thing from a shipped one, and the
+  hosted self-check (`integrity-finding-is-wired-and-bounded`) is now what holds the two together.
 
-They are two rows on purpose. Input present and structure readable are different facts, and a user who
-sees them merged will read "verified" as "bootable" — which is the sentence the readiness matrix exists
-to make impossible.
+They are three rows on purpose. Input present, structure readable and bytes-as-expected are different facts,
+and a user who sees them merged will read "verified" as "bootable" — which is the sentence the readiness
+matrix exists to make impossible.
+
+Three rules make the third row more than a string in a report:
+
+* **The expectation is never read from the file it checks.** `Pc5Settings.FirmwareExpectedSha256` is absent
+  by default, and `tools/pup_format.py::inspect` keeps `expect_oid` keyword-only with no default, so neither
+  reader can volunteer the pointer's own `oid sha256:` as the thing to compare it against. The report *does*
+  carry `oid_sha256`, because that is a fact about the file; the integrity block does not consume it. A tool
+  that hashes a file and then checks the digest the file declared can only ever agree with itself, and it
+  would print that agreement as `match`.
+* **A malformed expectation is refused at the settings boundary.** `Pc5Settings.IsExpectedDigestShape`
+  accepts 64 hex digits, with an optional `algorithm:` prefix, and `Problems()` refuses anything else — so
+  `Save()` declines to write the file rather than let a 40-digit string arrive at a report as a `mismatch`.
+  A mismatch is a statement about bytes; here the true statement is that nobody wrote a digest down. The
+  CLI takes the opposite route on purpose, reporting `mismatch` beside a digest it can still recompute,
+  because a diagnostic must print what it measured and the user is holding the file.
+* **The three "no comparison happened" states stay three.** All of them print `unknown`, so the sentence
+  beside them is the only thing that distinguishes "nobody asked", "this build declines to hash past
+  `--max-hash-bytes`" and "these bytes are a pointer, not a payload". `WindowsHostProbe` writes one meaning
+  arm per enum member, and a local gate parses the enum declaration to refuse a sixth state without one.
 
 Neither finding touches the XAML layer, and that is deliberate: no local tool can compile the UI, so this
 campaign extended the report the app writes to its own `Reports` directory and the self-check that runs
@@ -88,7 +113,14 @@ different leniency:
 4. run the suite: `tests/test_pup_format.py` fails if the generated table and the reader disagree, and
    `PupCrossLanguageFixture.cs` is what the hosted xUnit run checks the C# reader against;
 5. mutation-prove the rule: delete it, confirm exactly the matching case goes red, restore. A rule no
-   case can fail is a comment with an `if` in front of it;
+   case can fail is a comment with an `if` in front of it — and run the proof with `python3 -B`, or with
+   `PYTHONDONTWRITEBYTECODE=1`, or after removing `tools/__pycache__` and `tests/__pycache__`. Python's
+   source-mtime check for a cached `.pyc` is one second wide, so a mutant written in the same second as the
+   file it replaces is *not* the code the suite runs, and the mutant survives for a reason that has nothing
+   to do with coverage. Two of this campaign's ten mutants first appeared to survive exactly that way, and
+   the honest reading of a survivor is "re-run with the cache gone" before it is "the test is weak";
+   restoring from a copy under `/tmp` rather than from `git checkout` is the other half of the same rule,
+   because the file being mutated is usually uncommitted and `git checkout` would hand back the old one;
 6. if the rule changes what a reader may *conclude*, change the ceiling sentence in both files and nowhere
    else: `CEILING` in `tools/pup_format.py`, the `Ceiling…` constants in `PupContainer.cs`. `CeilingTests`
    proves the sentence reaches a report a user can print, and

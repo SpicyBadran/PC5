@@ -125,6 +125,89 @@ class ManifestContentTest(unittest.TestCase):
         self.assertEqual(2, len(sections))
         self.assertTrue(all(entry["platform"] == "uefi" for entry in sections))
 
+    def test_a_continuation_indicator_at_the_end_is_reported_and_not_repaired(self):
+        """Flip the only section header to `0x90` and the reader must keep saying "not final".
+
+        The pair's meaning is not established by this file: `tools/mkiso.py` writes `0x91` at catalog offset
+        64 for a hybrid image, and `tests/test_uefi.py` asserts that same byte straight out of the sector.
+        What the built image cannot show is the other half of the rule — that `final` is a *report* about the
+        indicator and not a conclusion the reader is free to complete. A reader that treated a trailing `0x90`
+        as "surely the last one" would be silently repairing the image whose manifest is filed as release
+        evidence, which is the same class of error as the inversion this pair of indicators used to carry:
+        the field stops describing the bytes and starts describing the reader's expectations.
+
+        So three things are asserted: the flag reads `False`; no section is invented after it; and the entry
+        list is the same length as the well-formed catalog's, byte for byte in role order.
+        """
+        image = bytearray(build())
+        catalog_lba = struct.unpack_from("<I", image, 17 * 2048 + 0x47)[0]
+        base = catalog_lba * 2048
+        self.assertEqual(0x91, image[base + 64], "the writer's own byte, read before anything is changed")
+        image[base + 64] = 0x90
+
+        broken = iso_manifest.manifest(bytes(image))["boot_catalog"]
+        headers = [entry for entry in broken if entry["role"] == "section-header"]
+        self.assertEqual([False], [entry["final"] for entry in headers],
+                         "a catalog whose last header announces a continuation was reported as final")
+        self.assertEqual([entry["role"] for entry in broken],
+                         [entry["role"] for entry in iso_manifest.manifest(build())["boot_catalog"]],
+                         "the reader added or dropped an entry to make the indicator come out tidy")
+        self.assertEqual(1, headers[0]["entry_count"])
+
+    def test_a_catalog_without_section_headers_carries_no_final_field_at_all(self):
+        """A BIOS-only image has no section header, so it has no last-section-header either.
+
+        The defect this excludes is subtle in a way that only shows up in a filed manifest: a reader that
+        defaults `final` to true — or that emits a header record for the absent section — would give every
+        plain image a UEFI-shaped row, and the next reader of the manifest would find a platform in a catalog
+        that never named one. Independence again: `build(uefi=False)` asks the writer not to lay the section
+        out, rather than this file deleting bytes and hoping the parser agrees.
+        """
+        entries = iso_manifest.manifest(build(uefi=False))["boot_catalog"]
+        self.assertEqual([], [entry for entry in entries if entry["role"] in ("section-header", "section")],
+                         "a header row appeared in a catalog with no section header")
+        self.assertTrue(all("final" not in entry for entry in entries),
+                        "`final` is a property of a section header, and something is printing it anyway")
+        initial = [entry for entry in entries if entry["role"] == "initial"]
+        self.assertEqual(1, len(initial), "the BIOS default entry is what makes this image bootable")
+        self.assertTrue(initial[0]["bootable"])
+        self.assertEqual("x86", initial[0]["platform"])
+
+    def test_the_written_catalog_uses_only_the_four_indicators_the_format_defines(self):
+        """The catalog's 32-byte slots are all indicator-led, so the whole sector is checkable without a parser.
+
+        Every entry of an El Torito boot catalog opens with its indicator: `0x00` unused (and the first of
+        those ends the catalog), `0x88` a bootable entry, `0x90`/`0x91` section headers, `0x44` a header
+        extension. This walks the sector the writer produced and accepts nothing else — which is a check on
+        the *artifact*, in the file whose job is to read artifacts, and it is deliberately written without
+        calling `iso_manifest.boot_catalog`, because a parser cannot be the authority on what it parsed. A
+        fifth indicator appearing in the writer's output means the manifest's own reader will raise on it,
+        and this case says so before a release job finds out by losing an entry.
+        """
+        image = build()
+        catalog_lba = struct.unpack_from("<I", image, 17 * 2048 + 0x47)[0]
+        cat = image[catalog_lba * 2048:(catalog_lba + 1) * 2048]
+        allowed = {0x00, 0x44, 0x88, 0x90, 0x91}
+        # Slot 0 is the 32-byte validation entry and slot 1 the default entry; the catalog proper — the
+        # part the format defines as a run of 32-byte entries and headers — is everything after them, and it
+        # ends at the first slot whose indicator is zero.
+        seen: list[int] = []
+        first_empty = 64
+        for slot in range(1, 64):
+            index = slot * 32
+            indicator = cat[index]
+            self.assertIn(indicator, allowed,
+                          f"catalog slot {slot} (offset {index}) opens with {indicator:#04x}")
+            if indicator == 0x00:
+                first_empty = slot
+                break
+            seen.append(indicator)
+        self.assertEqual([0x88, 0x91, 0x88], seen,
+                         "the layout this project ships is default entry, one final section header, its entry")
+        self.assertTrue(all(byte == 0x00 for byte in cat[first_empty * 32:64 * 32]),
+                        "the slots after the catalog's end are not empty, and a reader that stops at the "
+                        "first zero it finds would miss whatever is written past it")
+
     def test_the_volume_descriptor_fields_answer_at_the_standard_offsets(self):
         """ECMA-119 8.4: the fields an independent reader looks for are where it looks."""
         data = iso_manifest.manifest(build())

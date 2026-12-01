@@ -650,6 +650,133 @@ class IntegrityTests(_Scratch):
                          "the ceiling is quoted in docs/engineering/PUP_INSPECTION_PIPELINE.md and in --help")
 
 
+class WiringCoverageTests(_Scratch):
+    """The reader's own boundaries, and the application's plumbing, checked from this side of the seam.
+
+    Two rules live here because they are rules *about* the reader rather than about a file: that a
+    verification needs an expectation the tool was handed, and that the ceiling a verdict earns travels
+    with it into the report the Windows app prints. The C# mirror of the second rule is
+    ``PupContainerGateTests.TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart``; the mirror of
+    the first is the settings boundary that refuses to persist a malformed digest. Both are stated twice on
+    purpose, because the failure mode is one side being right and the other never being wired to it.
+    """
+
+    REPO = Path(__file__).resolve().parents[1]
+
+    def _source(self, *parts: str) -> str:
+        return (self.REPO.joinpath(*parts)).read_text(encoding="utf-8")
+
+    def test_the_reader_never_volunteers_the_declaration_in_the_file_as_the_expectation(self) -> None:
+        """The pointer declares a digest. Reading that declaration and comparing it to itself is not a
+        verification of anything, so the tool must be structurally unable to do it on its own initiative.
+
+        The distinction is thin and load-bearing: the report *does* carry the declared oid, because it is a
+        fact about the file, and the integrity state *does not* consume it. A future edit that wires the two
+        together would produce a green run, a `match`, and nothing verified — which is why this asserts the
+        absence of an expectation on a file whose declaration is right there in the same JSON, rather than
+        only asserting the state name.
+        """
+        declared = "42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb"
+        blob = (f"version https://git-lfs.github.com/spec/v1\n"
+                f"oid sha256:{declared}\nsize 1423697408\n").encode("ascii")
+        report = self.inspect("wired.PUP", blob)
+
+        self.assertEqual("pointer-only", report["verdict"])
+        self.assertEqual(declared, report["oid_sha256"], "the declaration is a fact and must be reported")
+        integrity = report["integrity"]
+        self.assertEqual("not_requested", integrity["state"])
+        self.assertIsNone(integrity.get("expected_sha256"),
+                          "the reader filled the expectation in from the file it was reading")
+        self.assertIsNone(integrity.get("computed_sha256"))
+        self.assertIsNone(integrity.get("declaration_agrees"),
+                          "there is no second value here, so there is no agreement to report either")
+
+        # And the shape of the entry point is part of the guarantee: an optional keyword, with no default
+        # that could ever be the file's own content.
+        import inspect as py_inspect
+
+        parameter = py_inspect.signature(pup_format.inspect).parameters["expect_oid"]
+        self.assertIsNone(parameter.default,
+                          "`expect_oid` grew a default; a tool that can guess the expected digest is a tool "
+                          "that can certify a file against itself")
+        self.assertIs(parameter.kind, py_inspect.Parameter.KEYWORD_ONLY,
+                      "a positional expectation is one a caller can fill in from the wrong place by accident")
+
+    def test_the_expectation_a_file_cannot_choose_arrives_through_the_application_configuration(self) -> None:
+        """Where the app's expectation comes from is the whole content of this case.
+
+        The property has to be absent by default (so a packaged app reports `not_requested` rather than
+        inventing a claim), untyped-as-required in the settings record (so nobody is forced to configure a
+        firmware digest), round-tripped by the JSON store, validated for *shape* at the boundary (a digest
+        missing a character is not a weaker expectation but a different one, and the report must not print a
+        mismatch about it), and read by the probe once, as configuration. Each link is a place where the
+        feature can exist, be tested, and still never reach a user.
+        """
+        settings = self._source("app", "src", "PC5.Core", "Configuration", "Pc5Settings.cs")
+        probe = self._source("app", "src", "PC5.App", "Platform", "WindowsHostProbe.cs")
+        composition = self._source("app", "src", "PC5.App", "App.xaml.cs")
+        self_check = self._source("app", "src", "PC5.App", "Diagnostics", "StartupSelfCheck.cs")
+
+        self.assertIn("public string? FirmwareExpectedSha256 { get; init; }", settings,
+                      "the property is gone, or has become a type that cannot express 'nobody configured it'")
+        self.assertNotIn("FirmwareExpectedSha256 { get; init; } =", settings,
+                         "the expectation now has a default, which is a claim the settings file invented")
+        self.assertIn("IsExpectedDigestShape(FirmwareExpectedSha256)", settings,
+                      "`Problems()` no longer refuses a malformed expectation, so one would reach the report "
+                      "as a statement about bytes")
+        self.assertIn("firmwareExpectedSha256", settings,
+                      "the rejection does not name the field a user would have to edit")
+        problems = re.search(r"public IReadOnlyList<string> Problems\(\).*", settings, re.S)
+        self.assertIsNotNone(problems, "the settings record no longer declares its own validator")
+        self.assertIn("firmwareExpectedSha256", problems.group(0),
+                      "the refusal is raised outside `Problems()`, so it will never reach the file the "
+                      "SettingsStore refuses to write")
+
+        self.assertRegex(composition,
+                         r"new Platform\.WindowsHostProbe\(\s*settings\.FirmwarePath,\s*"
+                         r"settings\.FirmwareExpectedSha256\s*\)",
+                         "the composition no longer passes the configured expectation to the probe")
+        self.assertIn("PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container)",
+                      probe, "the probe's integrity call no longer uses the configured expectation")
+        self.assertIn('"ps5-container-integrity"', self_check,
+                      "the self-check no longer holds this wiring to a ceiling, which leaves the finding "
+                      "unproven anywhere but a hosted run")
+
+    def test_the_pointer_whose_own_oid_is_the_expectation_is_still_not_a_verification(self) -> None:
+        """The most flattering input the pipeline can receive, over the repository's real sample.
+
+        A user who configures exactly the digest the pointer declares gets `declaration_agrees: true`, and
+        that `true` is the number a summary would most easily turn into "verified". The state has to stay
+        `not_a_payload`, the ceiling has to say which two strings agreed, and the payload's size — the one
+        fact a reviewer could hash and compare — has to remain *outside* the report as a declaration.
+        """
+        root = self.REPO
+        pointer = root / "PS5UPDATE.PUP"
+        if not pointer.is_file():
+            self.skipTest("the repository's own pointer file is not in this checkout")
+        text = pointer.read_text(encoding="ascii")
+        declared = text.split("oid sha256:")[1].split("\n")[0].strip()
+        report = pup_format.inspect(str(pointer), expect_oid="sha256:" + declared)
+        integrity = report["integrity"]
+
+        self.assertEqual("pointer-only", report["verdict"])
+        self.assertEqual("not_a_payload", integrity["state"])
+        self.assertIs(True, integrity["declaration_agrees"])
+        self.assertEqual(declared, integrity["expected_sha256"])
+        self.assertEqual(declared, integrity["declared_oid_sha256"])
+        self.assertNotIn("computed_sha256", integrity,
+                         "a payload digest was computed for a file that holds none: `computed_sha256` is "
+                         "reserved for bytes that were actually hashed")
+        self.assertEqual(pup_format.INTEGRITY_CEILING_NOT_A_PAYLOAD, integrity["ceiling"])
+        self.assertEqual(pup_format.CEILING_POINTER, report["not_proven"])
+        self.assertEqual(1423697408, report["declared_size_bytes"],
+                         "the declared size is a fact about the pointer's text, and the only reason it stays "
+                         "a declaration is that nothing here can check it")
+        self.assertNotIn("firmware_version", report,
+                         "the report grew a firmware version field again, which is the claim the whole "
+                         "subsystem has been rebuilt three times to stop making")
+
+
 class CoverageTests(_Scratch):
     """What the 64 KiB read window reached, as data the caller cannot accidentally omit."""
 

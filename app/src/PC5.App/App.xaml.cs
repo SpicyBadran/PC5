@@ -197,7 +197,8 @@ public sealed class HostComposition
         // `FirmwareInput()` used to call `Describe(null)` here, which meant the capability report of a
         // packaged app that *had* a package configured still said none was configured. A report that
         // cannot see the setting is not a conservative report, it is a blind one.
-        Services.Register<IHostCapabilityProbe>(new Platform.WindowsHostProbe(settings.FirmwarePath));
+        Services.Register<IHostCapabilityProbe>(
+            new Platform.WindowsHostProbe(settings.FirmwarePath, settings.FirmwareExpectedSha256));
     }
 
     /// <summary>The guest this process could run — an image, a marker and a serial path, all from the builder's own

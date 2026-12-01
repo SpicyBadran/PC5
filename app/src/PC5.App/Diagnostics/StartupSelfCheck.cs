@@ -213,6 +213,23 @@ public static class StartupSelfCheck
                     && text.Contains($"      does not   : {f.NotProven}", StringComparison.Ordinal)),
                 "each finding states its evidence and what it does not prove");
 
+            // The third firmware row has to exist, and it has to bound itself with the sentence the
+            // integrity record chose rather than one the report invented. This is the only place the
+            // production wiring is checked by a machine that can compile it, so the assertions are about the
+            // wiring: the finding is present, its evidence names the state and the subject it compared, and
+            // its ceiling is not the container caveat -- which is the exact substitution this subsystem has
+            // been rebuilt three times to prevent, and `cfd229f67` is the head that learned it the hard way.
+            var integrity = capabilities.Findings.FirstOrDefault(f => f.Name == "ps5-container-integrity");
+            Check("integrity-finding-is-wired-and-bounded",
+                integrity is not null
+                && integrity.Evidence.Contains("state=", StringComparison.Ordinal)
+                && integrity.Evidence.Contains("subject=", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(integrity.NotProven)
+                && !integrity.NotProven.Contains("package version", StringComparison.Ordinal),
+                integrity is null
+                    ? "the production probe no longer reports a ps5-container-integrity finding"
+                    : $"state line: {integrity.Evidence}");
+
             host.Log.Info("selfcheck", $"build ceiling {BuildInfo.BuildEvidenceCeiling}; version {BuildInfo.Version}");
         }
         catch (Exception exception)

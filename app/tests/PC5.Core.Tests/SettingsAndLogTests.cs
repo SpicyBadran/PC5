@@ -43,6 +43,62 @@ public class SettingsAndLogTests : IDisposable
         Assert.Equal("/secure/PS5UPDATE.PUP", read.FirmwarePath);
     }
 
+    /// <summary>
+    /// The expectation a digest comparison needs has to survive the disk, and a malformed one has to be
+    /// refused before it reaches a report.
+    /// </summary>
+    /// <remarks>
+    /// Two halves, both about the settings file rather than the comparison. The first matters because the
+    /// probe reads the expectation out of a loaded settings object: a property that does not round-trip is a
+    /// feature that silently never happens, and <c>Supported</c> would sit at <c>null</c> forever with no
+    /// error anywhere. The second matters because a digest with a character lost is not a weaker expectation,
+    /// it is a different claim — the report would print <c>mismatch</c>, which is a statement about bytes,
+    /// when the true statement is that nobody wrote a valid expectation down.
+    /// </remarks>
+    [Fact]
+    public void AFirmwareExpectationRoundTripsAndAMalformedOneIsRefusedAtTheBoundary()
+    {
+        const string Oid = "42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb";
+        var store = new SettingsStore(directory);
+        var written = new Pc5Settings
+        {
+            FirmwarePath = "/secure/PS5UPDATE.PUP",
+            FirmwareExpectedSha256 = $"sha256:{Oid}",
+        };
+
+        store.Save(written);
+        var read = store.Load();
+
+        Assert.Equal(written, read);
+        Assert.Equal($"sha256:{Oid}", read.FirmwareExpectedSha256);
+        Assert.Empty(read.Problems());
+
+        // The bare spelling is the one the pointer file itself uses inside its `oid sha256:` line, and both
+        // are accepted because refusing one would mean the value in the repository's own declaration had to be
+        // rewritten by hand to be usable — the kind of transcription this subsystem exists to avoid.
+        Assert.True(Pc5Settings.IsExpectedDigestShape(Oid));
+        Assert.True(Pc5Settings.IsExpectedDigestShape($"sha256:{Oid}"));
+        Assert.True(Pc5Settings.IsExpectedDigestShape($"  SHA256:{Oid.ToUpperInvariant()}  "));
+
+        foreach (var malformed in new[] { Oid[..63], Oid + "0", Oid[..40], $"sha1:{Oid}", "the real one", "sha256:" })
+        {
+            Assert.False(Pc5Settings.IsExpectedDigestShape(malformed), $"accepted as a digest: {malformed}");
+            var rejected = new Pc5Settings { FirmwareExpectedSha256 = malformed };
+            Assert.Contains(rejected.Problems(),
+                problem => problem.Contains("firmwareExpectedSha256", StringComparison.Ordinal),
+                $"a malformed expectation reached the report instead of the boundary: {malformed}");
+            Assert.False(File.Exists(store.FilePath),
+                $"Save() wrote a settings file past a rejection: {malformed}");
+        }
+
+        // And the absence stays legal. A default that invented an expectation — or a reader who assumed that
+        // an empty field meant "no digest exists" rather than "nobody configured one" — would be the
+        // circular comparison the fixture's whole layout is written against.
+        Assert.Empty(new Pc5Settings { FirmwarePath = "/secure/PS5UPDATE.PUP" }.Problems());
+        Assert.False(Pc5Settings.IsExpectedDigestShape(null));
+        Assert.False(Pc5Settings.IsExpectedDigestShape("   "));
+    }
+
     [Fact]
     public void InvalidSettingsAreRefusedAtTheBoundary()
     {

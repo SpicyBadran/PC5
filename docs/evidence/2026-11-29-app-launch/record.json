@@ -2456,6 +2456,123 @@
       "outcome": "**cancelled** \u2014 `completed cancelled` at 16:01:19, the twin of the row above and the second cancellation this head earned. `3983a5b40`, pushed while both were queued, superseded them, which is what this repository's concurrency setting does to a branch that commits twice in five minutes. `cancelled` is the platform's word for an ending, not a verdict: this run reached no conclusion of its own and measured nothing, and it is filed so that the missing bundle above is not later read as a suppressed one.",
       "what_it_established": "nothing about the code",
       "what_it_does_not_prove": "that the evidence is missing because it was refused"
+    },
+    {
+      "id": 46686031071,
+      "kind": "push",
+      "job": "build",
+      "at": "3983a5b40",
+      "outcome": "**cancelled** \u2014 `completed cancelled` at 16:13:10, and the cancellation is the whole story of the row: `Real emulator guest integration` 142780350345 finished `success` at 16:10:59 and `File the guest evidence bundle in the repository` 142787434421 at 16:11:15, while `build and verify` 142780349632 and `UEFI boot under genuine OVMF` 142780350384 were killed at 16:13:08 by the next push. So the head earned a bundle \u2014 `9f29bd9ad` filed it \u2014 and earned no verdict for its compile leg. A bundle and a build are separate claims here, and this pair is why.",
+      "what_it_established": "that the eleven-criterion guest pipeline ran green at `3983a5b40`, and that the filing job can complete on a run whose compile leg never finished",
+      "what_it_does_not_prove": "that the code at this head compiles: the leg that would have said so was cancelled, and this record does not read a bundle as a build"
+    },
+    {
+      "id": 46686051857,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "3983a5b40",
+      "outcome": "**success** \u2014 `completed success` at 16:10:10 with all five jobs green: `Application structure gates (no .NET required)` 142780192612, `which app milestones this touches` 142780193050, `PC5.exe builds and packages on Windows` 142780193152, `PC5.Core builds and tests cross-platform` 142780193297, and `PC5.exe starts, holds and stops a real guest` 142782940900. The packaging leg is the compile authority this sandbox is not: the C# that Campaign 30 wrote was built and run here, and it passed.",
+      "what_it_established": "that `PupContainer.cs` with its `CS0103` repaired compiles on net8.0-windows, and that the shipped self-check prints its marker on a Windows host",
+      "what_it_does_not_prove": "that the guest in the last job is a PlayStation 5 \u2014 it is an Alpine kernel under QEMU, green because PC5 read the builder's completion line out of a serial file"
+    },
+    {
+      "id": 46686052897,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "3983a5b40",
+      "outcome": "**cancelled** \u2014 `completed cancelled` at 16:13:17, seven seconds after the push twin's identical cancellation, for the same reason: `3983a5b40` was superseded by the head that filed the bundle. Both legs of one commit ending the same way is not two measurements, so the guest evidence at this head is the push row's, and this row exists so that the pair is not later read as a suppression.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that a cancelled run hid anything: the bundle it filed is in the tree, and it is 11/11"
+    },
+    {
+      "id": 46688139166,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "9f29bd9ad",
+      "outcome": "**no conclusion** \u2014 `completed action_required` at 16:11:23 with zero jobs, the platform's answer to a first-time contribution from a workflow that had not been approved for that head. The head is the bot's filing commit; the run before it at the same head ran, this one did not, and `windows app` triggered from a `push` on a bot-authored commit is a different approval surface than the same name triggered from the pull request.",
+      "what_it_established": "that this head was never compiled by this leg, and that the record says so rather than inheriting the previous head's green",
+      "what_it_does_not_prove": "that `action_required` is a defect: no annotation was emitted, no log exists, and there is no failed test to name"
+    },
+    {
+      "id": 46688139182,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "9f29bd9ad",
+      "outcome": "**no conclusion** \u2014 `completed action_required`, zero jobs, the twin of the row above and the second half of the same refusal. What matters is that the bundle at `3983a5b40` was already filed and is readable at this commit, so the evidence leg's silence costs a compile verdict and not the guest record.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the tree at this head is unevaluated by anything: `windows app`'s push twin at the same commit had already gone green on `9f29bd9ad`'s parent, and the next head's push run did the work"
+    },
+    {
+      "id": 46688429994,
+      "kind": "push",
+      "job": "build",
+      "at": "2417581c2",
+      "outcome": "**cancelled** \u2014 `completed cancelled` at 16:18:13, the third cancellation in twenty minutes on this branch, each one a head superseded while its compile leg was still running. The record keeps the counting honest by keeping the cancellations: 13 runs after `53009ce99`, five of them cancelled and two of them never queued by a human approval gate.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the branch is unstable: three cancelled compiles and three green ones at the same file set is what a concurrency group does to a fast-turning evidence branch"
+    },
+    {
+      "id": 46688447334,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "2417581c2",
+      "outcome": "**success** \u2014 `completed success` at 16:22:42, five jobs green in a different order than usual (`which app milestones this touches` 142788851125 first, then `PC5.Core builds and tests cross-platform` 142788851608, `PC5.exe builds and packages on Windows` 142788851641, `Application structure gates (no .NET required)` 142788851749, `PC5.exe starts, holds and stops a real guest` 142791733558). The order is the runner's; the fact is that the packaging leg and the guest leg both completed on a head whose build workflow had been cancelled an hour earlier.",
+      "what_it_established": "that the app half of Campaign 30's C# passes on Windows at the documentation head, with the guest leg green alongside it",
+      "what_it_does_not_prove": "that the Python suite passed at this head: the leg that runs it is the one that was cancelled, and this row does not borrow the neighbouring head's `Ran 1773 tests`"
+    },
+    {
+      "id": 46688447379,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "2417581c2",
+      "outcome": "**cancelled** \u2014 `completed cancelled` at 16:13:19, before its guest job had a conclusion to lose. Filed as the twin of the row above so the pair reads as what it is: one commit, one workflow answering a question the other workflow answered for a different commit.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that a cancellation is missing evidence; it is evidence of a queue"
+    },
+    {
+      "id": 46688499010,
+      "kind": "push",
+      "job": "build",
+      "at": "6bfbcb218",
+      "outcome": "**success** \u2014 `completed success` at 16:41:14, and the run Campaign 30's answer rests on. `build and verify` 142792696361 reported `Ran 1773 tests in 456.711s`, `OK (skipped=13)`; `Real emulator guest integration` 142792696866 went green and left two `failure`-level annotations behind it, `guest process 4569 ended=True graceful=True stillAlive=False` for boot 1 and `guest process 4820 ended=True graceful=True stillAlive=False` for boot 2 \u2014 the wrong-image control's own boot, which is what the negative case is made of, so an annotation level here is a log carrier and not a verdict; `UEFI boot under genuine OVMF` 142792696987 went green in 13 m 52 s; and `File the guest evidence bundle in the repository` 142794302055 wrote the head that carries the 48th bundle, `e1a09aa50`, with 11 of 11 criteria met.",
+      "what_it_established": "that all eleven criteria \u2014 compiles, initialises, process created, guest started, serial output created, kernel evidence, userspace marker, completion recorded, shutdown classified, no orphans, verifier concludes \u2014 hold at a head that is not `6224b5569`: the pipeline is green on the C# Campaign 30 shipped, and the tree's `Ran 1773 tests` includes the record and gate work of the four documentation heads",
+      "what_it_does_not_prove": "that a PlayStation ran anything. The guest is an Alpine 6.12 kernel under QEMU with an OVMF that handed control to GRUB; `e2_earned` is the *pipeline's* ceiling, and `application-builds (E1)` is the ceiling of every row in this file"
+    },
+    {
+      "id": 46688515440,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "6bfbcb218",
+      "outcome": "**success** \u2014 `completed success` at 16:23:35, five jobs green, and the annotations carry the shipped app's own words: `205 of 205 tests passed (0 skipped)` on the cross-platform Core leg with the ceiling line `application-builds (E1); no guest of any kind ran here`; the launch record line `started=True exit=0 timedOut=False initialized=True marker-chars=75 record=True`; `findings-answer: 9 finding(s), unestablished: 4` naming `cpu-features, genuine-ps5-system-software-input, windows-virtualization-state, ps5-container-structure`; `corehost trace: exists=True bytes=223313`; and the marker `pc5.selfcheck.result ok`. The guest leg 142792275770 filed its claim block whole: 24 lines, 2735 bytes, sha256 5786D591680DE66F248830462CDE6350AE695438B106C3CF72A5AC0821CCC7DD.",
+      "what_it_established": "that the four findings Campaign 30 wired into `WindowsHostProbe` are printed by the shipped binary on a Windows host, and that `PC5.Core.Tests` is 205 cases deep with none skipped",
+      "what_it_does_not_prove": "that the four findings establish anything about PS5 hardware: three of the four print `unknown`, which is the honest answer and the reason the row count is a fact about plumbing rather than progress"
+    },
+    {
+      "id": 46688516309,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "6bfbcb218",
+      "outcome": "**success** \u2014 `completed success` at 16:46:31 on the same commit as the push row above, and the pair disagrees in a way worth recording: this leg's `build and verify` 142789122531 took 770.803 s for the identical `Ran 1773 tests`, `OK (skipped=13)` \u2014 314 s longer, waiting behind the twin in the same group \u2014 while `Real emulator guest integration` 142789121938 went green in 2 m 45 s and `File the guest evidence bundle in the repository` 142791153967 came back **skipped**, because the bundle for this head had already been filed by the push event eleven minutes earlier.",
+      "what_it_established": "that the pull request leg reaches the same verdict as its push twin on the same tree, and that the filing job's `skipped` is the mechanism working: one bundle per head, not two commits per head",
+      "what_it_does_not_prove": "that a `skipped` job is a missing gate; the workflow declined to write a duplicate, which is a conclusion about the mechanism and not about the code"
+    },
+    {
+      "id": 46690039765,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "e1a09aa50",
+      "outcome": "**no conclusion** \u2014 `completed action_required` at 16:20:48, zero jobs, the head being the filing commit `e1a09aa50` that recorded the 48th bundle. This is the second head on this branch whose pull-request legs were declined while its own content is documentation only.",
+      "what_it_established": "that nothing in Campaign 31's work is compiled yet, because none of it had been written when this run was declined",
+      "what_it_does_not_prove": "that `action_required` forecasts anything about the head Campaign 31 pushes: approval is a gate on a commit, and this branch's record has green runs on both sides of three such refusals"
+    },
+    {
+      "id": 46690039801,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "e1a09aa50",
+      "outcome": "**no conclusion** \u2014 `completed action_required`, zero jobs, the twin of the row above. The last run in this record and the reason it stops here: four of the thirteen runs filed since `53009ce99` were cancelled and four were never approved for execution, which is what a branch that files its own evidence does to a runner, and why the only admissible new claim about Campaign 31's C# is the one its own run will make.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the branch's next head is doomed to the same answer; `action_required` records a queue state, not a verdict on a diff"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -3243,7 +3360,7 @@
     },
     {
       "gate": "tests/test_pc5_app_structure.py::PupContainerGateTests",
-      "cases": 11,
+      "cases": 14,
       "case_names": [
         "test_both_readers_share_one_hash_ceiling",
         "test_both_readers_share_one_read_window",
@@ -3252,13 +3369,16 @@
         "test_the_app_probe_reads_the_configured_path_not_a_constant",
         "test_the_ceiling_sentences_are_one_string_in_two_grammars",
         "test_the_container_dimension_is_added_and_separate",
+        "test_the_expected_digest_is_refused_at_the_settings_boundary",
         "test_the_firmware_meaning_is_composed_from_the_measurement",
         "test_the_fixture_is_generated_and_the_generator_is_a_make_target",
+        "test_the_integrity_api_has_a_production_caller",
         "test_the_report_surface_carries_a_ceiling_for_both_findings",
+        "test_the_self_check_holds_the_wiring_to_its_own_ceiling",
         "test_the_two_filesystem_verdicts_are_the_ones_the_blob_table_cannot_reach"
       ],
       "host": "python3, no .NET",
-      "verdict": "the gates for the C# that this sandbox cannot compile: brace balance computed outside string and verbatim literals (the first version counted a fixture's XML doc comments and reported one unbalanced brace on a file that compiles), the shared read window `1 << 16` compared numerically across the Python and C# sources, the window never sized from the file being opened, every enum verdict reached by a generated fixture case, and the two rules that keep the fixture a *synthetic* corpus (\u2264 512 KiB per case, and the pointer's declared 1,423,697,408 refused outright). Proved by mutation: two of the nine went red when the app probe was reverted to `Describe(null)` and when the container finding was removed, and returned on restore. Three cases were added after the hosted run at `d33fff4` compiled the reader for the first time and printed `Failed: 1, Passed: 199, Total: 200`: the red was `EveryVerdictCarriesACeilingInItsOwnText`, an xUnit case this sandbox could only read. `test_the_ceiling_sentences_are_one_string_in_two_grammars` parses the three ceiling sentences out of both sources (`ast.literal_eval` on the Python assignments, one regex over the C# `const` fields) and compares them as data; `test_every_absent_branch_bounds_itself_as_nothing_was_read` reads the `File.Exists` branch itself, because the defect was that branch inheriting a report default written about containers. All mutation-proved, and the strengthening is recorded here as well: that gate's companion assertion first counted `NotProven = Ceiling` and stayed green through the very regression it named, because the pointer branch's ceiling is also a `Ceiling\u2026` constant."
+      "verdict": "the gates for the C# that this sandbox cannot compile: brace balance computed outside string and verbatim literals (the first version counted a fixture's XML doc comments and reported one unbalanced brace on a file that compiles), the shared read window `1 << 16` compared numerically across the Python and C# sources, the window never sized from the file being opened, every enum verdict reached by a generated fixture case, and the two rules that keep the fixture a *synthetic* corpus (\u2264 512 KiB per case, and the pointer's declared 1,423,697,408 refused outright). Proved by mutation: two of the nine went red when the app probe was reverted to `Describe(null)` and when the container finding was removed, and returned on restore. Three cases were added after the hosted run at `d33fff4` compiled the reader for the first time and printed `Failed: 1, Passed: 199, Total: 200`: the red was `EveryVerdictCarriesACeilingInItsOwnText`, an xUnit case this sandbox could only read. `test_the_ceiling_sentences_are_one_string_in_two_grammars` parses the three ceiling sentences out of both sources (`ast.literal_eval` on the Python assignments, one regex over the C# `const` fields) and compares them as data; `test_every_absent_branch_bounds_itself_as_nothing_was_read` reads the `File.Exists` branch itself, because the defect was that branch inheriting a report default written about containers. All mutation-proved, and the strengthening is recorded here as well: that gate's companion assertion first counted `NotProven = Ceiling` and stayed green through the very regression it named, because the pointer branch's ceiling is also a `Ceiling\u2026` constant. Extended by Campaign 31 to 14 cases with the wiring gate this campaign's review asked for: `test_the_integrity_api_has_a_production_caller` reads the three-argument `PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container)` call in the probe, the ordering that prints structure before integrity, `NotProven = integrity.Ceiling` (an invented caveat is the substitution the record exists to prevent) and one meaning arm per `PupIntegrityState` member parsed from the enum declaration; `test_the_self_check_holds_the_wiring_to_its_own_ceiling` reads the shipped self-check's `integrity-finding-is-wired-and-bounded` case; and `test_the_expected_digest_is_refused_at_the_settings_boundary` pins the rule that an expectation arrives from configuration and that a malformed one is turned down before it can print a mismatch."
     },
     {
       "gate": "tests/test_pc5_app_structure.py::CompatibilityReadinessGateTests",
@@ -3320,6 +3440,23 @@
       "cases": 10,
       "host": "python3, no .NET",
       "verdict": "passed locally, and every clause was mutation-proved before this line was written: a policy-closed row calling itself lawful, a `totals` field, a capability row stating a firm requirement, a dropped chain step and a rotted evidence path each turned exactly the intended case red"
+    },
+    {
+      "gate": "tests/test_pup_format.py::WiringCoverageTests",
+      "cases": 3,
+      "case_names": [
+        "test_the_expectation_a_file_cannot_choose_arrives_through_the_application_configuration",
+        "test_the_pointer_whose_own_oid_is_the_expectation_is_still_not_a_verification",
+        "test_the_reader_never_volunteers_the_declaration_in_the_file_as_the_expectation"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "passed locally. The three cases a reviewer should read first, because they are about the seam rather than the file: `expect_oid` is asserted to be a keyword-only parameter with `None` as its default, so the reader is structurally unable to fill an expectation in from the pointer it is inspecting even though the same report prints that pointer's declared oid; the app's configuration chain is read as source, property declaration, no default value, the refusal inside `Problems()`, the composition's two arguments, and the self-check's case name; and the repository's own `PS5UPDATE.PUP` is inspected with its own declared digest as the expectation \u2014 the most flattering input the pipeline can receive, which must still print `not_a_payload` with no `computed_sha256` key at all and with the payload's declared size staying a declaration."
+    },
+    {
+      "gate": "tests/test_iso_manifest.py::ManifestContentTest",
+      "cases": 11,
+      "host": "python3, no .NET",
+      "verdict": "passed locally, and the three cases Campaign 31 added were mutation-proved twice over because the first run lied: a trailing `0x90` in the boot catalog is reported as `final: False` with the entry list byte-identical to the well-formed image's, a BIOS-only catalog carries no `final` key at all, and the catalog sector is walked as raw bytes with only the five format indicators accepted \u2014 a case written deliberately without calling `iso_manifest.boot_catalog`, since the parser cannot be the authority on what it parsed. Inverting the `0x90`/`0x91` pair again, and making `tools/mkiso.py` emit `0x90` for its only section, both appeared to *survive* \u2014 because `python3 -m unittest` reuses a cached `.pyc` whose source mtime matches to the whole second, so a mutant written and tested inside one second never ran. Re-run with `python3 -B`: the first turned 2 cases red here, the second 3 here and 2 in `tests/test_uefi.py`, whose `cat[64] == 0x91` is the independent assertion this audit was asked to find. The rule is now step 5 of `docs/engineering/PUP_INSPECTION_PIPELINE.md`, beside the restore-from-`/tmp` rule."
     }
   ],
   "not_proven": [

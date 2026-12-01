@@ -68,8 +68,62 @@ public sealed record Pc5Settings
     /// <summary>Optional path to a firmware package for integrity verification. Never its contents.</summary>
     public string? FirmwarePath { get; init; }
 
+    /// <summary>
+    /// The digest the bytes at <see cref="FirmwarePath"/> are expected to have, if anybody has one: a bare
+    /// 64-digit SHA-256 or the <c>sha256:&lt;hex&gt;</c> spelling. Optional, and never defaulted.
+    /// </summary>
+    /// <remarks>
+    /// The absence is a finding, not a gap: with nothing configured the report says so, and the integrity
+    /// state is <c>not_requested</c> — which is the honest answer and the reason this field may not be given
+    /// a value derived from the file it is meant to check. A settings file that carried a digest computed from
+    /// whatever happens to be on disk would be a verification of nothing, and would look identical in the
+    /// report to a real one. This is the same rule <see cref="GuestImageRecord"/> and
+    /// <see cref="SystemImageIntake"/> are built on: the configuration names an expectation, and the
+    /// measurement decides whether it holds.
+    /// </remarks>
+    public string? FirmwareExpectedSha256 { get; init; }
+
     /// <summary>Log verbosity: Trace, Debug, Info, Warn or Error.</summary>
     public string LogLevel { get; init; } = "Info";
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is shaped like a SHA-256 at all, in either spelling the tooling uses.
+    /// </summary>
+    /// <remarks>
+    /// Shape, not truth: this says a string could be a digest, never that any file matches it. It exists so a
+    /// typo (<c>sha1:…</c>, 40 digits, a copy that lost a character) is refused at the settings boundary
+    /// instead of arriving at the report as a mismatch — a mismatch is a statement about bytes, and a
+    /// truncated digest would print one.
+    /// </remarks>
+    public static bool IsExpectedDigestShape(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var text = value.Trim();
+        var colon = text.IndexOf(':');
+        if (colon >= 0)
+        {
+            text = text[(colon + 1)..];
+        }
+
+        if (text.Length != 64)
+        {
+            return false;
+        }
+
+        foreach (var character in text)
+        {
+            if (!Uri.IsHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>Refuse nonsense at the boundary instead of passing it to a backend.</summary>
     public IReadOnlyList<string> Problems()
@@ -78,6 +132,12 @@ public sealed record Pc5Settings
         if (Version != CurrentVersion)
         {
             problems.Add($"version is {Version}, this build writes {CurrentVersion}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(FirmwareExpectedSha256) && !IsExpectedDigestShape(FirmwareExpectedSha256))
+        {
+            problems.Add("firmwareExpectedSha256 is neither 64 hex digits nor a `sha256:<64 hex>` pair, so it "
+                + "could never be compared against anything");
         }
 
         if (GuestMemoryMiB < 128 || GuestMemoryMiB > 32768)

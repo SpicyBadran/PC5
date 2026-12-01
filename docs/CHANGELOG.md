@@ -29,6 +29,32 @@ and an inverted `final` byte in a manifest writer (`### Fixed`). Each names `§1
 later cycle that inserts above them invalidates nothing.
 
 ### Added
+- **The boot catalog's last-section indicator, audited against three sources that are not the reader** (§115).
+  `tests/test_iso_manifest.py` gained three cases around the `0x90`/`0x91` pair whose inversion §110 filed: a
+  trailing `0x90` is reported as `final: False` with the entry list unchanged (the reader reports a malformed
+  indicator, it does not repair the image), a BIOS-only catalog carries no `final` key at all, and the
+  catalog sector is walked as raw bytes accepting only the five indicators the format defines — a check that
+  never calls `iso_manifest.boot_catalog`, because a parser cannot be the authority on what it parsed. The
+  writer (`tools/mkiso.py`), `tests/test_uefi.py:327` and the C# reader's two named constants all say what
+  the fixed Python reader says, so nothing was reclassified and no filed manifest was re-derived. Mutation
+  proved, twice: the first run's two survivors were the bytecode cache, not weak tests, and `python3 -B`
+  turned them into five red cases across two files — the rule is now written into the pipeline's step 5.
+ `WindowsHostProbe` composes a third
+  firmware row, `ps5-container-integrity`, from `PupContainer.Probe` and
+  `PupContainer.VerifyIntegrity(path, settings.FirmwareExpectedSha256, probe)`: one probe result feeds both
+  rows, so they cannot disagree about whether the file was opened; the row's ceiling is `integrity.Ceiling`
+  rather than a sentence the report invented; and `not_requested`, `not_computed` and `not_a_payload` render
+  `unknown` each with its own meaning arm, one per member of `PupIntegrityState`. The expectation arrives
+  through `Pc5Settings.FirmwareExpectedSha256`, absent by default and shape-checked in `Problems()`, and
+  `tools/pup_format.py::inspect` keeps `expect_oid` keyword-only with no default — neither reader can fill an
+  expectation in from the `oid sha256:` the inspected pointer declares, because a digest computed from a file
+  and checked against that file's own claim can only agree with itself. `app/tests/PC5.Core.Tests` gained
+  `TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart` and
+  `AFirmwareExpectationRoundTripsAndAMalformedOneIsRefusedAtTheBoundary`; `tests/test_pup_format.py` gained
+  `WiringCoverageTests` (3 cases) and `PupContainerGateTests` three more, including the gate that reads the
+  call site rather than the API. `make check` suite `Ran 1751` → `Ran 1760`, the nine Python cases accounted
+  for and the hosted `Ran 1773` at the previous head deliberately left unreconciled (§115). The two hosted xUnit
+  cases are claimed only as pending: this sandbox has no compiler, and §113 is the reason.
 - **Ten states became twelve, in both readers at once** (§114). `tools/pup_format.py` and
   `app/src/PC5.Core/Firmware/PupContainer.cs` now distinguish `unreadable` — a path that exists and will not
   open — from `absent`, and carry five integrity states (`not_requested`, `not_computed`, `not_a_payload`,
@@ -741,7 +767,15 @@ later cycle that inserts above them invalidates nothing.
 
 ### Changed
 ### Changed
-- **The boot dependency map became data with rules** (§114).
+- **The runs between two campaigns are now in the record, including the ones that decided nothing** (§115).
+  `docs/evidence/2026-11-29-app-launch/record.json` gained thirteen rows covering `3983a5b40`, `9f29bd9ad`,
+  `2417581c2`, `6bfbcb218` and `e1a09aa50`: four `cancelled` by the branch's concurrency group, four
+  `action_required` with zero jobs, five that concluded — among them `46688499010`, whose `Ran 1773 tests in
+  456.711s` / `OK (skipped=13)` and 48th bundle (11 of 11, `e2_earned: true`) are the evidence Campaign 30
+  left unread and Campaign 31 inherits. The pull-request twin `46688516309` reached the same test count and
+  came back with its filing job **skipped**, one bundle per head: the reason a count of green jobs and a count
+  of bundles are different numbers here, said before anyone needs to notice. Entry 90's addendum, which had
+  to call `46686031071` `in_progress`, is left as written and corrected in Entry 91 rather than edited.
   `docs/architecture/PS5_BOOT_DEPENDENCIES.{json,md}` carries 12 components over the 11 numbered steps of
   `docs/playstation/BOOT_FEASIBILITY.md`, each with the eight attributes the campaign specified, and the CPU,
   memory, GPU and storage rows carry a capability block whose fourth key is `forbidden_inference`. It is

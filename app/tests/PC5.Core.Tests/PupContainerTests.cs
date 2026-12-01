@@ -354,6 +354,99 @@ public sealed class PupContainerTests : IDisposable
         return buffer;
     }
 
+    /// <summary>
+    /// The sequence <c>WindowsHostProbe</c> runs, over the four configurations a settings file can produce —
+    /// and the four states the report prints stay four.
+    /// </summary>
+    /// <remarks>
+    /// The API cases above each take one state on its own terms. This one exists because the row a user reads
+    /// is composed, not returned: the probe takes the container verdict, hands it to the integrity call, maps
+    /// the state to yes/no/unknown, and prints the record's own ceiling. A collapse anywhere in that chain is
+    /// invisible to a per-state case. Three of these four states map to <c>null</c> together, so if they also
+    /// became one state the report would say "not verified" about a file it never hashed — the same shape of
+    /// error as saying "verified" about a pointer, and the reason the ceiling is asserted alongside the state.
+    /// A fifth assertion, the last one, is the rule the whole subsystem is built on: a reader that found a
+    /// declaration inside the file must not offer it as the expectation, because then the comparison can only
+    /// ever agree with itself.
+    /// </remarks>
+    [Fact]
+    public void TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart()
+    {
+        Directory.CreateDirectory(directory);
+
+        // A pointer declaring the digest the repository's own sample declares, and an expectation that
+        // happens to equal it: the most flattering input this code can be handed, and the one that must still
+        // not be printed as a verification.
+        const string Declared = "42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb";
+        var pointer = Path.Combine(directory, "wired-pointer.PUP");
+        File.WriteAllText(pointer, "version https://git-lfs.github.com/spec/v1\n"
+            + "oid sha256:" + Declared + "\nsize 1423697408\n");
+
+        // A file that is here in full and is not a container: the pairing that earns the report its two rows,
+        // since one can print `match` while the other prints `not-a-pup`.
+        var ordinary = Path.Combine(directory, "wired-bytes.PUP");
+        File.WriteAllBytes(ordinary, Repeat((byte)0x50, 4096));
+        var digest = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(ordinary))).ToLowerInvariant();
+
+        var pointerProbe = PupContainer.Probe(pointer);
+        var ordinaryProbe = PupContainer.Probe(ordinary);
+        Assert.Equal(PupContainerVerdict.PointerOnly, pointerProbe.Verdict);
+        Assert.Equal(PupContainerVerdict.NotAPup, ordinaryProbe.Verdict);
+        Assert.Equal(Declared, pointerProbe.DeclaredSha256);
+        Assert.Equal(1423697408L, pointerProbe.DeclaredPayloadBytes);
+
+        var againstDeclaration = PupContainer.VerifyIntegrity(pointer, "sha256:" + Declared, pointerProbe);
+        var nothingConfigured = PupContainer.VerifyIntegrity(pointer, null, pointerProbe);
+        var pastTheCeiling = PupContainer.VerifyIntegrity(ordinary, digest, ordinaryProbe, 64);
+        var matched = PupContainer.VerifyIntegrity(ordinary, digest, ordinaryProbe);
+
+        Assert.Equal(PupIntegrityState.NotAPayload, againstDeclaration.State);
+        Assert.Equal(PupIntegrityState.NotRequested, nothingConfigured.State);
+        Assert.Equal(PupIntegrityState.NotComputed, pastTheCeiling.State);
+        Assert.Equal(PupIntegrityState.Match, matched.State);
+
+        // The three unverified states print `unknown` side by side, so the ceiling is the only thing that
+        // tells them apart — and none of them may print the container caveat the row above uses, which is
+        // the substitution an editor makes without noticing because both sentences are long, negative and
+        // about limits.
+        var ceilings = new[]
+        {
+            againstDeclaration.Ceiling,
+            nothingConfigured.Ceiling,
+            pastTheCeiling.Ceiling,
+            matched.Ceiling,
+        };
+        Assert.Equal(4, ceilings.Distinct().Count());
+        Assert.DoesNotContain(PupContainer.CeilingContainer, ceilings, StringComparer.Ordinal);
+        Assert.Equal(PupContainer.CeilingIntegrityNotAPayload, ceilings[0]);
+        Assert.Equal(PupContainer.CeilingIntegrityNotRequested, ceilings[1]);
+        Assert.Equal(PupContainer.CeilingIntegrityNotComputed, ceilings[2]);
+        Assert.Equal(PupContainer.CeilingIntegrityMatched, ceilings[3]);
+
+        // The state the reader declined to enter is visible in the record it returned, not only inferred:
+        // a caller who skipped the hashing has to say how far it was willing to go and what it found there.
+        Assert.Equal(64L, pastTheCeiling.HashCeilingBytes);
+        Assert.Equal(4096L, pastTheCeiling.SizeBytes);
+        Assert.Null(pastTheCeiling.ComputedSha256);
+        Assert.Null(pastTheCeiling.DeclarationAgrees);
+        Assert.Equal(4096L, matched.HashedBytes);
+        Assert.True(matched.DeclarationAgrees);
+        Assert.Null(againstDeclaration.ComputedSha256);
+        Assert.True(againstDeclaration.DeclarationAgrees);
+
+        // Nothing read the file's own declaration into the expectation: the pointer's oid is reported as a
+        // field, and the unasked-for comparison still has no expected value.
+        Assert.Null(nothingConfigured.ExpectedSha256);
+        Assert.Null(nothingConfigured.ComputedSha256);
+        Assert.Null(nothingConfigured.DeclarationAgrees);
+        Assert.Equal(Declared, pointerProbe.DeclaredSha256);
+
+        // And the container verdict printed by the structure row is the very object the integrity call was
+        // given, so the two rows cannot disagree about whether the file was opened.
+        Assert.Equal(PupContainerVerdict.PointerOnly, pointerProbe.Verdict);
+        Assert.Equal(PupContainer.CeilingPointer, pointerProbe.NotProven);
+    }
+
     public void Dispose()
     {
         try

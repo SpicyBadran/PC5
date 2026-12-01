@@ -1315,6 +1315,8 @@ class PupContainerGateTests(unittest.TestCase):
     ARTIFACT = REPO / "app" / "src" / "PC5.Core" / "Firmware" / "FirmwareArtifact.cs"
     FIXTURE = REPO / "app" / "tests" / "PC5.Core.Tests" / "PupCrossLanguageFixture.cs"
     PROBE = REPO / "app" / "src" / "PC5.App" / "Platform" / "WindowsHostProbe.cs"
+    SELFCHECK = REPO / "app" / "src" / "PC5.App" / "Diagnostics" / "StartupSelfCheck.cs"
+    SETTINGS = REPO / "app" / "src" / "PC5.Core" / "Configuration" / "Pc5Settings.cs"
     COMPOSITION = REPO / "app" / "src" / "PC5.App" / "App.xaml.cs"
     PY_FORMAT = REPO / "tools" / "pup_format.py"
     TESTS_CS = REPO / "app" / "tests" / "PC5.Core.Tests" / "PupContainerTests.cs"
@@ -1323,7 +1325,7 @@ class PupContainerGateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         for path in (cls.CONTAINER, cls.ARTIFACT, cls.FIXTURE, cls.PROBE, cls.COMPOSITION, cls.PY_FORMAT,
-                     cls.TESTS_CS):
+                     cls.TESTS_CS, cls.SELFCHECK, cls.SETTINGS):
             if not path.exists():
                 raise unittest.SkipTest(f"{path.relative_to(cls.REPO)} is not in the checkout")
         cls.container = cls.CONTAINER.read_text(encoding="utf-8")
@@ -1333,6 +1335,8 @@ class PupContainerGateTests(unittest.TestCase):
         cls.composition = cls.COMPOSITION.read_text(encoding="utf-8")
         cls.py_format = cls.PY_FORMAT.read_text(encoding="utf-8")
         cls.tests_cs = cls.TESTS_CS.read_text(encoding="utf-8")
+        cls.selfcheck = cls.SELFCHECK.read_text(encoding="utf-8")
+        cls.settings = cls.SETTINGS.read_text(encoding="utf-8")
 
     def _enum_members(self, source, header, terminator):
         body = source[source.index(header):]
@@ -1410,7 +1414,9 @@ class PupContainerGateTests(unittest.TestCase):
         authorised package has been configured" whatever the user had configured. Both halves are checked:
         the composition passes the setting, and the probe uses the field rather than a literal.
         """
-        self.assertRegex(self.composition, r"new Platform\.WindowsHostProbe\(settings\.FirmwarePath\)",
+        self.assertRegex(self.composition,
+                         r"new Platform\.WindowsHostProbe\(\s*settings\.FirmwarePath,\s*"
+                         r"settings\.FirmwareExpectedSha256\)",
                          "the probe is constructed without the configured path again")
         registered = self.composition.index("new Platform.WindowsHostProbe(")
         settings_line = self.composition.index("Services.Register(settings);")
@@ -1448,6 +1454,75 @@ class PupContainerGateTests(unittest.TestCase):
         self.assertGreaterEqual(named, 5, "fewer findings than the probe declares: the counts stopped matching")
         self.assertEqual(named, proven,
                          f"{named} findings and {proven} NotProven lines: a finding without a ceiling")
+
+    def test_the_integrity_api_has_a_production_caller(self):
+        """Campaign 30 shipped `VerifyIntegrity` tested and uncalled; Campaign 31 made the gap a gate.
+
+        A library API that no production path reaches is the most comfortable failure mode this repository
+        has: it compiles, it is covered, its cases pass on a runner, and the application still reports
+        something else. So this reads the wiring, not the API — that `WindowsHostProbe` calls it, that the
+        expectation arrives from settings rather than from the file being checked, that the ceiling printed
+        is the one the integrity record chose, and that every state has a meaning line.
+        """
+        self.assertIn("findings.Add(ContainerIntegrity());", self.probe,
+                      "the integrity finding is no longer added by the probe that composes the report")
+        self.assertIn('Name = "ps5-container-integrity"', self.probe)
+        self.assertIn("PupContainer.VerifyIntegrity(", self.probe,
+                      "the production path computes integrity by hand again, which is how a second opinion "
+                      "about the same file gets to disagree with the first")
+        self.assertIn("FirmwareExpectedSha256", self.probe,
+                      "the expectation no longer reaches the call from configuration")
+        self.assertIn("PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container)",
+                      self.probe,
+                      "the integrity call is no longer the three arguments this gate was written against: "
+                      "update the gate and the probe together, in one change")
+        self.assertIn("NotProven = integrity.Ceiling", self.probe,
+                      "the finding prints an invented caveat instead of the ceiling the integrity record "
+                      "carries, which is the substitution the record exists to prevent")
+        # The probe's own container verdict must be handed to the integrity call rather than recomputed from
+        # a second read, or the two rows can disagree about whether the file was opened at all.
+        self.assertIn("PupContainer.Probe(FirmwarePath ?? string.Empty)", self.probe)
+        self.assertLess(self.probe.index('Name = "ps5-container-structure"'),
+                        self.probe.index('Name = "ps5-container-integrity"'),
+                        "integrity is printed before structure, so the reader meets a comparison before "
+                        "the thing being compared")
+        states = self._enum_members(self.container, "public enum PupIntegrityState", "\n}")
+        self.assertGreaterEqual(len(states), 5, "the integrity enum has no members to check")
+        missing = [name for name in sorted(states) if f"PupIntegrityState.{name} =>" not in self.probe]
+        self.assertEqual([], missing, "integrity states with no meaning line in the app: " + ", ".join(missing))
+
+    def test_the_self_check_holds_the_wiring_to_its_own_ceiling(self):
+        """The hosted proof that the wiring is the app's, not a test's.
+
+        `PC5.exe --diagnostics` is the only production code path a runner can execute without a window, so
+        the self-check is where the finding's existence and its bounding sentence are asserted by the shipped
+        binary. The two strings it forbids are the two that would make the row readable as a verification:
+        a missing `state=`/`subject=` field, and the container caveat on a comparison that never happened.
+        """
+        self.assertIn('"integrity-finding-is-wired-and-bounded"', self.selfcheck)
+        self.assertIn('"ps5-container-integrity"', self.selfcheck)
+        for needle in ('"state="', '"subject="', '"package version"'):
+            self.assertIn(needle, self.selfcheck, f"the self-check no longer forbids or requires {needle}")
+
+    def test_the_expected_digest_is_refused_at_the_settings_boundary(self):
+        """A 40-hex-digit typo must not arrive as a `mismatch`, because a mismatch is a claim about bytes.
+
+        The settings object is the only place a malformed expectation can be turned down without inventing a
+        finding, and the property it is turned down for is the one the probe reads, so the rule and the
+        caller are checked in the same case.
+        """
+        self.assertIn("FirmwareExpectedSha256", self.settings)
+        self.assertIn("public static bool IsExpectedDigestShape(string? value)", self.settings,
+                      "the shape rule moved somewhere this gate cannot read, and the report would then "
+                      "silently accept `sha1:`")
+        self.assertIn("IsExpectedDigestShape(FirmwareExpectedSha256)", self.settings,
+                      "the validator is declared but not called by `Problems()`")
+        self.assertIn("settings.FirmwareExpectedSha256", self.composition,
+                      "the composition no longer passes the configured expectation to the probe")
+        self.assertRegex(self.composition,
+                         r"new Platform\.WindowsHostProbe\(\s*settings\.FirmwarePath,\s*settings\.FirmwareExpectedSha256\s*\)",
+                         "the probe is constructed without the expectation again, which is how the finding "
+                         "becomes permanently `not_requested` no matter what a user configures")
 
     def test_the_fixture_is_generated_and_the_generator_is_a_make_target(self):
         """A generated file that can be hand-edited is a generated file that will be."""
