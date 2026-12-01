@@ -1,0 +1,259 @@
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+Copyright (c) 2003-2023 Fabrice Bellard and the QEMU Project developers
+uname:      Linux 7.0.0-1018-aws x86_64
+cpuinfo:    4 logical CPUs, avx=avx2
+virt:       8 hardware-virt flags
+boot_id:    d3d95493-35ac-4159-9782-1cf2027698c6
+runner:     20261122.23.1 / X64
+boot 1: gzip -t ok, the stream is complete
+boot 1: cpio (GNU cpio) 2.15 reads the archive this tool wrote, exit 0
+1553 blocks
+drwxr-xr-x   1 root     root            0 Jan  1  1970 dev
+drwxr-xr-x   1 root     root            0 Jan  1  1970 proc
+drwxr-xr-x   1 root     root            0 Jan  1  1970 bin
+drwxr-xr-x   1 root     root            0 Jan  1  1970 etc
+crw-rw-rw-   1 root     root       4,  64 Jan  1  1970 dev/ttyS0
+crw-rw-rw-   1 root     root       5,   1 Jan  1  1970 dev/console
+-rwxr-xr-x   1 root     root       794032 Jan  1  1970 init
+boot 1: nonce=9934e6cbc620aeef kernel=/home/runner/work/PC5/PC5/build/guest/boot-1/guest-kernel
+  Determining projects to restore...
+  Restored /home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj (in 57 ms).
+  Restored /home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj (in 823 ms).
+/home/runner/work/PC5/PC5/app/src/PC5.Core/Storage/SystemImageIntake.cs(222,21): warning CA2249: Use 'string.Contains' instead of 'string.IndexOf' to improve readability (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca2249) [/home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj]
+/home/runner/work/PC5/PC5/app/src/PC5.Core/Diagnostics/HostCapabilityReport.cs(74,13): warning CA1869: Avoid creating a new 'JsonSerializerOptions' instance for every serialization operation. Cache and reuse instances instead. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1869) [/home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj]
+/home/runner/work/PC5/PC5/app/src/PC5.Core/Services/ServiceRegistry.cs(22,9): warning CA1510: Use 'ArgumentNullException.ThrowIfNull' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1510) [/home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj]
+/home/runner/work/PC5/PC5/app/src/PC5.Core/Lifecycle/ExecutionStateMachine.cs(13,83): warning CA1859: Change type of field 'Allowed' from 'System.Collections.Generic.IReadOnlyDictionary<Pc5.Core.Lifecycle.ExecutionState, Pc5.Core.Lifecycle.ExecutionState[]>' to 'System.Collections.Generic.Dictionary<Pc5.Core.Lifecycle.ExecutionState, Pc5.Core.Lifecycle.ExecutionState[]>' for improved performance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1859) [/home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj]
+/home/runner/work/PC5/PC5/app/src/PC5.Core/Firmware/FirmwareArtifact.cs(44,62): warning CA1720: Identifier 'pointer' contains type name (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1720) [/home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj]
+/home/runner/work/PC5/PC5/app/src/PC5.Core/Execution/GuestSession.cs(335,30): warning CA2016: Forward the 'caller' parameter to the 'GetStatusAsync' method or pass in 'CancellationToken.None' explicitly to indicate intentionally not propagating the token (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca2016) [/home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj]
+/home/runner/work/PC5/PC5/app/src/PC5.Core/Firmware/FirmwareArtifact.cs(122,17): warning CA1822: Member 'DeclaresGenuineFirmware' does not access instance data and can be marked as static (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1822) [/home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj]
+/home/runner/work/PC5/PC5/app/src/PC5.Core/Execution/EmulatorGuestBackend.cs(46,35): warning CA1859: Change return type of method 'DefaultArguments' from 'System.Collections.Generic.IReadOnlyList<string>' to 'System.Collections.Generic.List<string>' for improved performance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1859) [/home/runner/work/PC5/PC5/app/src/PC5.Core/PC5.Core.csproj]
+  PC5.Core -> /home/runner/work/PC5/PC5/app/src/PC5.Core/bin/Release/net8.0/PC5.Core.dll
+/home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs(118,24): warning CA1822: Member 'WrongMarkerStaysBelow' does not access instance data and can be marked as static (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1822) [/home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj]
+/home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs(53,26): warning CA1859: Change type of variable 'engine' from 'Pc5.Core.Execution.IExecutionEngine' to 'Pc5.Core.Execution.EmulatedGuestBackend' for improved performance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1859) [/home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj]
+/home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs(135,26): warning CA1859: Change type of variable 'engine' from 'Pc5.Core.Execution.IExecutionEngine' to 'Pc5.Core.Execution.EmulatedGuestBackend' for improved performance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1859) [/home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj]
+/home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs(223,42): warning CA1859: Change return type of method 'Arguments' from 'System.Collections.Generic.IReadOnlyList<string>' to 'System.Collections.Generic.List<string>' for improved performance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1859) [/home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj]
+  PC5.Core.RealGuest.Tests -> /home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/bin/Release/net8.0/PC5.Core.RealGuest.Tests.dll
+Test run for /home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/bin/Release/net8.0/PC5.Core.RealGuest.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+Results File: /home/runner/work/PC5/PC5/build/app-trx/real-guest-1.trx
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 20 s - PC5.Core.RealGuest.Tests.dll (net8.0)
+boot 1: serial bytes=26875
+boot 1: guest lines notice=1 completion=1
+boot 1: serial, first 40 lines
+[    0.000000] Linux version 7.0.0-1018-aws (buildd@lcy02-amd64-118) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12 17:17:32 UTC 2026 (Ubuntu 7.0.0-1018.19~24.04.1-aws 7.0.14)
+[    0.000000] Command line: console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init
+[    0.000000] KERNEL supported cpus:
+[    0.000000]   Intel GenuineIntel
+[    0.000000]   AMD AuthenticAMD
+[    0.000000]   Hygon HygonGenuine
+[    0.000000]   Centaur CentaurHauls
+[    0.000000]   zhaoxin   Shanghai  
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000000a0000-0x00000000000effff]
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000001ffdefff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000001ffdf000-0x000000001fffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000020000000-0x00000000afffffff]
+[    0.000000] BIOS-e820: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000c0000000-0x00000000fed1bfff]
+[    0.000000] BIOS-e820: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000fed20000-0x00000000fffbffff]
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000100000000-0x000000fcffffffff]
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] APIC: Static calls initialized
+[    0.000000] SMBIOS 3.0.0 present.
+[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    0.000000] DMI: Memory slots populated: 1/1
+[    0.000000] tsc: Fast TSC calibration using PIT
+[    0.000000] tsc: Detected 2699.976 MHz processor
+[    0.009692] AGP: No AGP bridge found
+[    0.009914] last_pfn = 0x1ffdf max_arch_pfn = 0x400000000
+[    0.010576] MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+[    0.010775] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.024626] found SMP MP-table at [mem 0x000f5480-0x000f548f]
+[    0.029608] RAMDISK: [mem 0x1ff7b000-0x1ffcffff]
+[    0.030018] ACPI: Early table checksum verification disabled
+[    0.030433] ACPI: RSDP 0x00000000000F52C0 000014 (v00 BOCHS )
+[    0.030729] ACPI: RSDT 0x000000001FFE22FD 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.031380] ACPI: FACP 0x000000001FFE20F5 0000F4 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+boot 1: serial, last 40 lines
+[    1.744690] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2019): c0746fd6c5da3ae827864651ad66ae47fe24b3e8'
+[    1.745597] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v1): a8d54bbb3825cfb94fa13c9f8a594a195c107b8d'
+[    1.745705] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v2): 4cf046892d6fd3c9a5b03f98d845f90851dc6a8c'
+[    1.746229] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v3): 100437bb6de6e469b581e61cd66bce3ef4ed53af'
+[    1.746348] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (Ubuntu Core 2019): c1d57b8f6b743f23ee41f4f7ee292f06eecadfb9'
+[    1.771076] Demotion targets for Node 0: null
+[    1.772495] Key type .fscrypt registered
+[    1.772525] Key type fscrypt-provisioning registered
+[    1.774071] Key type big_key registered
+[    1.781481] Key type encrypted registered
+[    1.781551] AppArmor: AppArmor sha256 policy hashing enabled
+[    1.782178] ima: No TPM chip found, activating TPM-bypass!
+[    1.782297] Loading compiled-in module X.509 certificates
+[    1.783867] Loaded X.509 cert 'Build time autogenerated kernel key: 180b29b799f31222800fd8cfedca1ea0b6a4b867'
+[    1.783948] ima: Allocated hash algorithm: sha256
+[    1.786598] ima: No architecture policies found
+[    1.787668] evm: Initialising EVM extended attributes:
+[    1.787702] evm: security.selinux
+[    1.787991] evm: security.SMACK64
+[    1.787999] evm: security.SMACK64EXEC
+[    1.788003] evm: security.SMACK64TRANSMUTE
+[    1.788005] evm: security.SMACK64MMAP
+[    1.788008] evm: security.apparmor
+[    1.788011] evm: security.ima
+[    1.788013] evm: security.capability
+[    1.788025] evm: HMAC attrs: 0x1
+[    1.791126] PM:   Magic number: 6:806:212
+[    1.792336] powernow_k8: Power state transitions not supported
+[    1.793492] RAS: Correctable Errors collector initialized.
+[    1.796273] clk: Disabling unused clocks
+[    1.796466] PM: genpd: Disabling unused power domains
+[    1.809470] Freeing unused decrypted memory: 2028K
+[    1.879982] Freeing unused kernel image (initmem) memory: 5436K
+[    1.880249] Write protecting the kernel read-only data: 40960k
+[    1.882864] Freeing unused kernel image (text/rodata gap) memory: 1320K
+[    1.883051] Freeing unused kernel image (rodata/data gap) memory: 24K
+[    1.982947] x86/mm: Checked W+X mappings: passed, no W+X pages found.
+[    1.983218] Run /init as init process
+PC5-GUEST-INIT-RUNNING
+PC5-GUEST-BOOT-COMPLETE nonce=9934e6cbc620aeef bootid=845405ac-9249-4ab9-8389-246b2df7cbd8
+2026-12-01T05:13:19.1650666+00:00 INFO  [exec.011] initialized backend=qemu-ovmf label=EXP-BG real guest 9934e6cbc620aeef kind=GenericGuest
+2026-12-01T05:13:19.1698865+00:00 INFO  [exec.012] emulator started pid=4569 marker=PC5-GUEST-BOOT-COMPLETE
+2026-12-01T05:13:22.3491309+00:00 INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE nonce=9934e6cbc620aeef bootid=845405ac-9249-4ab9-8389-246b2df7cbd8
+2026-12-01T05:13:22.3570321+00:00 INFO  [harness.claim] a generic guest ran under qemu-ovmf; this is not PS5 execution
+2026-12-01T05:13:22.3937008+00:00 INFO  [exec.015] guest process 4569 ended=True graceful=True stillAlive=False
+2026-12-01T05:13:22.3939337+00:00 INFO  [harness.shutdown] emulator QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18); image 37cc99127603acdb… as None; completion observed at 2026-12-01T05:13:22.3490932+00:00; serial tail: PC5-GUEST-BOOT-COMPLETE nonce=9934e6cbc620aeef bootid=845405ac-9249-4ab9-8389-246b2df7cbd8; shutdown: emulator honoured its monitor and exited
+boot 2: gzip -t ok, the stream is complete
+boot 2: cpio (GNU cpio) 2.15 reads the archive this tool wrote, exit 0
+1553 blocks
+drwxr-xr-x   1 root     root            0 Jan  1  1970 dev
+drwxr-xr-x   1 root     root            0 Jan  1  1970 proc
+drwxr-xr-x   1 root     root            0 Jan  1  1970 bin
+drwxr-xr-x   1 root     root            0 Jan  1  1970 etc
+crw-rw-rw-   1 root     root       4,  64 Jan  1  1970 dev/ttyS0
+crw-rw-rw-   1 root     root       5,   1 Jan  1  1970 dev/console
+-rwxr-xr-x   1 root     root       794032 Jan  1  1970 init
+boot 2: nonce=d4080af89dbd33a1 kernel=/home/runner/work/PC5/PC5/build/guest/boot-2/guest-kernel
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  PC5.Core -> /home/runner/work/PC5/PC5/app/src/PC5.Core/bin/Release/net8.0/PC5.Core.dll
+  PC5.Core.RealGuest.Tests -> /home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/bin/Release/net8.0/PC5.Core.RealGuest.Tests.dll
+Test run for /home/runner/work/PC5/PC5/app/tests/PC5.Core.RealGuest.Tests/bin/Release/net8.0/PC5.Core.RealGuest.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+Results File: /home/runner/work/PC5/PC5/build/app-trx/real-guest-2.trx
+
+Passed!  - Failed:     0, Passed:     2, Skipped:     0, Total:     2, Duration: 20 s - PC5.Core.RealGuest.Tests.dll (net8.0)
+boot 2: serial bytes=26875
+boot 2: guest lines notice=1 completion=1
+boot 2: serial, first 40 lines
+[    0.000000] Linux version 7.0.0-1018-aws (buildd@lcy02-amd64-118) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12 17:17:32 UTC 2026 (Ubuntu 7.0.0-1018.19~24.04.1-aws 7.0.14)
+[    0.000000] Command line: console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init
+[    0.000000] KERNEL supported cpus:
+[    0.000000]   Intel GenuineIntel
+[    0.000000]   AMD AuthenticAMD
+[    0.000000]   Hygon HygonGenuine
+[    0.000000]   Centaur CentaurHauls
+[    0.000000]   zhaoxin   Shanghai  
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000000a0000-0x00000000000effff]
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000001ffdefff]  System RAM
+[    0.000000] BIOS-e820: [mem 0x000000001ffdf000-0x000000001fffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000020000000-0x00000000afffffff]
+[    0.000000] BIOS-e820: [mem 0x00000000b0000000-0x00000000bfffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000c0000000-0x00000000fed1bfff]
+[    0.000000] BIOS-e820: [mem 0x00000000fed1c000-0x00000000fed1ffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x00000000fed20000-0x00000000fffbffff]
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff]  device reserved
+[    0.000000] BIOS-e820: [gap 0x0000000100000000-0x000000fcffffffff]
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] APIC: Static calls initialized
+[    0.000000] SMBIOS 3.0.0 present.
+[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    0.000000] DMI: Memory slots populated: 1/1
+[    0.000000] tsc: Fast TSC calibration using PIT
+[    0.000000] tsc: Detected 2700.005 MHz processor
+[    0.010208] AGP: No AGP bridge found
+[    0.010440] last_pfn = 0x1ffdf max_arch_pfn = 0x400000000
+[    0.011122] MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+[    0.011323] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.025674] found SMP MP-table at [mem 0x000f5480-0x000f548f]
+[    0.030732] RAMDISK: [mem 0x1ff7b000-0x1ffcffff]
+[    0.031156] ACPI: Early table checksum verification disabled
+[    0.031582] ACPI: RSDP 0x00000000000F52C0 000014 (v00 BOCHS )
+[    0.031889] ACPI: RSDT 0x000000001FFE22FD 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.032545] ACPI: FACP 0x000000001FFE20F5 0000F4 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+boot 2: serial, last 40 lines
+[    1.736811] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2019): c0746fd6c5da3ae827864651ad66ae47fe24b3e8'
+[    1.736893] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v1): a8d54bbb3825cfb94fa13c9f8a594a195c107b8d'
+[    1.736975] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v2): 4cf046892d6fd3c9a5b03f98d845f90851dc6a8c'
+[    1.737897] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v3): 100437bb6de6e469b581e61cd66bce3ef4ed53af'
+[    1.738243] Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (Ubuntu Core 2019): c1d57b8f6b743f23ee41f4f7ee292f06eecadfb9'
+[    1.761805] Demotion targets for Node 0: null
+[    1.763334] Key type .fscrypt registered
+[    1.763361] Key type fscrypt-provisioning registered
+[    1.764863] Key type big_key registered
+[    1.772505] Key type encrypted registered
+[    1.772583] AppArmor: AppArmor sha256 policy hashing enabled
+[    1.772862] ima: No TPM chip found, activating TPM-bypass!
+[    1.772966] Loading compiled-in module X.509 certificates
+[    1.774600] Loaded X.509 cert 'Build time autogenerated kernel key: 180b29b799f31222800fd8cfedca1ea0b6a4b867'
+[    1.774695] ima: Allocated hash algorithm: sha256
+[    1.777485] ima: No architecture policies found
+[    1.778642] evm: Initialising EVM extended attributes:
+[    1.778675] evm: security.selinux
+[    1.778707] evm: security.SMACK64
+[    1.778711] evm: security.SMACK64EXEC
+[    1.778713] evm: security.SMACK64TRANSMUTE
+[    1.778716] evm: security.SMACK64MMAP
+[    1.778719] evm: security.apparmor
+[    1.778721] evm: security.ima
+[    1.778724] evm: security.capability
+[    1.778733] evm: HMAC attrs: 0x1
+[    1.781946] PM:   Magic number: 6:806:212
+[    1.783328] powernow_k8: Power state transitions not supported
+[    1.784488] RAS: Correctable Errors collector initialized.
+[    1.787460] clk: Disabling unused clocks
+[    1.787653] PM: genpd: Disabling unused power domains
+[    1.800951] Freeing unused decrypted memory: 2028K
+[    1.871898] Freeing unused kernel image (initmem) memory: 5436K
+[    1.872393] Write protecting the kernel read-only data: 40960k
+[    1.874821] Freeing unused kernel image (text/rodata gap) memory: 1320K
+[    1.875225] Freeing unused kernel image (rodata/data gap) memory: 24K
+[    1.976660] x86/mm: Checked W+X mappings: passed, no W+X pages found.
+[    1.976943] Run /init as init process
+PC5-GUEST-INIT-RUNNING
+PC5-GUEST-BOOT-COMPLETE nonce=d4080af89dbd33a1 bootid=c3e29e66-480a-4593-ad2a-4516a5947349
+2026-12-01T05:13:44.3048366+00:00 INFO  [exec.011] initialized backend=qemu-ovmf label=EXP-BG real guest d4080af89dbd33a1 kind=GenericGuest
+2026-12-01T05:13:44.3086223+00:00 INFO  [exec.012] emulator started pid=4821 marker=PC5-GUEST-BOOT-COMPLETE
+2026-12-01T05:13:47.4169711+00:00 INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE nonce=d4080af89dbd33a1 bootid=c3e29e66-480a-4593-ad2a-4516a5947349
+2026-12-01T05:13:47.4251848+00:00 INFO  [harness.claim] a generic guest ran under qemu-ovmf; this is not PS5 execution
+2026-12-01T05:13:47.4308112+00:00 INFO  [exec.015] guest process 4821 ended=True graceful=True stillAlive=False
+2026-12-01T05:13:47.4310431+00:00 INFO  [harness.shutdown] emulator QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18); image 37cc99127603acdb… as None; completion observed at 2026-12-01T05:13:47.4169235+00:00; serial tail: PC5-GUEST-BOOT-COMPLETE nonce=d4080af89dbd33a1 bootid=c3e29e66-480a-4593-ad2a-4516a5947349; shutdown: emulator honoured its monitor and exited
+real-guest: [met  ] emulator_executed: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+real-guest: [met  ] emulator_ran_this_guest: the recorded kernel version '7.0.0-1018-aws' appears in every serial log
+real-guest: [met  ] guest_emitted_its_marker: [{"nonce": "9934e6cbc620aeef", "marker_lines": ["9934e6cbc620aeef"]}, {"nonce": "d4080af89dbd33a1", "marker_lines": ["d4080af89dbd33a1"]}]
+real-guest: [met  ] marker_originated_in_the_guest: guest boot ids ['845405ac-9249-4ab9-8389-246b2df7cbd8', 'c3e29e66-480a-4593-ad2a-4516a5947349'] vs host boot id d3d95493-35ac-4159-9782-1cf2027698c6
+real-guest: [met  ] guest_userspace_reached_the_payload: `PC5-GUEST-INIT-RUNNING` precedes the marker in every log
+real-guest: [met  ] production_backend_observed_it: pid 4569, completion line quoted nonce 9934e6cbc620aeef, claim line a generic guest ran under qemu-ovmf; the runner's own process list did see pid 4569
+real-guest: [met  ] image_identity_holds: kernel boot 1: 37cc99127603acdb… 17004936 B matches its record; initramfs boot 1: 533d1c902bd26d16… 344256 B matches its record; kernel boot 2: 37cc99127603acdb… 17004936 B matches its record; initramfs boot 2: 46bbea54e96ecd36… 344255 B matches its record
+real-guest: [met  ] shutdown_classified_and_clean: emulator honoured its monitor and exited; leftover processes: 0
+real-guest: [met  ] reproducible: 2 boot(s), markers carrying nonces ['9934e6cbc620aeef', 'd4080af89dbd33a1']
+real-guest: [met  ] generic_guest_kind_recorded: image kind 'GenericGuest'; the sentence this earns is 'a generic guest ran under qemu-ovmf; this is not PS5 execution'
+real-guest: [met  ] no_overstatement_in_the_record: no forbidden claim present
+real-guest: every criterion met — generic-guest (E2) under qemu-ovmf
+real-guest: and still not PS5 execution; record at build/guest/e2-record.json
