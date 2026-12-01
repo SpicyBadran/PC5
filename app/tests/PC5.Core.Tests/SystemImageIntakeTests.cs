@@ -233,8 +233,13 @@ public sealed class SystemImageIntakeTests : IDisposable
 
         Assert.NotNull(thrown);
         Assert.Equal(Pc5ErrorCategory.BlockedOnInput, thrown!.Category);
+        // The Message carries the refusal and the status; the remedy lives in NextStep. Asserting the
+        // remedy against the Message is the mistake the hosted job caught at `025b8c3` — 104 of 105
+        // tests passed, this one failed, and nothing in a checkout without a .NET SDK could have found
+        // it. Each half is now read from the property that actually carries it.
         Assert.Contains("did not verify", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("will not accept PS5 system", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("NotConfigured", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("will not accept PS5 system", thrown.NextStep, StringComparison.Ordinal);
         Assert.Contains("systemImageIntake", thrown.NextStep, StringComparison.Ordinal);
     }
 
