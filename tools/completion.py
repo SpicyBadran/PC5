@@ -46,6 +46,7 @@ no ``evidence`` list is an error here rather than a smaller number.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import subprocess
 import re
@@ -443,6 +444,47 @@ def verified_at(records: dict) -> dict:
 
 # ---------------------------------------------------------------- release state
 PUBLISH_JOB = "publish release assets"
+# The workflow whose `on.push.tags` filter decides whether a tag push publishes anything: the one
+# place in the repository that states what a release tag is, and therefore the file `publish_tag_globs`
+# reads instead of restating. `Path` division below is why it is stored as a plain string.
+PUBLISH_WORKFLOW = ".github/workflows/build.yml"
+
+
+def publish_tag_globs(root: Path | None = None) -> list | None:
+    """The tag patterns that publish, read out of the workflow that defines them — or `None`.
+
+    `release_state` has to decide which of a checkout's tags are *release* tags, and this
+    repository already answers that question in exactly one place: `.github/workflows/build.yml`,
+    whose `on.push.tags` filter is what decides whether a tag push runs the publish job at all.
+    Restating the patterns here would create a second opinion that can drift from the first — the
+    day someone widens the trigger, the dashboard would keep calling a new release tag "not
+    release-shaped". A checkout where the file, the key, or the shape cannot be read returns
+    `None`, and the row then says classification did not happen rather than assuming every tag
+    counts (which is what this function did before `recovery-*` tags existed and started appearing
+    on the release-readiness line).
+    """
+    path = (root or ROOT) / PUBLISH_WORKFLOW
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    push = re.search(r"(?m)^\s{2}push:\s*$", text)
+    if push is None:
+        return None
+    tail = text[push.end(): push.end() + 600]
+    line = re.search(r"^\s+tags:\s*\[([^\]]*)\]", tail, re.M)
+    if line is None:
+        return None
+    globs = [item.strip().strip("\"'") for item in line.group(1).split(",")]
+    globs = [item for item in globs if item]
+    return globs or None
+
+
+def _is_release_tag(name: str, globs) -> bool:
+    """Whether `name` matches a publishing pattern, or is treated as one because nothing said."""
+    if not globs:
+        return True
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in globs)
 
 
 def tag_facts(root: Path | None = None) -> dict:
@@ -453,6 +495,12 @@ def tag_facts(root: Path | None = None) -> dict:
     therefore three-valued per tag — present, and either on this history or not — and
     `unavailable` when git cannot be asked at all, which is reported as such rather than as
     "no tag exists".
+
+    Three-valued *per tag* is not the whole question, though. Campaign 31 pushed `recovery-*`
+    tags as immutable restore points, and the row began naming them where a reader looks for
+    releases. Every tag is still reported — hiding one would be worse than mislabelling the
+    line — but the release-shaped ones are listed separately from the ones the publish trigger
+    would never act on.
     """
     root = root or ROOT
 
@@ -467,7 +515,9 @@ def tag_facts(root: Path | None = None) -> dict:
     if listed is None or listed.returncode != 0:
         return {"available": False, "names": [], "on_history": [], "off_history": [],
                 "reason": "git could not be asked about this checkout"}
+    globs = publish_tag_globs(root)
     names, on, off = [], [], []
+    release_on, release_off, other = [], [], []
     for row in listed.stdout.splitlines():
         name, _, sha = row.partition("\t")
         name, sha = name.strip(), sha.strip()
@@ -477,8 +527,15 @@ def tag_facts(root: Path | None = None) -> dict:
         ancestor = git("merge-base", "--is-ancestor", sha, "HEAD")
         if ancestor is None:
             continue
-        (on if ancestor.returncode == 0 else off).append(f"{name} at `{sha[:7]}`")
-    return {"available": True, "names": names, "on_history": on, "off_history": off, "reason": ""}
+        entry = f"{name} at `{sha[:7]}`"
+        (on if ancestor.returncode == 0 else off).append(entry)
+        if _is_release_tag(name, globs):
+            (release_on if ancestor.returncode == 0 else release_off).append(entry)
+        else:
+            other.append(name)
+    return {"available": True, "names": names, "on_history": on, "off_history": off,
+            "release_on_history": release_on, "release_off_history": release_off,
+            "other": other, "globs": globs or [], "classified": bool(globs), "reason": ""}
 
 
 def publication_facts(root: Path | None = None) -> dict:
@@ -536,9 +593,18 @@ def release_state(data: dict, root: Path | None = None) -> dict:
     elif not tags["names"]:
         note += "; no tag in this checkout"
     else:
-        note += f"; {len(tags['names'])} tag(s) here: " + (
-            ", ".join(tags["on_history"]) if tags["on_history"] else
-            "none on this history (" + ", ".join(tags["off_history"]) + ")")
+        # The release-shaped tags are the ones this line is about; the rest are counted and called
+        # what they are, because a row that silently drops a tag is a row that can also hide one.
+        on_list = tags.get("release_on_history", tags["on_history"])
+        off_list = tags.get("release_off_history", tags["off_history"])
+        other = tags.get("other") or []
+        note += f"; {len(tags['names'])} tag(s) here, " + (
+            f"{len(on_list) + len(off_list)} release-shaped: " if tags.get("classified") else
+            "release shapes not classified (`build.yml` unreadable here), so all are listed: ") + (
+            ", ".join(on_list) if on_list else
+            "none on this history" + (f" ({', '.join(off_list)})" if off_list else ""))
+        if other:
+            note += f"; {len(other)} tag(s) outside the publish globs are not release evidence"
     return {"milestone": "M1b",
             "state": state,
             "ready": state == COMPLETE,

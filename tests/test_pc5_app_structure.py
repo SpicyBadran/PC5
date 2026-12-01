@@ -1524,6 +1524,34 @@ class PupContainerGateTests(unittest.TestCase):
                          "the probe is constructed without the expectation again, which is how the finding "
                          "becomes permanently `not_requested` no matter what a user configures")
 
+    def test_a_pointer_that_disagrees_with_itself_is_refused_in_both_readers(self):
+        """The C# pointer reader may be lenient about order, but it must not be lenient about contradiction.
+
+        `LfsPointer.TryParse` looped over the lines and assigned, so a second `oid sha256:` line overwrote the
+        first: a file declaring two different objects was read as declaring the last one, while
+        `pup_format.parse_pointer` — an anchored pattern — called the same bytes not a pointer at all. Two
+        readers of one file disagreeing about what the file *is* is the failure this subsystem keeps being
+        caught in. The C# half cannot be compiled here, so the refusal is pinned as text with both of its
+        messages; the behaviour belongs to
+        `FirmwareArtifactTests.APointerThatContradictsItselfIsRefusedRatherThanReadLast` on the hosted runner
+        and to `PointerRecognition.test_a_pointer_that_names_two_objects_is_not_a_pointer` on this side.
+        """
+        artifact = (self.REPO / "app" / "src" / "PC5.Core" / "Firmware" / "FirmwareArtifact.cs").read_text(
+            encoding="utf-8")
+        start = artifact.index("public static bool TryParse")
+        body = artifact[start:artifact.index("\n    }\n", start)]
+        self.assertIn("oid = declared", body, "the assignment this gate locates has moved, and an index "
+                                               "error is a poor way to say so — name the shape it expects")
+        self.assertIn("two different objects", body, "the C# reader is accumulating `oid sha256:` lines again, "
+                                                     "so the last one wins and one pointer can name two "
+                                                     "different payloads")
+        self.assertIn("two sizes", body, "a duplicated `size` line overwrites the first again")
+        self.assertIn("RepeatedFields", artifact, "an identical repetition is silent now; the parsed record is "
+                                                  "what lets a report say the file was hand-edited")
+        self.assertLess(body.index("two different objects"), body.index("oid = declared"),
+                        "the refusal has to sit where the overwrite happens, or a later edit can move the "
+                        "assignment above it and restore last-wins while both strings stay in the file")
+
     def test_the_settings_rule_honours_the_label_it_promises_in_three_places(self):
         """The case above checks that a validator exists; this one checks that it refuses what it says it refuses.
 
@@ -1694,6 +1722,14 @@ class HostCpuSurfaceGateTests(unittest.TestCase):
     reconciled by deleting the other.
     """
 
+    """A sixth case, added when the graphics row was audited, applies this rule to the sibling finding in the
+    same report: the host display adapter is a fact about a window PC5 renders into, the boot map may describe
+    only that, and neither may drift into a statement about a console GPU. It lives here rather than in its own
+    class because the failure it prevents is identical — a probe measuring one thing while prose nearby claims
+    another — and because the file it reads, `app/src/PC5.App/Platform/WindowsHostProbe.cs`, is the same report
+    these cases already hold to account.
+    """
+
     ROOT = REPO
     SURFACE = REPO / "app" / "src" / "PC5.Core" / "Diagnostics" / "HostInstructionSetSurface.cs"
     PROBE = REPO / "app" / "src" / "PC5.Core" / "Diagnostics" / "RuntimeHostProbe.cs"
@@ -1819,6 +1855,43 @@ class HostCpuSurfaceGateTests(unittest.TestCase):
         self.assertNotIn("DoesNotContain(", re.sub(r"//[^\n]*", "", self.surface_tests),
                          "an xUnit overload that varies by image version is back: §113")
 
+
+    def test_the_display_adapter_row_names_the_key_it_read(self) -> None:
+        """The graphics finding may claim an adapter, not an order, not a capability, and not a console.
+
+        `GraphicsSurface()` used to walk `GetSubKeyNames()` and keep the first yield that began with `0`, while
+        its meaning line said "the host's *first* display adapter reports itself as X" — a claim about registry
+        ordering that the platform does not make, in the one report whose rule since §115 is that a finding
+        states what it actually read. The fix is to order the class keys and to put the key in the evidence, and
+        the map's `gpu` row is pinned here to the narrower statement so the two cannot drift apart again:
+        `no GPU backend` stays true only if the row also says the adapter description exists.
+        """
+        probe = (REPO / "app" / "src" / "PC5.App" / "Platform" / "WindowsHostProbe.cs").read_text(encoding="utf-8")
+        start = probe.index("private static CapabilityFinding GraphicsSurface()")
+        body = probe[start:probe.index("\n    }\n", start)]
+
+        self.assertIn("DisplayClassKey", body, "the class path is inline again, so a reader cannot see that "
+                                               "there is exactly one of it")
+        self.assertRegex(body, r"OrderBy\(name => name, StringComparer\.Ordinal\)",
+                         "the adapter is chosen by enumeration order again, which is the assumption the "
+                         "meaning line used to assert as fact")
+        self.assertNotIn("int.Parse(", body, "a culture-sensitive parse was reintroduced into the ordering; "
+                                             "the keys are fixed-width numerals and ordinal order is numeric order")
+        self.assertIn("registry class {classIndex} DriverDesc", body,
+                      "the evidence line no longer names which class it read, so the claim cannot be checked "
+                      "against the registry by anyone reading the report")
+        self.assertIn("no RDNA2 command stream was decoded", body,
+                      "the finding's own ceiling moved, and this row is about keeping it where the reader can "
+                      "see that a host adapter is not a guest GPU")
+
+        gpu = next(c for c in self.map_json["components"] if c["id"] == "gpu")
+        note = gpu["attributes"]["implemented_in_pc5"]["note"]
+        self.assertEqual("none", gpu["attributes"]["implemented_in_pc5"]["state"],
+                         "the map is being flattered: PC5 still has no GPU backend")
+        self.assertIn("adapter", note, "the `gpu` row now says PC5 reports *nothing* about graphics, which the "
+                                       "probe contradicts by printing an adapter description")
+        self.assertIn("not a guest", note, "the narrowing has to travel with the fact, or the next reader "
+                                            "re-widens one or the other")
 
 class BootDependencyMapTests(unittest.TestCase):
     """The per-component dependency map, gated as data.

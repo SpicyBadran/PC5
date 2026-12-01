@@ -39,6 +39,50 @@ public class FirmwareArtifactTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(error));
     }
 
+    /// <summary>
+    /// A pointer that names two things is not a pointer with a preferred reading.
+    ///
+    /// The field loop used to accumulate: a second `oid sha256:` line overwrote the first, so these bytes
+    /// declared whichever object happened to be written last. Python's `pup_format.parse_pointer` answers
+    /// `not-a-pup` for them, because an anchored three-line pattern cannot match a duplicated pointer — the
+    /// two readers disagreed about the same file, which is the exact drift `PupContainer.IsExactPointerText`
+    /// exists to prevent on the verdict side. A repetition of the *same* value is still readable, so it parses,
+    /// and says so: a file somebody hand-edited is a fact about the file, not a fact about the payload.
+    /// </summary>
+    [Fact]
+    public void APointerThatContradictsItselfIsRefusedRatherThanReadLast()
+    {
+        var twoObjects = "version https://git-lfs.github.com/spec/v1\n"
+            + "oid sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb\n"
+            + "oid sha256:1111111111111111111111111111111111111111111111111111111111111111\n"
+            + "size 1423697408\n";
+
+        Assert.False(LfsPointer.TryParse(twoObjects, out var pointer, out var error));
+        Assert.Null(pointer);
+        Assert.Contains("two different objects", error!, StringComparison.Ordinal);
+
+        var twoSizes = "version https://git-lfs.github.com/spec/v1\n"
+            + "oid sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb\n"
+            + "size 1423697408\nsize 1\n";
+
+        Assert.False(LfsPointer.TryParse(twoSizes, out var sized, out var sizeError));
+        Assert.Null(sized);
+        Assert.Contains("two sizes", sizeError!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnExactRepetitionParsesAndReportsItself()
+    {
+        var repeated = RepositoryPointer + "size 1423697408\n";
+
+        Assert.True(LfsPointer.TryParse(repeated, out var pointer, out var error));
+        Assert.Null(error);
+        Assert.Equal(1_423_697_408L, pointer!.Size);
+        Assert.Equal("size", pointer.RepeatedFields);
+        Assert.True(LfsPointer.TryParse(RepositoryPointer, out var clean, out _));
+        Assert.Null(clean!.RepeatedFields);
+    }
+
     [Fact]
     public void APointerFileIsReportedAsPointerOnlyAndNeverAsFirmware()
     {

@@ -303,7 +303,12 @@ ROWS = [
                                  "console's firmware interface and command submission path are not",
                                  ["docs/research/VIRTUALIZATION_BACKENDS.md"]),
         "implemented_in_pc5": ("none",
-                               "PC5 has no GPU backend at all, and says so in its capability report rather "
+                               "PC5 has no GPU backend: nothing in `app/src` initialises a device, records a "
+                               "command buffer or presents a frame, and no software fallback is offered. The "
+                               "one graphics fact the capability report carries is the *host's* display "
+                               "adapter description, read from the Plug and Play class key for the window PC5 "
+                               "renders into, and that row's own `not_proven` says a host adapter is not a "
+                               "guest GPU "
                                "than offering a software fallback",
                                ["app/src/PC5.App/Platform/WindowsHostProbe.cs"]),
         "missing": ("named",

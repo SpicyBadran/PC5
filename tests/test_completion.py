@@ -682,6 +682,100 @@ class ReleaseDerivationTests(unittest.TestCase):
         finally:
             shutil.rmtree(repo, ignore_errors=True)
 
+    def _git(self, repo, *args):
+        return subprocess.run(("git", "-C", str(repo)) + args, capture_output=True, text=True,
+                              check=True)
+
+    def _repo_with_tags(self, names, workflow=True, globs='["v*", "pc5-*"]'):
+        """A throwaway repository on one commit, tagged with `names`, and optionally a publish workflow.
+
+        Everything else about it is empty on purpose: this case is about which tags the release row
+        is willing to name, and a commit graph with two branches would only add a second variable.
+        """
+        repo = Path(tempfile.mkdtemp())
+        try:
+            self._git(repo, "init", "-q", "-b", "main")
+            if workflow:
+                flow = repo / ".github/workflows"
+                flow.mkdir(parents=True)
+                (flow / "build.yml").write_text(f'on:\n  push:\n    branches: ["**"]\n    tags: {globs}\n'
+                                                f'\njobs:\n  publish:\n    steps: []\n', encoding="utf-8")
+            (repo / "a.txt").write_text("one\n")
+            self._git(repo, "add", "a.txt")
+            self._git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "one")
+            for name in names:
+                self._git(repo, "tag", name)
+        except Exception:
+            shutil.rmtree(repo, ignore_errors=True)
+            raise
+        return repo
+
+    def test_a_non_release_tag_is_counted_and_not_offered_as_a_release(self):
+        """Campaign 31 pushed `recovery-*` tags as restore points, and the release row listed them as candidates.
+
+        The row is generated, so it was not *wrong* about the tag store — it read `git tag --list`
+        faithfully. It was wrong about which question it was answering: `Release readiness` is the
+        line the publish job speaks to, and the only thing in this repository that says what a tag
+        has to look like to publish is `on.push.tags` in `.github/workflows/build.yml`. So that is
+        where the pattern comes from, parsed rather than copied, and a tag outside it is counted and
+        named as not-release-evidence instead of being listed where a reader looks for releases.
+        Nothing is dropped: a row that hid a tag could hide one that mattered.
+        """
+        self.assertTrue(C.publish_tag_globs(C.ROOT), "the globs can no longer be read out of "
+                        "`build.yml`; the parser and the trigger have drifted, and the row has "
+                        "started saying `not classified` about the real repository")
+        repo = self._repo_with_tags(["pc5-0.0.9", "recovery-campaign31e-abc1234"])
+        try:
+            facts = C.tag_facts(repo)
+            self.assertTrue(facts["classified"])
+            self.assertEqual(["v*", "pc5-*"], facts["globs"])
+            self.assertEqual(2, len(facts["names"]))
+            self.assertEqual(1, len(facts["release_on_history"]),
+                             "the release-shaped tag is not the one being listed")
+            self.assertEqual(["recovery-campaign31e-abc1234"], facts["other"])
+            self.assertEqual(2, facts["names"].__len__(), "both tags are still in `names`")
+            self.assertEqual(2, len(facts["on_history"]),
+                             "every tag on this history is still counted — the row's filter is about "
+                             "which one it *names as a release*, not about what exists")
+
+            note = C.release_state(self.data, repo)["note"]
+            self.assertIn("1 release-shaped: pc5-0.0.9", note)
+            self.assertIn("1 tag(s) outside the publish globs are not release evidence", note)
+            self.assertNotIn("recovery-campaign31e-abc1234 at `", note,
+                             "a restore point is being offered where a release is expected")
+
+            # A `v*` tag is release-shaped too, and a repo with no workflow to read says so.
+            v = self._repo_with_tags(["v9.9.0"])
+            try:
+                self.assertIn("1 release-shaped: v9.9.0", C.release_state(self.data, v)["note"])
+            finally:
+                shutil.rmtree(v, ignore_errors=True)
+            # And the file, not a copy inside this tool, decides: widen the trigger's pattern in the
+            # fixture's `build.yml` and the same tag changes class. Without this clause the behaviour
+            # could be a hardcoded list and every other assertion here would still pass.
+            widened = self._repo_with_tags(["pc5-0.0.9"], globs='["v*"]')
+            try:
+                wide_facts = C.tag_facts(widened)
+                self.assertEqual(["pc5-0.0.9"], wide_facts["other"],
+                                 "the workflow says only `v*` publishes, so a `pc5-` tag is not "
+                                 "release-shaped here — which is proof the pattern was read")
+                self.assertEqual(1, len(wide_facts["on_history"]))
+            finally:
+                shutil.rmtree(widened, ignore_errors=True)
+
+            blind = self._repo_with_tags(["pc5-0.0.9", "recovery-x"], workflow=False)
+            try:
+                blind_facts = C.tag_facts(blind)
+                self.assertFalse(blind_facts["classified"])
+                self.assertIn("release shapes not classified", C.release_state(self.data, blind)["note"],
+                              "an unreadable workflow must be admitted, not treated as `no release tags`")
+                self.assertEqual(2, len(blind_facts["release_on_history"]),
+                                 "the degradation is `list everything as today did`, not `hide some`")
+            finally:
+                shutil.rmtree(blind, ignore_errors=True)
+        finally:
+            shutil.rmtree(repo, ignore_errors=True)
+
     def test_a_checkout_without_git_says_so_rather_than_claiming_absence(self):
         bare = Path(tempfile.mkdtemp())
         try:

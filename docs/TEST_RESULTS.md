@@ -9411,3 +9411,121 @@ owner action with the exact diff it wants, and the tags practice is what this ca
 discovery changes a convention about how future campaigns name their restore points: no evidence about a
 PlayStation 5 is inside any of it, and the payload is still 1,423,697,408 bytes that this repository holds as a
 135-byte pointer.
+
+## 118. The app suite went green, the host suite reddened on a figure, and a build record stopped picking winners
+
+**Measured at `83e1180d6`, `52cfd605f`, the recovery ref's `46737456103`, and the bot's `4e150d96f`, on
+2026-12-01.**
+
+**The verdict Campaign 31 was waiting for, stated as the runner states it.** `windows app` concluded
+**`success` on both triggers at `83e1180d6`** — `PC5.Core builds and tests cross-platform` 142966579327,
+`PC5.exe builds and packages on Windows` 142966579065, `Application structure gates` 142966579150, `which app
+milestones this touches` 142966578650, `PC5.exe starts, holds and stops a real guest` 142968971107 — and green
+again at `52cfd605f` (142966578650's twin set). The head before carried `Failed: 1, Passed: 211, Skipped: 0,
+Total: 212`; the one case was the settings boundary refusing a `sha1:`-labelled digest. **What is *not* quoted
+here is a green `Passed: 212, Failed: 0` line, because it cannot be read from this sandbox**: the per-case
+summary lives in the job log at `productionresultssa*.blob.core.windows.net`, which is outside the egress
+allow-list, and only failing runs copy their summary into annotations. The load-bearing question therefore
+answers as "the job concluded `success`, on both triggers, at both heads", with the number kept where a run
+printed it. Inventing `212 of 212` from `Total: 212` at the previous head is exactly the arithmetic this
+record's rules exist to forbid.
+
+**Two counts, one explanation each.** *Local, same tree:* `python3 -m unittest discover -s tests -p
+'test_*.py'` counted 1769 while the per-file walk summed 1740, and the whole 29-case difference was
+`tests/test_tools.py`: it inserts `ROOT/tools` on `sys.path` but not `ROOT/tests`, so `import mbr_fixture`
+resolves under `discover -s tests` (which prepends the start directory) and raises `ModuleNotFoundError` under
+`python3 -m unittest tests.test_tools`, which is precisely the form `tools/ci_triage.py` uses when it walks the
+files to attribute a red. On the runner that showed up as the third line of every red `build and verify`
+(`Ran 1 test in 0.000s / FAILED (errors=1)`), and ~30 cases were silently absent from the pass that exists to
+say *which* file is red. One line fixes it and the two invocations now agree by construction. *Across
+environments:* the record quotes `Ran 1773 tests … OK (skipped=13)` for head `6bfbcb218`, and the same head
+checked out into a clean worktree in this sandbox discovers `Ran 1751 … FAILED (failures=3, skipped=148)`. The
+22 cases are not invocation style (measured above), and they are not conditionally-defined classes — an AST
+walk of every `tests/test_*.py` finds no module-level `if` or `try/except` wrapping a `class`, and no
+`load_tests` anywhere — so the difference is on the runner's side of the egress line and cannot be attributed
+from here. It stays measured-not-explained, with the command that would settle it: `python3 tools/ci_triage.py
+--json`, whose per-file `Ran` lines name the file the aggregate cannot.
+
+**The `build` legs were red at `52cfd605f` for two reasons, one of them a real defect.** `ran 57 of 57 files
+in 739s; 3 did not return 0`: `test_presentation.py` (1 failure) and `test_completion.py` (2) both reported
+`README.md: the generated completion block does not match the data`, because `Release readiness` enumerates the
+repository's tags and this campaign pushed two `recovery-*` tags after the block was generated. Re-running
+`make presentation` was enough for the *symptom*; the *defect* is that `tools/completion.py::tag_facts`
+treated every tag as release evidence, so a restore point was being listed where a reader looks for a release.
+It now classifies by the only authority in the repository — `on.push.tags` in `.github/workflows/build.yml`,
+parsed rather than copied so the two cannot drift — and the generated row reads
+`3 tag(s) here, 1 release-shaped: none on this history (pc5-0.1.0 at 09b885a); 2 tag(s) outside the publish
+globs are not release evidence`: counted, not hidden, not mistaken. `ReleaseDerivationTests.test_a_non_release_tag_is_counted_and_not_offered_as_a_release`
+pins it, including the widening case that proves the pattern is *read* (change the fixture's `build.yml` globs
+and `pc5-0.0.9` changes class), and two mutations confirm the gate is live: making `publish_tag_globs` return
+`None` reddens it, and replacing the parse with a hardcoded list reddens it too. The process lesson is the
+narrower one and it is not a gate's fault: `make check` had passed, and then more files were edited and pushed
+without re-running it. A check is a measurement of a tree at a moment, not a property a head inherits.
+
+**A build record that contradicts itself no longer picks a side.** `iso_manifest.buildinfo_fields` folded a
+`BUILD.INFO` file into a dict with `fields[key] = value`, which is last-wins: `build: a` and `build: b` became
+one key, and two images whose only difference was a shadowed line compared *equal* in `differences()`. In a
+difference detector that is a blind spot, not a simplification. `buildinfo_parse` now keeps the events:
+identical repetitions are kept and listed in `duplicate_keys`; conflicting ones **drop the field** and list
+every value in `conflicting_keys`, because the public record for this file states no precedence and inventing
+one to make the code shorter is the thing §115's audit was about; a line with no separator or an empty key goes
+to `malformed_lines`, so a record that cannot be read is distinguishable from a record that is silent; and an
+absent file writes no `buildinfo` key at all. `differences()` compares the integrity facts — guarded by
+"both sides were read with the record in scope", which is the clause that first failed locally and is the
+`manifest(bytes)`-versus-`read(path)` asymmetry made explicit. Five cases in `tests/test_iso_manifest.py` carry
+hand-typed expectations against images laid out by `tools/mkiso.py`, never by the parser under test.
+
+**The same contradiction, one level up, in the reader that matters most.** `LfsPointer.TryParse` was lenient
+about field order by design — `PupContainer.IsExactPointerText` is the strict reading a verdict needs — but the
+loop assigned, so a pointer with two `oid sha256:` lines naming different objects parsed as whichever was
+written last, while Python's anchored `parse_pointer` refused the same bytes outright. The leniency now stops
+at order: a duplicate that *disagrees* is refused with the two values named in the message, and an identical
+repetition parses and reports itself through `LfsPointer.RepeatedFields`. `PointerRecognition.test_a_pointer_that_names_two_objects_is_not_a_pointer`
+holds the Python behaviour, `FirmwareArtifactTests.APointerThatContradictsItselfIsRefusedRatherThanReadLast`
+and `AnExactRepetitionParsesAndReportsItself` hold the C# behaviour on the hosted runner, and
+`PupContainerGateTests.test_a_pointer_that_disagrees_with_itself_is_refused_in_both_readers` pins the C# text
+where no local compiler can be trusted to notice. Three mutations (last-wins in the build record, the C#
+refusal removed, the comparison clause disabled) reddened four, one and one case respectively, with both files
+restored byte-identically.
+
+**The sibling finding in the same report, audited while the door was open.** `host-display-adapter` read
+`GetSubKeyNames()`, kept whatever came back first among the keys beginning with `0`, and printed "the host's
+*first* display adapter reports itself as X" — an assertion about registry enumeration order that nothing on
+either side of that call guarantees. The class keys are fixed-width zero-padded numerals, so the fix is to order
+them ordinally and to put the key into the evidence line (`registry class 0000 DriverDesc = …`), which is the
+same move §115 made for the CPU row: name what you read, not a property of the collection you read it from. And
+because the map's `gpu` row said "PC5 has no GPU backend at all" while the shipped probe prints an adapter
+description, the row is narrowed rather than deleted — it now says there is no GPU backend *and* that the one
+graphics fact the report carries is a host adapter description, which is the sentence the ceiling on that row
+(`not_proven`) has always been about. `HostCpuSurfaceGateTests.test_the_display_adapter_row_names_the_key_it_read`
+pins both halves; mutations M24 (back to enumeration order), M25 (the flattering map note) and M26 (a
+culture-sensitive parse reintroduced into the ordering) each reddened that one case, and the probe, the
+generator and both generated map artefacts restored byte-identically.
+
+**Suite, quoted from the runner:** `Ran 1778 tests in 155.558s`, `OK (skipped=141)`, and `make check: suite and
+all gates passed`. Eight cases above the `Ran 1770` measured earlier the same day, and the arithmetic is the
+point rather than the size: `+5` in `tests/test_iso_manifest.py`, `+1` in `tests/test_pup_format.py`, `+1` in
+`PupContainerGateTests`, `+1` in `HostCpuSurfaceGateTests`. The per-file walk that the record's own summary
+line comes from was run in the same form the runner uses — 57 files, each as
+`python3 -m unittest tests.test_<name>` — and sums to **1778 with no file failing to load**, which is the
+reconciliation `Ran 1 test … errors=1` used to break: discovery and attribution now agree exactly, locally. The
+hosted `Ran 1773` versus a clean worktree's `Ran 1751` at `6bfbcb218` is untouched by that and stays open.
+
+**The consequence of the tag row being generated, found while checking whether to tag this head.**
+`tools/completion.py::tag_facts` counts `git tag --list` in the sandbox, so the generated `Release readiness`
+line is a function of a reference namespace that lives outside any commit. Creating a restore tag — the
+convention §117 adopted precisely because the recovery *branches* were mutable — changes `total_here`, which
+makes the shipped README stale at the very head the tag names, which is the failure that reddened `build` at
+`52cfd605f`. The row cannot be made current by re-running `make presentation` either: the regeneration is a
+new commit, and a new tag for that commit moves the count again. So no recovery tag is filed here, and this
+head is recoverable only from GitHub, where it is pushed. Two ways out, both unimplemented and both worth
+naming: stop deriving the row from the local tag list and derive it from the refs the *workflow* can see (the
+`publish` job's own checkout, where a recovery tag is not release evidence because the globs already exclude
+it), or keep the local list and let the row say `tagged here: 1 of 3, globs from .github/workflows/build.yml`
+without claiming the total, since a total is the part that moves under someone else's feet. Choosing between
+them is a decision about what the dashboard is for, not a bug fix.
+
+**Ceiling.** `application-builds (E1)`. A green application workflow, a build record that refuses to choose,
+and a pointer that cannot name two things at once: all of it is PC5 being straighter about bytes it does not
+have. The genuine, original PlayStation 5 operating system has not executed; no firmware was retrieved or
+decrypted; no CPUID value has been read; and 50 bundles of generic-guest evidence change none of that.

@@ -2744,6 +2744,96 @@
       "outcome": "**`action_required`** \u2014 `completed action_required`, zero jobs, same bot-created head as the row above.",
       "what_it_established": "nothing about the code",
       "what_it_does_not_prove": "that the pair is a suppressed verdict; it is an unstarted one"
+    },
+    {
+      "id": 46737463517,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "83e1180d6",
+      "outcome": "**success** \u2014 `completed success`, and the first `windows app` workflow of Campaign 31 to conclude with every job green: `PC5.Core builds and tests cross-platform` 142966579327, `PC5.exe builds and packages on Windows` 142966579065, `Application structure gates (no .NET required)` 142966579150, `which app milestones this touches` 142966578650 and `PC5.exe starts, holds and stops a real guest` 142968971107, all `success`. The green is the digest-label fix: the same job on the previous head was `Failed: 1, Passed: 211, Skipped: 0, Total: 212`, and the case that failed was the one asserting that `sha1:<64 hex>` is refused at the settings boundary. No per-case count is quoted for a green run: the job's `Passed: N, Failed: 0` summary line lives in the job log, and the log lives on `productionresultssa*.blob.core.windows.net`, which this sandbox cannot reach. A green `PC5.Core builds and tests cross-platform` is the assertion the workflow makes about itself, and it is recorded as that.",
+      "what_it_established": "that the C# settings boundary now refuses a digest labelled as another algorithm, on the compiler and runner that can actually say so \u2014 five of five jobs, including the real-guest leg",
+      "what_it_does_not_prove": "that any of it is a statement about a PlayStation: the payload remains 1,423,697,408 bytes that this repository holds as 135 bytes of pointer text"
+    },
+    {
+      "id": 46737451316,
+      "kind": "push",
+      "job": "windows app",
+      "at": "83e1180d6",
+      "outcome": "**success** \u2014 `completed success`, the twin of the row above on the push trigger, with all five jobs green as well. Filed from the run's own job list rather than inferred from its twin.",
+      "what_it_established": "that a twin is a second measurement of anything new",
+      "what_it_does_not_prove": "that both triggers agreeing means more than both triggers having seen the same code"
+    },
+    {
+      "id": 46737868899,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "52cfd605f",
+      "outcome": "**success** \u2014 `completed success`, five jobs green again at the docs-only head that followed. The C# did not change between `83e1180d6` and here, and the app workflow stayed green, which is the shape a *stable* app suite has: a docs commit does not move it.",
+      "what_it_established": "that the head's red `build` legs (the two rows below) say anything about the application: they are the host suite, and they were red for reasons that had nothing to do with xUnit",
+      "what_it_does_not_prove": "that a green app workflow and a green build workflow are the same claim"
+    },
+    {
+      "id": 46737858054,
+      "kind": "push",
+      "job": "build",
+      "at": "52cfd605f",
+      "outcome": "**failure** \u2014 `completed failure` on `build and verify` 142966721111 while the two legs that matter for the ladder went green: `UEFI boot under genuine OVMF` 142966720478, `Real emulator guest integration` 142966721050, and `File the guest evidence bundle in the repository` 142968163450, which is how the 50th bundle (`docs/evidence/real-guest/52cfd605f/bundle.json`) was filed on a head whose host suite was red. The walk's own summary: `ran 57 of 57 files in 739s; 3 did not return 0`, and the three were `Ran 107 tests \u2026 FAILED (failures=1)`, `Ran 77 tests \u2026 FAILED (failures=2)` \u2014 both the generated README row, which had gone stale because `make presentation` was not re-run after the head's tags were pushed \u2014 and `Ran 1 test \u2026 FAILED (errors=1)`, which is `tests/test_tools.py` failing to import under the dotted name the walk uses.",
+      "what_it_established": "that the workflow's own gate worked: a docs head was reddened by a stale generated figure, and the guest-ladder evidence is a separate measurement that stayed green",
+      "what_it_does_not_prove": "that the bundle proves the host suite: the two claims are filed apart in this record precisely because a run can carry one without the other"
+    },
+    {
+      "id": 46737868873,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "52cfd605f",
+      "outcome": "**failure** \u2014 `completed failure`, same three files (`build and verify` 142966767585), with `Real emulator guest integration` 142966768083 and `UEFI boot under genuine OVMF` 142966768289 green and `File the guest evidence bundle in the repository` 142968365417 `skipped` because the push trigger filed the bundle for this head.",
+      "what_it_established": "that the red is deterministic across triggers, which is what excludes 'a flaky runner' here",
+      "what_it_does_not_prove": "that a skipped filing job at a red head is a suppression: there is one bundle for the head and it is named above"
+    },
+    {
+      "id": 46737456103,
+      "kind": "push",
+      "job": "build",
+      "at": "83e1180d6",
+      "outcome": "**failure** \u2014 `completed failure`, and the run a *recovery ref* triggered: `head_branch` is `recovery/campaign31-83e1180` at head `83e1180d6`, because `build.yml` pushes on `branches: [\"**\"]`. Its `build and verify` 142965108129 printed the same three lines as the twin above (`Ran 1 test \u2026 errors=1`, `Ran 77 tests \u2026 failures=2`, `Ran 107 tests \u2026 failures=1`), and its `File the guest evidence bundle` 142966520150 went green \u2014 which is how the branch that exists to be immutable gained a commit of its own, `13ddd5121`, filing `docs/evidence/real-guest/4d3cbf10c/bundle.json`'s sibling for this head with run id `46719638286`. \u00a7117 records it; nothing was force-pushed to undo it.",
+      "what_it_established": "that the recovery ref's content is now different from the head it names, and that a head can therefore have two bundles citing two different runs",
+      "what_it_does_not_prove": "that the extra run cost anything except 25 minutes of QEMU: the workflow's concurrency group is per-ref, so it cancelled nothing on the working branch"
+    },
+    {
+      "id": 46737463782,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "83e1180d6",
+      "outcome": "**cancelled** \u2014 `completed cancelled`, superseded by `52cfd605f` before it reached a verdict. No job conclusion is claimed for it.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that a cancelled run was a passing one"
+    },
+    {
+      "id": 46737451454,
+      "kind": "push",
+      "job": "build",
+      "at": "83e1180d6",
+      "outcome": "**cancelled** \u2014 `completed cancelled`, the push twin of the row above, same reason.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the head went unverified: its `windows app` legs concluded green above"
+    },
+    {
+      "id": 46738364155,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "4e150d96f",
+      "outcome": "**`action_required`** \u2014 `completed action_required`, **zero jobs**, on the bot's own bundle-filing commit at `4e150d96f`. The same shape as `dd7579cd5`, and filed for the same reason: so that no reader can take an unstarted run for a verdict, in either direction.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that a missing bundle at that head means a suppressed result"
+    },
+    {
+      "id": 46738364104,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "4e150d96f",
+      "outcome": "**`action_required`** \u2014 `completed action_required`, zero jobs, the pair of the row above.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the app workflow was ever asked to run for that commit"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -3532,8 +3622,9 @@
     },
     {
       "gate": "tests/test_pc5_app_structure.py::PupContainerGateTests",
-      "cases": 15,
+      "cases": 16,
       "case_names": [
+        "test_a_pointer_that_disagrees_with_itself_is_refused_in_both_readers",
         "test_both_readers_share_one_hash_ceiling",
         "test_both_readers_share_one_read_window",
         "test_every_absent_branch_bounds_itself_as_nothing_was_read",
@@ -3627,15 +3718,16 @@
     },
     {
       "gate": "tests/test_iso_manifest.py::ManifestContentTest",
-      "cases": 11,
+      "cases": 16,
       "host": "python3, no .NET",
       "verdict": "passed locally, and the three cases Campaign 31 added were mutation-proved twice over because the first run lied: a trailing `0x90` in the boot catalog is reported as `final: False` with the entry list byte-identical to the well-formed image's, a BIOS-only catalog carries no `final` key at all, and the catalog sector is walked as raw bytes with only the five format indicators accepted \u2014 a case written deliberately without calling `iso_manifest.boot_catalog`, since the parser cannot be the authority on what it parsed. Inverting the `0x90`/`0x91` pair again, and making `tools/mkiso.py` emit `0x90` for its only section, both appeared to *survive* \u2014 because `python3 -m unittest` reuses a cached `.pyc` whose source mtime matches to the whole second, so a mutant written and tested inside one second never ran. Re-run with `python3 -B`: the first turned 2 cases red here, the second 3 here and 2 in `tests/test_uefi.py`, whose `cat[64] == 0x91` is the independent assertion this audit was asked to find. The rule is now step 5 of `docs/engineering/PUP_INSPECTION_PIPELINE.md`, beside the restore-from-`/tmp` rule."
     },
     {
       "gate": "tests/test_pc5_app_structure.py::HostCpuSurfaceGateTests",
-      "cases": 5,
+      "cases": 6,
       "case_names": [
         "test_the_boot_map_prose_describes_the_measurement_that_exists",
+        "test_the_display_adapter_row_names_the_key_it_read",
         "test_the_probe_adds_a_measured_row_without_weakening_the_unknown_one",
         "test_the_surface_asks_the_runtime_and_not_the_vector_types",
         "test_the_surface_owns_one_ceiling_string",

@@ -12,6 +12,13 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+# And the tests directory itself: `mbr_fixture` is a sibling module, and `unittest discover -s tests`
+# puts `tests/` on sys.path while `python3 -m unittest tests.test_tools` — the form
+# `tools/ci_triage.py` uses when it walks the files one at a time — does not. Without this line the
+# module raises ModuleNotFoundError in the walk, the walk reports the file as broken, and the ~30
+# cases here never run in the per-file pass that exists to attribute a red to a file. Discovered runs
+# hid it; the aggregate run hid it; only the attribution pass showed it.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import firmware  # noqa: E402
 import mbr_fixture  # noqa: E402

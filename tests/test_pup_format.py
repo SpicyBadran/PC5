@@ -88,6 +88,30 @@ class PointerRecognition(_Scratch):
         # A declared size must be labelled as declared somewhere in the report's own text.
         self.assertIn("declar", json.dumps(report))
 
+    def test_a_pointer_that_names_two_objects_is_not_a_pointer(self) -> None:
+        """The Git LFS pointer grammar is exact, so a duplicated declaration is not a tie to be broken.
+
+        `parse_pointer` matches an anchored three-line pattern, which means a file carrying two
+        `oid sha256:` lines simply does not match: it is reported as what those bytes are — not a PUP, not a
+        pointer, nothing verified. The C# `LfsPointer.TryParse` is deliberately lenient about *order* (a stored
+        pointer only has to be readable), and before Campaign 32 that leniency extended to *contradiction*:
+        the loop assigned each field as it went, so the last `oid` line won and the file appeared to declare
+        whichever object was written last. The C# half is pinned by
+        `PupContainerGateTests.test_a_pointer_that_disagrees_with_itself_is_refused_in_both_readers` and
+        executed by `FirmwareArtifactTests.APointerThatContradictsItselfIsRefusedRatherThanReadLast`.
+        """
+        digits, other = "4" * 64, "1" * 64
+        two_objects = (f"version https://git-lfs.github.com/spec/v1\noid sha256:{digits}\n"
+                       f"oid sha256:{other}\nsize 1423697408\n").encode("ascii")
+        self.assertIsNone(pup_format.parse_pointer(two_objects),
+                          "a file that declares two payloads was read as one of them")
+
+        # Refusing the contradiction, not the shape: the same bytes minus the duplicate parse exactly.
+        one_object = (f"version https://git-lfs.github.com/spec/v1\noid sha256:{digits}\n"
+                      f"size 1423697408\n").encode("ascii")
+        self.assertEqual({"oid_sha256": digits, "declared_size_bytes": 1423697408},
+                         pup_format.parse_pointer(one_object))
+
     def test_pointer_grammar_rejects_near_misses(self) -> None:
         good = (b"version https://git-lfs.github.com/spec/v1\n"
                 b"oid sha256:" + b"a" * 64 + b"\nsize 512\n")

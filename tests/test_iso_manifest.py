@@ -222,6 +222,60 @@ class ManifestContentTest(unittest.TestCase):
         self.assertEqual(data["buildinfo"]["version"], "test")
         self.assertEqual(data["buildinfo"]["build"], "deadbeef")
 
+    # ---- the build record's own grammar, asserted against hand-computed expectations -------------
+    # None of these five cases takes its expected value from `iso_manifest`: the images are laid out by
+    # `tools/mkiso.py`, and the dictionaries are typed here from what the bytes say. That is deliberate — a
+    # fixture whose expectation is read back out of the parser proves only that the parser agrees with itself,
+    # which is the failure mode §115's El Torito audit was written against.
+
+    def _record(self, text: str) -> dict:
+        data = iso_manifest.read(_write_temp(build(files={"BUILDINFO.TXT": text.encode("ascii")})))
+        return data
+
+    def test_a_plain_record_is_read_and_says_nothing_else(self):
+        data = self._record("version: test\nbuild: deadbeef\n")
+        self.assertEqual({"version": "test", "build": "deadbeef"}, data.get("buildinfo"))
+        self.assertNotIn("buildinfo_integrity", data,
+                         "a record with nothing wrong about it must not grow a warning to justify its reader")
+
+    def test_a_repeated_key_with_the_same_value_is_kept_and_reported(self):
+        data = self._record("build: a\nbuild: a\n")
+        self.assertEqual({"build": "a"}, data.get("buildinfo"))
+        self.assertEqual({"duplicate_keys": {"build": ["a", "a"]}}, data.get("buildinfo_integrity"))
+
+    def test_a_repeated_key_with_different_values_chooses_no_winner(self):
+        data = self._record("build: a\nbuild: b\n")
+        self.assertNotIn("build", data.get("buildinfo") or {},
+                         "the reader picked a side; nothing in the public record for this file says which side")
+        self.assertEqual({"conflicting_keys": {"build": ["a", "b"]}}, data.get("buildinfo_integrity"))
+
+    def test_two_images_differing_only_in_a_shadowed_value_do_not_compare_equal(self):
+        """The hole this closes: last-wins made these two files read as one dictionary.
+
+        Both images are given the same *other* bytes so that no other clause of `differences()` can fire —
+        only the build record differs, and only in the line that used to be overwritten.
+        """
+        first = self._record("product: pc5\nbuild: a\nbuild: b\n")
+        second = self._record("product: pc5\nbuild: a\nbuild: c\n")
+        self.assertEqual(first.get("buildinfo"), second.get("buildinfo"),
+                         "the fixture is not the narrow case any more: the fields themselves differ, so "
+                         "`differences()` would have caught this without the integrity clause")
+        found = iso_manifest.differences(first, second)
+        self.assertTrue(any("BUILDINFO integrity differs" in line for line in found),
+                        f"a shadowed disagreement is still a disagreement, and these two were reported as: {found}")
+
+    def test_a_malformed_record_is_a_finding_and_not_an_empty_one(self):
+        data = self._record("PC5\nbuild: a\n: orphan\n")
+        self.assertEqual({"build": "a"}, data.get("buildinfo"), "the readable half of the record still counts")
+        malformed = data["buildinfo_integrity"]["malformed_lines"]
+        self.assertEqual(2, len(malformed), malformed)
+        self.assertIn("line 1", malformed[0])
+        self.assertIn("empty key", malformed[1])
+        # And absence is a different answer, spelled differently: no record at all writes no keys.
+        silent = iso_manifest.read(_write_temp(build(files={"KERNEL.BIN": b"\xeb\x05PC5K\x01" + bytes(2048)})))
+        self.assertNotIn("buildinfo", silent)
+        self.assertNotIn("buildinfo_integrity", silent)
+
     def test_a_non_iso_is_refused_with_a_reason(self):
         with self.assertRaises(iso_manifest.ManifestError) as caught:
             iso_manifest.manifest(b"\x00" * 70000)

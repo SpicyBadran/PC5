@@ -46,7 +46,7 @@ repository contains or has executed Sony's system software.
 | **Partial credit** | excluded — no milestone declares `criteria_met`, so in-progress work counts 0 |
 | **Windows application** | dated record `docs/evidence/2026-11-29-app-launch/record.json` **VERIFIED HEADLESSLY**; claim ceiling: application-builds (E1) — filed by hand from run annotations, because the job has written nothing into `docs/evidence/app/`; a hand-filed record is a reading of what the job said, never a job result of its own |
 | **Hosted CI** | run `46102447128` **SUCCESS** at `a79df48`, 1382 host tests OK (13 skipped) |
-| **Release readiness** | `M1b` **BLOCKED** — 2 acceptance criteria outstanding (nothing published: the `publish release assets` job in run `46102447128` was `skipped`; 1 tag(s) here: none on this history (pc5-0.1.0 at `09b885a`)) |
+| **Release readiness** | `M1b` **BLOCKED** — 2 acceptance criteria outstanding (nothing published: the `publish release assets` job in run `46102447128` was `skipped`; 3 tag(s) here, 1 release-shaped: none on this history (pc5-0.1.0 at `09b885a`); 2 tag(s) outside the publish globs are not release evidence) |
 | **Last verified** | 2026-11-23 — `verify` recorded **passed** at `86b862f` (10/11 committed gate records passed) |
 
 One number, one formula, one source: `python3 tools/completion.py model` reprints this calculation from `docs/architecture/roadmap.json` and the records under `docs/evidence/validation/`, and `python3 tools/completion.py check` fails if a milestone id is duplicated, a weight is undefined, an in-progress fraction is invented, or a percentage is typed into prose instead of generated here.

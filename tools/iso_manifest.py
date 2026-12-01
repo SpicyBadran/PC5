@@ -264,20 +264,78 @@ def buildinfo_fields(image: bytes, files: list[dict]) -> dict:
     if start is None:
         return {}
     text = image[start:start + size].decode("utf-8", "replace")
-    fields = {}
-    for line in text.splitlines():
-        if ":" in line:
-            key, _, value = line.partition(":")
-            fields[key.strip().lower().replace(" ", "_")] = value.strip()
-    return fields
+    return buildinfo_parse(text)[0]
+
+
+def buildinfo_parse(text: str) -> tuple[dict, dict]:
+    """The build record's fields, and everything the record refused to let them become.
+
+    The previous reader was three lines that folded a file into a dict with `fields[key] = value` — last
+    wins, silently. In an ordinary config parser that is a forgivable simplification. Here it is a blind spot
+    in a *difference detector*: two images whose build records differed only in what got shadowed compared
+    equal, and "compares equal" is the sentence this tool is trusted to withhold. A repeated key is therefore
+    an event, and the event decides what the fields may hold:
+
+    * repeated with the same value → the field is kept and the key is listed in `duplicate_keys`, because a
+      file somebody hand-edited is a fact about the file worth carrying;
+    * repeated with different values → the key is dropped from the fields and listed in `conflicting_keys`
+      with every value it was given. Picking a winner would be inventing a precedence the public record for
+      this file does not state, and an unresolved ambiguity has to be visible to `differences()` or the two
+      images will be reported as agreeing;
+    * no separator, or an empty key → listed in `malformed_lines` and never folded into a value. A record
+      that cannot be read is not a record that is empty: an absent `buildinfo` means silence, a present
+      `buildinfo_integrity` means the file spoke and made no sense.
+
+    Keys are matched as they always have been — trimmed, lower-cased, spaces folded to underscores — which is
+    what makes `Build Id:` and `build id` the same field, and their disagreement a real conflict rather than
+    two unrelated keys that happen to collide on nothing.
+    """
+    seen: dict = {}
+    malformed: list = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if ":" not in line:
+            if line.strip():
+                malformed.append(f"line {number} has no `:` separator: {line.strip()[:60]!r}")
+            continue
+        key, _, value = line.partition(":")
+        key = key.strip().lower().replace(" ", "_")
+        if not key:
+            malformed.append(f"line {number} has an empty key: {line.strip()[:60]!r}")
+            continue
+        seen.setdefault(key, []).append(value.strip())
+
+    fields: dict = {}
+    integrity: dict = {}
+    for key, values in seen.items():
+        if len(values) > 1 and len(set(values)) > 1:
+            integrity.setdefault("conflicting_keys", {})[key] = values
+            continue
+        fields[key] = values[0]
+        if len(values) > 1:
+            integrity.setdefault("duplicate_keys", {})[key] = values
+    if malformed:
+        integrity["malformed_lines"] = malformed
+    return fields, integrity
 
 
 def read(path: Path) -> dict:
     data = path.read_bytes()
     manifest_data = manifest(data)
-    fields = buildinfo_fields(data, manifest_data["files"])
+    files = manifest_data["files"]
+    entry = next((f for f in files if f["path"] in BUILDINFO_NAMES), None)
+    if entry is None:
+        return manifest_data  # Absent: no `buildinfo` key at all, which is not the same claim as `{}`.
+    volume = primary_volume(data)
+    text = ""
+    for rec in _dir_records(data, volume["root_extent"], volume["root_length"]):
+        if rec["name"].split(";")[0] in BUILDINFO_NAMES:
+            text = data[rec["extent"] * SECTOR: rec["extent"] * SECTOR + rec["size"]].decode("utf-8", "replace")
+            break
+    fields, integrity = buildinfo_parse(text)
     if fields:
         manifest_data["buildinfo"] = fields
+    if integrity:
+        manifest_data["buildinfo_integrity"] = integrity
     return manifest_data
 
 
@@ -301,9 +359,20 @@ def differences(expected: dict, actual: dict) -> list[str]:
             found.append(f"{path}: expected {want[path]['size']} B "
                          f"{want[path]['sha256'][:16]}, found {have[path]['size']} B "
                          f"{have[path]['sha256'][:16]}")
+    def has_record(side: dict) -> bool:
+        # `manifest(bytes)` never reads the build record and `read(path)` does, so a manifest produced by
+        # one side of that pair carries neither key. Comparing absences would report a difference between an
+        # image and *itself*, which is how this clause first failed locally: the guard is "both sides were
+        # read with the record in scope", not "both sides are empty".
+        return "buildinfo" in side or "buildinfo_integrity" in side
+
+    if has_record(expected) and has_record(actual) and expected.get("buildinfo_integrity") != actual.get("buildinfo_integrity"):
+        found.append(f"BUILDINFO integrity differs: {expected.get('buildinfo_integrity')!r} != "
+                     f"{actual.get('buildinfo_integrity')!r}")
     if expected.get("buildinfo") and expected.get("buildinfo") != actual.get("buildinfo"):
         found.append(f"BUILDINFO differs: {expected.get('buildinfo')} != "
                      f"{actual.get('buildinfo')}")
+
     return found
 
 

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Pc5.Core.Diagnostics;
@@ -120,24 +121,36 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
     /// GPU behaviour: presenting a surface in a window is not executing a console GPU's command
     /// stream, and no part of this finding may be read as graphics compatibility.
     /// </summary>
+    /// <summary>The PnP class key for display adapters; the GUID is the standard one, not a PC5 choice.</summary>
+    private const string DisplayClassKey =
+        @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+
     private static CapabilityFinding GraphicsSurface()
     {
         string? description = null;
+        string? classIndex = null;
         try
         {
             using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default)
-                .OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
-            foreach (var name in root?.GetSubKeyNames() ?? Array.Empty<string>())
+                .OpenSubKey(DisplayClassKey);
+            // The class subkeys are zero-padded indices, and the finding used to take the first one
+            // `GetSubKeyNames()` happened to yield while describing it as "the host's first display adapter"
+            // — a claim about order the platform does not make. So the candidate keys are ordered by their
+            // numeric value, low first, and the index the description came from is carried into the evidence
+            // line: what this row asserts is "class 0000 says X", which a reader can go and check.
+            // The keys are fixed-width zero-padded numerals, so ordinal order *is* numeric order and no
+            // culture-sensitive parse is needed to get the adapter classes in the order the registry meant.
+            var indexes = (root?.GetSubKeyNames() ?? Array.Empty<string>())
+                .Where(name => name.Length == 4 && name.All(char.IsDigit))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToList();
+            foreach (var name in indexes)
             {
-                if (!name.StartsWith("0", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
                 using var sub = root!.OpenSubKey(name);
                 if (sub?.GetValue("DriverDesc") is string candidate && !string.IsNullOrWhiteSpace(candidate))
                 {
                     description = candidate;
+                    classIndex = name;
                     break;
                 }
             }
@@ -153,10 +166,10 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
             Supported = description is not null,
             Evidence = description is null
                 ? "the display class key yielded no driver description for this session"
-                : $"registry DriverDesc = {description}",
+                : $"registry class {classIndex} DriverDesc = {description}",
             Meaning = description is null
                 ? "unknown"
-                : $"the host's first display adapter reports itself as {description}",
+                : $"the host's display adapter at class {classIndex} reports itself as {description}",
             NotProven = "anything about guest graphics: no RDNA2 command stream was decoded, and a host adapter is not a guest GPU",
         };
     }

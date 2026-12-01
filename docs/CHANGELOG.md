@@ -1165,6 +1165,48 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A build record that was read last-wins, in the one place that must not be** (§118).
+  `iso_manifest.buildinfo_fields` folded a `BUILD.INFO` file into a dict with `fields[key] = value`, so a
+  repeated key silently overwrote the previous one and two images whose only difference was a shadowed line
+  compared equal under `differences()`. `buildinfo_parse` now keeps the events instead of choosing: an
+  identical repetition is kept and listed in `duplicate_keys`, a conflicting one drops the field and lists every
+  value in `conflicting_keys` (the public record for this file states no precedence, so picking a winner would
+  be inventing one), and a line with no separator or an empty key goes to `malformed_lines` — which is what
+  keeps "the record is unreadable" distinguishable from "there is no record", the latter still writing no
+  `buildinfo` key at all. `differences()` compares the integrity facts, guarded by both sides having been read
+  with the record in scope, because `manifest(bytes)` and `read(path)` are not the same function and an
+  unguarded clause reports a difference between an image and itself. Five cases in `tests/test_iso_manifest.py`
+  carry hand-typed expectations against images laid out by `tools/mkiso.py`; mutations M21 and M23 turned the
+  last-wins fold and the disabled clause into four red cases and one red case, and both files restored
+  byte-identically.
+- **A Git LFS pointer can no longer name two objects** (§118). `LfsPointer.TryParse` is order-tolerant on
+  purpose — `PupContainer.IsExactPointerText` is the strict reading a verdict needs — but its loop *assigned*,
+  so a pointer with two `oid sha256:` lines parsed as whichever was written last while Python's anchored
+  `parse_pointer` refused the same bytes outright. A repeated field that disagrees is now refused with both
+  values in the message, and an identical repetition parses and reports itself through
+  `LfsPointer.RepeatedFields`, so a hand-edited pointer is a fact a report can state. The C# half runs on the
+  hosted runner (`APointerThatContradictsItselfIsRefusedRatherThanReadLast`,
+  `AnExactRepetitionParsesAndReportsItself`); the gate that does not need a compiler is
+  `PupContainerGateTests.test_a_pointer_that_disagrees_with_itself_is_refused_in_both_readers`, and its
+  index-based assertion ordering is why M22 failed cleanly rather than erroring. `83e1180d6` and `52cfd605f`
+  both concluded `windows app` **`success` on five of five jobs**, which is the digest-label fix from `§116`
+  verified; no green `Passed: 212, Failed: 0` line is claimed, because a green run's per-case summary lives only
+  in a job log this sandbox cannot fetch.
+- **A generated dashboard row that counted every tag as a release, and a test file invisible to the walk**
+  (§118). `tools/completion.py::tag_facts` listed whatever `git tag --list` returned on the
+  `Release readiness` line, so the `recovery-*` tags Campaign 31 pushed to replace CI-triggering recovery
+  *branches* appeared as release candidates — and the head went red on `test_presentation` and `test_completion`
+  for it, twice, because `make presentation` was not re-run after the tags existed. The row now classifies tags
+  by `on.push.tags` in `.github/workflows/build.yml`, parsed from the file rather than copied, and says plainly
+  when the file cannot be read; the release-shaped ones are listed, the rest are counted and named as not
+  release evidence, and nothing is dropped. Separately, `tests/test_tools.py` inserted `ROOT/tools` on
+  `sys.path` but not `ROOT/tests`, so `import mbr_fixture` worked under `unittest discover -s tests` and raised
+  `ModuleNotFoundError` under the dotted-name form `tools/ci_triage.py` uses — which is why the hosted walk
+  printed `Ran 1 test … errors=1` at every head while the aggregate said nothing was wrong. Both numbers now
+  reconcile exactly: per-file sum plus `test_tools`' 30 cases equals the discovery total, and the residual
+  22-case difference between the runner's `Ran 1773` and a clean worktree's `Ran 1751` at `6bfbcb218` is left
+  measured-and-unattributed, with the AST evidence that rules out conditional class definitions and the
+  one command that would settle it.
 - **A settings rule that stripped the label it promised to read** (§116). `Pc5Settings.IsExpectedDigestShape`
   found the first colon, threw away everything before it and then tested for sixty-four hex digits — so
   `sha1:42ea0e5aad…` was accepted as the value of `firmwareExpectedSha256`, while that method's own doc comment

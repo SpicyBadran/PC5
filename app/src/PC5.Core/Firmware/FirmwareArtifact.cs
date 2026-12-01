@@ -32,7 +32,7 @@ public enum FirmwareArtifactStatus
 }
 
 /// <summary>A parsed Git LFS pointer (the text a pointer file contains).</summary>
-public sealed record LfsPointer(string Sha256Oid, long Size)
+public sealed record LfsPointer(string Sha256Oid, long Size, string? RepeatedFields = null)
 {
     public const string VersionLine = "version https://git-lfs.github.com/spec/v1";
 
@@ -40,6 +40,13 @@ public sealed record LfsPointer(string Sha256Oid, long Size)
     /// Parse the pointer grammar and nothing else: a version line, an `oid sha256:` of 64
     /// hex digits, and a decimal `size`. A file that merely mentions those words is not a
     /// pointer, so both the leading marker and the exact field shapes are required.
+    ///
+    /// Field *order* is tolerated — see <c>PupContainer.IsExactPointerText</c>, which is the strict
+    /// reading a verdict needs — but a self-contradicting pointer is not tolerated at all: two
+    /// `oid sha256:` lines naming different objects, or two `size` lines disagreeing, is a refusal with a
+    /// reason, never a last-line-wins reading. Python's `pup_format.parse_pointer` refuses the same file
+    /// because its anchored pattern cannot match it, and a reader that disagreed about what a pointer *is*
+    /// is the drift this pair of readers keeps being audited for.
     /// </summary>
     public static bool TryParse(string text, out LfsPointer? pointer, out string? error)
     {
@@ -53,22 +60,56 @@ public sealed record LfsPointer(string Sha256Oid, long Size)
             return false;
         }
 
+        // The loop is deliberately order-tolerant, but tolerant is not the same as silent. A pointer that
+        // declares two different objects — or two different sizes — is not a pointer with a preferred
+        // reading, it is a contradiction, and taking the last line because that is what an accumulator does
+        // would let the same bytes be `not-a-pup` to one reader and a verified-looking declaration to this
+        // one. So a repeated field is kept: identical repetitions parse, and are reported in
+        // <see cref="LfsPointer.RepeatedFields"/>, because a file that repeats a line is a file somebody
+        // wrote by hand.
         string? oid = null;
         long size = -1;
+        var repeated = new List<string>();
         foreach (var raw in lines.Skip(1))
         {
             var line = raw.Trim();
             if (line.StartsWith("oid sha256:", StringComparison.Ordinal))
             {
-                oid = line["oid sha256:".Length..].Trim();
+                var declared = line["oid sha256:".Length..].Trim();
+                if (oid is not null && !oid.Equals(declared, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = $"the pointer declares two different objects: `{oid}` and `{declared}`";
+                    return false;
+                }
+
+                if (oid is not null && !repeated.Contains("oid", StringComparer.Ordinal))
+                {
+                    repeated.Add("oid");
+                }
+
+                oid = declared;
             }
             else if (line.StartsWith("size ", StringComparison.Ordinal))
             {
-                if (!long.TryParse(line["size ".Length..].Trim(), out size))
+                var digits = line["size ".Length..].Trim();
+                if (!long.TryParse(digits, out var declaredSize))
                 {
                     error = $"size is not a decimal integer: {line}";
                     return false;
                 }
+
+                if (size >= 0 && declaredSize != size)
+                {
+                    error = $"the pointer declares two sizes: {size} and {declaredSize}";
+                    return false;
+                }
+
+                if (size >= 0 && !repeated.Contains("size", StringComparer.Ordinal))
+                {
+                    repeated.Add("size");
+                }
+
+                size = declaredSize;
             }
         }
 
@@ -90,7 +131,8 @@ public sealed record LfsPointer(string Sha256Oid, long Size)
             return false;
         }
 
-        pointer = new LfsPointer(oid.ToLowerInvariant(), size);
+        pointer = new LfsPointer(oid.ToLowerInvariant(), size,
+            repeated.Count > 0 ? string.Join(",", repeated) : null);
         return true;
     }
 

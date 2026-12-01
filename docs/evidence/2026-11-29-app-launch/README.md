@@ -4237,7 +4237,44 @@ rejections recorded at `docs/TEST_RESULTS.md:1862` and `:3492`.
 hosted runner, and nothing else had concluded. A pending run is filed by the head after it, with its conclusion.
 
 
-122 PR runs, 77 push twins and 2 dispatched runs, 201 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 96 — the app workflow went green, and the build workflow reddened on a figure this campaign moved
+
+**Filed at `83e1180d6`, `52cfd605f` and the bot's `4e150d96f`, on 2026-12-01.** Ten runs, read job-by-job. The
+one that matters first: **`windows app` concluded `success` on both triggers at `83e1180d6` and on the PR at
+`52cfd605f`, five jobs green each time** — `PC5.Core builds and tests cross-platform`, `PC5.exe builds and
+packages on Windows`, `Application structure gates`, `which app milestones this touches`, and `PC5.exe starts,
+holds and stops a real guest`. That is the digest-label fix verified by the only runner that can verify C#:
+the same `PC5.Core` job at the previous head was `Failed: 1, Passed: 211, Skipped: 0, Total: 212`, and the case
+was the settings boundary refusing `sha1:<64 hex>`. No per-case count is quoted for a green run, because the
+`Passed: N, Failed: 0` line lives in the job log and the log lives on `productionresultssa*.blob.core.windows.net`
+— outside this sandbox's egress allow-list — so the honest sentence is "the job concluded `success`", and the
+number stays where a run printed it.
+
+**The `build` workflow went the other way, and for reasons this record should own.** At `52cfd605f`,
+`build and verify` failed on both triggers while the guest and UEFI legs passed and the push leg filed the 50th
+bundle (`docs/evidence/real-guest/52cfd605f/bundle.json`). The walk's summary was `ran 57 of 57 files in 739s;
+3 did not return 0`: two files lost the generated README row — `Release readiness` lists the repository's
+tags, and pushing the campaign's two `recovery-*` tags changed that line without anyone re-running
+`make presentation` — and one file, `tests/test_tools.py`, could not be imported by the dotted name the walk
+uses, so ~30 of its cases ran in the aggregate and none in the attribution pass. Both are fixed in the head
+after this one, and one of them is not a process slip but a defect: `tools/completion.py` was counting any tag
+as release evidence, which is what a recovery tag must never be.
+
+**A recovery ref failed, and stayed.** `46737456103` ran the `build` workflow on
+`recovery/campaign31-83e1180` — `head_branch` says so, `head_sha` is `83e1180d6` — went red on the same three
+files, and its filing job succeeded, moving the ref to `13ddd5121` with a bundle that cites run
+`46719638286` for a head whose branch bundle cites `46719619304`. Two runs, one head, two `run_id`s; the
+branch's is the one filed here, and §117 records why the ref was left exactly where the bot put it. The two
+`action_required` runs at `4e150d96f` have zero jobs and are filed as nothing, as are the two `cancelled`
+`build` twins at `83e1180d6`.
+
+**Ceiling.** `application-builds (E1)`, with 50 earned bundles on disk (recounted from
+`docs/evidence/real-guest/`, not from this sentence): every one of them is QEMU booting a generic kernel under
+a shipped C# backend, and the file PC5.exe would have to read is 135 bytes naming 1,423,697,408 bytes.
+
+
+128 PR runs, 81 push twins and 2 dispatched runs, 211 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+
 
 
 
