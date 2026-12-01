@@ -4025,6 +4025,15 @@ pipeline, and a generic Linux guest. None of them measures the objective — the
 operating system running inside `PC5.exe` on Windows 11 — which remains unmeasured, and the two files that
 classify why (`docs/architecture/PS5_BOOT_DEPENDENCIES.{json,md}`) still carry rows whose honest answer is
 that the input is not public, not lawfully obtainable, or both.
+**Addendum, ten minutes later, because the count moved under the entry that quoted it.** The filing bot's
+`9f29bd9ad` landed while this entry was being written, carrying the bundle for `3983a5b40`: that head's
+`build` push run `46686031071` is `in_progress` with `Real emulator guest integration` **success**,
+`File the guest evidence bundle in the repository` **success**, and `build and verify` and
+`UEFI boot under genuine OVMF` still without a conclusion, while `windows app` is `completed success` on the
+pull request. So `docs/evidence/real-guest/` is 47 bundles, 45 with `e2_earned: true`, and the two unearned
+records are still only `cfd229f67` and `ddfb01efd`. Two things follow, and neither is a promotion: the
+eleven-criterion pipeline is green at the head Campaign 30 leaves this record at, and the two legs still
+running are named as running rather than counted as passed.
 
 
 102 PR runs, 65 push twins and 2 dispatched runs, 169 entries in `record.json`, 15 of them quoting `pc5.selfcheck.result ok` (13 distinct heads) and 27 recording `process created=True` (25 distinct heads)

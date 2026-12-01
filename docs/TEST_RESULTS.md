@@ -9058,10 +9058,11 @@ ten boot-map cases landed); `test_pc5_app_structure.py` alone 135,
 `test_pup_format.py` 50 (38 → 50), `PupContainerGateTests` 11 (was 9), `BootDependencyMapTests` 10,
 `IntegrityTests` 7, `CoverageTests` 2, `CeilingTests` 6, `CrossLanguageAgreement` 6; the fixture went 21
 cases to 22. `DOCS OK: 108 Markdown files, 50 make targets`, `CITATIONS OK` green, PRESENTATION and BRAND
-green. `docs/evidence/real-guest/` is **46** bundles, **44** with `e2_earned: true`, and the pair is stated
+green. `docs/evidence/real-guest/` is **47** bundles, **45** with `e2_earned: true`, and the pair is stated
 because a count of green bundles reads as a count of boots. The forty-sixth arrived at `f10231783`, a head whose
-`windows app` workflow was red; the paragraph below explains how both can be true, and it was written after
-the bundle existed rather than in the same breath as the push, which is the discipline §112 is about. The launch record is **159** runs (96 PR, 61
+`windows app` workflow was red; the paragraph below explains how both can be true. The forty-seventh arrived at
+`3983a5b40`, whose `build` push run was still `in_progress` in two of its four legs when this was written, so
+that bundle is counted as filed and its run is not counted as concluded. The launch record is **159** runs (96 PR, 61
 push, 2 dispatched), and its closing line was recomputed rather than edited — which caught two things: a
 `gates_added` count frozen at 9 while the file held 11, and a `case_names` list stale for three classes, both
 of which are the record lying by being merely out of date.
