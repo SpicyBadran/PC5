@@ -832,6 +832,19 @@ class LaunchRecordTests(unittest.TestCase):
         for gate in data["gates_added"]:
             self.assertIn(gate["gate"].split("::")[-1], readme,
                           f"{gate['gate']} is in the JSON and not in the prose")
+        # ... and a *number* in the prose is held to the same standard as the JSON it describes. The table of
+        # gates in this record carried its own case counts, and nothing compared them to `gates_added`, so
+        # three rows went stale the way only a checked figure can: silently, and while every gate was green.
+        # A regex over the row rather than a parser of the table, because the row shape is the contract here.
+        rows = dict(re.findall(r"^\| `(tests/[^`]+)`[^|]*\| (\d+) \|", readme, re.M))
+        for gate in data["gates_added"]:
+            self.assertIn(gate["gate"], rows,
+                          f"the gate table has no row for `{gate['gate']}`; a gate in the JSON with no row in "
+                          "the prose is a gate no reader of this record will find")
+            self.assertEqual(str(gate["cases"]), rows[gate["gate"]],
+                             f"{gate['gate']} is recorded as {gate['cases']} cases in the JSON and "
+                             f"{rows[gate['gate']]} in the prose table — bump the table when the cases move, "
+                             "which is the step that produced the drift this check now refuses")
         for line in data["not_proven"]:
             subject = line.split(":")[0].replace("that ", "").split(" ")[0]
             if len(subject) > 5:

@@ -657,20 +657,48 @@ def physical_records() -> list:
     return records
 
 
-def pup_facts() -> dict:
-    """What the tracked package actually is, read from the pointer, not remembered."""
+def pup_facts(path: Path | None = None) -> dict:
+    """What the tracked package actually is, read through the one grammar that defines a pointer.
+
+    This function used to re-read the pointer's lines itself, with `startswith` and `split`, which looks
+    equivalent to `tools/pup_format.parse_pointer` and is not: it took everything after the first `:` as the
+    object id without checking that it was 64 hex digits, took everything after `size ` without checking that
+    it was a number, and let a repeated line overwrite the one before it. So a `size` line with any trailing
+    text made the renderer raise `int()`, a pointer with two declarations printed the last one, and a pointer
+    missing its `size` line printed *nothing at all* — the `declared object` row was inside an `if`, so an
+    absent row and an unparseable row were the same event, and this is the tool whose output the README and the
+    staleness gates are built from. Four readers of this grammar already existed (`pup_format`'s anchored
+    pattern, `FirmwareArtifact.LfsPointer.TryParse`, `PupContainer.IsExactPointerText`, and the app's digest
+    shape rule); the generator was not allowed to be a fifth that disagrees with them.
+
+    `path` exists so the failure modes can be tested without touching the tracked file: the default is the
+    file, and a caller that hands in other bytes gets the same verdict `pup_format` would give them.
+    """
     import hashlib
 
-    path = ROOT / "PS5UPDATE.PUP"
-    raw = path.read_bytes()
+    import pup_format
+
+    pointer_path = path if path is not None else ROOT / "PS5UPDATE.PUP"
+    raw = pointer_path.read_bytes() if pointer_path.is_file() else b""
+    declared = pup_format.parse_pointer(raw)
     facts = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
-             "pointer": raw.startswith(b"version https://git-lfs"), "oid": "", "size": ""}
-    if facts["pointer"]:
-        for line in raw.decode("ascii", "replace").splitlines():
-            if line.startswith("oid sha256:"):
-                facts["oid"] = line.split(":", 1)[1].strip()
-            elif line.startswith("size "):
-                facts["size"] = line.split(None, 1)[1].strip()
+             "pointer": raw.startswith(b"version https://git-lfs"),
+             "oid": "", "size": None, "refusal": None}
+    if not pointer_path.is_file():
+        facts["refusal"] = f"the tracked path `{pointer_path.relative_to(ROOT) if ROOT in pointer_path.parents else pointer_path}` " \
+                           "is not present in this checkout, so the package is neither a pointer nor a payload here"
+    elif declared is not None:
+        facts["oid"] = declared["oid_sha256"]
+        facts["size"] = declared["declared_size_bytes"]
+    elif facts["pointer"]:
+        # Claims the marker, fails the grammar. Naming the half that is wrong is the point: the old reader
+        # said nothing, which a reader of the README could only mistake for a file with nothing to say.
+        facts["refusal"] = ("the file opens with the Git LFS marker but does not parse as a pointer: "
+                            f"`tools/pup_format.parse_pointer` refused {len(raw)} bytes, so no object is "
+                            "declared that this table could print")
+    else:
+        facts["refusal"] = (f"not a Git LFS pointer: {len(raw)} bytes that do not open with "
+                            "`version https://git-lfs.github.com/spec/v1`")
     return facts
 
 
@@ -782,21 +810,28 @@ def blockers_markdown(data) -> str:
     return "\n".join(lines)
 
 
-def pup_markdown() -> str:
-    facts = pup_facts()
+def pup_markdown(path: Path | None = None) -> str:
+    """The package table. `path` exists for the same reason `pup_facts`' does: the refusal rows are the part
+    that cannot be produced by handing the reader the tracked file."""
+    facts = pup_facts(path)
     lines = ["<!-- pc5:pup:begin -->",
              "| Property | Value |",
              "|---|---|",
              f"| working-tree content | {'a Git LFS pointer' if facts['pointer'] else 'unknown'} "
              f"({facts['bytes']} bytes, `sha256 {facts['sha256'][:12]}…`) |"]
-    if facts["size"]:
+    # Always exactly one `declared object` row. The choice it prints is the finding: a table that quietly
+    # omitted the row would let "this file declares nothing readable" look like "there was nothing to read".
+    if facts["oid"]:
         lines.append(f"| declared object | `oid {facts['oid'][:12]}…`, size "
-                     f"{int(facts['size']):,} B |")
+                     f"{facts['size']:,} B |")
+    else:
+        lines.append(f"| declared object | **none** — {facts['refusal']} |")
     lines.append("| payload in this checkout | **no** — only the pointer is tracked |")
     lines.append("| analysed, decrypted or executed | **no**, in any sense |")
     lines.append("")
-    lines.append("Read from the tracked file on every generation, so the sizes cannot drift. "
-                 "Package type and version remain **UNVERIFIED**: a pointer is not an analysis.")
+    lines.append("Read from the tracked file on every generation through `tools/pup_format.py`'s pointer "
+                 "grammar, so a size that drifts, duplicates or stops being a number is refused here rather "
+                 "than printed. Package type and version remain **UNVERIFIED**: a pointer is not an analysis.")
     lines.append("<!-- pc5:pup:end -->")
     return "\n".join(lines)
 

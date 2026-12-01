@@ -1165,6 +1165,20 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The README's package table re-implemented the pointer grammar, loosely** (§119).
+  `presentation.pup_facts` read `PS5UPDATE.PUP` line by line with `startswith`/`split`, so it accepted a
+  `size` that was not a number and handed it to `int()` in the renderer — a crash inside `make presentation`,
+  from the one generator whose job is to keep the page honest; it printed whichever of two `oid sha256:` lines
+  came last; and when the `size` line was missing it printed **no `declared object` row at all**, because the
+  row sat inside an `if`, so an unreadable declaration and an empty file looked identical. It now calls
+  `tools/pup_format.parse_pointer` — the anchored grammar the container readers already share, so the
+  generator is no longer a fifth reader with its own rules — and `pup_markdown` emits exactly one
+  `declared object` row every time: a declaration, a refusal naming what failed, or a stated absence. The
+  rows for the tracked pointer are byte-identical and only the footer sentence changed, which is the proof
+  that the fix alters failure modes rather than facts. `tests/test_presentation.py::PupPointerReadingTest`
+  writes pointer bytes to scratch paths (a duplicated `oid`, a `size` with trailing text, a marker-only file,
+  a missing file), and the tautological case it replaces asserted the generator's own output against itself;
+  the constants in it are typed from `stat` and `sha256sum` now.
 - **A build record that was read last-wins, in the one place that must not be** (§118).
   `iso_manifest.buildinfo_fields` folded a `BUILD.INFO` file into a dict with `fields[key] = value`, so a
   repeated key silently overwrote the previous one and two images whose only difference was a shadowed line

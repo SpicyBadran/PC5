@@ -465,7 +465,7 @@ paging, NVMe, USB/HID, audio and the graphics stack are **not started**
 | payload in this checkout | **no** — only the pointer is tracked |
 | analysed, decrypted or executed | **no**, in any sense |
 
-Read from the tracked file on every generation, so the sizes cannot drift. Package type and version remain **UNVERIFIED**: a pointer is not an analysis.
+Read from the tracked file on every generation through `tools/pup_format.py`'s pointer grammar, so a size that drifts, duplicates or stops being a number is refused here rather than printed. Package type and version remain **UNVERIFIED**: a pointer is not an analysis.
 <!-- pc5:pup:end -->
 
 The package is a protected input (ADR-022): PC5 records hashes and structure, never

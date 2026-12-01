@@ -2834,6 +2834,42 @@
       "outcome": "**`action_required`** \u2014 `completed action_required`, zero jobs, the pair of the row above.",
       "what_it_established": "nothing about the code",
       "what_it_does_not_prove": "that the app workflow was ever asked to run for that commit"
+    },
+    {
+      "id": 46767590169,
+      "kind": "push",
+      "job": "windows app",
+      "at": "1faa85421",
+      "outcome": "**success** \u2014 `completed success`, every job green: `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`, `Application structure gates (no .NET required)` and `which app milestones this touches`. This is the first hosted compile of Campaign 32's C#: the `LfsPointer` contradiction refusal and `LfsPointer.RepeatedFields` are new code that only a runner can judge, and the two cases that exercise them (`APointerThatContradictsItselfIsRefusedRatherThanReadLast`, `AnExactRepetitionParsesAndReportsItself`) are inside the assembly that went green; `Application structure gates` is the Python half, which covers the new `PupContainerGateTests` case and the display-adapter gate. `PC5.exe starts, holds and stops a real guest` was still running when this row was written and is not claimed either way.",
+      "what_it_established": "anything about the payload: `PS5UPDATE.PUP` still answers `pointer-only` on this runner",
+      "what_it_does_not_prove": "that a green application workflow is a green host suite: `build and verify` is a different job, in the row below"
+    },
+    {
+      "id": 46767600874,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "1faa85421",
+      "outcome": "**success** \u2014 the same four jobs green on the PR trigger, so the C# verdict does not depend on which event started the run. No per-case count is quoted: a green run's `Passed: N, Failed: 0` summary lives in a job log this sandbox cannot fetch, and only failing runs copy it into annotations.",
+      "what_it_established": "that two triggers are two measurements of anything",
+      "what_it_does_not_prove": "that the app workflow's green covers the guest ladder: the legs that boot something are in the `build` workflow's rows"
+    },
+    {
+      "id": 46767590330,
+      "kind": "push",
+      "job": "build",
+      "at": "1faa85421",
+      "outcome": "**partial at filing time** \u2014 `Real emulator guest integration` **success** and `File the guest evidence bundle in the repository` **success**, which is how `docs/evidence/real-guest/1faa85421/bundle.json` exists as the 51st directory under `docs/evidence/real-guest/`. `build and verify` and `UEFI boot under genuine OVMF` were still `in_progress` when this was read \u2014 an **unfinished** row, filed for its run id and its two concluded jobs, and not a conclusion about the host suite. Filed as partial rather than held back: the alternative is a head with no record, and the run id is the part a reader needs in order to check.",
+      "what_it_established": "that this head earned a guest-verified bundle, with the QEMU leg green and the filing job green on the same run",
+      "what_it_does_not_prove": "that the host suite passed here \u2014 that is `build and verify`'s sentence, and it had not concluded"
+    },
+    {
+      "id": 46767601144,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "1faa85421",
+      "outcome": "**partial at filing time** \u2014 `Real emulator guest integration` **success**, `File the guest evidence bundle in the repository` **skipped** because the push leg had filed it first, `build and verify` and `UEFI boot under genuine OVMF` still running when this was read \u2014 **unfinished**, filed so the head has a row, not as a verdict.",
+      "what_it_established": "that the guest leg is reproducible across triggers at this head",
+      "what_it_does_not_prove": "that a skipped filing job is a suppressed result: the head's bundle exists and is named above"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -3734,7 +3770,20 @@
         "test_the_surface_tests_pin_shape_rather_than_a_host"
       ],
       "host": "python3, no .NET",
-      "verdict": "passed locally and on the runner's structure leg at the head that shipped the CPU surface. Four cases over the seam between a measurement and the prose allowed to describe it: the surface declares its ceiling exactly once and the probe quotes that constant rather than paraphrasing it; `cpu-features` keeps `Supported = null` and its `not queried` sentence while the new `host-instruction-sets` row is `false` because the runtime was actually asked; the boot map's `cpu` row may not claim a guest-facing flag check and must cite `HostInstructionSetSurface.cs` rather than the ceiling writer it used to point at; and the xUnit cases may assert shape but never a host's feature set. All four mutation-proved with `python3 -B`, and the map mutation turned a second case red through the generator's currency check. A fifth case arrived with the `CS0117` head: `test_the_surface_asks_the_runtime_and_not_the_vector_types` scans every `app/src` file for `Vector(128|256|512).IsSupported` and refuses it, naming the run that found it, because a sandbox that cannot compile can still refuse the exact mistake it just made."
+      "verdict": "passed locally and on the runner's structure leg at the head that shipped the CPU surface. Six cases over the seam between a measurement and the prose allowed to describe it, two of them added when the graphics row beside the CPU row was audited the same way: the surface declares its ceiling exactly once and the probe quotes that constant rather than paraphrasing it; `cpu-features` keeps `Supported = null` and its `not queried` sentence while the new `host-instruction-sets` row is `false` because the runtime was actually asked; the boot map's `cpu` row may not claim a guest-facing flag check and must cite `HostInstructionSetSurface.cs` rather than the ceiling writer it used to point at; and the xUnit cases may assert shape but never a host's feature set. All four mutation-proved with `python3 -B`, and the map mutation turned a second case red through the generator's currency check. A fifth case arrived with the `CS0117` head: `test_the_surface_asks_the_runtime_and_not_the_vector_types` scans every `app/src` file for `Vector(128|256|512).IsSupported` and refuses it, naming the run that found it, because a sandbox that cannot compile can still refuse the exact mistake it just made."
+    },
+    {
+      "gate": "tests/test_presentation.py::PupPointerReadingTest",
+      "cases": 5,
+      "case_names": [
+        "test_a_pointer_without_a_size_line_still_occupies_its_row",
+        "test_a_repeated_declaration_is_refused_rather_than_printed_last",
+        "test_a_size_that_is_not_a_number_never_reaches_the_renderer",
+        "test_absence_is_said_as_absence",
+        "test_the_generator_delegates_the_grammar_instead_of_reimplementing_it"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "Five cases on the generator that builds the README's package table, filed with the pointer-grammar audit that follows \u00a7118: `pup_facts` re-read the tracked file's lines with `startswith` and `split` instead of calling `tools/pup_format.parse_pointer`, which made it a fifth reader of one grammar and the laxest of them \u2014 an unvalidated `size` reached `int()` inside `make presentation` (so the gate that exists to keep the page honest could crash on a file the app merely refuses), a repeated declaration printed the last one, and a pointer missing its `size` line printed no `declared object` row at all, which is a fact vanishing into an absence. `pup_markdown` now always emits exactly one such row \u2014 declaration, refusal with a reason, or stated absence \u2014 and the tracked file's rows are byte-identical, so the regenerated README differs by one sentence: the footer no longer claims the sizes cannot drift without naming the grammar that makes that true. Mutations M27 (the lax local parse restored) and M28 (the row dropped again) reddened the case each was built for, and `test_the_generator_delegates_the_grammar_instead_of_reimplementing_it` fails on the shape of `pup_facts` itself, so the delegation survives a rewrite that reads correctly today."
     }
   ],
   "not_proven": [

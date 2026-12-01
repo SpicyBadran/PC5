@@ -89,9 +89,9 @@ Two rules were added with it, both enforced by `tests/test_app_evidence.py::Buil
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 10 | `python3`, no .NET | passed; held against 36 mutations of the step, `App.xaml.cs` and the workflow — 33 caught, and the 3 that were missed reword a `-Bad` annotation while keeping the refusal and `exit 1` |
-| `tests/test_pc5_app_structure.py::LaunchRecordTests` (this file's twin) | 3 | `python3`, no .NET | passed; holds this record to its own bans, and its attribution rule was probed with three mutations, all caught |
-| `tests/test_app_evidence.py::LaunchRecordTests` | 8 | `python3`, no .NET | passed, including the refusal of a window claim at the tool boundary |
+| `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 42 | `python3`, no .NET | passed; held against 36 mutations of the step, `App.xaml.cs` and the workflow — 33 caught, and the 3 that were missed reword a `-Bad` annotation while keeping the refusal and `exit 1` |
+| `tests/test_pc5_app_structure.py::LaunchRecordTests` (this file's twin) | 4 | `python3`, no .NET | passed; holds this record to its own bans, and its attribution rule was probed with three mutations, all caught |
+| `tests/test_app_evidence.py::LaunchRecordTests` | 32 | `python3`, no .NET | passed, including the refusal of a window claim at the tool boundary |
 | `tests/test_app_evidence.py::BuildLogTests` | 6 | `python3`, no .NET | passed; both wrap directions, mark hygiene, and the two demotion rules |
 
 The harness and its residue are described in the section at the end of this file, with the three mutations it
@@ -3772,10 +3772,10 @@ the file does not hold is a number from memory.
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 9 | `python3`, no .NET | passed; proved by mutation — two cases went red when the app probe was reverted to `Describe(null)` and when the container finding was deleted, both returned on restore |
+| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 16 | `python3`, no .NET | passed; proved by mutation — two cases went red when the app probe was reverted to `Describe(null)` and when the container finding was deleted, both returned on restore |
 | `tests/test_pc5_app_structure.py::CompatibilityReadinessGateTests` | 7 | `python3`, no .NET | passed; four went red against a doctored matrix (a raised ceiling, an invented evidence path, a `derived` boot flag, a dropped next-dependency) and all seven returned from the pre-mutation copy |
-| `tests/test_pup_format.py::CrossLanguageAgreement` | 4 | `python3`, no .NET |
-| `tests/test_pup_format.py::CeilingTests` | 5 | `python3`, no .NET | passed; four mutations (the wrapper, a map row, the `try`, the C# branch) each turned at least one of the five red, against a control leg that mutated nothing and stayed green passed; re-renders both committed fixtures and byte-compares them, and it is the gate that failed for real at 136 KiB against the app tree's per-file size limit |
+| `tests/test_pup_format.py::CrossLanguageAgreement` | 6 | `python3`, no .NET |
+| `tests/test_pup_format.py::CeilingTests` | 6 | `python3`, no .NET | passed; four mutations (the wrapper, a map row, the `try`, the C# branch) each turned at least one of the five red, against a control leg that mutated nothing and stayed green passed; re-renders both committed fixtures and byte-compares them, and it is the gate that failed for real at 136 KiB against the app tree's per-file size limit |
 
 **What this cycle refuses to state.** `tests/fixtures/` and the generated C# fixture record no version and no size for
 any retail package — the 1,423,697,408 figure lives in `docs/evidence/2026-12-01-pup-identity/record.json` as the
@@ -3925,9 +3925,9 @@ rot quietly.
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 11 | `python3`, no .NET | passed; two new clauses, one for the ceiling pair a filesystem verdict needs and one for the hash bound both readers must share |
+| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 16 | `python3`, no .NET | passed; two new clauses, one for the ceiling pair a filesystem verdict needs and one for the hash bound both readers must share |
 | `tests/test_pc5_app_structure.py::BootDependencyMapTests` | 10 | `python3`, no .NET | passed; eight clauses over the generated map, and `python3 tools/boot_dependencies.py --check` is run inside it |
-| `tests/test_pup_format.py::IntegrityTests` | 7 | `python3`, no .NET | passed; the five integrity states, the pointer that may not borrow a payload's digest, and the refusal that names its own bound |
+| `tests/test_pup_format.py::IntegrityTests` | 9 | `python3`, no .NET | passed; the five integrity states, the pointer that may not borrow a payload's digest, and the refusal that names its own bound |
 | `tests/test_pup_format.py::CoverageTests` | 2 | `python3`, no .NET | passed; what the 64 KiB window reached, as arithmetic rather than as a claim |
 | `tests/test_pup_format.py::CeilingTests` | 6 | `python3`, no .NET | passed; a refused path may report no size and no verdict about bytes, and the two not-read sentences must differ |
 | `tests/test_pup_format.py::CrossLanguageAgreement` | 6 | `python3`, no .NET | passed; `PupIntegrityState` and the Python state set are one-to-one and each name is its own `snake_case` in PascalCase |
@@ -4096,12 +4096,19 @@ now sits in `docs/engineering/PUP_INSPECTION_PIPELINE.md` step 5, beside the res
 
 | gate | cases | what it holds |
 | --- | --- | --- |
-| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 14 | the three-argument call, the ordering that prints structure before integrity, `NotProven = integrity.Ceiling`, and one meaning arm per `PupIntegrityState` parsed from the enum declaration — so a sixth state cannot be printed by accident |
-| `tests/test_pc5_app_structure.py::HostCpuSurfaceGateTests` | 4 | the CPU surface's one ceiling constant, the two rows' opposite `Supported` values and the boot map's prose and citations — the half that keeps a measurement and the sentence describing it from drifting apart |
+| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 16 | the three-argument call, the ordering that prints structure before integrity, `NotProven = integrity.Ceiling`, and one meaning arm per `PupIntegrityState` parsed from the enum declaration — so a sixth state cannot be printed by accident |
+| `tests/test_pc5_app_structure.py::HostCpuSurfaceGateTests` | 6 | the CPU surface's one ceiling constant, the two rows' opposite `Supported` values and the boot map's prose and citations — the half that keeps a measurement and the sentence describing it from drifting apart |
 | `tests/test_pup_format.py::WiringCoverageTests` | 3 | that `expect_oid` is keyword-only with no default, that the app's expectation chain is present as source, and that the repository's own `PS5UPDATE.PUP` inspected against its own declared digest still reports `not_a_payload` with no `computed_sha256` key at all |
 | `app/tests/PC5.Core.Tests/PupContainerTests.cs` | +1 | `TheSequenceTheApplicationRunsKeepsTheFourConfigurationsApart`: four settings configurations, four distinct states, four distinct ceilings, none of them the container caveat |
 | `app/tests/PC5.Core.Tests/SettingsAndLogTests.cs` | +1 | round-trip of `firmwareExpectedSha256`, and seven malformed spellings refused at the boundary without a file being written |
-| `tests/test_iso_manifest.py::ManifestContentTest` | 11 | the three catalog cases above, mutation-proved with `python3 -B`, and the reason a false survivor is cheaper than a false pass: this failure mode cannot make a weak test look strong, only a strong one look weak |
+| `tests/test_iso_manifest.py::ManifestContentTest` | 16 | the three catalog cases above, mutation-proved with `python3 -B`, and the reason a false survivor is cheaper than a false pass: this failure mode cannot make a weak test look strong, only a strong one look weak |
+| `tests/test_pc5_app_structure.py::GuestEvidenceTests` | 15 | 10 gates, counted from the file rather than remembered, and the count is the same invariant that caught this record's own bookkeeping three times before. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
+| `tests/test_real_guest_evidence.py::RealGuestEvidenceTests` | 27 | the gate that makes the CI job's verdict checkable on a host that cannot host the experiment. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
+| `tests/test_guest_image.py::GuestImageTests` | 22 | the builder's refusals, pinned after the first hosted run showed that a refusal and a crash read the same from outside. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
+| `tests/test_ci_annotations.py::WiringTests` | 18 | the job graph and the annotation channels a reviewer can actually read, plus two width/order rules that runs `46416934222` and `46459142100` were the evidence for: a consumer of `app-hashes.txt` may compare no more digits than the producer records and must name `app-windows-evidence.json` as the source of the whole digest; and no step may read a `steps.<id>.` context that no *earlier* step of the same job wrote, because an unresolved expression is not a workflow error -- its text reaches the shell, where it stops the script from parsing. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
+| `tests/test_pc5_app_structure.py::SystemImageIntakeGateTests` | 4 | The four cases hold what the xUnit file cannot hold from the inside: every status the enum can report is reached by a test, the PS5 refusal is decided before the payload is opened (ordering is the guard, and a fixture passes either way), the settings key is validated and named in a problem message rather than declared and ignored the way `guestImageRecord` was for two campaigns, and no verb stronger than measuring - mounting, copying, installing, booting - reaches the intake surface. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
+| `tests/test_pc5_app_structure.py::Iso9660ElToritoGateTests` | 10 | Five cases over the read-only walk: every status the enum can report is named by a fixture; the walk opens its candidate read-only, allocates only fixed sectors, and keeps both its cap on trusted structures and its overflow guard in the offset helper; the intake refusal is ordered before the walk is entered and the before/after digest comparison survives; the report sentence keeps its denials and gains no affirmative verb about bootability, compatibility or installation; and the two arithmetic rules the format states - endianness agreement inside the volume space size, and the primary volume descriptor coming first - are present in the source with a fixture that refuses each. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
+| `tests/test_presentation.py::PupPointerReadingTest` | 5 | Five cases on the generator that builds the README's package table, filed with the pointer-grammar audit that follows §118: `pup_facts` re-read the tracked file's lines with `startswith` and `split` instead of calling `tools/pup_format.parse_pointer`, which made it a fifth reader of one grammar and the laxest of them — an unvalidated `size` reached `int()` inside `make presentation` (so the gate that exists to keep the page honest could crash on a file the app merely refuses), a repeated declaration printed the last one, and a pointer missing its `size` line printed no `declared object` row at all, which is a fact vanishing into an absence. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
 
 **Ceiling, in the same sentence as the wiring.** `application-builds (E1)`. A finding that reaches a user is
 worth more than an API that does not, and that is the whole claim: the shipped binary will now say, truthfully
@@ -4273,7 +4280,40 @@ branch's is the one filed here, and §117 records why the ref was left exactly w
 a shipped C# backend, and the file PC5.exe would have to read is 135 bytes naming 1,423,697,408 bytes.
 
 
-128 PR runs, 81 push twins and 2 dispatched runs, 211 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 97 — the first hosted compile of Campaign 32's C#, and a bundle filed before the host suite finished
+
+**Filed at `1faa85421` (with the bot's `8117c7c` on top of it), on 2026-12-02.** Four runs. Both `windows app`
+triggers concluded **`success`** — `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on
+Windows`, `Application structure gates (no .NET required)`, `which app milestones this touches` — which is the
+verdict that mattered: the pointer-contradiction refusal in `LfsPointer.TryParse`, the
+`RepeatedFields` member, and their two xUnit cases had never been compiled by anything until this run, and the
+runner says they compile and pass. The guest legs went green on both triggers too, and the push leg's filing job
+filed `docs/evidence/real-guest/1faa85421/bundle.json` — **the 51st directory** under
+`docs/evidence/real-guest/`, which is also why §118's "50 bundles" is left exactly as it was written: it was
+the count at the head it was filed at, and a log that quietly updates its own measurements is a log you cannot
+date.
+
+**`build and verify` had not concluded when this was filed**, and both `build` rows say so rather than waiting
+for a number that a push would cancel. That is the shape this record keeps choosing: a partial row naming the
+unfinished job, instead of either a held-back head or an inferred tick.
+
+**What this cycle changed, in one line each.** `presentation.pup_facts` re-read the tracked pointer with
+`startswith`/`split` instead of calling `tools/pup_format.parse_pointer`, so a non-numeric `size` reached
+`int()` and crashed `make presentation`, a duplicated `oid` printed the last one, and a pointer without a
+readable `size` printed no `declared object` row at all — the row now exists on every path and says either the
+declaration or the refusal (§119, `PupPointerReadingTest`, five cases, mutations M27-M29 at 5/3/1). And the
+record's own gate tables were reconciled to `gates_added` for the first time: **11 stale case counts** (one row
+still read `LaunchEvidenceTests | 10` next to a JSON entry of 42) and **7 gates with no row at all**, now
+checked by regex so a future bump has to say so in both halves.
+
+**Ceiling.** `application-builds (E1)`. 51 bundles, four green application legs and a generator that refuses
+better: QEMU booting a generic kernel under the shipped C# backend, with the file PC5.exe would need still 135
+bytes naming 1,423,697,408 of them. No PlayStation 5 firmware ran, nothing was retrieved or decrypted, and no
+CPUID value has been read.
+
+
+130 PR runs, 83 push twins and 2 dispatched runs, 215 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+
 
 
 

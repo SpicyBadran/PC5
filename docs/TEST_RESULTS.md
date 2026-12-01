@@ -9529,3 +9529,92 @@ them is a decision about what the dashboard is for, not a bug fix.
 and a pointer that cannot name two things at once: all of it is PC5 being straighter about bytes it does not
 have. The genuine, original PlayStation 5 operating system has not executed; no firmware was retrieved or
 decrypted; no CPUID value has been read; and 50 bundles of generic-guest evidence change none of that.
+
+## 119. The dashboard generator was a fifth reader of the pointer grammar, and the loosest of the five
+
+**Measured at `1faa854`, on 2026-12-02, alongside the runs that head started.**
+
+**How this one was found.** After §118, the same shape — several readers of one small declaration, each with
+its own idea of what it means — had been fixed in `pup_format`, `FirmwareArtifact.LfsPointer.TryParse`,
+`PupContainer.IsExactPointerText` and the settings' digest rule. The search for the next instance was a syntax
+sweep of `tools/*.py` for a `for` loop over `splitlines()`/`iterdir()`/`enumerate` that assigns into a dict
+key: three hits, `kimage64._symbols` (symbol table; a duplicate name *should* take the last address, and no
+claim depends on it), `pup_identity` (keyed by blob id; duplicates are the same id), and
+`presentation.pup_facts`, which builds the README's package table. The first two are correct by accident and
+leave no finding. The third was not.
+
+**What `pup_facts` was doing**, verbatim:
+
+```python
+for line in raw.decode("ascii", "replace").splitlines():
+    if line.startswith("oid sha256:"):
+        facts["oid"] = line.split(":", 1)[1].strip()
+    elif line.startswith("size "):
+        facts["size"] = line.split(None, 1)[1].strip()
+```
+
+Three consequences, each verified by writing the bytes and calling it:
+
+- **a crash in the gate itself.** `facts["size"]` was a string, and the renderer called `int()` on it. A
+  pointer whose `size` line reads `size 10 extra` — or two `size` lines, one of which is junk — raises
+  `ValueError` inside `make presentation`. The tool whose entire job is to keep the shipped page honest dies
+  on a file the *application* handles by printing `not-a-pup`. A gate that can be crashed by the input it
+  describes is not a gate; it is an opinion with no error handling.
+- **last-wins on a duplicated declaration**, the exact defect §118 fixed in C#, present here one file away and
+  unrepaired until now: two `oid sha256:` lines printed whichever was written last, and the README table is
+  the artefact a newcomer reads first.
+- **the silence that reads as a fact.** `pup_markdown` emitted the `declared object` row inside
+  `if facts["size"]:`. A pointer with no parseable `size` therefore produced a *shorter table* rather than a
+  row saying it could not be read — the absence of a row and the presence of a statement were indistinguishable,
+  which is the same blind spot §113/§115 recorded for `check_paths()` and the El Torito `final` byte, now
+  sitting in the presentation layer. And the block's own footer asserted: *"Read from the tracked file on every
+  generation, so the sizes cannot drift."* The mechanism it described could drift in exactly the two ways above.
+
+**The fix, and what it deliberately does not change.** `pup_facts(path=None)` now calls
+`pup_format.parse_pointer` — the anchored grammar — and keeps `bytes`/`sha256` computed from the file;
+`pup_markdown(path=None)` emits **exactly one** `declared object` row on every path: a declaration, a refusal
+naming which half failed (`the file opens with the Git LFS marker but does not parse as a pointer: … refused
+203 bytes`), or a stated absence for a file that is not there at all. The tracked pointer's rows come out
+byte-identical, which is the point of doing it this way: `git diff README.md` after the refactor is **one
+line**, the footer sentence, now reading *"Read from the tracked file on every generation through
+`tools/pup_format.py`'s pointer grammar, so a size that drifts, duplicates or stops being a number is refused
+here rather than printed."* No fact about the package moved; only the failure modes did. `presentation.py` had
+to gain the ability to be pointed at other bytes (`path` on both functions) for these cases to exist at all —
+before it, the only input the generator would accept was the tracked file, so the refusal paths were
+unreachable by test, which is how they stayed wrong.
+
+**Tests.** `tests/test_presentation.py::PupPointerReadingTest`, five cases: a repeated declaration (neither
+oid may reach the table), a non-numeric size (no exception, refusal row present), a marker-only file (the row
+exists and says `**none**`, and `block.count("| declared object |") == 1` is asserted *because* row count is
+the thing that used to vary), a missing file (absence spoken as absence), and a structural gate on
+`pup_facts`' own body — it must contain `pup_format.parse_pointer` and must not contain `.split(":", 1)`,
+`startswith("oid sha256:")` or `.split(None, 1)`. That last case is the only one that fails on *shape*: M27,
+which put the line-splitting parse back while leaving the refusal branches intact, reddened five cases (the
+four scratch-bytes cases plus the delegation gate), M28 (row dropped again) reddened three, and M29 (footer
+stops naming the grammar) reddened one. `tests/test_presentation` is 82 cases; the full local suite at this head is `Ran 1783`
+(1778 at the head before it, plus exactly these five — the figure is the measurement, not the sum, and
+the difference between the two is the mistake this record keeps making).
+
+**Also here: the tautological test that hid it.** The one pre-existing case over this block read
+`facts["bytes"]` and `facts["sha256"]` from `pup_facts()` and asserted that `pup_markdown()` *contained them*.
+Any parser, right or wrong, passes that. It now asserts the tracked file's own constants, typed from `stat`
+and `sha256sum` and matching `docs/research/PS5_FIRMWARE_AND_PUP.md`: `135` bytes, `42ea0e5aad13…`,
+`1,423,697,408` — and if the pointer ever changes, this case is one of the places that has to be told.
+
+**The table the same gate revealed.** Strengthening `LaunchRecordTests.test_the_two_halves_agree_about_the_numbers_they_quote`
+from "the class name appears somewhere in the prose" to "the row for this gate states the JSON's number" turned
+up more staleness than the presentation fix itself: this record has *two* prose tables listing gates, they
+carry their own case counts, and no check compared either to `gates_added`. **Eleven numbers were wrong** — including
+`LaunchEvidenceTests | 10` beside a JSON entry of 42, a figure this campaign has bumped four separate times
+without the table moving once — and **seven gates had no row at all**, among them the campaign's newest ones
+(`Iso9660ElToritoGateTests`, `BootDependencyMapTests`' neighbour `SystemImageIntakeGateTests`, and
+`tests/test_presentation.py::PupPointerReadingTest` itself). All twenty-one are reconciled now, and the check
+that does it is regex-over-rows rather than a Markdown parser, because the row shape *is* the contract. The
+point is not that a table was stale: it is that a document which exists to be a record of verification was
+carrying unchecked numbers about its own verification, in the one place a reader looks to decide whether the
+gates are real. A count that nothing compares is a claim, and this one was three campaigns of claims deep.
+
+**Ceiling.** `application-builds (E1)`. Making the dashboard refuse instead of crash, print, or fall silent is
+a change to how PC5 *describes* the package; the payload is still 1,423,697,408 bytes that this checkout holds
+as 135 bytes of pointer text, no firmware was retrieved or decrypted, no CPUID value has been read, and
+nothing about a PlayStation 5 has been demonstrated.
