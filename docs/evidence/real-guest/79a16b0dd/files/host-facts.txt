@@ -1,0 +1,5 @@
+uname:      Linux 7.0.0-1018-aws x86_64
+cpuinfo:    4 logical CPUs, avx=avx2
+virt:       8 hardware-virt flags
+boot_id:    cb9c33f4-de7f-4ad7-aead-0f9d19f80cb5
+runner:     20261122.23.1 / X64
