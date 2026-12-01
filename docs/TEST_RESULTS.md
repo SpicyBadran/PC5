@@ -9064,6 +9064,19 @@ push, 2 dispatched), and its closing line was recomputed rather than edited — 
 `gates_added` count frozen at 9 while the file held 11, and a `case_names` list stale for three classes, both
 of which are the record lying by being merely out of date.
 
+**The same lesson, one day later, in my own new code.** The fix was pushed at `f10231783` and the hosted run
+came back `Failed: 1, Passed: 204` — the C# compiled, all five new cases but one passed, and the one that
+failed was `APointerCanMatchADigestWithoutVerifyingAnything` with `System.IO.DirectoryNotFoundException` for
+`…\pc5-pup-8d6b…\pointer.PUP`: the case wrote a file into its scratch directory without creating it first.
+The compile was not the problem this time; the *test* was, and it still reddened three jobs, because
+`PC5.Core` is on the boot path — so §113's rule held in the reverse direction, and a missing
+`Directory.CreateDirectory` cost a real-guest reading. The remedy is general rather than local: the scratch
+directory is now made when the test class is constructed, so no case can depend on a sibling call. What the
+head `f10231783` leaves behind in `docs/evidence/real-guest/` is that run's to file and the next read's to
+report; nothing here is written as though a bundle had arrived, because the `build` workflow was still
+`in_progress` when this paragraph was committed — which is the rule §112 was about, applied on the day it was
+written.
+
 **What this section refuses to conclude.** `level` remains `application-builds (E1)`: the E2 dimension is
 earned for the guest pipeline by the tool designed to grant it, and the promotion is the owner's call, not a
 finding. The PUP payload is still 1,423,697,408 bytes of unread, version-unverified, unretrieved-from-here

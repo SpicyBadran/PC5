@@ -18,7 +18,26 @@ namespace Pc5.Core.Tests;
 /// </summary>
 public sealed class PupContainerTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "pc5-pup-" + Guid.NewGuid().ToString("N"));
+    /// <summary>
+    /// This case's scratch directory, created on construction rather than by whichever test remembers to.
+    /// </summary>
+    /// <remarks>
+    /// The alternative was demonstrated on a hosted run at `f10231783`, hours after these cases were written:
+    /// one of five new cases wrote a file without first creating the directory, the platform answered
+    /// `System.IO.DirectoryNotFoundException : Could not find a part of the path '…\pointer.PUP'`, and that
+    /// single case reddened the Core leg, the packaging leg and the real-guest job at once — because
+    /// `PC5.Core` is on the boot path, which is §113's lesson repeated inside the campaign that was supposed
+    /// to have learned it. A case whose setup depends on a sibling call is a case whose failure lands on
+    /// somebody else's job, so the directory is made here and the per-test calls are left as harmless.
+    /// </remarks>
+    private readonly string directory = MakeScratchDirectory();
+
+    private static string MakeScratchDirectory()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "pc5-pup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return path;
+    }
 
     [Fact]
     public void TheMagicAndTheTableAreTheOnlyTwoOffsetsTheFormatDocumentationFixes()
