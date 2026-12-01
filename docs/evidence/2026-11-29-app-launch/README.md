@@ -3100,4 +3100,55 @@ objective is untouched by this and remains the point of the whole campaign. And 
 production path with its identity, digests, argv, state transitions and shutdown on the record, and the promotion is
 filed as the owner's decision in `docs/TEST_RESULTS.md` §103 rather than taken by the run that earned it. This entry
 changes no level line: `application-builds (E1)` stands until the owner moves it.
-50 PR runs and 32 push twins, 82 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads) — those four pairs recomputed from `runs` on every `make check`, which is how they stay honest where the sentence this replaces drifted: it said 7 and 20 while the file held 10 and 23, and nothing noticed until a cycle that could not compile C# went looking for one more instrument. A launch step that colours itself and that a red unit job can suppress; one guest backend whose 26 cases have now executed green on both hosts at `937d48b3d` and again at `3e71258ab`, the count Entry 52 recorded as unreachable because `CS1503` there stopped the project compiling at all; and one ceiling that did not move on the application's own instruction. Every count in this sentence is derived from that file — `kind`, and the presence of `pc5.selfcheck.result ok` and `process created=True` in a filed entry — and `test_the_readmes_closing_count_line_is_recomputed_not_remembered` performs the derivation instead of advertising it. No window, no guest, no package; `application-builds (E1)`.
+## Entry 75 — attempt 25: the third green, both workflow families on one SHA, and the runs that did not happen: `46566603778` / `46566597583` / `46566603721` / `46567636995` at `902584db1`–`267353907`
+
+**The boot, third time, on a head that changed no code.** `46566603778` (pull request, job `142368452474`) at
+`902584db1` — a commit that touched documentation and one Python gate and nothing under `app/` — reports
+`emulator: pid=5484 exit=0 timed_out=False serial-frames=307` with `pc5.guestboot.result ok`. Its marker is new
+again (nonce `625f4f31ea73e81f`, record `sha256 df8d3484c37f9bfa…`) and its frame count differs from both earlier
+greens (307 against 308 and 309), while the kernel it booted is byte-identical to theirs
+(`be523954ad673a78…`, 10863616 bytes, re-read after fetch on each run). A green that repeats on a no-op commit,
+with a fresh guest-side marker each time and a fixed input digest, is the shape this campaign asked for: it says the
+mechanism holds rather than that a diff happened to be present.
+
+**Both families, one commit — and how the pairing had to be made.** `46566597583` (push, `build`) at the same
+`902584db1` finished `success` with `build and verify` (job `142367086553`), `Real emulator guest integration` and
+`UEFI boot under genuine OVMF` all `success`, and it filed `docs/evidence/real-guest/902584db1/`, which verifies in
+this workspace at 22 members with `e2_earned=True (11/11 criteria met)`. So both workflow families are green on one
+SHA — on **different triggers**, which is stated rather than smoothed, because the asymmetry is part of the result:
+the PR-triggered build at the same commit is `46566603721`, and it was cancelled.
+
+**The runs that did not happen, filed as such.** `46566603721` (pull request, `build`, job `142367092892`) is
+`completed/cancelled` — `build and verify=cancelled`, `File the guest evidence bundle=skipped` — because `build.yml`
+gates on `concurrency: build-${{ github.ref }}` with `cancel-in-progress: true`, and the evidence bot pushed to the
+same ref while it was mid-flight. No conclusion is drawn from it in either direction. At the head that replaced it,
+`267353907`, the `windows app` family had **no push run at all**: that workflow's `on:push` is gated on `paths:`
+(`app/**`, `tools/app_evidence.py`, `tools/ci_annotations.py`, `tools/guest_image.py`, `tools/guest_init.c`, the
+workflow itself) and an evidence-only commit matches none of them, while its PR runs sit
+`completed/action_required`, waiting for a maintainer to approve them — which this workspace can neither do nor
+assume. A `workflow_dispatch` (`46570752266`) was therefore requested so the head can carry its own windows-app result —
+a re-run of the affected workflow, not a new experiment. At the time this entry is written that run is **in
+progress**, so nothing about it is claimed: the head's windows-app state is 'awaiting that run', and its conclusion
+will be filed as its own entry when it lands.
+
+**One limit on the identity claim, from this run's own numbers.** The step reports `PC5.exe under test … SHA-256:
+BBCE9611CA7A65C2…` at `902584db1` and `526EE308D890D455…` two heads earlier — same 280576 bytes, no `app/**` change
+between them. A packaged-binary digest therefore binds the *artifact of a run*, not the commit; the claim the job
+actually makes — "tied to the packaging job by 1 digest(s) filed in `app-windows-evidence.json`" — is the accurate
+form, and it is quoted here so a looser phrase cannot be reconstructed out of this entry.
+
+**What was added here, and what deliberately was not.** `tests/test_real_guest_evidence.py` grew
+`test_a_run_that_never_recorded_its_emulator_is_not_earned` (26 cases → 27, with the record's entry for that suite
+moved with it), because mapping the grantor's eleven criteria to their tests showed one — `emulator_executed` —
+whose refusal path had never been scored: every fixture supplies a `qemu-version.txt`, so the criterion was met in
+all 26 and its absence untested. The mutation was run against the tool (making the criterion unconditional turns the
+case red: "a run that cannot name its emulator does not earn the level") and the tool is byte-identical afterwards.
+No workflow restructure is filed in this entry. The readable channel truncates each step near ten annotations, which
+is why the boot claim's tail and that step's whole `did not prove, whatever the lines above say:` list are absent
+from every run, red and green alike; the raw log is unreachable from here (`gh run view --log` returns zero bytes,
+as `gh run download` does), so the cause is not established and shrinking the block to fit a cap that has not been
+demonstrated would be a guess with a hosted run spent on it. §104 records the observation, the two candidate causes,
+and the fix as the next cycle's first item. Meanwhile the caveats live where they can be read: §99 through §104,
+`record.json`'s `not_proven` array, and the PR body.
+
+52 PR runs, 34 push twins and 0 dispatched runs, 86 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)

@@ -8029,3 +8029,90 @@ files, 48 make targets`, `CITATIONS OK: 263 commit reference(s)`; `record.json` 
 Nothing about the application changed in the commit that produced this green beyond the two matchers and their
 message: the boot itself was already earned at `bc2dae92c`, and this section exists because a defect in a checker can
 hide a result for twenty-three attempts.
+
+## 104. Attempt 25 read from the actual runs: a third green, both workflow families on one SHA, one criterion whose refusal path had never been scored, and a channel that truncates
+
+**Attempt 25, resolved from hosted state rather than inferred.** Four runs attach to `902584db1`, each read with its
+trigger named: `46566603778` (pull request, `windows app`) **success**, its guest job `142368452474` reporting
+`emulator: pid=5484 exit=0 timed_out=False serial-frames=307` with `pc5.guestboot.result ok`; `46566597583` (push,
+`build`) **success**, `build and verify` job `142367086553` among them; `46566603721` (pull request, `build`)
+**cancelled** — `build and verify=cancelled` (job `142367092892`), `File the guest evidence bundle=skipped` — because
+`build.yml`'s concurrency group is `build-${{ github.ref }}` with `cancel-in-progress: true` and the evidence bot
+pushed to the same ref mid-flight. At the head that followed, `267353907`, the push `build` run `46567636995` (job
+`142370509516`) is **success**, the two PR runs are **`action_required`** — awaiting a maintainer's approval, which is
+an owner action and not a workspace one — and there is **no** push `windows app` run, because that workflow's
+`on:push` is gated on `paths:` (`app/**`, `tools/app_evidence.py`, `tools/ci_annotations.py`, `tools/guest_image.py`,
+`tools/guest_init.c`, its own file) and an evidence-only commit matches none of them. So the same-commit, both-family
+test is satisfied at `902584db1` — windows-app green on the PR trigger, build green on the push — and for the
+*current* head, `workflow_dispatch` run `46570752266` was requested so `267353907` can carry its own windows-app
+result; it was **in progress** when this section was written and no conclusion is drawn from it here, which is the
+same rule that refuses to read the cancellation above as a result either way. Nothing in this paragraph is inferred from a queued, cancelled, skipped or stale run: the ones that answered
+nothing are named as answering nothing.
+
+**The evidence, third time and still non-reproducible by design.** Across the three greens the guest-side markers
+differed every time — nonces `54427e4d44868950` / `6a8e69e13158db3e` / `625f4f31ea73e81f`, record digests
+`e73b57e743594eb2…` / `9e529528189670e2…` / `df8d3484c37f9bfa…` — and the serial streams came out 308, 309 and 307
+frames. What was supposed to be fixed was fixed: the Alpine kernel `be523954ad673a78…`, 10863616 bytes, re-read after
+fetch to the same digest on each run. This attempt also sharpens what identity can be claimed: the packaged `PC5.exe`
+digest differs between two heads whose `app/**` content is identical (`526EE308D890D455…` against
+`BBCE9611CA7A65C2…`, both 280576 bytes), so a binary digest binds the run's artifact and not the commit. The step's
+own wording — "tied to the packaging job by 1 digest(s) filed in `app-windows-evidence.json`" — is the accurate form
+and is quoted here so the looser phrase cannot be reconstructed from this section.
+
+**The E2 assessment, prepared for the owner and decided by nobody here.** `docs/PRODUCT_VISION.md` §5 fixes the
+ladder — `E0` research, `E1` the application builds, `E2` *a generic guest boots*, `E3` a PS5-related …, `E5` the
+genuine PS5 OS boots, `E6` the genuine guest operates inside `PC5.exe` with devices — and the repository's own grantor
+is `tools/real_guest_evidence.py`, whose eleven criteria are computed rather than asserted. Its verdict for the two
+newest heads is in the tree and verifies here: `docs/evidence/real-guest/902584db1/` and `…/8fd7e8e52/`, 22 members
+each, `e2_earned=True (11/11 criteria met)`. Mapping every criterion to its source and its test is what exposed the
+single gap: `emulator_executed` (`tools/real_guest_evidence.py:165`) is satisfied by every hosted bundle because each
+writes `qemu-version.txt`, but **no local case had ever scored its absence** — all 26 existing cases run on a fixture
+that supplies the file, so the criterion was met everywhere and untested at its boundary. This cycle closes it:
+`test_a_run_that_never_recorded_its_emulator_is_not_earned` deletes the version file, requires exit 1 with
+`emulator_executed` among the unmet criteria and `e2_earned` false, and was mutation-checked by making the tool treat
+a missing version line as satisfied — the case goes red, and the tool is byte-identical afterwards.
+
+The criterion-to-test map, as an owner would need it: `emulator_ran_this_guest` ←
+`test_a_boot_that_cannot_be_attributed_to_the_built_image_is_refused`; `guest_emitted_its_marker` ←
+`test_reusing_one_nonce_across_two_boots_is_refused`, `test_a_marker_that_appears_twice_in_one_boot_is_refused`;
+`marker_originated_in_the_guest` ← `test_a_marker_the_host_could_have_written_is_refused`,
+`test_a_boot_id_leaked_into_the_provisioning_log_is_refused`; `guest_userspace_reached_the_payload` ←
+`test_a_log_left_by_an_earlier_run_is_refused`, `test_a_notice_that_arrives_after_the_marker_proves_no_ordering`;
+`production_backend_observed_it` ← `test_a_completion_line_that_quotes_the_notice_is_not_the_backend_observing_a_boot`,
+`test_an_emulator_started_by…`; `image_identity_holds` ← `test_an_image_that_no_longer_matches_its_record_is_refused`;
+`shutdown_classified_and_clean` ← `test_a_surviving_emulator_is_refused`, `test_a_stop_that_was_not_classified_is_refused`;
+`reproducible` ← `test_a_single_boot_is_not_a_mechanism`, `test_reusing_one_nonce_across_two_boots_is_refused`;
+`generic_guest_kind_recorded` ← `test_a_pc5_authored_workload_cannot_be_scored_as_a_generic_guest`;
+`no_overstatement_in_the_record` ← `test_a_record_that_claims_a_ps5_os_is_refused_however_clean_the_rest_is`; and
+`emulator_executed` ← the case this section adds. Every one of the eleven is therefore refused-on-the-boundary by
+name, and each is met in the filed bundles at both heads.
+
+**What is *not* proven, and stays unpromoted.** The remaining ambiguity is not in the grantor but in what a
+promotion would mean for the launch dimension: `record.json`'s `level` is pinned to `application-builds (E1)` by
+`test_the_record_claims_no_hosted_measurement`, and this section changed that test's *vocabulary rule* — an entry may
+now report any of the platform's conclusions (`success`, `cancelled`, `skipped`, `action_required`, `failure`) because
+the record files the `build` family beside the `windows app` family — while leaving the `level` assertion, the
+`ceiling_refused` field and the ban on coining a rung untouched. The strictness moved, not loosened: a green entry
+that quotes `pc5.guestboot.*` must still carry `exit=0` and the job id it came from, which is the §103 rule. An E2
+decision on the guest track is a change to the ladder state in `PRODUCT_VISION.md` and its roadmap row, and it is the
+owner's; the substance for it is here, in entry 75, and in the PR body, and no level is moved by this section.
+
+**What the readable channel cannot show, and why nothing was rebuilt on top of it.** The guest job's own claim block
+is emitted as fourteen `::notice::` lines, and in **every** run examined — the reds at `bc2dae92c`, the green at
+`8fd7e8e52`, the green at `902584db1` — its annotation set stops after the tenth line of that step. What is lost is
+exactly the half a reviewer needs: the tail of the boot claim (`its own PC5_HOME (boot id …, N frames) and matched
+the nonce; the session was held across the boot and stopped gracefully…`) and the whole
+`did not prove, whatever the lines above say:` list. The identity bullets survive because earlier steps have spare
+budget, and because each is printed twice (L94 with L126, L95 with L133, L96 with L122–123). Two causes fit: a
+per-step annotation cap near ten, or the step ceasing to emit at that point. This sandbox cannot choose between them —
+`gh run view --log --job 142368452474` returns zero bytes and `gh run download` fails, which is why the annotations
+API is treated as the surviving channel at all. So no workflow restructure is filed in this cycle: shrinking the block
+to fit a cap that has not been demonstrated would be a guess with a hosted run spent on it. Next cycle's first item,
+with the evidence already in hand: emit the boot claim as one self-contained annotation and move the caveats into a
+step of their own — a new step gets a fresh budget — then confirm on both twins that both halves arrive.
+
+**Numbers, measured in this tree:** `record.json` at 52 PR runs and 34 push twins of 86 entries, `LaunchEvidenceTests` 37 cases,
+`RealGuestEvidenceTests` 27, `GuestEvidenceTests` 14, `docs/evidence/real-guest/` at 31 bundle
+directories, all verifying individually under `tools/evidence_bundle.py verify`. Suite totals are quoted in the
+commit that files this section, from the `make check` run in the same turn as the sentence — the practice §101 was
+about, and the reason no figure is carried forward from §103's tree into this one.

@@ -718,25 +718,31 @@ class LaunchRecordTests(unittest.TestCase):
         self.assertTrue(any(stage["verdict"] == "unknown" and "window" in stage["stage"]
                             for stage in data["startup_sequence"]["stages"]),
                         "a verified launch must not launder the window claim: a window stage still has to sit at `unknown`, whatever its ceiling is called")
-        # A run may be named only to record what it ended on. Until `46564476489` that always meant a refusal, and
-        # the rule was written as one regex over the failure words, because the temptation this file exists to
-        # resist is filing a red as though it proved something. The first green the launch job has produced turns
-        # that shape into a lie in the other direction: an entry quoting `pc5.guestboot.result ok` on a leg that
-        # booted a guest has to be fileable, or the record would be editing history by omitting its best result. So
-        # a verdict is required in either direction now, and the green direction is held to *more* than the red
-        # one: it must quote the application's own pass line and the exit code the step measured, because a
-        # "green" without the marker the application writes is a mood. The `level` pin above is untouched, so a
-        # filed green still cannot lift a ceiling — `46207792409` is in this file because it was red at the build
-        # step, and that kind of entry is exactly what a project is tempted to leave out either way.
+        # A run may be named only to record what it ended on. Three versions of this rule have now been needed, and
+        # each was forced by the record growing rather than by convenience. (1) Written as a scan for failure words,
+        # because the temptation this file exists to resist is filing a red as though it proved something. (2)
+        # Widened when `46564476489` made the launch job green: an entry quoting `pc5.guestboot.result ok` had to be
+        # fileable, or the record would edit history by omitting its best result — and the green half was held to
+        # *more*, not less, because "green" without the marker the application writes is a mood. (3) Restated here,
+        # because `46566597583` and `46566603721` are `build`-family runs filed to make a same-commit pairing with the
+        # green guest job, and their honest conclusions are `success` and `cancelled`: a rule that admits only a
+        # failure word or a launch pass line cannot hold a build run at all, which would push a reader toward leaving
+        # the cancelled one out — precisely the entry a review needs. So the requirement is now "name the conclusion
+        # the platform issued", and the strictness is unchanged where it bites: any entry that quotes the launch
+        # diagnostic has to carry the exit code the step measured and the job it came from. The `level` pin above is
+        # untouched, so a filed green still cannot lift a ceiling — and `46207792409` stays in this file because it
+        # was red at the build step, the kind of entry a project is tempted to omit in either direction.
         for run in data["runs"]:
             self.assertIn("outcome", run, f"run {run.get('id')} is listed without a verdict")
             text = run["outcome"].lower()
-            self.assertRegex(text, r"fail|red|block|pc5\.(?:guestboot|selfcheck)\.result ok",
-                             f"run {run.get('id')} is cited without saying what it ended on: either the refusal it "
-                             "hit or the pass line the application printed")
-            if not re.search(r"fail|red|block", text):
+            self.assertRegex(text,
+                             r"fail|red|block|cancel|skip|action_required|timed out|success|"
+                             r"pc5\.(?:guestboot|selfcheck)\.result ok",
+                             f"run {run.get('id')} is cited without naming the conclusion it is reporting: the "
+                             "platform's word for how it ended, or the application's own verdict line")
+            if "pc5.guestboot" in run["outcome"] and not re.search(r"fail|red|block|cancel", text):
                 self.assertRegex(run["outcome"], r"exit=0",
-                                 f"run {run.get('id')} files a green leg without quoting the exit code the step "
+                                 f"run {run.get('id')} quotes the launch diagnostic without the exit code the step "
                                  "measured for it, which is an unattributed success and not a measurement")
                 self.assertIn("job", run, "and a green has to name the job whose annotation it quotes")
         if not data["runs"]:
@@ -2518,16 +2524,16 @@ class GuestEvidenceTests(unittest.TestCase):
         this cycle keeps meeting in three different costumes — a test method nobody runs, a bundle nobody filed, a
         count in prose with nothing between it and the file — and a sentence that *advertises* its derivation is
         the worst of them, because it invites the reader to skip the check it just promised. So the definitions are
-        spelled out (entries, and distinct heads, over the whole `runs` array) and this gate recomputes all seven
-        numbers from `record.json`, which is the only way the promise is worth anything.
+        spelled out (entries, and distinct heads, over the whole `runs` array) and this gate recomputes all eight
+        numbers from `record.json` (the third tally being `workflow_dispatch` runs, which `windows app` needs at an evidence-only head because its `on:push` is path-gated), which is the only way the promise is worth anything.
         """
         readme = (LAUNCH_RECORD_DIR / "README.md").read_text(encoding="utf-8")
         line = readme.rstrip("\n").splitlines()[-1]
         data = json.loads((LAUNCH_RECORD_DIR / "record.json").read_text(encoding="utf-8"))
         runs = data["runs"]
-        pattern = (r"^(\d+) PR runs and (\d+) push twins, (\d+) entries in `record\.json`, (\d+) of them "
-                   r"quoting `pc5\.selfcheck\.result ok` \((\d+) distinct heads\) and (\d+) recording "
-                   r"`process created=True` \((\d+) distinct heads\)")
+        pattern = (r"^(\d+) PR runs, (\d+) push twins and (\d+) dispatched runs, (\d+) entries in "
+                   r"`record\.json`, (\d+) of them quoting `pc5\.selfcheck\.result ok` \((\d+) distinct "
+                   r"heads\) and (\d+) recording `process created=True` \((\d+) distinct heads\)")
         found = re.match(pattern, line)
         self.assertIsNotNone(found,
                              "the closing sentence no longer has the shape this gate can recompute — rewrite the "
@@ -2539,14 +2545,15 @@ class GuestEvidenceTests(unittest.TestCase):
 
         marker, created = counted("pc5.selfcheck.result ok"), counted("process created=True")
         expected = (sum(1 for r in runs if r["kind"] == "pull_request"),
-                    sum(1 for r in runs if r["kind"] == "push"), len(runs),
+                    sum(1 for r in runs if r["kind"] == "push"),
+                    sum(1 for r in runs if r["kind"] not in ("pull_request", "push")), len(runs),
                     marker[0], marker[1], created[0], created[1])
         self.assertEqual(expected, tuple(int(x) for x in found.groups()),
                          f"record.json says {expected} and the README's closing line says otherwise; the counts "
                          "here are recomputed on every `make check`, so the sentence has to be regenerated rather "
                          "than edited by hand")
-        self.assertEqual(expected[0] + expected[1], expected[2],
-                         "a filed run is either a pull request or a push: a total that does not add up means a "
+        self.assertEqual(expected[0] + expected[1] + expected[2], expected[3],
+                         "a filed run is a pull request, a push or a dispatch: a total that does not add up means a "
                          "`kind` was invented or an entry was half-written")
 
     def test_a_stop_names_which_kind_of_stop_it_was(self):

@@ -356,6 +356,30 @@ class RealGuestEvidenceTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("image_identity_holds", [c["name"] for c in record["criteria"] if not c["met"]])
 
+    def test_a_run_that_never_recorded_its_emulator_is_not_earned(self) -> None:
+        """`emulator_executed` is the one criterion whose refusal path this file had never scored.
+
+        Every case here runs on a fixture that supplies `qemu-version.txt`, so the criterion was met in all of them
+        and its absence was never exercised. That is not a defect in the hosted evidence — the bundles at
+        `8fd7e8e52` and `902584db1` both carry QEMU's own version line — but it is a hole in the grantor, and the
+        grantor is what an E2 decision would rest on: a job that forgot to record `--version` has to be refused,
+        because a boot nobody can name the emulator for is a boot that cannot be attributed to infrastructure at
+        all. The tool already has the sentence for it — "the job did not record the emulator's own `--version`
+        output, so nothing here can name the infrastructure the guest ran under" — and this case is what makes that
+        sentence an outcome rather than a comment.
+        """
+        fixture = Fixture(self.root)
+        fixture.version.unlink()
+        code, record = fixture.verdict(fixture.argv())
+        self.assertEqual(1, code, "a run that cannot name its emulator does not earn the level")
+        unmet = [c["name"] for c in record["criteria"] if not c["met"]]
+        self.assertIn("emulator_executed", unmet,
+                      "the criterion has to be the one that fails, so the refusal is about the missing version "
+                      "record and not about some collateral the fixture broke")
+        self.assertFalse(record["e2_earned"],
+                         "and the verdict follows the criterion: one unmet line is enough, because the level is "
+                         "the conjunction and not the average")
+
     def test_a_surviving_emulator_is_refused(self) -> None:
         fixture = Fixture(self.root)
         fixture.pgrep.write_text("  4242 qemu-system-x86_64 -machine q35\n", encoding="utf-8")

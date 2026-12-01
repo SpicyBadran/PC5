@@ -968,6 +968,24 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The E2 grantor's `emulator_executed` criterion had never been scored in its refusal path, and mapping its eleven
+  criteria for the owner's ceiling decision is what showed it** (`docs/TEST_RESULTS.md` §104, entry 75). Every case
+  in `tests/test_real_guest_evidence.py` builds a fixture that supplies `qemu-version.txt`, so the criterion was met
+  in all 26 and its absence was untested: a job that failed to record the emulator's own `--version` output would not
+  have been shown to lose the level, even though the tool carries the sentence for exactly that case.
+  `test_a_run_that_never_recorded_its_emulator_is_not_earned` deletes the file and requires exit 1,
+  `emulator_executed` among the unmet criteria, and `e2_earned` false; the mutation was run against the tool (making
+  the criterion unconditional turns the case red) and the tool is byte-identical afterwards. Filed together with
+  attempt 25's verification: a third green guest job at `902584db1` on a commit that touched no `app/**` file, the
+  `build` family green at the same SHA on the push trigger, the PR build there **cancelled** by the branch-level
+  concurrency group and filed as a cancellation rather than read as a result, and the current head's `windows app`
+  run obtained by `workflow_dispatch` because that workflow is path-gated and its PR runs await maintainer approval.
+  One vocabulary change to the launch record's own gate is part of this: an entry may now report any conclusion the
+  platform issued (`success`, `cancelled`, `skipped`, `action_required`, `failure`) because the record files both
+  workflow families, while a green entry quoting the launch diagnostic still has to carry `exit=0` and its job id —
+  and the pinned `application-builds (E1)` level, the `ceiling_refused` field and the ban on coining a rung are
+  untouched. No ceiling moved here: `docs/evidence/real-guest/902584db1/` verifying at `e2_earned=True (11/11)` is
+  offered as the assessment the owner decides on.
 - **The guest job grepped for an outcome word the application has never written, so it could not go green even in
   the run where the guest booted** (`docs/TEST_RESULTS.md` §102, entries 79–80). `46559496930` and `46559490383` at
   `bc2dae92c` both report `emulator: pid=9064 / 6536, exit=0, timed_out=False, serial-frames=308` with
