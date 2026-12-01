@@ -8832,7 +8832,7 @@ not, because the property each asks about lives inside bytes nobody here has rea
 `DOCS OK: 107 Markdown files, 50 make targets`, `CITATIONS OK: 263 commit reference(s)`.
 `docs/evidence/real-guest/` holds **41** verified bundles, the 41st (`d91ab2dee`) filed by the evidence bot two
 commits before this work began, which is why the count in §110 was 40 and correct when it was written.
-PR #55 head is now `d33fff4`, base `main` still `9b20228`, `mergeable` `MERGEABLE`,
+PR #55 head was `d33fff4` as §111 was filed (it has moved since, and §112 files the head that moved it), `mergeable` `MERGEABLE`,
 `mergeStateStatus` `UNSTABLE`. `level` remains `application-builds (E1)` and the ten `not_proven` dimensions
 stand: a container reader that works, an app probe that can finally see its own input, and a store that admits
 it has the payload are all facts about availability and correctness. None of them is a PlayStation 5 booting.
