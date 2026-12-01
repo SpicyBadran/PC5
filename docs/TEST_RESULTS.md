@@ -9360,3 +9360,54 @@ and a settings rule that now reads what its caller labelled: that is PC5.exe bei
 not have, on a host it is asking the right questions about. The genuine, original PlayStation 5 operating system
 has still not executed here, no proprietary firmware has been decrypted, and no CPUID value has been read by
 anything in this repository.
+
+## 117. A recovery ref is a branch, and this repository commits to branches
+
+**Found while reading the remote refs at `83e1180d6`, on 2026-12-01. Nothing here was repaired by force.**
+
+`.github/workflows/build.yml` triggers on `push: branches: ["**"]`. That glob is not decorative: every ref under
+`refs/heads/` is a branch, including the ones named `recovery/…` that a campaign pushes as a restore point. So
+`git push origin recovery/campaign31-4d3cbf1` starts a full `build` workflow on that ref — 25 minutes of QEMU,
+four jobs — and one of those jobs is `File the guest evidence bundle in the repository`, whose whole contract is
+"if the guest leg succeeded and this head has no bundle, commit one". It does exactly that, *on the ref that
+triggered it*.
+
+The measured result, read from the remote rather than remembered. `recovery/campaign31-4d3cbf1` was pushed at
+`4d3cbf10c84e3b3d652cf6d93b1a23ce984b6fd9` and is now
+`27b76b29c667c8fe2cd0951d70f694f45d9728ac`, whose single commit on top of it is
+`evidence: file the real-guest bundle at 4d3cbf10c from run 46719638286` — 23 files, 2,685 insertions.
+`recovery/campaign31-79a16b0` shows the same shape: local `79a16b0dd`, remote `8090a05ec`. Both remote
+objects are fetchable, and `git fetch origin refs/heads/recovery/campaign31-79a16b0` is what a reader needs
+to read them — `docs/TEST_RESULTS.md` is deliberately outside `tools/commit_citations.py`'s document set, so
+no gate here will tell a reader that one of these SHAs has stopped resolving. Two consequences, and
+they are different:
+
+1. **Nothing was lost, and nothing will be "fixed" by rewriting.** Every one of those commits is reachable, the
+   campaign heads are unchanged, and `git rev-parse recovery/campaign31-4d3cbf1` locally still names the exact
+   SHA the ref was created at — which is the property a restore point actually needs. Force-pushing the remote
+   ref back to reclaim its name would destroy published history to correct a cosmetic divergence, and the
+   campaign rules forbid it on better grounds than this one.
+2. **A ref named for immutability was not immutable, and the copy it grew is a second opinion about the same
+   head.** The bundle on the recovery ref cites run `46719638286`; the one on `arena/5e36f38b-pc5` cites run
+   `46719619304`. Same head, same path, different run ids. Neither is wrong — both runs really did boot the
+   guest — but a reader who ever copied a file out of the recovery branch would take a `run_id` that
+   `docs/evidence/2026-11-29-app-launch/record.json` does not contain, because the record files runs on the
+   working branch. This is the shape of the claim the record's gates exist to prevent, arrived at by an honest
+   path.
+
+**The rule this campaign adopts, and why the fix is not here.** A restore point belongs in `refs/tags/`, not
+`refs/heads/`: the workflow's `push:` filter lists `tags: ["v*", "pc5-*"]`, so a tag whose name is not
+`v…`/`pc5-…` cannot trigger anything, cannot be committed to, and cannot drift. `git tag recovery-… && git
+push origin --tags` gives the same recovery property with no branch, no runner minutes, and no second bundle.
+The *narrowing* of the workflow (`branches: ["main", "arena/**"]`, or a `branches-ignore` for `recovery/**`) is
+the durable fix and it is not available to this session: editing `.github/workflows/**` is refused for the
+GitHub App this repository is pushed through, and the two refusals are on the record at lines 1862 and 3492 of
+this file (`! [remote rejected] … refusing to allow a GitHub App to create or update workflow
+`.github/workflows/build.yml` without `workflows` permission`). Deliberately pushing a workflow edit and
+letting the rejection strand a head is not a clever use of an unattended runner, so the change is filed as an
+owner action with the exact diff it wants, and the tags practice is what this campaign can and does adopt.
+
+**Ceiling.** `application-builds (E1)`. Two recovery refs drifted, four jobs ran that nobody asked for, and the
+discovery changes a convention about how future campaigns name their restore points: no evidence about a
+PlayStation 5 is inside any of it, and the payload is still 1,423,697,408 bytes that this repository holds as a
+135-byte pointer.

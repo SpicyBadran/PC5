@@ -4214,6 +4214,30 @@ was pushed by `github-actions[bot]`. They are recorded so that "no bundle at tha
 suppressed verdict — and so that no reader mistakes an unstarted run for a failed one.
 
 
+## Entry 95 — the recovery refs moved, because a branch is a branch and this repository commits to branches
+
+**Found at `83e1180d6`, on 2026-12-01, and recorded rather than repaired.** `build.yml` triggers on
+`push: branches: ["**"]`, and its `File the guest evidence bundle in the repository` job commits to whichever
+ref triggered it. Both recovery refs pushed this campaign therefore gained a bot commit of their own:
+`recovery/campaign31-4d3cbf1` is now `27b76b29c`, one child of `4d3cbf10c`, reading `evidence: file the
+real-guest bundle at 4d3cbf10c from run 46719638286`, and `recovery/campaign31-79a16b0` is `8090a05ec`. The
+heads and the local refs are untouched — `git rev-parse recovery/campaign31-4d3cbf1` still names the exact SHA
+it was created at, which is the property a restore point needs — and nothing will be force-pushed to reclaim a
+name, so the divergence stands as the finding. The sharp edge is not the extra commit but the *second run id*:
+the branch's own bundle cites run `46719619304`, the recovery copy cites `46719638286`, and only the first is
+filed here, because this record files runs on the working branch. Two consequences adopt a rule: a restore point
+belongs in `refs/tags/` (the workflow lists `tags: ["v*", "pc5-*"]`, so a tag named for recovery can neither be
+committed to nor trigger 25 minutes of QEMU), and narrowing `branches:` is an owner action — a GitHub App
+without `workflows` permission cannot edit `build.yml` and has been refused doing so, twice, in the two
+rejections recorded at `docs/TEST_RESULTS.md:1862` and `:3492`.
+
+**Runs at this head are not filed.** `46737451454`/`46737456103`/`46737463517`/`46737463782` (`build` and
+`windows app`, both triggers, at `83e1180d6`) were running when this was written — `Application structure gates
+(no .NET required)` had already passed in 10 s on the PR leg, which is the two new gate cases green on the
+hosted runner, and nothing else had concluded. A pending run is filed by the head after it, with its conclusion.
+
+
 122 PR runs, 77 push twins and 2 dispatched runs, 201 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+
 
 
