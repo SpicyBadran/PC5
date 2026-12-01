@@ -7877,3 +7877,36 @@ inside a 120 s wait`.
 `PRESENTATION OK`, `BRAND OK`; `record.json` at 78 runs with `LaunchEvidenceTests` recorded at 36 cases,
 `GuestEvidenceTests` at fourteen and the reader's enumeration at nine. What attempt 23 shows — an absolute `-kernel`
 and a default leg that answers in its own name — is the next section's business, not this one's prediction.
+
+## 101. The 40 in §96 was 16, and this section is the count that §96's own rule demanded
+
+**What was wrong.** §96 explained why the trailing-`+` gate could not be a blanket ban by pointing at the workflow's
+own body: "a scan that crude would have had to reject the 40 `\"::error::…\" +` lines in this workflow, which are
+expression statements and print their tails correctly in every run". The file, measured at the head that section
+describes and at the head that fixed it, holds **31** lines mentioning `::error::` and **16** of them ending on a
+trailing `+`. Forty was a remembered figure. The section it sits in is the one whose whole subject is that a number
+carried from notes into prose is a defect like any other, which is the reason this correction gets its own section
+rather than a quiet edit.
+
+**What is left standing, because it was measured and not remembered.** §96's mechanism claim is intact and now
+checked at both heads rather than argued: `9152094` has **12** continuation-shaped `$failures += "…" + "…"` sites and
+**8** bareword `Say`/`Refuse` sites ending on a `+`; `cbf3bb0`, the head that folded them, has the same **12** and
+**0**. The exemption keeps its reason: an assignment is an expression and an expression continues across a line
+break, so the twelve are whole whenever they fire, and the eight were halves. §96's sentence says the twelve
+"arrived whole", which is a statement about the shape of those sites and not a claim that twelve of them printed in
+those two runs — the runs' annotation channel is where a firing could be seen, and this record does not enumerate the
+`$failures` messages of either head beyond the eight `FAILED:` lines entry 69 counts. The distinction is written down
+here so the sentence is not read as a measurement it was never meant to be.
+
+**Why nothing went red.** No gate counts those lines. `WiringTests`' own gate for this exemption is behavioural — it
+holds fixtures the case owns, one rejected and one accepted, so the rule cannot silently stop meaning anything — and
+that is the right design: pinning the workflow's line count as a rule would make every future annotation edit a
+record-keeping failure. `docs_check` resolves links, anchors, commands and cited paths, not prose figures. So a
+wrong number in a paragraph is invisible to `make check`, and the only defence is the practice this campaign keeps
+arriving at: run the command in the same turn as the sentence, and say which channel the number came from.
+
+**What changed in the repository.** Nothing but prose. §96 and evidence entry 70 stay as filed, because they are
+records of what was believed and read at their heads; the correction lives here, and `docs/CHANGELOG.md` gains a
+bullet under **Fixed** that carries the measured counts forward. `Ran 1646 tests` / `OK (skipped=141)` for the tree of
+§100 is unchanged by this section, since a section adds no case; the tree that files this one reports its own total
+in the commit message and not here, for the reason just given.

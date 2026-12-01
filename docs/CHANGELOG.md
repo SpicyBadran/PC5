@@ -968,6 +968,14 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **§96's defence of the trailing-`+` exemption cited 40 `::error::` continuation lines; the workflow has 16, and
+  the two heads involved hold 31 lines mentioning `::error::`** (`docs/TEST_RESULTS.md` §101). The figure was
+  remembered instead of recomputed, in the section whose subject is exactly that. The mechanism it was defending is
+  now measured rather than argued: `9152094` has 12 continuation-shaped `$failures +=` sites and 8 bareword `Say` /
+  `Refuse` sites ending on a `+`, and `cbf3bb0` has the same 12 with the 8 folded to 0. Nothing else moves — the
+  gate that protects the exemption is behavioural on purpose, and a gate that counted the workflow's lines would
+  make every future annotation a record-keeping failure — so this is a prose correction with a measurement attached,
+  and §96 and evidence entry 70 stay as filed.
 - **The launch job asked its two negative legs to hold for exactly as long as it was willing to wait for them, so
   their verdicts were being killed before they were written** (`docs/TEST_RESULTS.md` §100). `PC5_GUEST_HOLD_SECONDS`
   was 120 for all three homes while the default and refused legs ran under `-Limit 120`: `GuestBootRun` writes its
