@@ -1537,7 +1537,9 @@
       "deliverables": [
         "psm/",
         "app/src/PC5.Core/Firmware/FirmwareArtifact.cs",
-        "docs/PS5_UPDATE_SEMANTICS.md"
+        "docs/UPDATE_SYSTEM.md",
+        "app/src/PC5.Core/Storage/SystemImageIntake.cs",
+        "app/src/PC5.Core/Storage/Iso9660ElTorito.cs"
       ],
       "acceptance": [
         "an update package is verified by identity and hash before it is accepted, and a mismatch is refused with the diff recorded",
@@ -1546,11 +1548,14 @@
         "no step in the package path requires, references or embeds proprietary firmware"
       ],
       "evidence": [
-        "psm/"
+        "psm/",
+        "app/tests/PC5.Core.Tests/SystemImageIntakeTests.cs",
+        "app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs",
+        "tests/test_pc5_app_structure.py"
       ],
       "blocker": "blocked on a lawful input for the genuine side: PC5's own package semantics can be built and tested, and any statement about Sony's update format stays research until the bytes exist in the store",
       "release_gating": false,
-      "notes": "Covers directive M5. The psm registry is complete for its own conformance suite; what is missing is the genuine-package half, which M22 records as blocked on input."
+      "notes": "Covers directive M5. The psm registry is complete for its own conformance suite; what is missing is the genuine-package half, which M22 records as blocked on input. Attempt 27 filed a correction about this row itself: `docs/PS5_UPDATE_SEMANTICS.md` was listed as a deliverable and **has never existed in any commit** (`git log --all -- <path>` names nothing), so the milestone had been claiming a document rather than the update-system section and the two storage files that are actually in the tree. The list now names what exists: `docs/UPDATE_SYSTEM.md` carries the boot-structure section, `SystemImageIntake.cs` classifies a candidate by measurement, and `Iso9660ElTorito.cs` walks the volume descriptor set and El Torito catalog read-only, refusing malformed or self-contradicting structures without mounting, copying or executing anything. What stays undone is the genuine half: `M21` holds the system software, and a verified boot catalog is structure, not a boot."
     },
     {
       "id": "M28",

@@ -1789,6 +1789,11 @@ jobs:
           # so a binary that survives this step has already survived what the application will do with it, and one
           # that does not is named in the refusal log with the reason instead of being quietly stepped over.
           $rejections = [Collections.Generic.List[string]]::new()
+          # The other half of the answer. Run `46582405426` proved this: its refusal listed one path twice and
+          # stayed silent about every path that was simply not there, so a reader could not tell "installed to a
+          # directory this step does not name" from "Chocolatey reported success and placed nothing". Both are
+          # findings, and only one of them is about this repository.
+          $absent = [Collections.Generic.List[string]]::new()
           function Test-QemuCandidate([string]$candidate) {
             if (-not $candidate) { return $null }
             if (-not (Test-Path -LiteralPath $candidate)) { return $null }
@@ -1825,11 +1830,17 @@ jobs:
             )
             foreach ($known in $named) {
               if ($known -and (Test-Path -LiteralPath $known)) { $candidates.Add($known) | Out-Null }
+              elseif ($known) { $absent.Add("searched and not present: $known") | Out-Null }
             }
             $libRoot = Join-Path $env:ProgramData 'chocolatey\lib'
             if (Test-Path -LiteralPath $libRoot) {
               $hit = Get-ChildItem -Path $libRoot -Filter 'qemu-system-x86_64.exe' -Recurse -Depth 5 -ErrorAction SilentlyContinue
               foreach ($h in @($hit)) { $candidates.Add($h.FullName) | Out-Null }
+              if (-not @($hit | Where-Object { $_ }).Count) {
+                $absent.Add("searched the package library and found no qemu-system-x86_64.exe under $libRoot") | Out-Null
+              }
+            } else {
+              $absent.Add("searched and not present: $libRoot (no package library on this host)") | Out-Null
             }
             foreach ($c in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
               $tested = Test-QemuCandidate $c
@@ -1850,21 +1861,46 @@ jobs:
             choco install qemu --no-progress -y 2>&1 | Tee-Object -FilePath (Join-Path $dir 'choco-install-qemu.log') |
               ForEach-Object { "$_" }
             $chocoExit = "$LASTEXITCODE"
+            # The exit code 0 that the failing run reported cannot carry the diagnosis on its own, so the package
+            # manager is then asked, in its own words, whether it has a qemu package at all. This changes
+            # nothing about the outcome and turns the difference between no package and a package whose
+            # binary does not answer into a recorded fact rather than an inference.
+            $chocoList = 'not-attempted'
+            try {
+              $chocoList = ((choco list --limit-output --exact qemu 2>&1) | Out-String)
+              # Flattened before it reaches GITHUB_OUTPUT: a multi-line value there is read as further
+              # assignments, and the step would export workflow variables nobody asked for.
+              $chocoList = (((($chocoList -split "[`r`n]+") | Where-Object { $_.Trim() }) -join ' ').Trim())
+              if (-not $chocoList) { $chocoList = "no output" }
+            } catch { $chocoList = "the listing itself failed: $($_.Exception.GetType().Name)" }
+            if ($chocoList.Length -gt 160) { $chocoList = $chocoList.Substring(0, 160) }
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_list=$chocoList"
             $pick = Find-Qemu
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_exit=$chocoExit"
           if (-not $pick) {
+            # Deduplicated, because the search runs twice (before and after the install) and the same rejected
+            # file was counted twice by the previous version of this line -- a refusal whose numbers double-count
+            # is a refusal a reader has to re-derive by hand.
+            $uniq = @($rejections | Select-Object -Unique)
+            $uniqAbsent = @($absent | Select-Object -Unique)
             $seen = 'no qemu-system-x86_64.exe of any kind was found on this host, before or after the install'
-            if ($rejections.Count -gt 0) {
-              $seen = (@($rejections | Select-Object -First 3) -join ' || ')
-              if ($rejections.Count -gt 3) { $seen = "$seen || $($rejections.Count - 3) more named in refusals.txt" }
+            if ($uniq.Count -gt 0) {
+              $seen = (@($uniq | Select-Object -First 3) -join ' || ')
+              if ($uniq.Count -gt 3) { $seen = "$seen || $($uniq.Count - 3) more named in refusals.txt" }
             }
-            "::error::this runner offers no emulator that names itself as QEMU (choco exit code $chocoExit). " +
+            if ($uniqAbsent.Count -gt 0) {
+              $seen = "$seen || searched and absent: $($uniqAbsent -join '; ')"
+            }
+            "::error::this runner offers no emulator that names itself as QEMU (choco exit code $chocoExit; " +
+              "what choco lists for the package: $chocoList). " +
               'Refused rather than skipped: a guest cannot start without an emulator, and a job that invented a ' +
               'banner would be making a claim about a binary nobody can name. What was tried and why it was ' +
               "rejected: $seen"
             'this runner holds no emulator that names itself as QEMU, before or after the install, so the job ' +
               'ended here rather than reporting a run that never happened' | Add-Content -Path $notes
+            "choco reported exit code $chocoExit and its own listing says: $chocoList" | Add-Content -Path $notes
+            foreach ($a in $uniqAbsent) { $a | Add-Content -Path $notes }
             exit 1
           }
           $pick.banner | Set-Content -Path (Join-Path $dir 'qemu-version.txt') -Encoding utf8
@@ -1873,8 +1909,9 @@ jobs:
           Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$($pick.path)"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$($pick.banner)"
           "::notice::emulator: $($pick.banner) at $($pick.path) -- accepted for naming itself, the same test " +
-            "PC5's probe applies; $($rejections.Count) candidate(s) were refused for failing it, and choco " +
-            "returned $chocoExit"
+            "PC5's probe applies; $(@($rejections | Select-Object -Unique).Count) distinct candidate(s) were " +
+            "refused for failing it, $(@($absent | Select-Object -Unique).Count) location(s) were searched and " +
+            "absent, and choco returned $chocoExit"
       - name: Provision a third-party Linux kernel (fail, never skip, when it cannot)
         id: kernel
         shell: pwsh

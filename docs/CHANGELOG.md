@@ -968,8 +968,63 @@ commit id is quoted for them because the commit that files them is the first thi
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A read-only ISO 9660 / El Torito boot-structure walk, and the PR-vs-push failure traced to runner state rather
+  than to a trigger condition** (§107, Entry 79). `windows app` was green on push and red on `pull_request` at the
+  same head `bb8de6aa3`; `windows-app.yml` has no `github.event_name` condition anywhere and no `secrets.` reference,
+  so the difference was read off the per-job step tables instead of inferred: PR guest job `142421673437` fails at
+  step 7 `Provision QEMU (fail, never skip, when it cannot)` and skips steps 8–12 for the reason the job itself
+  prints, while push guest job `142421546385` has all 16 steps green with `serial-frames=308` and
+  `pc5.guestboot.result ok`. `choco` returned exit code 0 and placed nothing the step can execute on the PR runner.
+  What was changed is the refusal's information content: the searched-and-absent locations are now named beside the
+  rejected ones, the rejection list is deduplicated (the search runs twice, so one unusable binary printed twice),
+  and `choco list --limit-output --exact qemu` is recorded in the sentence and exported as `choco_list`; the step
+  still `exit 1`s, and `LaunchEvidenceTests` grew the case that pins all four properties, mutation-checked by
+  dropping `-Unique`, dropping the export and deleting the refusal. The claim carrier is now measured on both
+  outcomes — 24 lines / 2735 bytes / sha256 42294F5B… on the green run against 30 annotations, 22 / 2234 /
+  FD692812… on the red one.
+- **A numbering claim that had been filed as fixed, found false, and made a gate** (§107, Entry 80). Entry 79's
+  §106 prose asserted "36 headings, contiguous `43..78`, all unique and ascending" after a renumber; the committed
+  file actually held 37 headings with `77` twice and `78` three times and `65`/`66` naming nothing, because the
+  shift raised old 65/66 onto numbers two blocks already held and never moved them. The repair is positional
+  (38 headings `43..80`), asserted lossless by diffing every old block body against its new counterpart with
+  `entry NN` references normalised, and it remapped 60 references inside the launch README plus 8, 12 and 7 in
+  `docs/TEST_RESULTS.md`, `docs/CHANGELOG.md` and `record.json`; four sites whose old number had denoted two or
+  three headings were fixed by reading what they pointed at, not by arithmetic.
+  `GuestEvidenceTests.test_the_launch_read_entry_headings_are_unique_and_contiguous_by_position` (39 → 40) now
+  derives the numbers from file order and was red on the committed file before the fix — the point being that a
+  document may not assert its own consistency without a mechanism checking it.
+- `app/src/PC5.Core/Storage/Iso9660ElTorito.cs` walks the volume descriptor set and the El Torito boot catalog and
+  reports one of 16 `BootStructureStatus` values: `CD001` and version 1 at LBA 16 with the primary descriptor first,
+  the volume space size's two-endian halves cross-checked, the `EL TORITO SPECIFICATION` record and its catalog LBA
+  at offset 71, the validation entry's identifier, zero extension and 16-bit-zero checksum, then each boot entry's
+  bootable flag, media type, load segment, sector count and load LBA with the format's two "zero means" cases
+  expanded rather than multiplied, and the load range kept inside the length actually supplied. Every offset goes
+  through `TryByteOffset`, which refuses an LBA that would wrap instead of computing it; reads are one fixed sector
+  at a time, structures are capped, the file is opened `FileAccess.Read`, and no create/write/truncate mode appears
+  in it. `FromVerifiedIntake` starts from a `SystemImageIntake` `Verified` verdict or not at all — `RefusedSource`,
+  `PointerOnly` and the mismatch statuses return `IntakeNotVerified` without opening the candidate — and
+  `AttachIntakeDigests` compares a before/after pair taken with the intake's own `DigestOf`, so a candidate that
+  changes during the walk reports `ImageChangedDuringRead` instead of its structure.
+- **Verification and its limit, stated plainly.** `app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs` adds 39 xUnit
+  cases over synthetic images built byte by byte (including a write-nothing case and an ordering case that passes a
+  real payload path and asserts the refusal carries no digests);
+  `tests/test_pc5_app_structure.py::Iso9660ElToritoGateTests` adds 5 host-side properties — status coverage, no
+  unbounded read or allocation, refusal-before-walk, vocabulary discipline, and the two arithmetic rules with a
+  fixture refusing each. No .NET SDK exists here, so **neither C# file has been compiled locally**; a Python twin of
+  the parser's control flow was run over the same fixtures instead and caught three real design defects (a
+  reserved-padding rule that refused valid zero-filled images, a post-terminator probe that read a zero block as a
+  contradiction, and an entry loop that treated catalog padding as a malformed entry) plus one fixture error,
+  reaching 29/29 with a clean 32-byte validation-entry mutation sweep before any push. `make check` was at
+  `Ran 1654 … OK (skipped=141)` with the bundle verifier at 35/35 before this section was filed. `record.json` gains
+  10 runs (97 → 107) and one `gates_added` row, and its rows were initially inserted into
+  `deliverable_identification.same_commit_twice.pairs_filed_here` because an indentation-matched search hits that
+  nested array first — repaired and re-asserted. Two remembered tallies were corrected by re-measurement rather
+  than kept: the README's closing line (58/37/97 where the file held 59/37/98) and §106's `windows app` total (82 →
+  83). No real PS5 image was parsed; no filesystem, path-table, UEFI-payload, Joliet or Rock Ridge reading exists; a
+  verified boot entry is structure, not a bootloader, not a kernel, and not `M21` moving.
+
 - **The guest job's claim block lost its tail in the annotation channel, and the fix is a carrier rather than a
-  shorter sentence** (`docs/TEST_RESULTS.md` §106, entry 78). The Actions service keeps ten annotations per step, and
+  shorter sentence** (`docs/TEST_RESULTS.md` §106, entry 79). The Actions service keeps ten annotations per step, and
   the step that says what the guest run proved has more than ten lines to say, so every run — green or red — published
   a claim with its final items missing and nothing in the payload admitting it. The cause was checked before anything
   was changed: this repository's emitter does not cap (the guest step's `Say` prints one `::notice::` per call, with no
@@ -1001,7 +1056,7 @@ commit id is quoted for them because the commit that files them is the first thi
   digest for the same 280576 bytes re-records the identity limit: a binary digest binds the run's artifact, not the
   commit.
 - **The E2 grantor's `emulator_executed` criterion had never been scored in its refusal path, and mapping its eleven
-  criteria for the owner's ceiling decision is what showed it** (`docs/TEST_RESULTS.md` §104, entry 77). Every case
+  criteria for the owner's ceiling decision is what showed it** (`docs/TEST_RESULTS.md` §104, entry 78). Every case
   in `tests/test_real_guest_evidence.py` builds a fixture that supplies `qemu-version.txt`, so the criterion was met
   in all 26 and its absence was untested: a job that failed to record the emulator's own `--version` output would not
   have been shown to lose the level, even though the tool carries the sentence for exactly that case.
@@ -1041,7 +1096,7 @@ commit id is quoted for them because the commit that files them is the first thi
   `Refuse` sites ending on a `+`, and `cbf3bb0` has the same 12 with the 8 folded to 0. Nothing else moves — the
   gate that protects the exemption is behavioural on purpose, and a gate that counted the workflow's lines would
   make every future annotation a record-keeping failure — so this is a prose correction with a measurement attached,
-  and §96 and evidence entry 72 stay as filed.
+  and §96 and evidence entry 70 stay as filed.
 - **The launch job asked its two negative legs to hold for exactly as long as it was willing to wait for them, so
   their verdicts were being killed before they were written** (`docs/TEST_RESULTS.md` §100). `PC5_GUEST_HOLD_SECONDS`
   was 120 for all three homes while the default and refused legs ran under `-Limit 120`: `GuestBootRun` writes its
@@ -1077,9 +1132,9 @@ commit id is quoted for them because the commit that files them is the first thi
   of the same shape in the guest job now assign before they speak — the workflow's own idiom — and `WiringTests` grew
   a gate that rejects a command line ending on `+` while leaving assignment and expression context alone, with both
   directions tested on fixtures the case owns so the exemption cannot silently stop meaning anything
-  (`docs/TEST_RESULTS.md` §96, entry 72).
+  (`docs/TEST_RESULTS.md` §96, entry 70).
 - **Two counts in the launch campaign were undercounts, and both are now stated with the annotation ranges they were
-  counted from.** Entry 70 said nine `FAILED:` annotations at attempt 15 and entry 71 carried seven remaining at
+  counted from.** Entry 68 said nine `FAILED:` annotations at attempt 15 and entry 69 carried seven remaining at
   attempt 19; the annotation sets hold ten at `4a3cec8` (job `142181417962`, lines 216–234, two of them this job's
   own false path refusals) and eight at `9152094` (jobs `142233059142`, lines 251–265, and `142232809488`, the twins
   agreeing). The cause is the one this project keeps naming — a number remembered from notes instead of recomputed

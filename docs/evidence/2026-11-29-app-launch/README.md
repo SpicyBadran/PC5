@@ -2512,7 +2512,7 @@ interactive desktop still belongs to a person and `docs/engineering/WINDOWS_VALI
 digest and the exact nonce comparison — stays unstarted while the job cannot reach a guest, and no roadmap or
 `ProbeAsync` text was edited to suggest otherwise.
 
-## Entry 67 — the kernel that attempt 9 refused was fully downloaded and unreadable only because the reader misread the format: `46491203211` / `46491213063` at `3ac0977`
+## Entry 65 — the kernel that attempt 9 refused was fully downloaded and unreadable only because the reader misread the format: `46491203211` / `46491213063` at `3ac0977`
 
 **What the attempt was for, and what it returned.** `app-guest-boot` (push job `142106345095`, head `3ac0977`) ran
 steps 1 to 7 green — including `Provision QEMU` for a third running, `QEMU emulator version
@@ -2571,7 +2571,7 @@ hosted run is its first measurement, and either answer will be legible: a versio
 than the `filename` source the E2 bundles had to accept, and a continued refusal will carry the header window that
 says why. Phase 2 stays unstarted by decision, and no roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
-## Entry 68 — the kernel was on disk all along, readable at an offset the reader had wrong: `46491203211` and `46495407219`
+## Entry 66 — the kernel was on disk all along, readable at an offset the reader had wrong: `46491203211` and `46495407219`
 
 **What the two runs measured.** Attempt 9 (`46491203211`, job `142106345095`, head `3ac0977`) answered the question the
 diagnostics were added to ask: `fetched 10863616 bytes from the pinned URL, sha256
@@ -2633,7 +2633,7 @@ distributor's image: a version read out of the file would be stronger evidence t
 accept, and a continued refusal will carry the window that says why. Phase 2 stays unstarted by decision, and no
 roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
-## Entry 69 — the fix was right and the resource was not: the same payload refused a third time, now with the measurement that says why: `46502020920` / `46502010414` at `60351f0`
+## Entry 67 — the fix was right and the resource was not: the same payload refused a third time, now with the measurement that says why: `46502020920` / `46502010414` at `60351f0`
 
 **The answer, stated as the runs gave it.** Attempt 11 reached step 8 on both twins — push `46502020920` (job
 `142144841562`) and PR `46502010414` (job `142144897118`) — after steps 1–7 green, `Provision QEMU` among them for a
@@ -2678,7 +2678,7 @@ init, no marker, no hold, no graceful stop, no orphan answer, no report, neither
 interactive desktop still belongs to a person and `docs/engineering/WINDOWS_VALIDATION.md`. Phase 2 stays unstarted by
 decision, and no roadmap or `ProbeAsync` text was edited to suggest otherwise.
 
-## Entry 70 — the resource was fine on every one of these runs: the version string was there, and the reader would not accept a kernel that said who built it: `46505574395` / `46505562810` at `6ea51b4`
+## Entry 68 — the resource was fine on every one of these runs: the version string was there, and the reader would not accept a kernel that said who built it: `46505574395` / `46505562810` at `6ea51b4`
 
 **What the last cycle's diagnostic bought.** Attempt 12 ran the step whose builder now reports what it looked at, and
 the refusal — the twelfth in a row at step 8 — carries the answer instead of an accusation. Push twin `46505574395`
@@ -2725,7 +2725,7 @@ digest recorded, checked and compared at handover, and the exact-nonce compariso
 — is the next product commit and is unstarted by decision, not by omission; no roadmap row or `ProbeAsync` text was
 edited to imply a guest exists.
 
-## Entry 71 — the kernel step is green, the compiler step is green, the builder wrote and re-checked an image, and the step that reads the image was the one that broke: `46509046726` / `46509032621` at `4d513ab`
+## Entry 69 — the kernel step is green, the compiler step is green, the builder wrote and re-checked an image, and the step that reads the image was the one that broke: `46509046726` / `46509032621` at `4d513ab`
 
 **The stage reached, enumerated rather than summarised.** Attempt 13 ran on both twins — push `46509046726` (guest job
 `142169247608`) and PR `46509032621` (guest job `142169513783`) — and reported the same ladder, so what follows is not
@@ -2776,7 +2776,7 @@ digest at handover, and comparing the marker's nonce exactly rather than by pref
 it stays its own commit, unstarted here by decision. The next hosted run is expected to reach the launch step; expected
 means the defect that stopped it is now a test, not that a guest is believed.
 
-## Entry 72 — the launch step ran: three homes honoured by `PC5.exe`, three legs executed, no guest booted, and two of the ten reds belonged to this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
+## Entry 70 — the launch step ran: three homes honoured by `PC5.exe`, three legs executed, no guest booted, and two of the ten reds belonged to this job's own path spelling: `46512416530` / `46512428130` at `4a3cec8`
 
 Fourteen attempts stopped before an emulator was started by `PC5.exe`. This one did not. Steps 1–11 are green on both
 twins — binary by digest, QEMU named, kernel typed, compiler resolved, image built and re-checked, nonce read from
@@ -2809,7 +2809,7 @@ record beside it.
 **§93's open question, closed by the bytes rather than by the annotation.** The pre-fix nonce pattern did **not** carry
 a doubled backslash: `git show 4d513ab:.github/workflows/windows-app.yml` line 2052 reads one backslash and a working
 `\s`, so the invented `{32}` was the entire defect. The assertion forbidding a doubled backslash stays as a rule for
-the next editor; the sentence claiming this one fell into it is retracted from the test docstring, §93, Entry 69, the
+the next editor; the sentence claiming this one fell into it is retracted from the test docstring, §93, Entry 67, the
 changelog and the record's verdict — five places, one commit. The mutation experiment that had "checked" it rebuilt the
 suspected shape and watched the gate trip, which is evidence about the assertion and none about history. Related
 looseness, also closed: the two `action_required` runs at head `9b9a89ff9` were the evidence bot's own commit
@@ -2838,9 +2838,9 @@ bounded annotation, per leg and never as a failure of its own, with an empty log
 refusal nobody read; the case that guards it also insists the block live inside the per-leg loop, since a tail computed
 once and stamped on three legs would be one look pretending to be three. `LaunchEvidenceTests` is 35 cases, and the
 verify-clean bundles in `docs/evidence/real-guest/` are counted at the commit this paragraph was written — 21 there,
-23 by the time Entry 71 filed the next one — and never carried forward as a promise.
+23 by the time Entry 69 filed the next one — and never carried forward as a promise.
 
-## Entry 73 — the fix that falsified its own diagnosis, and the diagnostic that had to be taken back out because it silenced the step: `46520524799` / `46523628193` / `46523684208`
+## Entry 71 — the fix that falsified its own diagnosis, and the diagnostic that had to be taken back out because it silenced the step: `46520524799` / `46523628193` / `46523684208`
 
 **§94's explanation was wrong, and the run that shipped it proved so.** The two false refusals were not a
 forward-slash matcher meeting a backslash path: `46518917219` at `d726887` carried both-separator matchers and refused
@@ -2873,9 +2873,9 @@ persist with a decoded path quoted in the message, which moves the defect from t
 follow (`exit '4'`, no pass line, the session's own record line absent, no guest-session record read, no nonce in the
 serial file, no boot id, no cleanup line, the default leg's silence — `46526989618` and `46526980480` print the same
 eight, **no guest has booted under `PC5.exe` in
-nineteen attempts** (this sentence read *eighteen* when entry 71 was filed, with the run it cites still pending; attempt 19 is the nineteenth, and the figure is stated from the ledger above rather than remembered), the ceiling is `application-builds (E1)`, and Phase 2 remains its own unstarted commit.
+nineteen attempts** (this sentence read *eighteen* when entry 69 was filed, with the run it cites still pending; attempt 19 is the nineteenth, and the figure is stated from the ledger above rather than remembered), the ceiling is `application-builds (E1)`, and Phase 2 remains its own unstarted commit.
 
-## Entry 74 — the run that could see itself, the count that was wrong in this file and right in the stream, and the six notices whose tails PowerShell ate: `46526989618` / `46526980480` at `9152094`
+## Entry 72 — the run that could see itself, the count that was wrong in this file and right in the stream, and the six notices whose tails PowerShell ate: `46526989618` / `46526980480` at `9152094`
 
 **What the twins printed.** Both reporting channels came back. Step 12 was red *with* annotations for the first time
 since `d726887`, which settles the three silent runs (`46520524799` / `46523628193` / `46523684208`) as the work of
@@ -2890,12 +2890,12 @@ two legs report `pid=4576 exit=4` and `pid=9300 exit=4`, each ending
 `ERROR [guestboot] pc5.guestboot.result failed: guest-lifecycle-completed`. Both twins print the same eight, on
 annotation lines 251–265 of job `142233059142` and the matching set of job `142232809488`.
 
-**What this file had wrong, and how it knows.** Entry 70 recorded nine `FAILED:` annotations at attempt 15 and entry
+**What this file had wrong, and how it knows.** Entry 68 recorded nine `FAILED:` annotations at attempt 15 and entry
 69 carried seven remaining at attempt 19. Both were undercounts. The annotation sets hold **ten** at `4a3cec8` (job
 `142181417962`, lines 216–234 — two of them this job's own false path refusals) and **eight** at `9152094`. The
 correction was made by counting what the API lists, not by re-reading this file, and the eight are now enumerated
 wherever they are named, because a bare count is only a smaller version of the mistake it is meant to replace. Every
-prose site that carried the old figures — `docs/TEST_RESULTS.md` §94 and §95, entries 70 and 69 here, the
+prose site that carried the old figures — `docs/TEST_RESULTS.md` §94 and §95, entries 68 and 69 here, the
 `CHANGELOG`, and the two `record.json` outcomes — was rewritten to the counted number with its range attached.
 
 **The defect the run exposed in the reporter, not in the launch.** Six per-leg notices stopped at a comma, reading
@@ -2925,10 +2925,10 @@ validated inside the repository, where it can be. Nothing moved a level — `sta
 `serial-frames=0`: the answer will come from the argv the production launcher composes and the destination the host
 attaches to the UART, read here in the repository, before a runner is asked again.
 
-## Entry 75 — the attempt that named the cause: PC5 started an emulator that exited 1 with nothing in the serial log, and the negative control refused PS5 material in PC5's own words: `46550496570` / `46550485010` at `1a05ba2`
+## Entry 73 — the attempt that named the cause: PC5 started an emulator that exited 1 with nothing in the serial log, and the negative control refused PS5 material in PC5's own words: `46550496570` / `46550485010` at `1a05ba2`
 
 **The question this attempt was aimed at, and its answer.** Twenty attempts reported `serial-frames=0` and nothing
-beside it. Entry 72 established from the result line's shape (one failed check name, where a completed-but-unbooted
+beside it. Entry 70 established from the result line's shape (one failed check name, where a completed-but-unbooted
 session must list three) that PC5's session had thrown *before* completing, and that the sentence naming the throw was
 already in `pc5.log` and being filed only into `verdict-<leg>.txt`, which no reader here has ever opened. So the only
 change before the next attempt was a notice carrying PC5's own reason lines. It answered on the first try:
@@ -2967,9 +2967,9 @@ included, on both twins, with the `FAILED:` count unchanged at eight. Six amputa
 whole sentences across two runs: the assignment-before-speaking shape is confirmed by observation, and the fix cost
 the verdict nothing.
 
-## Entry 76 — QEMU said the sentence that ended twenty-one attempts: the emulator was handed a path relative to a directory it was not started in: `46552859422` / `46552852155` at `7c27999`
+## Entry 74 — QEMU said the sentence that ended twenty-one attempts: the emulator was handed a path relative to a directory it was not started in: `46552859422` / `46552852155` at `7c27999`
 
-**What was asked of this attempt, and what came back.** Entry 73 left one instrument in front of the next run: the
+**What was asked of this attempt, and what came back.** Entry 71 left one instrument in front of the next run: the
 emulator's own stdout/stderr, held by the job for every leg and printed for none of them. Both twins printed it, and
 the emulator leg said, byte-identically on both:
 
@@ -3017,7 +3017,7 @@ fixture collision, not a second defect: `PC5_GUEST_HOLD_SECONDS=120` inside a st
 filed as its own question, in its own section with its own proposal, because folding it in here would have made one run answer
 two things and one commit fix two things.
 
-## Entry 77 — the guest ran, the emulator left on 0, and the job was red on a word the application has never written: `46559496930` / `46559490383` at `bc2dae9`
+## Entry 75 — the guest ran, the emulator left on 0, and the job was red on a word the application has never written: `46559496930` / `46559490383` at `bc2dae9`
 
 **The leg that had never happened.** `emulator: pid=9064 exit=0 timed_out=False serial-frames=308 verdict-line=`
 `2026-12-01T02:23:20.1175302+00:00 INFO  [guestboot] pc5.guestboot.result ok`. The exit code is the first thing to
@@ -3068,7 +3068,7 @@ impossible. `application-builds (E1)` stands as this record's level for the laun
 whether the substance filed here answers `E2` for the guest track is recorded as the owner's to decide, with the
 fields the ladder asks for quoted above rather than summarised into a level.
 
-## Entry 78 — the guest job went green on a boot, and the only thing that had to change was a word the step had invented: `46564476489` / `46564469685` at `8fd7e8e`
+## Entry 76 — the guest job went green on a boot, and the only thing that had to change was a word the step had invented: `46564476489` / `46564469685` at `8fd7e8e`
 
 **The lines, from both twins.**
 
@@ -3150,7 +3150,7 @@ from every run, red and green alike; the raw log is unreachable from here (`gh r
 as `gh run download` does), so the cause is not established and shrinking the block to fit a cap that has not been
 demonstrated would be a guess with a hosted run spent on it. §104 records the observation, the two candidate causes,
 and the fix as the next cycle's first item. Meanwhile the caveats live where they can be read: §99 through §104,
-`record.json`'s `not_proven` array, and the PR body.
+`record.json`'s `not_proven` array, and the PR body (the measurement that this entry's own next paragraph files is entry 78).
 
 
 ## Entry 78 — the head's own green, from a dispatched re-run: `46570752266` at `267353907`, and two steps that both stop at ten
@@ -3190,9 +3190,10 @@ bytes reported as `BBCE9611CA7A65C2…` at `902584db1` and `526EE308D890D455…`
 three runs whose `app/**` content is identical. That is the strongest form of the finding §104 states: a binary digest
 binds the artifact of a run, not the commit, and the only accurate claim is the step's own wording — "tied to the
 packaging job by 1 digest(s) filed in `app-windows-evidence.json`". Anyone reading "the binary at this commit" into
-these entries is reading something the evidence does not support, on any of the three heads.
+these entries is reading something the evidence does not support, on any of the three heads ("these entries" means
+this entry, entry 79, which is where the sentence was written).
 
-## Entry 78 — attempt 26: the two families green on one trigger at last, the head's approval wall explained, and the claim block given a carrier that cannot truncate
+## Entry 79 — attempt 26: the two families green on one trigger at last, the head's approval wall explained, and the claim block given a carrier that cannot truncate
 
 **The pairing the record wanted, obtained on one trigger.** Four runs at `7d23e3fce`, all four read with their trigger
 named: `windows app` pull request `46574569450` **success** with all five jobs green, its guest job `142395095473`
@@ -3267,7 +3268,7 @@ running.
 numbered `## Entry 64` (two written in `f9f33cf`, one in `60351f0`) after a renumber went wrong in the same way this
 file's own history warns about. It is fixed here: 36 headings, contiguous `43..78`, all unique and ascending, every
 word of the three entries preserved. 36 prose references in this file, `docs/TEST_RESULTS.md`, `docs/CHANGELOG.md`
-and `record.json` were shifted with their entries, and one ambiguous site — `CHANGELOG`'s "entries 79–80", which
+and `record.json` were shifted with their entries, and one ambiguous site — `CHANGELOG`'s "entries 79–80" — which
 means `record.json` runs and never did mean README entries — now says "`record.json` runs 79–80". The proof of
 containment is mechanical: the diff's changed lines are only lines bearing an entry number, plus that one
 clarification; `make docs-check` still resolves every link, anchor and cited path (no document linked into these
@@ -3285,7 +3286,7 @@ ten statuses are all of the kind a file can answer — `NotConfigured`, `Descrip
 cannot be traded for permission. `DigestOf` is public on purpose: M21 asks for "the storage image hash recorded
 before and after", and taking both halves from one function is what stops them drifting into two sentences that
 disagree. The settings key `systemImageIntake` lives in `Pc5Settings` beside `guestImageRecord` and carries the same
-absolute-path rule, because declaring a key and not reading it is the defect entry 76 had to file for that sibling.
+absolute-path rule, because declaring a key and not reading it is the defect entry 74 had to file for that sibling.
 `app/tests/PC5.Core.Tests/SystemImageIntakeTests.cs` holds 10 xUnit cases over the whole matrix from both sides;
 `tests/test_pc5_app_structure.py::SystemImageIntakeGateTests` holds 4 host-side cases pinning what a fixture cannot
 — that no status is untested, that the refusal precedes the read, that the key is validated, and that no verb
@@ -3303,7 +3304,7 @@ nine files** — `App.xaml`, `App.xaml.cs`, `MainWindow.xaml`, `MainWindow.xaml.
 `Converters/` directory, no `app.manifest`, no `appsettings.json`, and no `MainViewModel.cs` — verified against the
 platform and not the sandbox (`GET /repos/SpicyBadran/PC5/git/trees/<head>?recursive=1` lists 45 blobs under
 `app/`; `git log --all -- app/src/PC5.App/Services/SettingsStore.cs` names no commit that ever carried that path). So
-the `StatusBarControl`/`VmConfigPanel`/`SettingsStore`/`appsettings.json` wiring described in entries 75–77, and the
+the `StatusBarControl`/`VmConfigPanel`/`SettingsStore`/`appsettings.json` wiring described in entries 77–79, and the
 `FirmwarePathStore` plus `docs/DRIVE_MAPPING_TEMPLATE.md` plus `tests/test_firmware_path_store.py` work of §104, are
 **drafts that lived in a sandbox worktree and were never committed**: the branch has never built them, and no hosted
 run has ever compiled them. Two consequences, both kept. The prose in those entries is a record of an attempt, not
@@ -3313,4 +3314,159 @@ file that exists, is compiled by both hosted families, and already carries `gues
 The lesson generalises: a claim in this record is backed only to the depth of `git ls-files`, which is why the
 ceiling has to be read from the tree and not from the narrative.
 
-58 PR runs, 37 push twins and 2 dispatched runs, 97 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)
+## Entry 80 — attempt 27: the trigger asymmetry resolved to the runner, the boot structures given a read-only reader, and a design checked by a twin before the compiler was asked
+
+**The PR-vs-push question, answered with step tables rather than inference.** Campaign 26 left one gap that mattered:
+`windows app` was green on push and red on `pull_request` at the same SHA. The workflow was read for a trigger
+condition and has none — no `github.event_name`, no `secrets.` reference, no per-trigger permission difference in the
+guest job. The mechanism is instead in the step graph, which the API reports per job: at `bb8de6aa3` the
+`pull_request` guest job `142421673437` has step 7 `Provision QEMU (fail, never skip, when it cannot)` = **failure**,
+steps 8–12 (`Provision a third-party Linux kernel`, `Provision a compiler that can build a Linux payload`, `Build
+the guest image with PC5's own builder…`, `The three PC5 homes…`, `Start, hold, stop and report`) = **skipped**
+because a step before them died, and steps 13–16 = success on their own `always()`. The `push` guest job
+`142421546385` has the identical 16 steps **all success**, including `emulator: pid=4936 exit=0 timed_out=False
+serial-frames=308` with `pc5.guestboot.result ok`. So the two triggers ran the same text against different runner
+state: on the PR run `choco` reported exit code 0 and produced no binary that passes the step's own banner test,
+while on the push run it produced one. Nothing was changed to equalise them, no permission was widened, no secret
+was referenced, and the refusal is the correct boundary — a job that invented an emulator banner would be making a
+claim about a binary nobody can name.
+
+**What was fixed is the explanation, because the explanation was the thing that was false.** That refusal said
+`What was tried and why it was rejected: C:\Program Files (x86)\Android\android-sdk\emulator\qemu\windows-x86_64\
+qemu-system-x86_64.exe exists and answered nothing at all to --version || ` — *the same path twice*, and nothing at
+all about the locations that were absent. Twice because the search runs twice (before and after the install) and
+each pass appended its own rejection; nothing about the absences because the step only recorded files it found. A
+reader therefore could not distinguish "Chocolatey put a binary somewhere this step does not look" (a finding about
+this repository) from "Chocolatey reported success and placed nothing" (a finding about the runner) — the exact
+class of ambiguity this record exists to remove. The step now deduplicates the rejection list before quoting it,
+names the searched-and-absent locations in both the annotation and `refusals.txt`, and asks the package manager in
+its own words what it has (`choco list --limit-output --exact qemu`), exporting that as `choco_list` and putting it
+in the refusal sentence. `LaunchEvidenceTests.test_the_emulator_refusal_names_the_absent_locations_as_well_as_the_rejected_ones`
+(38 → 39) pins all of it *and* that the step still `exit 1`s. Its four properties were then probed by mutation,
+and the answer is not uniform: deleting the `choco_list` export, deleting the `exit 1`, and dropping the
+`searched and absent:` clause each turn it red, but the **deduplication is redundant at the assertion's level** —
+the step contains five `Select-Object -Unique` sites, and removing one leaves the others satisfying the same
+`assertIn`, so red requires removing all five. That is recorded instead of being smoothed into "mutation-checked":
+the property is real but soft, and a future edit that drops the deduplication from one pipeline would keep a green
+gate. `make check` is what proves the other three are load-bearing. No concurrency setting,
+trigger, permission or path filter was touched, and the two runs that need a maintainer at the current head are
+named with their IDs rather than worked around.
+
+**The carrier, measured on both a green and a red run.** The artifact `pc5-app-guest-claim` exists on the green push
+run (1540 bytes, `expired=false`) and its claim block measured **24 lines, 2735 bytes, sha256 42294F5BCE0B14C1…**
+against a channel that displays ten per step; on the red PR run the same steps measured **22 lines, 2234 bytes,
+sha256 FD6928123C12C62A…**. Campaign 26 had inferred a thirteen-line block losing three items from a job carrying
+29 annotations; the direct measurement is now on both families of outcome, and the record says the count rather
+than the count plus a wish.
+
+**The milestone: structure, read and refused, without touching it.** `M24`'s "storage state" half and `M27`'s first
+step both need the application to answer "what is this image, and does it have boot structures at all" from bytes
+rather than from a filename. `app/src/PC5.Core/Storage/Iso9660ElTorito.cs` adds a read-only walk over the volume
+descriptor set and the El Torito boot catalog: 16 statuses (`NotConfigured`, `ImageAbsent`, `NotIso9660Image`,
+`InvalidVolumeDescriptor`, `BootRecordAbsent`, `InvalidBootRecord`, `CatalogAbsent`, `InvalidCatalog`,
+`InvalidValidationEntry`, `InvalidBootEntry`, `UnsupportedMediaType`, `BootImageOutOfBounds`, `TruncatedImage`,
+`IntakeNotVerified`, `ImageChangedDuringRead`, `VerifiedStructure`), each a measurement against the length actually
+supplied. It validates the `CD001` identifier and descriptor version at LBA 16 and requires the primary descriptor
+first; cross-checks the volume space size's little- and big-endian halves against each other; recognises the
+`EL TORITO SPECIFICATION` boot record and its catalog LBA at offset 71; enforces the validation entry's `0x01`
+identifier, its zero extension and the checksum rule that the entry's 16-bit words sum to zero; then reads the
+initial entry's bootable flag, media type, load segment, system type, sector count and load LBA, expanding the two
+"zero means" cases the format defines instead of multiplying them out to an empty image. Every offset goes through
+`TryByteOffset`, which refuses rather than wraps, so an entry claiming the maximum 32-bit LBA is reported as out of
+bounds and never as a negative read. It reads one fixed 2048-byte sector at a time, caps the structures it trusts,
+opens with `FileAccess.Read`, and has no write or create mode anywhere in the file.
+
+**The integration, kept narrow and refusal-first.** `FromVerifiedIntake` accepts structure work only from a
+`SystemImageReport` whose status is `Verified`; everything else — `RefusedSource`, `PointerOnly`, a mismatch, an
+absent payload — returns `IntakeNotVerified` **without opening the candidate**, and the report carries no digests
+and no entry in that case, which is how the fixture proves the ordering rather than asserting it. The before/after
+digest pair `M21` asks for is taken with the intake's own `DigestOf` on both sides, and the comparison lives in a
+public `AttachIntakeDigests` so that the stability rule is testable directly: a fixture would otherwise have to win
+a race against the filesystem to reach `ImageChangedDuringRead`, and a test that depends on winning a race passes by
+accident. A verified candidate whose digests differ reports the change, not the structure.
+
+**Why the design was checked twice, and what the second check caught.** No .NET SDK exists in this environment, and
+a Python gate over C# text cannot tell whether a parser computes the right answer. So the parser's control flow was
+ported to a Python twin and run over the same synthetic images the xUnit file builds, before anything was pushed.
+It ran 29 designed cases and the first pass refused 24. One over-strict rule caused 21 of those: the reserved bytes
+after `EL TORITO SPECIFICATION` were required to be spaces, and images — including this one — zero-fill them, so a
+valid image would have been refused for a formatting habit. Two more were design defects the twin caught in the
+other two directions: the post-terminator probe ran after a *zero block* as well as after an explicit `255`, which
+turns a hole in a sparse image into a false `InvalidVolumeDescriptor`; and the entry loop read the catalog's
+trailing zero padding as a malformed boot entry, which would have refused every well-formed image holding fewer
+than 63 entries. One failure was the fixture's fault and not the parser's, which is the same check useful in
+reverse: a terminator *is* a descriptor and carries `CD001`, and a builder that wrote only the type byte made a
+correct rule look broken. After the three parser fixes and the one fixture fix the twin reports 29 of 29, the field
+values it prints match what the xUnit cases assert (3 descriptors, 1 entry, catalog at LBA 19, 40 declared sectors,
+2048 bytes at offset 40960, load segment 0x07C0), and a 32-byte mutation sweep over the validation entry finds no
+byte whose corruption a verified verdict can survive. That does not make the C# correct — the hosted
+`PC5.Core builds and tests cross-platform` and `PC5.exe builds and packages on Windows` jobs remain the authority
+for compilation and execution, and are read after the push rather than before it.
+
+**A defect in this file that the previous entry had declared fixed, and the gate that now forbids it.** Entry 79's
+renumbering paragraph states that the launch README now carries "36 headings, contiguous `43..78`, all unique and
+ascending", and that the proof was mechanical. It is not. Measured at `2ce74fc` the file held 37 headings in which
+`77` appeared twice and `78` three times while `65` and `66` named nothing: the script that raised old blocks 65 and
+66 to 67 and 68 left the blocks that already carried 67 and 68 where they were, so the repair bought the three
+duplicated `64`s at the cost of two new collisions — and the two sites `025b8c3` itself added (the attempt-25 and
+head-green entries, filed as `77`/`78`) collided with the entries above them. Nothing caught it because nothing
+checks it: `make docs-check` resolves links, anchors and cited paths, and the only numbering gate in the suite
+recomputes the closing count line. So the rule is now a test —
+`GuestEvidenceTests.test_the_launch_read_entry_headings_are_unique_and_contiguous_by_position` (14 → 15) derives the
+numbers from file position and requires them strictly ascending, unduplicated and gapless, and it was red on the
+committed file before this paragraph was written. The repair itself is mechanical and lossless: 38 headings
+`43..80` in file order, every entry's body byte-identical apart from the reference numbers that legitimately moved
+(asserted by diffing all 37 old block bodies against their new counterparts with the `entry NN` pattern normalised),
+and 60 references rewritten inside the README plus 8 in `docs/TEST_RESULTS.md`, 12 in `docs/CHANGELOG.md` and 7 in
+`record.json`. References whose old number was ambiguous — `77` and `78` each named two or three headings — cannot
+be remapped mechanically, and are fixed by reading what they were written to point at: three of them had been raised
+by `025b8c3` from old `75`/`76` into the then-unique numbers and are now `77`/`78`, and two forward pointers and one
+self-reference are now written with their target named ("the measurement that this entry's own next paragraph files is
+entry 78"). `docs/TEST_RESULTS.md` §107's own numbering claim, and this entry's, are stated as measured, because a
+prose assertion of having fixed a numbering scheme is worth the mechanism that checks it.
+
+**Gates and bookkeeping.** `tests/test_pc5_app_structure.py::Iso9660ElToritoGateTests` adds 5 host-side cases for
+the four properties a same-assembly fixture cannot hold: no status ships untested, no unbounded read or allocation
+(`new byte[…]` may not be sized from a length field; `ReadToEnd`, `File.ReadAllBytes` and any create/truncate mode
+are absent), the intake refusal is ordered before the walk, the sentence keeps its denials and gains no affirmative
+verb, and the two arithmetic rules (endianness agreement, PVD-first) survive in source with a fixture refusing each.
+Two of its own assertions were wrong on the first attempt and are recorded as such: one looked for the refusal's
+status *before* the guard that produces it, and one grepped the fixture's lowercase field name instead of the C#
+property's spelling — the third banned a phrase ("is bootable") that legitimately appears inside the denial, which
+is the reminder that a vocabulary gate must forbid claims, not honesty. `record.json` gains 10 runs (97 → 107; 64
+`pull_request`, 41 `push`, 2 dispatched), one `gates_added` row in the array's own five-key shape — the C# xUnit
+classes are named in this entry and in §107 rather than in `gates_added`, because that array's rows are checked
+against Python method counts — and `LaunchEvidenceTests` at 39 cases with its new name appended inside its own
+`case_names` array. The 10 rows went into `deliverable_identification.same_commit_twice.pairs_filed_here` on the
+first attempt, because an indentation-matched `}` search hits that nested array before the top-level one; the
+repair lifts them out and re-aims at `runs`, and the record is asserted to hold 107 unique ids, the same
+`pairs_filed_here` count it had, and `level` still `application-builds (E1)`.
+
+**The gates were mutation-probed too, and three of them were not gates.** Ten probes were run against
+`Iso9660ElToritoGateTests`, each mutating the C# and re-running one test method, with the sources restored
+byte-identically afterwards (`sha256 -c` on both files). Nine turned red with the expected clause. One — reading the
+candidate with write access — **stayed green**, because `assertIn("FileAccess.Read")` is satisfied by
+`FileAccess.ReadWrite`: a prefix assertion that cannot see the mutation it claims to forbid. Two more were weak for
+the same family of reason: the cap assertion was satisfied by any one surviving mention of `MaxStructures`, and the
+refusal-ordering assertion compared the position of the guard rather than anything inside it, so disabling the guard
+(`if (false && …)`) left the early return intact and the file genuinely still refusing. All three were rewritten —
+token sets instead of substrings, a count of bounded loop headers instead of an identifier, and a clause check
+inside the guard — and the probe re-run: red, red, red, with the tenth documented as a property the ordering
+assertion cannot see rather than one it "caught". The lesson is the same one the twin taught: a gate earns its
+keep only by being broken on purpose, and a green baseline proves nothing about what it would notice.
+
+**The tree, re-measured rather than remembered.** `git ls-files app/` returns **47** tracked blobs at this head,
+which is the 45 the previous entry measured plus exactly the two files this entry adds — the parser and its xUnit
+file — and `GET /repos/SpicyBadran/PC5/git/trees/<sha>?recursive=1` returns the same 47 at `bb8de6aa3`, so the
+sandbox and the platform agree for once and no third count is needed. `app/PC5.sln` is one of those 47 and is
+**tracked**: an earlier working note in this cycle claimed a root-level solution file existed untracked and needed
+`git add`, and both halves were false — there is no `PC5.sln` at the repository root, and the real one never needed
+rescuing. That claim was checked against `git status --porcelain` and `git ls-files "*.sln"` before anything was
+committed, which is the only reason it did not become a second `FirmwarePathStore`.
+
+**What this entry does not claim.** No ISO in this repository is a PS5 image, and none was read: every fixture is
+bytes the test wrote. A verified El Torito entry proves structure only — not that anything boots, not that the
+payload is a kernel, not that `M21` moved. The four dimensions stay separate, `M27` stays `in_progress`, and the
+ceiling is untouched because the owner decides promotion, not a parser that works.
+
+64 PR runs, 41 push twins and 2 dispatched runs, 107 entries in `record.json`, 11 of them quoting `pc5.selfcheck.result ok` (9 distinct heads) and 24 recording `process created=True` (22 distinct heads)

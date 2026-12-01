@@ -887,6 +887,109 @@ class LaunchRecordTests(unittest.TestCase):
                           f"run {run['id']} carries a kind no tally counts")
 
 
+class Iso9660ElToritoGateTests(unittest.TestCase):
+    """The read-only ISO 9660 / El Torito walk, gated where the rest of PC5's cross-platform contracts are
+    gated. The xUnit file decides whether the parser computes the right answer, and only a host with a .NET 8
+    SDK can run it - so what these cases hold is the four properties that a fixture inside the same assembly
+    cannot: that no status ships untested, that the walk cannot write or balloon, that the intake refusal
+    outranks structure, and that the sentence it prints keeps its negations attached. Two of the rules were
+    written against mistakes a Python twin of the walk caught while the parser was being designed (a padding
+    test that refused valid images, and a terminator probe that read past a hole), which is the argument for
+    gating the shape here rather than trusting that the next hosted run will notice."""
+
+    REPO = Path(__file__).resolve().parents[1]
+    PARSER = REPO / "app" / "src" / "PC5.Core" / "Storage" / "Iso9660ElTorito.cs"
+    CASES = REPO / "app" / "tests" / "PC5.Core.Tests" / "Iso9660ElToritoTests.cs"
+
+    @classmethod
+    def setUpClass(cls):
+        for path in (cls.PARSER, cls.CASES):
+            if not path.exists():
+                raise unittest.SkipTest(f"{path.relative_to(cls.REPO)} is not in the checkout")
+        cls.parser = cls.PARSER.read_text(encoding="utf-8")
+        cls.cases = cls.CASES.read_text(encoding="utf-8")
+
+    def test_every_status_the_walk_can_report_is_reached_by_a_fixture(self):
+        """The same rule that caught `emulator_executed` having no boundary test for nine campaigns, applied
+        before the fact: the enum's members are compared with the names the xUnit file asserts, so an
+        eleventh or sixteenth status cannot ship as prose."""
+        body = self.parser[self.parser.index("public enum BootStructureStatus"):]
+        body = body[: body.index("\n}") + 2]
+        declared = set(re.findall(r"^(?:\s{4})(\w+),$", body, re.M))
+        self.assertTrue(declared, "the enum has no members to check")
+        untested = sorted(s for s in declared if f"BootStructureStatus.{s}" not in self.cases)
+        self.assertEqual([], untested, "statuses no fixture reaches: " + ", ".join(untested))
+
+    def test_the_walk_reads_a_sector_at_a_time_and_never_the_whole_image(self):
+        """Bounded by construction, because the milestone exists to inspect images that may be 1.4 GB: a
+        reader that streamed the file into a buffer would be a denial of service against the user's own disk,
+        and a reader that trusted a length field for an allocation size is the same bug with a number in it."""
+        # A token test, not a substring test: `FileAccess.Read` is a prefix of `FileAccess.ReadWrite`, so an
+        # assertion written as `assertIn` stayed green while the walk was silently given write access to the
+        # user's own image. Every access token the file mentions has to be exactly `Read`.
+        access = set(re.findall(r"FileAccess\.(\w+)", self.parser))
+        self.assertEqual({"Read"}, access,
+                         "the walk opens the candidate with rights it should not have: " + ", ".join(sorted(access)))
+        self.assertNotIn("FileMode.OpenOrCreate", self.parser, "the walk can create a file it was asked to read")
+        self.assertNotIn("FileMode.Create", self.parser, "the walk can truncate a file it was asked to read")
+        for forbidden in ("ReadToEnd", "ReadToEndAsync", "CopyToAsync", "File.ReadAllBytes", "GetBytes(length"):
+            self.assertNotIn(forbidden, self.parser, f"the walk can allocate or read without a bound: {forbidden}")
+        allocs = re.findall(r"new byte\[([^\]]+)\]", self.parser)
+        self.assertTrue(allocs, "no fixed sector buffer to check")
+        for expr in allocs:
+            self.assertNotIn("Length", expr, f"an allocation sized from the image: new byte[{expr}]")
+        # Not `assertIn`: one surviving mention of the identifier satisfied that, so deleting the bound from a
+        # single loop kept the gate green while the loop it guarded became unbounded. Each side of the comparison
+        # has to carry the constant.
+        caps = re.findall(r"for \([^;]*; [^;]*\bMaxStructures\b;[^)]*\)", self.parser)
+        self.assertEqual(2, len(caps),
+                         "the descriptor and catalog loops are not both bounded by the cap any more: found "
+                         + str(len(caps)) + " bounded loop(s), expected 2")
+        self.assertIn("this walk is willing to read", self.parser,
+                      "the cap stopped reporting itself when it is the reason a walk ended")
+        self.assertIn("long.MaxValue / sectorSize", self.parser,
+                      "the offset helper stopped guarding against wrap-around, so a huge LBA becomes a "
+                      "negative one and reads the wrong bytes")
+
+    def test_the_intake_refusal_outranks_any_structural_finding(self):
+        """Phase 4's whole requirement in one ordering: structure is read only from a verified intake, and a
+        candidate the intake refused must not be opened to find out what was refused. Checked on the text
+        because the fixture that proves it (a valid ISO named as PS5 system software) cannot distinguish an
+        early refusal from a late one if a later edit moves the branch."""
+        link = self.parser[self.parser.index("FromVerifiedIntake"):]
+        check = link.index("intake.Verified")
+        opens = link.index("Probe(path)")
+        self.assertLess(check, opens, "the walk is reached before the intake verdict is consulted")
+        self.assertIn("IntakeNotVerified", link[check - 60:check + 260],
+                      "the refusal branch no longer carries a status of its own")
+        self.assertIn("AttachIntakeDigests", link, "the before/after digest pair is no longer compared")
+
+    def test_the_sentence_keeps_its_negations_and_gains_no_verbs(self):
+        """The milestone's honesty boundary is a vocabulary problem: the temptation under a blocked `M21` is
+        one affirmative verb in a status name or a report sentence. Forbidden strings are affirmative phrases,
+        so the denials the report itself carries stay legal."""
+        text = self.parser
+        # Only affirmative phrasings are banned: the sentence's own denial legitimately says the walk does not
+        # claim the image is bootable, and a gate that forbade the word would forbid the honesty too.
+        for forbidden in ("verified PS5", "PS5 image", "bootloader verified", "ready to install",
+                          "installation ready", "compatible with PS5", "boots on PC5", "the image boots"):
+            self.assertNotIn(forbidden, text, f"the walk now asserts {forbidden!r}")
+        self.assertIn("does not say", text, "the report lost the half of the sentence that limits it")
+        for word in ("bootloader", "operating system"):
+            self.assertLess(1, len(re.findall(r"\b" + word + r"\b", text)),
+                            "the report no longer names, twice, the claims it is refusing to make: " + word)
+
+    def test_the_reader_refuses_a_descriptor_that_contradicts_itself(self):
+        """Two structural properties the format states as arithmetic and that a lenient reader would inherit
+        silently: a volume space size has to agree between its little- and big-endian halves, and the
+        descriptor set has to begin with the primary volume descriptor. Both are gated on the source because
+        both are one comparison away from being dropped as 'not our business'."""
+        self.assertIn("disagrees with itself", self.parser, "the endianness cross-check is gone")
+        self.assertIn("has to come first", self.parser, "the primary-descriptor ordering rule is gone")
+        self.assertIn("BigEndianAgrees: false", self.cases,
+                      "no fixture refuses the self-contradicting descriptor")
+        self.assertIn("PvdFirst: false", self.cases, "no fixture refuses a set that does not start with the PVD")
+
 class SystemImageIntakeGateTests(unittest.TestCase):
     """The storage-intake contract that M24's "storage state" half and M27's first step rest on, gated in
     the language every other contract here is already gated in. Whether the C# compiles and its xUnit cases
@@ -2468,6 +2571,29 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("(stdout/stderr tail: $tail)", body,
                       "and the existing failure message must keep using the same value, so the eight-line shape "
                       "a reader compares across runs does not drift")
+    def test_the_emulator_refusal_names_the_absent_locations_as_well_as_the_rejected_ones(self):
+        """Run `46582405426` (pull_request, `bb8de6aa3`) is the reason this case exists: the job's own refusal
+        said only that `choco` returned 0 and that one Android-SDK binary did not answer `--version`, and it
+        named that one path twice. So a reader could not tell whether Chocolatey placed nothing or placed a
+        binary somewhere this step does not look - the two answers point at a runner and at this repository
+        respectively. The step now records the locations it searched and did not find, deduplicates the
+        rejection list before quoting it, and asks the package manager what it believes is installed. What
+        this case exists to protect is the boundary as much as the sentence: a step that gained an explanation
+        and lost its `exit 1` would turn a real refusal into a green with a footnote."""
+        text = WORKFLOW.read_text(encoding="utf-8")
+        body = self.step_body(text, "Provision QEMU (fail, never skip, when it cannot)")
+        self.assertIn("$absent", body, "the step no longer collects the locations it searched and did not find")
+        self.assertIn("searched and not present:", body, "an absent location is no longer named in the log")
+        self.assertIn("searched and absent:", body, "the annotation still omits what was absent")
+        self.assertIn("$absent | Select-Object -Unique", body.replace("$uniqAbsent | Select-Object -Unique", ""),
+                      "absent locations are quoted without deduplication, so a number there is not a count")
+        self.assertIn("$rejections | Select-Object -Unique", body,
+                      "the rejection list is quoted raw again, which is how one path got counted twice")
+        self.assertIn("choco list --limit-output --exact qemu", body,
+                      "the package manager is no longer asked whether it has the package at all")
+        self.assertIn("choco_list=", body, "choco's own answer is captured but never exported or read")
+        self.assertIn("exit 1", body, "the provisioning refusal stopped refusing: an unavailable emulator "
+                                       "must end the job, not annotate it")
 
 
 
@@ -2645,6 +2771,33 @@ class GuestEvidenceTests(unittest.TestCase):
                        "`kernel.bytes`"):
             self.assertIn(needle, tests, f"the case list no longer pins `{needle}`: the origin is the builder's "
                                          "sentence and the refusals name the key and the value")
+
+    def test_the_launch_read_entry_headings_are_unique_and_contiguous_by_position(self):
+        """The renumber that was asserted to have fixed the duplicated headings had itself duplicated two.
+
+        Entry 78's prose records a repair: three headings read `## Entry 64`, so the numbering was shifted
+        `43..78` and the proof was described as mechanical. Measured here, the shipped file carries `77` twice
+        and `78` three times while `65` and `66` name nothing at all — the script raised the numbers from 65
+        onward by two and left the two blocks it was meant to free sitting on `67` and `68`, which is exactly
+        what a collision looks like when only the tail is checked. Nothing caught it because nothing enforced
+        it: `make docs-check` resolves links, anchors and cited paths, and this file's only numbering gate
+        recomputes the closing count line. A reference to "entry 78" in that state does not name one entry, and
+        a claim of having fixed the numbering is worth precisely the mechanism that checks it — so the rule is
+        derived from file order rather than remembered: numbers strictly ascending, no duplicate, no gap, from
+        the first numbered heading to the last.
+        """
+        readme = (LAUNCH_RECORD_DIR / "README.md").read_text(encoding="utf-8")
+        found = [int(m.group(1)) for m in re.finditer(r"^## Entry (\d+) —", readme, re.M)]
+        self.assertTrue(found, "no numbered entries at all: the file's own numbering scheme has changed shape")
+        self.assertEqual(len(found), len(set(found)),
+                         f"duplicated entry headings {sorted({n for n in found if found.count(n) > 1})}: a "
+                         "reference to 'entry N' cannot resolve while two headings carry it")
+        self.assertEqual(found, sorted(found),
+                         "entry numbers run backwards somewhere: the file order is the chronology, so a number "
+                         "below its predecessor is an entry filed out of its place")
+        self.assertEqual(found, list(range(found[0], found[-1] + 1)),
+                         f"the numbers {found[0]}..{found[-1]} are not contiguous: a gap is a heading that was "
+                         "raised past, which is how the two collisions above were made")
 
     def test_the_readmes_closing_count_line_is_recomputed_not_remembered(self):
         """The README's last sentence claims its numbers are derived, so a gate has to derive them.
