@@ -4445,7 +4445,7 @@ count beyond the text of the notice that reports it, which is exactly why it can
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_completion.py::WorkflowStructureTests` | 6 | `python3`, no .NET | passed; the new case holds `Host tool tests`' four lines in the order run → notice → summary → exit, and both mutations that undo it were run |
+| `tests/test_completion.py::WorkflowStructureTests` | 7 | `python3`, no .NET | passed; one case holds `Host tool tests`' four lines in the order run → notice → summary → exit, the other pins all three workflows' concurrency settings as settings, and all four mutations across the pair were run |
 
 **The notice this entry exists for.** Both green app jobs at this head filed `::notice::the result file holds no
 Failed case, so the red is not a test assertion (a build or a runner failure is)` on jobs with no red, and the
@@ -4512,4 +4512,52 @@ and a README that can no longer be generated into a contradiction: the genuine o
 system has not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read;
 `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
-141 PR runs, 88 push twins and 2 dispatched runs, 231 entries in `record.json`, 21 of them quoting `pc5.selfcheck.result ok` (18 distinct heads) and 29 recording `process created=True` (27 distinct heads)
+## Entry 102 — §120's number, read off a cancelled job, and the switch that cancelled it turned off
+
+**Filed at `2c4141b98` (with `a53785762` and the bot's `d6a7de915` alongside it), on 2026-12-02.** Three rows
+changed or were added: the push `build` run at `a53785762`, rewritten from `in progress` to its conclusion; the
+push `build` run at this head, filed unfinished on purpose; and the `action_required` pair the filing commit `d6a7de915`
+produced.
+
+**The prediction is scored, and the run that scored it was cancelled.** `46785533655` at `a53785762` concluded
+**`cancelled`** — this campaign's own push of `2c4141b98` took the per-ref concurrency group — and its five
+surviving annotations begin with the two lines §120 predicted and §122 restated for exactly this head: `Ran 1809
+tests in 749.978s`, `OK (skipped=13)`. `1787 + 22 = 1809`, `skipped=13`: hit. `Host tool tests` concluded
+`success`, which is also the hosted half of §122's conditional class-level-skip case — the assertion that went red
+at `91fae4494` because the runner had `unicorn` passes on that same runner once it asks about the mechanism
+instead of the number.
+
+**Which corrects a rule written earlier today.** Both §123 and the comment on `build.yml`'s concurrency block
+claimed a cancelled job never has its check run patched, so a lost verdict is unrecoverable. Measured: notices
+are filed as steps emit them, so this cancelled job kept everything its finished steps had said (the tally, the
+Node warning, the two cancellation lines) and lost only the steps that had not run — here, `if: failure()`
+reporting. And the `[]` this entry's predecessor read from the same check run at 01:37 held five annotations by
+01:41: the channel lags by minutes, not by conclusions, and an empty read is not a missing number.
+
+**The production change this entry carries.** `.github/workflows/build.yml`'s `concurrency` block is now
+`cancel-in-progress: false`. The receipts are three: the `1faa85421` pair (`cancelled`, both triggers, guest and
+OVMF green inside, no tally ever printed), `3c677c077`'s pull-request twin (filed `cancelled`, which is why the
+52nd bundle had no host verdict beside it), and `a53785762` — a *green* suite, its tally emitted, its bundle
+committed, cancelled anyway while its reporting step was still to come. `progress.yml` had already chosen `false`
+for the workflow whose job is a commit, and `windows-app.yml` has no concurrency block at all, which is why no
+application verdict has been lost this way in any campaign. The cost is latency, not facts: a burst of pushes now
+queues behind an in-flight walk instead of destroying it. One gate holds all three settings, as settings —
+`WorkflowStructureTests` (6 cases to 7) strips comment lines before matching, because the comment above the switch
+quotes the value it forbids, and a gate over prose reads the explanation instead of the configuration. Both
+mutations were run: `true` in `build.yml` reddens it, and a new `cancel-in-progress: true` block in
+`windows-app.yml` reddens it.
+
+**`2c4141b98`, in flight.** `Real emulator guest integration` and the bundle-filing job are `success` (the 56th
+directory); `build and verify` and `UEFI boot under genuine OVMF` were running when this was filed. The head adds
+§123's four cases, so the expectation on the runner is `1791 + 22 = 1813` with `skipped=13` — filed here before
+the reading exists. The switch cannot protect this run: GitHub reads the workflow from the triggering commit, so
+the first walk the fix guards is the next push's, which is why the push of these documents waits for this job to
+close. `d6a7de915`, the bot's own filing commit, produced a fifth `action_required` pair (`46785934312` and its
+twin), zero jobs, no result in either direction.
+
+**Ceiling.** `application-builds (E1)`. One prediction hit on a cancelled job, one workflow switched from
+destroying verdicts to queueing them, four pointer readers reduced to one grammar, and 56 bundles: the genuine
+original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or executed; no
+CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+142 PR runs, 89 push twins and 2 dispatched runs, 233 entries in `record.json`, 21 of them quoting `pc5.selfcheck.result ok` (18 distinct heads) and 29 recording `process created=True` (27 distinct heads)

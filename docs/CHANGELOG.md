@@ -1195,6 +1195,24 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The build workflow was cancelling the verdicts the record exists to quote** (§124).
+  `.github/workflows/build.yml` ran under `concurrency.group: build-${{ github.ref }}` with
+  `cancel-in-progress: true`, so one push to a branch killed the host walk already running on it — and this
+  campaign did that to itself three times: the `1faa85421` pair (`cancelled` on both triggers, guest and OVMF
+  legs already `success`, no `Ran N` printed anywhere), `3c677c077`'s pull-request twin (filed `cancelled`, which
+  is why the 52nd bundle had no host verdict beside it), and `a53785762` (`Host tool tests` had concluded
+  `success`, its tally notice emitted, its bundle committed — then cancelled by the push that was waiting for the
+  reading). `cancel-in-progress: false` makes a later push queue behind an in-flight walk instead of erasing it;
+  `progress.yml` already chose `false` for the workflow whose job is a commit, and `windows-app.yml` has no
+  concurrency block, which is why no application verdict was ever lost this way. The measurement also overturned
+  a rule written earlier the same day: a cancelled job keeps what its *finished* steps filed — `Ran 1809 tests in
+  749.978s` and `OK (skipped=13)` survived on that run and scored §120's prediction exactly — and loses the
+  steps that had not run, which is where the `if: failure()` reporting lives. So an empty annotation list is a lag
+  of minutes, not a missing number, and the two comments that said otherwise (in `build.yml` and in
+  `tests/test_completion.py`) were rewritten against the reading. `WorkflowStructureTests` grew
+  `test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict` over all three workflows, matching
+  settings with comment lines stripped — the comment above the switch quotes the value it forbids — and both
+  mutations (flip `build.yml` to `true`, give `windows-app.yml` a `cancel-in-progress: true` block) redden it.
 - **A green job's notice asserted a red that the job did not have** (§122). The naming step in both app jobs is
   `if: always()`, so `tools/app_evidence.py`'s empty-result branch printed
   `the result file holds no Failed case, so the red is not a test assertion` onto `PC5.Core builds and tests

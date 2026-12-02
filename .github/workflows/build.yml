@@ -24,7 +24,24 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # `false`, and this is the line in this file that decides whether a verdict exists afterwards.
+  # `cancel-in-progress: true` saves runner minutes by destroying evidence: the group is per-ref, so every push
+  # to this branch cancels the walk already running on it, and a cancelled job never has its check run patched --
+  # which matters more here than it looks, because `check-runs/<id>/annotations` is the only channel through
+  # which this workflow's tally is readable from outside (`gh run view --log` returns no bytes in this sandbox).
+  # Cancellation does not erase what a *finished* step filed -- `a53785762` was cancelled and still answered with
+  # its `Ran 1809 tests in 749.978s` notice -- but it erases every step that had not run yet, including the
+  # `if: failure()` reporting step, which is the one that names the failing module. §124 has both halves.
+  # Three readings, all of them this repository cancelling its own result: the pair at `1faa85421` died
+  # mid-walk with the guest and OVMF legs already green; the pull-request twin at `3c677c077` was filed as
+  # `cancelled` for the same reason; and at `a53785762` the `Host tool tests` step had *concluded* `success`,
+  # its notice and job summary emitted and its bundle committed, before a push landed and cancelled the job --
+  # a green suite with no `Ran N` line anywhere reachable. Queuing is the alternative, and it costs minutes
+  # rather than facts: a later push waits instead of erasing an earlier verdict. `progress.yml` already chose
+  # this (`cancel-in-progress: false`, on the workflow whose whole job is a commit), and `windows-app.yml` has
+  # no concurrency block at all, which is why no app verdict has ever been lost this way.
+  # `tests/test_completion.py::WorkflowStructureTests` holds all three settings against each other.
+  cancel-in-progress: false
 
 # Naming `bash` explicitly is not a style choice.  On GitHub's Linux runners the *unspecified*
 # default for a `run` step is `bash -e {0}` -- no `pipefail` -- while naming the shell brings

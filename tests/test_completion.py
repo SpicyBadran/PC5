@@ -1183,6 +1183,46 @@ class WorkflowStructureTests(unittest.TestCase):
                                 f"a {budget.group(1)}-minute budget over an observed {worst:.1f} minutes is a "
                                 "verdict waiting to be cancelled by runner speed")
 
+    def test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict(self):
+        """Cancellation is how this repository lost three hosted readings, and the fix is one word.
+
+        `concurrency.cancel-in-progress: true` on a per-ref group means a push to a branch kills the walk already
+        running on that branch. Cheap for a build, expensive for an evidence model: a cancelled run loses every
+        step that had not started, and the reporting steps that name a failure are by construction at the end --
+        `if: failure()` after the suite. `1faa85421` lost a pair that way with no tally printed at all,
+        `3c677c077`'s pull-request twin was filed as `cancelled`, and at `a53785762` the run was cut mid-walk by
+        this campaign's own push. What survives a cancellation is what a *finished* step already filed -- that
+        last head kept `Ran 1809 tests in 749.978s` -- so the loss is uneven and easy to underestimate, which is
+        the reason the switch is gated instead of commented (§124 has the measurement and the correction of a
+        rule this file's comment used to overstate). The rule is gated across all three workflows rather than in one,
+        because a rule about one file is a rule the other two can quietly violate: `build.yml` must not cancel,
+        `progress.yml` (whose job is a commit) must not cancel, and `windows-app.yml` must keep having no
+        concurrency block at all -- the shape that has never lost an app verdict, and adding a group there needs
+        to survive the same argument this one did.
+        """
+        build = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        cut = build.index("concurrency:")
+        block = build[cut:build.index("\njobs:", cut)]
+        # Settings only, comments removed: the comment above the switch *quotes* the value it forbids, to say
+        # why it is forbidden, and a gate that matched prose would be reading the explanation instead of the
+        # configuration. §122 met this same trap one cycle earlier, in `tools/app_evidence.py`, and wrote it
+        # down; it arrived here anyway, which is the argument for gating it rather than remembering it.
+        setting = "\n".join(line for line in block.splitlines() if not line.lstrip().startswith("#"))
+        self.assertIn("cancel-in-progress: false", setting,
+                      "the build workflow can cancel an in-flight host suite again; three verdicts are the "
+                      "receipts, and §124 is the finding")
+        self.assertNotIn("cancel-in-progress: true", setting, "both spellings in one block means someone re-added "
+                                                              "the line GitHub's parser keeps")
+        progress = (REPO / ".github/workflows/progress.yml").read_text(encoding="utf-8")
+        self.assertIn("cancel-in-progress: false", progress,
+                      "the filing workflow may no longer cancel itself either, and it is the precedent this "
+                      "change was written against rather than invented for")
+        app_lines = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8").splitlines()
+        app = "\n".join(line for line in app_lines if not line.lstrip().startswith("#"))
+        self.assertNotIn("cancel-in-progress", app,
+                         "`windows-app.yml` grew a cancellation switch; if a concurrency group is wanted there it "
+                         "has to carry the same `false` and the same reason, not a bare `group`")
+
     def test_a_red_host_suite_still_files_its_own_tally(self):
         """The step that reports the suite must not be aborted by the suite it reports.
 

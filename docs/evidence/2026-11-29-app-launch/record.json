@@ -3002,9 +3002,9 @@
       "kind": "push",
       "job": "build",
       "at": "a53785762",
-      "outcome": "**in progress when this row was filed, with the reporting step already green** — `build and verify` 143134386518 had completed `Host tool tests` and moved on to `Verify, test and stage the release assets`; `Real emulator guest integration` 143134386273 and `File the guest evidence bundle in the repository` 143135575202 concluded `success` (the 55th bundle directory, `docs/evidence/real-guest/a53785762/`), `UEFI boot under genuine OVMF` 143134386081 was still running. Filed as unfinished: the job had no conclusion when this was read.",
-      "what_it_established": "The step list is the channel that works mid-run, and §122's fix made it say more than it used to: `Host tool tests` concluded **`success`**, and because the step now ends by re-raising the suite's own status, that conclusion is the suite's verdict rather than the absence of one. That scores §120's arithmetic one step at a time — `1787 + 22 = 1809` is the count the step ran to green — while the `Ran 1809 tests … OK (skipped=13)` annotation itself arrives only when the check run is patched, since a check run mid-flight returns an empty annotation list (measured here: `[]`, not a tally, not a 404).",
-      "what_it_does_not_prove": "It does not yet carry the tally line itself, and this row does not pretend to: §120's prediction is scored on `Ran 1809` with `skipped=13`, and until that string is readable from the annotations the score is one step short. `Real emulator guest integration` green says a generic Linux guest booted under the shipped C# backend; it says nothing about a PlayStation 5."
+      "outcome": "**cancelled** — `completed cancelled`, and the reason is in its own annotations: `Canceling since a higher priority waiting request for build-refs/heads/arena/5e36f38b-pc5 exists` and `The operation was canceled.` Five annotations survived the cancellation, and two of them are the number this record has been carrying as a prediction: `Ran 1809 tests in 749.978s` and `OK (skipped=13)`. `Host tool tests` and `Prove the build is reproducible` concluded `success`; `Real emulator guest integration` 143134386273, `UEFI boot under genuine OVMF` 143134386081 and the filing job 143135575202 concluded `success`; the walk was cut before `Report which gate failed, and what it said` ran.",
+      "what_it_established": "Three things at once, and the first is the campaign's. (1) §120's arithmetic, restated by §122 for this head, is scored on the runner: `1787 + 22 = 1809` with `skipped=13`, printed by the very job that was then cancelled. (2) The conditional form of the class-level-skip case passed hosted, where `unicorn` is installed and the gap is 0 — the assertion that went red at `91fae4494` is green at `a53785762`, which is the fix verified in the configuration that rejected it. (3) §122's notice wording, read off this head's two green app jobs, is the conditional sentence. The row also corrects a rule §123 and this file's workflow comment had written too strongly: notices are filed as steps emit them, so a cancelled run keeps what its finished steps said and loses only the steps that had not run — the `[]` this entry read at 01:37 had become five annotations, tally included, by 01:41.",
+      "what_it_does_not_prove": "It is not a green run. The suite total and the skip count are facts about `Host tool tests`; the job's own conclusion is `cancelled`, the release staging step was cut mid-flight, and no artefact of this head was published or verified end to end. And `Ran 1809` on a cancelled job is recoverable *because* the step had finished — which is the half of §124 that must not be read as 'cancellations are harmless': at `1faa85421` the same mechanism left no tally at all."
     },
     {
       "id": 46785543448,
@@ -3014,6 +3014,24 @@
       "outcome": "**in progress when this row was filed** — `build and verify` 143134417393 running, `Real emulator guest integration` 143134417749 and `UEFI boot under genuine OVMF` 143134417804 `success`, `File the guest evidence bundle in the repository` 143135462365 `skipped` because the trigger is a pull request. No conclusion of its own; nothing here is coverage.",
       "what_it_established": "The trigger asymmetry, again and on the same SHA as the push row: the bundle is produced on both triggers and committed on one, so a pull-request run's green guest leg is evidence in the run and not in the repository. That is why the 55th directory is attributed to the push twin above.",
       "what_it_does_not_prove": "Nothing about any tally, and nothing about the fix's effect on the PR trigger beyond the two boot legs above."
+    },
+    {
+      "id": 46788673493,
+      "kind": "push",
+      "job": "build",
+      "at": "2c4141b98",
+      "outcome": "**in_progress when this row was filed, and unfinished on purpose** — `Real emulator guest integration` 143145273024 and `File the guest evidence bundle in the repository` 143146241813 had concluded `success` (the 56th bundle directory, `docs/evidence/real-guest/2c4141b98/`, committed by the bot as `d6a7de9`), `UEFI boot under genuine OVMF` 143145272860 and `build and verify` 143145272551 were still running when this was read. No conclusion of its own here; nothing in this row is coverage.",
+      "what_it_established": "That §123's four reader cases are in the tree the runner walks, so the expectation for this head is `1791 + 22 = 1813` with `skipped=13` — a number this record files *before* the reading exists, which is the discipline §120 started and §124 just scored. The head also carries the `cancel-in-progress: false` change, which cannot be observed on this run at all: GitHub reads the workflow from the triggering commit, so the first run protected by the switch is the *next* one, and this row is deliberately filed while a later push could still cancel it — the reason the push of these docs waits for this job to close.",
+      "what_it_does_not_prove": "Nothing about the tally until it is annotated, and nothing about the switch: this run was scheduled under the old `true`, so its fate is a fact about the previous head's configuration."
+    },
+    {
+      "id": 46785934312,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "d6a7de915",
+      "outcome": "**`action_required`** — `completed action_required`, zero jobs, the fifth sighting of the pattern (after `a68ed1609`, `5d81c9a59`, `8e181a39c`-era pairs and `91fae4494`-onwards): a commit authored by `github-actions[bot]` at the head of a branch with an open pull request starts runs that wait for a person and receive no jobs at all.",
+      "what_it_established": "That the filing commits are the one kind of commit this branch lands without a hosted reading of their own — which is why the bundle a filing job commits is verified by `make check` in the repository (`tools/evidence_bundle.py verify`) rather than by a run over it.",
+      "what_it_does_not_prove": "Nothing about the code: no step ran, so there is no result in either direction."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -3942,17 +3960,18 @@
     },
     {
       "gate": "tests/test_completion.py::WorkflowStructureTests",
-      "cases": 6,
+      "cases": 7,
       "case_names": [
         "test_a_job_that_was_cancelled_at_its_budget_records_the_observation_and_leaves_headroom",
         "test_a_red_host_suite_still_files_its_own_tally",
         "test_no_workflow_repeats_a_key_inside_one_mapping",
+        "test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict",
         "test_the_detector_fires_on_the_mistake_it_guards",
         "test_the_detector_ignores_repetition_across_steps_and_shell_bodies",
         "test_the_evidence_step_authenticates_the_gh_calls_it_makes"
       ],
       "host": "python3, no .NET",
-      "verdict": "Six cases on the shape of the two workflows, one of them new and filed by a red run: `test_a_red_host_suite_still_files_its_own_tally` pins the order of the four lines of `Host tool tests` — run the suite with `|| status=$?`, emit the `::notice title=Host suite ::` tail, write the `### Host suite` summary block, `exit $status` — because the step runs under `set -eu` with pipefail and an unguarded discovery pipe ends the step where a red suite is exactly the run a reader needs the tally from. Measured at `91fae4494`: the job failed on a case of ours, filed four annotations, and printed no `Ran N` at all. Both mutations (the exit moved above the summary, the capture deleted) redden the case; the assertion anchors are matched as code lines so the step's own prose cannot satisfy them."
+      "verdict": "Six cases on the shape of the two workflows, one of them new and filed by a red run: `test_a_red_host_suite_still_files_its_own_tally` pins the order of the four lines of `Host tool tests` — run the suite with `|| status=$?`, emit the `::notice title=Host suite ::` tail, write the `### Host suite` summary block, `exit $status` — because the step runs under `set -eu` with pipefail and an unguarded discovery pipe ends the step where a red suite is exactly the run a reader needs the tally from. Measured at `91fae4494`: the job failed on a case of ours, filed four annotations, and printed no `Ran N` at all. Both mutations (the exit moved above the summary, the capture deleted) redden the case; the assertion anchors are matched as code lines so the step's own prose cannot satisfy them. `test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict` was added by §124: it reads the concurrency settings of all three workflows as settings and not as comments, because `build.yml` must queue rather than cancel a host walk (three lost verdicts, one of them a green suite cancelled mid-report by this campaign's own push), `progress.yml` already chose `false`, and `windows-app.yml` must keep having no switch at all. Flipping `build.yml` back to `true` and adding a `cancel-in-progress: true` block to the app workflow each redden it."
     },
     {
       "gate": "tests/test_pup_format.py::PointerReaderAgreementTests",

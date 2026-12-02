@@ -9938,10 +9938,18 @@ repository. Nothing was changed and no gate was added. A Python case asserting a
 probe can produce would be red for reasons that have nothing to do with the app, and the C# assertion that the
 sentence's shape is the report's shape already lives in the assembly that prints it.
 
+**Scored, one section later than planned.** §120's number arrived: `Ran 1809 tests in 749.978s` and
+`OK (skipped=13)`, annotated by the `build and verify` job of run `46785533655` at `a53785762` — the head §122
+predicted it for, `1787 + 22`, with the hosted skip count exactly as §120 wrote it. The same job concluded
+**`cancelled`** ("Canceling since a higher priority waiting request for `build-refs/heads/arena/5e36f38b-pc5`
+exists"), and the tally survived anyway, which is the correction §124 is about: this repository's own push
+cancelled a run whose suite had gone green and whose numbers had already been filed. The prediction is a hit on
+its arithmetic and its `skipped` clause, and the notice fix is verified on the same head: both green app jobs at
+`a53785762` print the conditional sentence rather than the old assertion of a red.
+
 **What this does not establish.** The notice fix changed what a reader may infer from a line; it changed no
 verdict, and no job that was red is green because of it — `build and verify` at `91fae4494` is red on the record
-and stays red, since the head that fixes its cause has not been pushed yet. This head's hosted total is unread,
-so §120's number runs one more cycle, and it runs there as `1809` — `1787 + 22` — and not as `1807`. And the frame-count difference in the same annotations —
+and stays red. And the frame-count difference in the same annotations —
 `launch record: verified: managed stacks: control frame-lines=1` here against `frame-lines=3` at `3c677c077` — is
 filed by Entry 100 as a reading and not as a regression, for the specific reason that it can move: nothing in the
 tree asserts a frame count beyond the text of the notice that reports it.
@@ -10026,7 +10034,8 @@ byte-ceiling against those pages, and the pages' *kind* vocabulary to nothing.
 **The suite total this change moves, and the prediction that has to move with it.** `make check` at this head
 prints `Ran 1791 tests in 159.007s`, `OK (skipped=141)` — four over §122's 1787, all four from
 `PointerReaderAgreementTests`. So §120's expectation for the head that carries §123 is `1791 + 22 = 1813`, with
-`skipped=13` on the hosted runner, while the run in flight at `a53785762` still owes `Ran 1809`: the numbers
+`skipped=13` on the hosted runner — and `Ran 1809` was collected at `a53785762` before this section finished, from
+a *cancelled* job, which is §124: the numbers
 differ because the heads do, which is the entire content of §120 and §122 restated one cycle later by the act of
 adding tests to prove a point about tests.
 
@@ -10043,3 +10052,73 @@ Git host can emit.
 generated into a contradiction. The genuine original PlayStation 5 operating system has not executed; no firmware
 was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming
 1,423,697,408.
+
+## 124. A cancelled job kept its tally, and the switch that cancelled it is now off
+
+**Measured at `a53785762` and `2c4141b98`, on 2026-12-02.**
+
+**The reading first, because it closes the campaign's oldest open number.** Run `46785533655` at `a53785762` —
+the push twin of the head that carried §122's fixes — was **cancelled** by this campaign's own next push. Its
+annotations say five things, and two of them are the number §120 predicted and §122 restated:
+
+> `notice | Ran 1809 tests in 749.978s`
+> `notice | OK (skipped=13)`
+> `failure | Canceling since a higher priority waiting request for build-refs/heads/arena/5e36f38b-pc5 exists`
+> `failure | The operation was canceled.`
+
+`1787 + 22 = 1809`, `skipped=13`, at the head the prediction named. §120's arithmetic is scored — and the step
+that produced it, `Host tool tests`, concluded `success` on a runner where `unicorn` is installed, which is the
+hosted half of the conditional case §122 wrote after that same assertion went red at `91fae4494`. Two cycles,
+one mechanism, both directions: the environment-blind claim failed on the runner that had the package, the
+environment-aware claim passed on it.
+
+**And the finding that overturns a rule §123 stated.** While writing §124 I asserted, in the workflow comment
+and in the gate below, that "a cancelled job never has its check run patched", as the reason a lost verdict was
+unrecoverable. The measurement says otherwise: notices are filed as steps emit them, not only when the check run
+closes, so this cancelled job kept everything its finished steps had said and lost only what the later steps
+would have said — here, `tools/ci_triage.py`'s per-file lines, which come from the `if: failure()` reporting step
+that never ran. Both wordings in this repository have been corrected to that rule, and the sentence in §123 that
+said "a check run mid-flight returns an empty annotation list" is amended by what happened next to it: read at
+01:37 the list was `[]`; at 01:41 it held five entries including the tally, from a step that had finished by
+01:33. So the channel lags by minutes, not by conclusions, and a `[]` is never evidence that a number was not
+filed — which is the same hazard as an unreachable log, one layer up.
+
+**The production change: `cancel-in-progress: false` on `build.yml`.** The group is `build-${{ github.ref }}`, so
+one push to a branch cancels the walk already running on it, and this campaign has now paid for that three times:
+the pair at `1faa85421` (both triggers, `cancelled` with the guest and OVMF legs already green and no tally
+printed), the pull-request twin at `3c677c077` (filed as `cancelled` for the same reason), and `a53785762` —
+where the suite had gone *green*, its tally had been emitted, and its bundle had already been committed, and the
+run was cancelled mid-reporting-step anyway. Queuing is the alternative: a later push waits rather than erasing
+an earlier verdict. The repository had already made this decision once, in `progress.yml`, on the workflow whose
+entire job is to land a commit; and `windows-app.yml` has no concurrency block at all, which is why not one
+application verdict has been lost this way. §120's sentence about the job budget — "a budget that a normal run
+clears by five minutes is a budget that cancels verdicts" — is the same argument about a different switch, and
+this is the fix it was leading to.
+
+**Costs, stated rather than glossed.** With `cancel-in-progress: false`, a burst of pushes to this branch means
+the newest commit's verdict can wait behind an older one's whole walk, and the queue is capped by GitHub's own
+limits rather than by this file. That is the trade this repository should make and, per the readings above, has
+already been making in the other direction at a cost of three hosted verdicts, one of them green. Two of the
+three losses happened in the specific way that makes them worse: the cancellation arrived from a push *in the
+same campaign* that was waiting for the result.
+
+**One gate holds the whole set.** `WorkflowStructureTests.test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict`
+reads the settings of the concurrency blocks in all three workflows — `false` in `build.yml`, `false` in
+`progress.yml`, and no `cancel-in-progress` key at all in `windows-app.yml` — matching only non-comment lines,
+because the comment above the switch *quotes* the value it forbids in order to explain it and a gate that matched
+prose would read the explanation instead of the configuration. That trap is §122's, met again one cycle later in
+a file written after the lesson, which is the reason the stripping is in the gate and not in a rule of thumb.
+Mutation-checked: flipping `build.yml` back to `true` reddens it, and giving `windows-app.yml` a
+`cancel-in-progress: true` block reddens it too.
+
+**What this does not establish.** Nothing about a runner's fairness or a queue's latency under load: one branch,
+a handful of pushes, no measurement of waiting. `Ran 1809` is the sandbox total plus the dependency's case count
+at one head, and the `skipped=13` on the runner against `skipped=141` here is still environment arithmetic, not a
+suite that skipped less work. And a green `Host tool tests` on a cancelled run is a green suite, not a
+green *release*: the jobs behind it (`Prove the build is reproducible` was `completed success`,
+`Verify, test and stage the release assets` was cut) do not add up to an artefact anyone published.
+
+**Ceiling.** `application-builds (E1)`. A prediction hit, a cancelled job that told the truth anyway, and a
+switch turned off with three receipts behind it: the genuine original PlayStation 5 operating system has not
+executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is
+135 bytes naming 1,423,697,408.
