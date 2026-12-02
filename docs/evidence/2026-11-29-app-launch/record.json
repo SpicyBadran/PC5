@@ -2089,6 +2089,24 @@
       "why_it_is_decisive": "the repeat of the previous head's split verdict, which is what turns a one-off into a mechanism: the PR run is allowed to produce evidence and not to commit it, and both halves of that show up as colours in the step table rather than as a note in prose."
     },
     {
+      "at": "95543bc7d",
+      "id": 46831248507,
+      "job": "none — zero jobs",
+      "kind": "push",
+      "outcome": "**`cancelled`**, created 07:16:00Z, updated 07:35:13Z, `jobs: []` — no job ever started. Record `docs/evidence/ci/46831248507.json` files it with the empty array and no `host_tests` key.",
+      "what_it_established": "The reason `hosted_summary()` reads the newest *tallied* build record rather than the newest build record: this is a `build` record, it is the newest, and it measured nothing — superseded by the rebase that followed it. Filed and named in the row (`· a later `build` run (`95543bc`, cancelled) carrying no suite tally`) so a reader sees the cancellation without the cancellation becoming the verdict.",
+      "what_it_does_not_prove": "Nothing about the suite. A zero-job cancellation is not a failure of the code under review, and treating it as a green run — or as a red one — would be the same category error."
+    },
+    {
+      "at": "95543bc7d",
+      "id": 46831258732,
+      "job": "windows app",
+      "kind": "pull_request",
+      "outcome": "**`success`**, five jobs, no `host_tests` key (the workflow prints per-project dot output). Record `docs/evidence/ci/46831258732.json`.",
+      "what_it_established": "The application walk at the head that shipped §133 is green, so the census rule did not disturb the build path that files the evidence it checks.",
+      "what_it_does_not_prove": "Nothing about the host suite; nothing published."
+    },
+    {
       "id": 46804835053,
       "kind": "push",
       "job": "build",
@@ -3106,6 +3124,24 @@
       "what_it_does_not_prove": "that the branch's next head is doomed to the same answer; `action_required` records a queue state, not a verdict on a diff"
     },
     {
+      "at": "e2a200f38",
+      "id": 46829355306,
+      "job": "build and verify",
+      "kind": "pull_request",
+      "outcome": "**`success`** 07:02:06Z→07:31:10Z, `Ran 1896 tests in 525.686s / OK (skipped=13)` at `.github:2725` (job 143284048706); OVMF and the guest job `success`; filing job `skipped`; publish `skipped`. Its push twin 46829347879 was still inside `build and verify` when this entry was written, with its filing job already `success` — that run committed `df4b842`, the bundle for this head — so the row's newest figure is this pull run.",
+      "what_it_established": "The fourth confirmation of the law on the head that shipped §132's row selection: local 1874 + 22 = 1896, `OK`, thirteen skips. And the row's newest figure is now a *pull* run, which the law never assumed would be the case and handles without special-casing.",
+      "what_it_does_not_prove": "Not the push twin, which is still open. Not publication. Not a PS5 guest."
+    },
+    {
+      "at": "e2a200f38",
+      "id": 46829355320,
+      "job": "windows app",
+      "kind": "pull_request",
+      "outcome": "**`success`** 07:02:06Z→07:12:17Z, five jobs `success`. Filed record `docs/evidence/ci/46829355320.json`: five jobs, no `host_tests` key (the workflow prints per-project dot output, so no `Ran N` line exists). The head's two `build` runs (`46829347879` push, `46829355306` PR) had `build and verify` **still running** when this was filed — OVMF and the guest job already `success`, the filing job `success` on the push side (writing `df4b842`, the `e2a200f38` bundle) and `skipped` on the pull side.",
+      "what_it_established": "The first real-data exercise of §132's row selection: with this application record filed as the newest file in the directory, the Hosted CI row still reports the newest **build** run (`46823317422`, 1862 host tests OK) and adds `· a `windows app` run finished later (`e2a200f`, success)`. Before the fix this record would have *become* the CI verdict with the test count dropped — and the `completed_at` comparison is what makes the clause true here rather than accidentally printed.",
+      "what_it_does_not_prove": "Nothing about the host suite, whose hosted total for `e2a200f` is still the prediction §132 filed (local + 22). Not a PS5 guest; no assets published."
+    },
+    {
       "id": 46806744407,
       "kind": "push",
       "job": "build",
@@ -3251,21 +3287,30 @@
     },
     {
       "at": "fc10cedb4",
+      "id": 46826043533,
+      "job": "build and verify",
+      "kind": "push",
+      "outcome": "**`success`** 06:37:03Z→07:14:18Z. Five jobs: `build and verify` `success` (143276657850) with `Ran 1888 tests in 510.397s / OK (skipped=13)` at `.github:2713`; `Real emulator guest integration` (143276658170) and `UEFI boot under genuine OVMF` (143276658456) `success`; `File the guest evidence bundle in the repository` (143277514138) `success`; `publish release assets` (143287788913) `skipped`.",
+      "what_it_established": "§132's expectation, scored exactly: `Ran 1888` with `OK (skipped=13)` — `fc10cedb4`'s isolated local total 1866 plus the 22 artifact-gated cases. Third head on which the +22 law holds, and the first whose bundle this repository then re-hashed: the filing job's commit is in the branch's history (`4752ebf` filed `e2a200f38`; `fc10cedb4`'s bundle is `docs/evidence/real-guest/fc10cedb4/`).",
+      "what_it_does_not_prove": "`publish release assets` `skipped` means nothing was published; the ceiling is `application-builds (E1)` after this run as before it. Not a PS5 guest."
+    },
+    {
+      "at": "fc10cedb4",
+      "id": 46826052433,
+      "job": "build and verify",
+      "kind": "pull_request",
+      "outcome": "**`success`** 06:37:06Z→07:06:02Z: `build and verify` 143272933788 `Ran 1888 tests in 525.185s / OK (skipped=13)`; OVMF 143272934262 and guest integration 143272934097 `success`; filing job 143276234672 **`skipped`**; publish 143284047067 `skipped`.",
+      "what_it_established": "The same head measured the same total from the other event — 510.397s on the push leg against 525.185s here — which is why the record stores `seconds` separately from `ran`: a pair of twins collapsed to one number would hide a 15-second leg difference that a reviewer might need.",
+      "what_it_does_not_prove": "A pull run files no bundle, by condition and not by failure. Nothing about publication."
+    },
+    {
+      "at": "fc10cedb4",
       "id": 46826052582,
       "job": "windows app",
       "kind": "pull_request",
       "outcome": "**`success`** 06:37:06Z→06:46:52Z, five jobs all `success`: application structure gates (no .NET required) 06:37:09→06:37:18, milestone map 06:37:09→06:37:14, `PC5.Core builds and tests cross-platform` 06:37:10→06:38:00, `PC5.exe builds and packages on Windows` 06:37:09→06:41:12, `PC5.exe starts, holds and stops a real guest` 06:41:14→06:46:49. Filed record `docs/evidence/ci/46826052582.json` with five jobs and no `host_tests` key.",
       "what_it_established": "The application walk at the head that shipped the subsystem map and the tally law is green, including the guest walk that starts, holds and stops a real guest. Its record is the third one where `host_tests` is *absent because the workflow prints no `Ran N` line* -- the shape `hosted_summary()` was taught to distrust in §132, and the reason the row now names a later application run instead of letting it become the CI verdict.",
       "what_it_does_not_prove": "Nothing about the host suite: no `Ran N` line exists in this workflow, so reading this record as a suite result is a category error. Not a PS5 guest; no release assets (this workflow never publishes)."
-    },
-    {
-      "at": "e2a200f38",
-      "id": 46829355320,
-      "job": "windows app",
-      "kind": "pull_request",
-      "outcome": "**`success`** 07:02:06Z→07:12:17Z, five jobs `success`. Filed record `docs/evidence/ci/46829355320.json`: five jobs, no `host_tests` key (the workflow prints per-project dot output, so no `Ran N` line exists). The head's two `build` runs (`46829347879` push, `46829355306` PR) had `build and verify` **still running** when this was filed — OVMF and the guest job already `success`, the filing job `success` on the push side (writing `df4b842`, the `e2a200f38` bundle) and `skipped` on the pull side.",
-      "what_it_established": "The first real-data exercise of §132's row selection: with this application record filed as the newest file in the directory, the Hosted CI row still reports the newest **build** run (`46823317422`, 1862 host tests OK) and adds `· a `windows app` run finished later (`e2a200f`, success)`. Before the fix this record would have *become* the CI verdict with the test count dropped — and the `completed_at` comparison is what makes the clause true here rather than accidentally printed.",
-      "what_it_does_not_prove": "Nothing about the host suite, whose hosted total for `e2a200f` is still the prediction §132 filed (local + 22). Not a PS5 guest; no assets published."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -4317,16 +4362,19 @@
     },
     {
       "gate": "tests/test_completion.py::HostedRowOrderTests",
-      "cases": 8,
+      "cases": 11,
       "case_names": [
         "test_a_build_record_without_a_tally_says_so",
+        "test_a_cancelled_run_that_filed_nothing_is_named_and_not_adopted",
         "test_a_directory_of_records_with_no_publish_job_is_an_explicit_unknown",
         "test_a_later_application_run_does_not_become_the_suite_verdict",
         "test_a_record_written_before_the_workflow_key_exists_is_still_the_figure",
         "test_a_zero_job_build_record_says_there_is_no_tally",
         "test_an_earlier_application_run_is_not_reported_as_happening_after",
         "test_publication_is_read_from_the_record_that_can_see_it",
-        "test_the_later_run_clause_is_a_claim_about_time_and_workflow"
+        "test_several_later_runs_are_counted_as_well_as_named",
+        "test_the_later_run_clause_is_a_claim_about_time_and_workflow",
+        "test_untallied_build_records_are_reported_as_the_only_thing_filed"
       ],
       "host": "python3, fixtures in a temp tree",
       "verdict": "which filed record the two generated CI rows speak for: an application run that finished later cannot become the suite verdict nor erase the test count, a build record with a count and no verdict says `no verdict line` instead of `?`, and publication is read from the newest record that has a publish job (4 cases)"

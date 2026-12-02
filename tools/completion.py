@@ -223,6 +223,32 @@ def _workflow_name(record: dict) -> str:
     return name.replace("-", " ")
 
 
+def _later_clause(after: list[dict]) -> str:
+    """One sentence naming what filed after the figure, or nothing at all.
+
+    Built as a function because the row is published text: the phrasing has to stay grammatical for one later run
+    and for several, and each of those states has to say whether the later record carried a tally. What it must
+    never do is go silent -- a row that reports the figure and not the newer cancelled run reads as though the
+    figure were the last word (docs/TEST_RESULTS.md §132).
+    """
+    if not after:
+        return ""
+    newest = after[0]
+    tail = " carrying no suite tally" if not _has_tally(newest) else ""
+    head = str(newest.get("head_sha") or "")[:7]
+    name = _workflow_name(newest)
+    if len(after) == 1:
+        return f" · a later `{name}` run (`{head}`, {newest.get('conclusion')}){tail}"
+    return (f" · {len(after)} later runs, the newest a `{name}` run (`{head}`, "
+            f"{newest.get('conclusion')}){tail}")
+
+
+def _has_tally(record: dict) -> bool:
+    """Whether a filed record carries a suite total this row can report."""
+    tests = record.get("host_tests")
+    return isinstance(tests, dict) and tests.get("ran") is not None
+
+
 def hosted_summary(root: Path | None = None) -> dict:
     """One honest line about hosted CI, or the explicit statement that none is filed."""
     runs = hosted_runs(root)
@@ -240,13 +266,21 @@ def hosted_summary(root: Path | None = None) -> dict:
     def _is_build(record: dict) -> bool:
         return str(record.get("workflow") or "build.yml") in ("build.yml", "build")
 
-    newest = next((r for r in runs if _is_build(r)), runs[0])
-    # "Finished later" is a claim about time and about which workflow, so both are checked: an earlier run
-    # would be described as having happened after the figure the row reports, and a later *build* run is not
-    # an event worth announcing -- it is the same measurement, updated. `completed_at` is the only ordering
-    # the records carry, and `hosted_runs` sorts on it descending, so the first candidate is the newest.
+    # The figure is the newest *tallied* build record, which is a narrower thing than "the newest build record".
+    # The distinction earned its place the same day the row was written: `46831248507` is a build run that was
+    # cancelled with no jobs while this head was being pushed, and taking the newest build record would have put
+    # a run that decided nothing in the row -- and buried the 1896 that `e2a200f38`'s PR run measured. A record
+    # with no tally is still named below, so skipping it here is not the same as hiding it.
+    newest = next((r for r in runs if _is_build(r) and _has_tally(r)),
+                  next((r for r in runs if _is_build(r)), runs[0]))
+    # "Finished later" is a claim about time and about which workflow, so both are checked: an earlier run would
+    # be described as having happened after the figure the row reports, and a later *tallied build* run is not
+    # an event worth announcing -- it is the same measurement, updated. Anything else that finished later is
+    # named, including a later build run that carried no tally. `completed_at` is the only ordering the records
+    # carry, and `hosted_runs` sorts on it descending, so the first candidate is the newest.
     when = str(newest.get("completed_at") or "")
-    later = next((r for r in runs if not _is_build(r) and str(r.get("completed_at") or "") > when), None)
+    after = [r for r in runs if (not _has_tally(r) or not _is_build(r))
+             and str(r.get("completed_at") or "") > when]
     conclusion = str(newest.get("conclusion") or "unknown")
     tests = newest.get("host_tests") or {}
     tally = ""
@@ -264,8 +298,9 @@ def hosted_summary(root: Path | None = None) -> dict:
             tally = (f", {tests['ran']} host tests counted with no verdict line in this record "
                      f"(docs/TEST_RESULTS.md §131)")
     elif _is_build(newest):
-        # A build record without a tally at all: no `Ran N` line was ever filed for it.
-        tally = " — no suite tally in this record (docs/TEST_RESULTS.md §131)"
+        # A build record with no tally to speak of, reached only when no build record has one: no `Ran N` line
+        # was ever filed, or the newest filing is a run that was cancelled before its suite started.
+        tally = " — no suite tally in any filed build record (docs/TEST_RESULTS.md §132)"
     # The ref is part of the figure, not a footnote to it.  `run 46102447128 SUCCESS at a79df48`
     # read as a statement about `main` at a moment when main's tip had no run at all, and the row was
     # not lying — it was silent about which history it described (docs/TEST_RESULTS.md §125).  A row
@@ -278,12 +313,10 @@ def hosted_summary(root: Path | None = None) -> dict:
             "completed_at": newest.get("completed_at"),
             "text": f"run `{newest.get('run_id')}` **{conclusion.upper()}** at "
                     f"`{str(newest.get('head_sha') or '')[:7]}` on `{ref}`" + tally
-                    + (f" · a `{_workflow_name(later)}` run finished later "
-                       f"(`{str(later.get('head_sha') or '')[:7]}`, "
-                       f"{later.get('conclusion')})" if later else ""),
+                    + _later_clause(after),
             "ref": ref, "event": str(newest.get("event") or ""),
             "workflow": str(newest.get("workflow") or "build.yml"),
-            "later_run": (later or {}).get("run_id"),
+            "later_run": (after[0] if after else {}).get("run_id"), "later_count": len(after),
             "skipped_note": str(newest.get("notes") or "")}
 
 

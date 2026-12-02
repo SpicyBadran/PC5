@@ -1943,6 +1943,50 @@ class HostedRowOrderTests(unittest.TestCase):
         self.assertNotIn("finished later", summary["text"], summary["text"])
         self.assertIsNone(summary["later_run"])
 
+    def test_a_cancelled_run_that_filed_nothing_is_named_and_not_adopted(self) -> None:
+        """The newest build record is not the same thing as the newest build *measurement*.
+
+        Filed for real at `95543bc`: a push run cancelled with zero jobs, twelve minutes after the run that
+        measured 1896. Read as the figure it would have replaced the number with an apology about a tally, and
+        a reader would have lost the suite result to a scheduling event -- the mirror image of the row's other
+        hazard, where a fast application run used to become the verdict. So the row takes the newest tallied
+        build record and names the newer empty one.
+        """
+        self.file(50, "build.yml", "2026-12-02T07:14:18Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1888, "result": "OK", "skipped": 13}, head_sha="a1" * 20)
+        self.file(51, "build.yml", "2026-12-02T07:35:13Z", [], conclusion="cancelled",
+                  head_sha="b2" * 20)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(50, summary["run_id"], "a run with no jobs is not the project's CI verdict")
+        self.assertEqual("green", summary["light"])
+        self.assertIn("1888 host tests OK", summary["text"])
+        self.assertIn("a later `build` run", summary["text"], summary["text"])
+        self.assertIn("carrying no suite tally", summary["text"])
+        self.assertEqual(1, summary["later_count"])
+
+    def test_several_later_runs_are_counted_as_well_as_named(self) -> None:
+        """Naming only the newest of several would be a row that under-reports its own staleness."""
+        self.file(52, "build.yml", "2026-12-02T07:00:00Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1890, "result": "OK", "skipped": 13}, head_sha="c3" * 20)
+        self.file(53, "windows-app.yml", "2026-12-02T07:20:00Z",
+                  [{"name": "app", "conclusion": "success"}], head_sha="d4" * 20)
+        self.file(54, "build.yml", "2026-12-02T07:40:00Z", [], conclusion="action_required",
+                  head_sha="e5" * 20)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(52, summary["run_id"])
+        self.assertEqual(2, summary["later_count"])
+        self.assertIn("2 later runs, the newest a `build` run", summary["text"], summary["text"])
+        self.assertNotIn("a later `build` run", summary["text"],
+                         "one-at-a-time phrasing for two records is a count that hides a record")
+
+    def test_untallied_build_records_are_reported_as_the_only_thing_filed(self) -> None:
+        """When nothing has a tally, say that -- do not quietly adopt the newest empty run's shape."""
+        self.file(55, "build.yml", "2026-12-02T08:00:00Z", [], conclusion="cancelled", head_sha="f6" * 20)
+        summary = C.hosted_summary(self.tmp)
+        self.assertIn("no suite tally in any filed build record", summary["text"], summary["text"])
+        self.assertEqual("amber", summary["light"])
+        self.assertIn("CANCELLED", summary["text"])
+
     def test_a_record_written_before_the_workflow_key_exists_is_still_the_figure(self) -> None:
         """Backwards compatibility has to have a case, or it is a guess about the past.
 
