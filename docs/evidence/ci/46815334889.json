@@ -1,0 +1,16 @@
+{
+  "attempt": 1,
+  "branch": "arena/5e36f38b-pc5",
+  "completed_at": "2026-12-02T05:11:58Z",
+  "conclusion": "action_required",
+  "event": "pull_request",
+  "head_sha": "d2366d027e7706235ccaf4623866a09b50487ed0",
+  "jobs": [],
+  "recorded_at": "2026-12-02",
+  "recorded_by": "tools/progress_record.py",
+  "run_id": 46815334889,
+  "schema": "pc5.ci/1",
+  "source": "gh api repos/{owner}/{repo}/actions/runs/46815334889/jobs?per_page=100, then /check-runs/<job id>/annotations",
+  "started_at": "2026-12-02T05:11:58Z",
+  "workflow": "build.yml"
+}

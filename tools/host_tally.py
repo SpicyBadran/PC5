@@ -112,6 +112,33 @@ def lines_of(out: dict) -> list[str]:
     return [f"{text} / {status}"] + out["notes"]
 
 
+#: The join `lines_of` publishes with.  A reader of an annotation has to undo it, and the only
+#: place that can be sure of the shape is the module that makes the shape.
+PUBLISHED_JOIN = " / "
+
+
+def published_pair(text: str) -> list[str]:
+    """Undo `lines_of`: a published annotation back into the log lines it was built from.
+
+    `RAN_RE` anchors at both ends, so the joined one-liner the workflow publishes --
+    `Ran 1853 tests in 508.048s / OK (skipped=13)` -- is not a `Ran` line and not a status line; it is
+    a third thing. `tools/progress_record.py` reads annotations rather than the log because the log is
+    not reachable from a reader's shell, and reading the joined line with `startswith("OK")` lost the
+    verdict: the filed record said `ran: 1853` and nothing else, and the published dashboard printed
+    `1853 host tests ?` while the truth was in the same annotation. So the join is undone here, beside
+    the code that makes it, and the pair is handed back to `tally`, which stays the only parser.
+
+    Caveat notes are separate published lines, so they come back as separate entries and `tally`
+    ignores them exactly as it ignores them in a log.
+    """
+    out: list[str] = []
+    for line in (text or "").splitlines():
+        for part in line.strip().split(PUBLISHED_JOIN):
+            if part.strip():
+                out.append(part.strip())
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--log", required=True, type=Path,

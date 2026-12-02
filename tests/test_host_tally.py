@@ -103,6 +103,28 @@ class TallyPairTests(unittest.TestCase):
         self.assertIn("Ran 0 tests in 0.000s / OK", host_tally.lines_of(out)[0])
 
 
+    def test_the_published_form_round_trips_into_the_pair(self) -> None:
+        """Whatever `lines_of` publishes, `published_pair` hands back as the pair `tally` reads.
+
+        The workflow publishes to a log reader and to an annotation reader from the same two lines. The
+        annotation side used to be parsed by hand in `tools/progress_record.py` and drifted, so the join is
+        undone here -- beside the code that makes it -- and the law is this round trip, on the shapes that
+        matter: a clean pass, a pass with skips, a failure with a list, and the class-level `Ran 0`.
+        """
+        for log in (["Ran 1853 tests in 508.048s", "OK (skipped=13)"],
+                    ["Ran 1 test in 0.001s", "OK"],
+                    ["Ran 12 tests in 1.000s", "FAILED (failures=1, errors=2)"],
+                    ["Ran 0 tests in 0.000s", "OK"],
+                    ["noise", "Ran 5 tests in 0.4s", "OK"]):
+            first = host_tally.tally(log)
+            published = "\n".join(host_tally.lines_of(first))
+            again = host_tally.tally(host_tally.published_pair(published))
+            self.assertEqual(first["ran"], again["ran"], published)
+            self.assertEqual(first["status"], again["status"], published)
+            self.assertEqual(first["details"], again["details"], published)
+            self.assertEqual(first["seconds"], again["seconds"], published)
+
+
 class CommandLineTests(unittest.TestCase):
     def run_tool(self, log_lines: list[str], *args: str) -> tuple[int, str]:
         return self.run_tool_in(log_lines, None, *args)

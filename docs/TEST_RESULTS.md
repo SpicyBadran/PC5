@@ -10580,3 +10580,150 @@ same window still refuse, which is the correct outcome and the reason the bound 
 a tool that can now file instead of merely declining: the genuine original PlayStation 5 operating system has
 not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP`
 is 135 bytes naming 1,423,697,408.
+
+## 131. The recovery audited as machinery, and the record that quietly dropped its own verdict
+
+*Continuation of the Campaign 33 brief (steps 0, 1, 2, 3 and 6). Measured 2026-12-02 on this branch; local
+numbers from `make check` here, hosted numbers read back from the Actions API by exact job id. `## 130` stays
+as written, including the sentences this section narrows.*
+
+### What was set out to be answered
+
+The brief's step 2 asks whether `push_head()` — the retry §130 added to `tools/progress_record.py` — is fit to be
+trusted as production evidence-integrity machinery, against ten propositions; step 1 asks every hosted run at
+these heads to be scored by exact id; step 3 asks the whole tree's claims to be re-checked against what actually
+holds; step 6 asks the new runs to be filed rather than narrated. Steps 4 and 5 of the brief (the host↔PS5
+subsystem dependency map and the regression battery over the fourteen recent production files) are recorded as
+**in progress**, not as done, at the end of this section.
+
+### Step 1 — scored, every row from the API
+
+| head | run | trigger / workflow | conclusion | jobs, with the exact verdict |
+| --- | --- | --- | --- | --- |
+| `4ad85b77e` | `46814124622` | push / `build` | **success** 05:01:59Z→05:31:45Z | `build and verify` `Ran 1853 tests in 508.048s` / `OK (skipped=13)` (job `143233238517`, annotation `.github:2650`); guest `success` 05:06:41Z→05:11:42Z; OVMF `success` 05:06:40Z→05:20:19Z; **`File the guest evidence bundle in the repository` `success` 05:11:44Z→05:11:54Z** (job `143235310514`, 8 steps); `publish release assets` `skipped` |
+| `4ad85b77e` | `46814130300` | pull_request / `build` | **success** 05:02:02Z→05:30:45Z | same suite, `Ran 1853 tests in 517.323s` / `OK (skipped=13)` (job `143232827046`); filing `skipped` (`143233616048`) because the PR trigger files nothing |
+| `4ad85b77e` | `46814130421` | pull_request / `windows app` | **success** 05:02:02Z→05:11:43Z | all five jobs `success`; no `Ran N` annotation exists for this workflow, so its record carries no `host_tests` |
+| `ad7dc3e0f` | `46813983500` | push / `build` | **cancelled** 05:00:51Z→05:02:00Z | **zero jobs** |
+| `ad7dc3e0f` | `46813988526` | pull_request / `build` | **cancelled** 05:00:53Z→05:02:03Z | **zero jobs** |
+| `ad7dc3e0f` | `46813988489` | pull_request / `windows app` | **success** 05:00:53Z→05:10:27Z | the same head, a different concurrency group, five jobs run to completion |
+| `d2366d027` | `46815334889` | pull_request / `build` | **action_required** | zero jobs — held for a maintainer's approval, so it measured nothing |
+| `d2366d027` | `46815335003` | pull_request / `windows app` | **action_required** | zero jobs, same cause |
+
+Seven of these are now machine-filed under `docs/evidence/ci/` (`46813983500`, `46813988526`, `46814124622`,
+`46814130300`, `46814130421`, `46815334889`, `46815335003`), each written by
+`python3 tools/progress_record.py record --run-id <id>` — the production path, `gh api` in, JSON out, no number
+typed by hand. The two `action_required` and two `cancelled` records hold empty `jobs` arrays and no `host_tests`,
+which is what makes them worth filing: a reader of the directory can see that the head produced no measurement
+instead of inferring one from silence.
+
+**§130's prediction, closed.** It expected `Ran 1853 tests` with `OK (skipped=13)` on the next head; both twins
+printed exactly that. The head tally on this branch has moved `1748 → 1763 → 1785 → 1787 → 1809 → 1813 → 1814 →
+1832 → 1848 → 1853`, and `1853 = 1831` local `+ 22` artifact-gated cases, the same difference §129 explained
+through the loader rather than a constant.
+
+**A prediction, kept separate from any score:** the head this section commits carries eight more local cases, so
+its hosted expectation is `Ran 1862` with `OK (skipped=13)`. It will be scored when it concludes, and if it
+disagrees the disagreement is the finding.
+
+### Step 2 — `push_head()` against the ten propositions
+
+| # | proposition | verdict after the audit |
+| --- | --- | --- |
+| 1 | only a fast-forward is ever published | held before, **strengthened**: the only path that moves the ref is the ordinary `git push`, and it is now preceded by a check that the ref exists |
+| 2 | a rejection is retried at most once | held (`attempts=2`, tested by a hook that refuses every update: `2 time(s)`, and the message says where the bundle still lives) |
+| 3 | a conflicting rebase aborts and publishes nothing | held (`rebase --abort`, refusal names both messages, the branch tip verified unmoved) |
+| 4 | a failure that is not a rejection is raised intact | held, **strengthened**: git's own sentence survives; an unreachable remote is still the remote's error and not a claimed missing branch |
+| 5 | the reported `sha` is the published commit's id | held (re-read after a rebase, §130); in the already-upstream case it is the tip we landed on, which the reason sentence says |
+| 6 | the write target is exactly `origin` + the triggered branch | **gap found and fixed**: a `branch` the remote lacks used to be *created*; now refused before any push |
+| 7 | no force, no tag, no release, no rewrite | held; `tests/test_tools.py::WorkflowTests::test_only_the_release_and_evidence_jobs_can_write` still pins the job's permissions (and the word for a forced push in prose there reddens it, §130) |
+| 8 | the report distinguishes pushed / already-upstream / refused | **gap found and fixed**: `already_upstream` was inferred from "nothing left to push"; it is now a compared claim |
+| 9 | the recovery leaves the clone as git can use it | held (no half-staged tree: identity resolved before staging, refusals raised before staging) |
+| 10 | concurrent advancement loses nothing | held by the two-clone fixture: both filings land, in order, with both files present in the resulting tree |
+
+Three refusals were added, each tested against a real bare `origin` and two clones
+(`tests/test_completion.py::FilingPushRetryTests`, now ten cases):
+
+- **the ref must exist** — `remote_branch_state()` returns `present` / `absent` / `unreadable` for
+  `refs/heads/<branch>`, and only a *readable* remote without the ref is refused, because
+  `git ls-remote --exit-code` cannot otherwise tell "no such branch" from "cannot read this URL" and the second
+  is not this tool's story to tell;
+- **`already_upstream` must be compared** — after a rebase that leaves nothing to push, every filed path is
+  compared blob-for-blob with the new tip, a path this commit did not change is refused outright, and a filing
+  that names no path at all is refused rather than blessed;
+- **the new tip must still contain our base** — ancestry is checked after the fetch, so a rewritten or foreign
+  history cannot receive a filing whose `run_id`/`commit` pair describes an ancestry that never existed.
+
+**The classifier was also checked for overbreadth, which is where the fourth fix came from.** `REJECTION` looks
+for `non-fast-forward|rejected|fetch first|stale info|behind its remote`, and `rejected` is git's generic word
+for *every* refused ref update — GitHub's branch protection answers with `! [rejected] ... remote: error:
+GH006: Protected branch update failed`, which matches. So a policy refusal was classified as a race, spent the
+one retry rebasing over a rule that has nothing to do with ordering, and reported `was rejected 2 time(s)` where
+the remote had already stated the reason. `REFUSED_BY_POLICY` (`GH\d{3}`, `protected branch`, `remote error:`,
+`must be done through a pull request`) is tested first and raises the remote's own sentence after **one** attempt,
+verified by a counter file the fixture hook writes. Permission-shaped failures deliberately keep the bounded path:
+their text varies too much to match honestly, the retry is harmless, and a false negative here is a less specific
+error message rather than a wrong action.
+
+**Mutations this pass** (each run against the class, then reverted and the tree verified): ref guard disabled →
+caught (the refusal still created the ref); blob comparison deleted → **not** caught, and recorded as defence in
+depth rather than as tested behaviour, because no fixture can reach it without first tripping the staging guard;
+staging guard deleted → caught; empty-path refusal deleted → caught; ancestry check deleted → caught; policy
+classifier deleted → caught. Together with §130's fifteen, the recovery has now had twenty-one mutations applied
+to it and twenty of them are caught by a named case.
+
+**Hosted proof obtained, and its limit stated.** At `4ad85b77e` the filing job succeeded *through the fixed tool*
+(job `143235310514`, ten seconds, bundle committed as `d2366d0`). That is the success path, on a quiet branch. No
+hosted run has yet taken the rebase branch: nothing raced during that walk, so `push_attempts` was 1 and
+`rebased` was false. Manufacturing a race on a shared branch to obtain that number is refused by the brief and by
+the shape of the evidence — a race provoked by the auditor is not evidence about the auditor. What the retry does
+under real concurrent advancement is demonstrated locally, against real git, and it is labelled that way.
+
+### Step 3 — the claim audit, and the one defect it caught outside `push_head`
+
+The audit's method was not to re-read prose approvingly but to run each claim against its source: every number in
+the README and `docs/ABOUT.md` is regenerated from `docs/evidence/ci/`, so it was checked by running the
+generator; every `gates_added` case count in the launch record is recomputed from the test files, so it was
+checked by running that gate; every hosted sentence was checked against the API. One claim of each class needed
+correcting:
+
+| claim, where it lives | what it said | classification | what was done |
+| --- | --- | --- | --- |
+| `docs/evidence/ci/*.json` → README **Hosted CI** row | `… 1853 host tests ?` (generated) | **stated a gap as if it were a mystery** | the parser was the bug: `build_record` read annotations with `"Ran "` and `startswith("OK")`, but the workflow publishes one joined line in `message` — fixed in `host_tally.published_pair()` + one shared parser, four cases, three mutations caught |
+| §130's "`FilingPushRetryTests` has five cases" in two files | five | **accurate when written, stale after this pass** | counts in the launch record are now recomputed by the gate, not remembered: nine, then ten |
+| `docs/PROGRESS.md` row 9 | "newest filed hosted record is run `46804835053` … 1832 (§129)" | **stale by construction** (a new record was filed mid-pass) | updated to `46814124622` @ `4ad85b7`, 1853, with the head named |
+| `docs/PROGRESS.md` row 11 | "100 Markdown files, 48 make targets", "263 commit references" | **measured, but a snapshot** | the first pair refreshed to `108`/`50`, which is what `make docs-check` prints on this tree; the second re-run and still 263, so that half of the row needed no edit |
+| README:48 / `docs/ABOUT.md:412` | the Hosted CI row | **generated** | nothing to correct by hand: `make presentation` moved both to `46814124622 … 1853 host tests OK (13 skipped)` |
+| §124/§129's queueing prose (two readings, one generalised) | "`cancel-in-progress: false` makes a run wait instead of die" | **over-generalised inference** | `46813983500`/`46813988526` were cancelled with **zero jobs** while the switch was on: it protects a job that has a runner, not a pending run. Both observations now recorded; the general sentence is not restated |
+| `e2e6deabc`'s missing bundle | §130 said the artifact holds it and a recovery could read it | **correct about the artifact, silent about this sandbox** | the artifact is live (`15570305901`, 59688 B, `expired=false`) but its zip host is outside the allowlist this workspace may open (`github.com`, `api.github.com`, `codeload`, `pypi`, `npm`), and `gh run download` dies with an EOF; nothing was fabricated to fill `docs/evidence/real-guest/e2e6deabc/`, and `tools/evidence_bundle.py check` on that head exits "not tested" as designed |
+| generic-guest launch as the objective | `PC5.exe` starts/holds/stops a real guest on a Windows runner | **demonstrated, and explicitly supporting infrastructure** | unchanged wording: 280576-byte `PC5.exe`, `process created=True`, five distinct serial frame readings quoted not asserted; the genuine PS5 OS has not executed |
+
+The table is short because most of the tree's numbers are generated, and the generation paths (`make
+presentation`, `make docs-check`, `make citations-check`, the launch-record gates) were run rather than trusted.
+Where a claim was prose, the correction is prose; no statement was softened into a vague caveat, and no filed
+evidence was edited — every row above was appended beside its predecessor.
+
+### Steps 4 and 5 — where they actually stand
+
+Not finished by this commit, and not claimed: the host↔PS5 subsystem map (step 4's six questions over the guest
+lifecycle, device model, firmware intake, image chain, `pc5ctl`/IPC, application launch and the
+`PS5UPDATE.PUP`/Orbis↔Prospero split — with one production-path connection fixed rather than only described) and
+the targeted mutation battery over the fourteen listed recent files (step 5). What this pass *did* contribute to
+step 4 is a concrete fix in the evidence boundary between host and guest runs — the hosted filing path and the
+annotation channel that carries a guest-suite verdict into the README are the two places where "the PS5 project"
+is most easily misrepresented as "a Linux guest", and both are now stated by a shared parser with a refusal where
+the verdict is missing.
+
+### Validation
+
+`make check` on this tree: `Ran 1840 tests` — the four failures the first pre-commit run reported
+(`test_the_shipped_repository_is_clean`, `test_the_shipped_page_is_current`,
+`test_the_real_repository_passes`, `test_the_record_understates_no_gate_of_its_own`) were this section's own
+uncommitted state, and the gate that caught the last one is the case-count invariant doing its job: it refused to
+let `TallyPairTests` be recorded as eight cases while the file held nine. .NET is not available in this sandbox,
+so the application's compilation authority remains the hosted `windows app` jobs, and `46814130421` is that
+authority for the head this section files.
+
+**Ceiling.** `application-builds (E1)`. Evidence machinery got four refusals and one shared parser this pass; the
+genuine original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or
+executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+

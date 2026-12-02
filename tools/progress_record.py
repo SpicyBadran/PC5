@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import completion  # noqa: E402  sibling: the model and the policy, imported not restated
+import host_tally  # noqa: E402  sibling: the one tally parser, imported not restated
 
 #: Which ref the published dashboard may be regenerated from, and where the comparison
 #: against it comes from in a CI checkout.
@@ -53,6 +54,17 @@ PREFIX = "docs: refresh the progress dashboard"
 #: recoverable by rebasing; every other push failure -- credentials, a protection rule, a remote that is not
 #: a repository -- is not, and retrying one of those only hides which of the two happened (§130).
 REJECTION = re.compile(r"(non-fast-forward|rejected|fetch first|stale info|behind its remote)", re.I)
+
+
+#: A refusal that a rebase cannot turn into a permission. GitHub marks its push policies with a `GHnnn`
+#: code, says `protected branch`, and prefixes its own transport errors with `remote error:` -- and all of
+#: them arrive inside the same `! [rejected]` line that a genuine race arrives in, because `rejected` is
+#: git's word for *any* refused ref update. Without this the tool spends its one retry rebasing over a
+#: policy that has nothing to do with ordering, and reports "was rejected 2 time(s)" where the remote had
+#: already said the true reason. Permission-shaped failures (a bare `denied`, a hook with no code) are not
+#: listed: they keep the bounded path, which is less specific but loses nothing.
+REFUSED_BY_POLICY = re.compile(r"GH\d{3}|protected branch|remote error:|must be done through a pull "
+                               r"request", re.I)
 
 
 class ActionError(RuntimeError):
@@ -220,6 +232,59 @@ def guard(subject: str, author: str = "") -> dict:
 
 
 # ---------------------------------------------------------------- record
+def tally_from_annotations(annotations: list[dict]) -> dict:
+    """The suite's own tally, read out of a job's annotations by the one parser that exists.
+
+    Two channels carry the same pair: the workflow publishes `Ran 1853 tests in 508.048s / OK
+    (skipped=13)` as one annotation line (`host_tally.lines_of`), and a log keeps them as two lines
+    (`host_tally.tally`). Reading annotations with a private guess at that shape is what let a filed
+    record say `ran: 1853` and nothing else -- `tools/completion.py` then printed
+    `1853 host tests ?` into the published dashboard while the verdict sat in the same annotation. So
+    the annotations are un-joined by the module that joins them and handed to `tally`, and the answer
+    carries the verbatim text and the job it came from, so a reader can put the record beside the API.
+
+    A `Ran` line with no verdict beside it is recorded as a gap, never as `OK`: an absent verdict is a
+    fact about the run, not a hole to fill in.
+    """
+    lines: list[str] = []
+    owner: list[int] = []
+    texts = []
+    for number, annotation in enumerate(annotations or []):
+        text = str(annotation.get("body") or annotation.get("message") or "").strip()
+        texts.append(text)
+        for line in host_tally.published_pair(text):
+            lines.append(line)
+            owner.append(number)
+    found = host_tally.tally(lines)
+    if found["ran"] is None:
+        return {}
+    out: dict = {"ran": found["ran"]}
+    if found["seconds"]:
+        out["seconds"] = float(found["seconds"])
+    if found["status"]:
+        out["result"] = found["status"]
+        details = found.get("details") or ""
+        skipped = re.search(r"skipped=(\d+)", details)
+        if skipped:
+            out["skipped"] = int(skipped.group(1))
+        if found["status"] != "OK":
+            # `FAILED (failures=2)` is not a pass, and a record that quotes only the count invites a
+            # reader to assume the rest of the line said `OK`.
+            out["details"] = details
+    else:
+        out["gap"] = "; ".join(found["notes"]) or "no verdict line beside the count"
+    involved = sorted({owner[index - 1] for index in (found["ran_at"], found["status_at"])
+                       if index and 0 < index <= len(owner)})
+    out["annotation"] = " / ".join(texts[index] for index in involved if texts[index])
+    leading = annotations[involved[0]] if involved else {}
+    if leading.get("annotation_level"):
+        out["annotation_level"] = str(leading["annotation_level"])
+    if leading.get("path"):
+        line = leading.get("start_line")
+        out["annotation_path"] = f"{leading['path']}:{line}" if line is not None else str(leading["path"])
+    return out
+
+
 def build_record(run: dict, jobs: list[dict]) -> dict:
     """One hosted run, described faithfully: conclusion, tallies, and what was skipped.
 
@@ -228,7 +293,7 @@ def build_record(run: dict, jobs: list[dict]) -> dict:
     become a pass or a `cancelled` can become a silence.
     """
     jobs_out = []
-    host_tests: dict = {}
+    host_tests: dict = {}  # the last job that carried a tally wins, as it did before; `job` names it
     for job in jobs:
         entry = {
             "name": job.get("name"),
@@ -243,14 +308,10 @@ def build_record(run: dict, jobs: list[dict]) -> dict:
             entry["steps_failed"] = sum(
                 1 for s in steps if s.get("conclusion") in ("failure", "cancelled", "timed_out"))
         jobs_out.append(entry)
-        for annotation in job.get("annotations") or []:
-            body = annotation.get("body") or annotation.get("message") or ""
-            if "Ran " in body and " tests" in body:
-                host_tests["ran"] = int(body.split("Ran ")[1].split()[0])
-            if body.startswith("OK") or body.startswith("FAILED"):
-                host_tests["result"] = "OK" if body.startswith("OK") else "FAILED"
-                if "skipped=" in body:
-                    host_tests["skipped"] = int(body.split("skipped=")[1].rstrip(") ").split()[0])
+        tally = tally_from_annotations(job.get("annotations") or [])
+        if tally:
+            tally["job"] = job.get("name")  # which leg spoke; a job with no tally says nothing here
+            host_tests = tally
     record = {
         "schema": CI_SCHEMA,
         "run_id": run.get("id"),
@@ -416,6 +477,11 @@ def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2,
         if completed.returncode == 0:
             return {"pushed": True, "push_attempts": attempt, "rebased": attempt > 1}
         last = (completed.stderr or completed.stdout).strip()
+        if REFUSED_BY_POLICY.search(last):
+            raise ActionError(f"git push origin HEAD:refs/heads/{branch} was refused by the remote's own "
+                              f"policy, which a rebase cannot change: {last[:300]} — the bundle stays in "
+                              f"this run's artifact, and `python3 tools/progress_record.py commit --apply` "
+                              f"refils it by hand")
         if not REJECTION.search(last):
             raise ActionError(f"git push origin HEAD:refs/heads/{branch}: exit "
                               f"{completed.returncode}: {last[:300]}")

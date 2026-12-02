@@ -4658,7 +4658,7 @@ stale-two-behind hazard closed at the source rather than re-worded in prose.
 
 | Gate | Cases | Verdict, and the mutation that proves it |
 |---|---|---|
-| `tests/test_host_tally.py::TallyPairTests` | 8 | passed; the pairing law, the `Ran 0` flag, and the refusal to borrow a verdict across legs — mutations redden 1, 1, 2 and 3 cases |
+| `tests/test_host_tally.py::TallyPairTests` | 9 | passed; the pairing law, the `Ran 0` flag, and the refusal to borrow a verdict across legs — mutations redden 1, 1, 2 and 3 cases | — the ninth is `test_the_published_form_round_trips_into_the_pair`, §131's law that whatever `lines_of` publishes, `published_pair` hands back as the same pair |
 | `tests/test_host_tally.py::CommandLineTests` | 7 | passed; `--github` notice/warning levels, `--summary` append-not-replace, unreadable-log honesty, and exit 0 in every branch (making an unpaired tally exit 1 reddens 2) |
 | `tests/test_completion.py::AmbientRefIndependenceTests` | 3 | passed; re-interpolating the census into the committed row reddens 4 cases here and in the shipped-block checks |
 | `tests/test_completion.py::WorkflowStructureTests` | 7 | passed, one case rewritten to pin `discover → tools/host_tally.py → summary → exit $status` and to forbid `tail -n 3 build/logs/host.log` by name; restoring the `tail` line reddens it |
@@ -4766,4 +4766,61 @@ the redness is a queue rather than a verdict: the genuine original PlayStation 5
 executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is
 135 bytes naming 1,423,697,408.
 
-150 PR runs, 92 push twins and 2 dispatched runs, 244 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)
+## Entry 108 — the recovery audited as machinery: three refusals in `push_head`, and the record that dropped its own verdict
+
+**Head under audit:** `4ad85b77e` (`docs §130`), pushed 05:01:59Z on 2026-12-02; the anchor for this pass is
+the tag `recovery-campaign33-4ad85b7`, created before any edit and pointing at that commit.
+
+**Scored, from the API by exact id.** `46814124622` (push) and `46814130300` (pull request) both `success`,
+`Ran 1853 tests in 508.048s` / `OK (skipped=13)` and `Ran 1853 tests in 517.323s` / `OK (skipped=13)` — §130's
+prediction, matched exactly on both twins. `46814130421` (`windows app`, PR) `success`, five jobs, no `Ran N`
+line because this workflow prints per-project dot output instead — its record therefore carries no `host_tests`,
+which is the honest absence and not a gap in the tool.
+
+**The filing path, proven hosted.** The push twin's `File the guest evidence bundle in the repository`
+(job `143235310514`) concluded `success` 05:11:44Z→05:11:54Z and committed `docs/evidence/real-guest/4ad85b77e/`
+as `d2366d0` — the first time this session watched the *fixed* job file a bundle through the workflow rather than
+being refilled by hand. What this does **not** prove: the retry branch. Nothing raced during that walk, so
+`push_attempts` was 1 and `rebased` false; every recovery path below is fixture evidence, and no hosted run has
+yet been observed taking the rebase.
+
+**Auditing `push_head()` found three things it could say that were not true.** A branch name the remote lacked was
+**created** by the push (`HEAD:refs/heads/<name>` creates what it cannot fast-forward); `already_upstream` was
+**inferred** from "the rebase left nothing to push", which is also what a commit that staged nothing produces; and
+the recovery would rebase onto **any** new tip, including one that no longer contained the commit the run was
+built from. Each is now refused, and each refusal is tested against a real bare `origin` and two clones
+(`FilingPushRetryTests`, ten cases), with three of the five mutations caught directly and the blob comparison
+recorded as defence in depth because no fixture reaches it without tripping the staging guard first.
+
+**The whole-tree claim audit then caught a second defect, in the same direction.** `build_record` read
+annotations with a private guess at their shape — `"Ran "` in the text, or the text *starting* with `OK` — while
+`tools/host_tally.py --github` publishes `Ran 1853 tests in 508.048s / OK (skipped=13)` as **one** line, in
+`message`, with `body` null. So every record the hosted filing job wrote carried `ran` and no verdict, and the
+generated row printed `1853 host tests ?`. The two-annotation fixture hid this because that is not the shape the
+API returns. Now `host_tally.published_pair()` undoes the join beside the code that makes it, `build_record` calls
+the one parser, and the record keeps the verbatim line, its level, its `.github:2650` location and the job it came
+from. Three cases added to `RecordToolTests` (the class holds 13), four mutations caught (`U`–`X`).
+
+**Queuing, corrected rather than generalised.** `46813983500` and `46813988526` at `ad7dc3e0f` concluded
+`cancelled` with **zero jobs** — despite `cancel-in-progress: false` — while `46813988489`, the `windows app` run
+at the same head in a different group, ran to `success`. Read narrowly: the switch protects a job that has a
+runner, not a run that is still pending; §129's "waited 7m47s instead of dying" stands as a measurement of that
+older in-progress job and not as a property of the setting. **`e2e6deabc`'s bundle stays absent** from
+`docs/evidence/real-guest/` (60 directories, 59 heads before this head's filing): the artifact
+(`15570305901`, 59688 B, `expired=false`) is reachable in metadata but this sandbox may only open
+`github.com`/`api.github.com`/`codeload`/`pypi`/`npm`, and the zip host the redirect points at returns an EOF, so
+no re-download path exists from here and no `bundle.json` was written by hand to fill the hole.
+
+**Classification of every claim above:** the suite verdicts, job conclusions, durations and the filed bundle are
+**hosted, scored**; the three refusals and the annotation fix are **demonstrated locally** (real git, real
+fixtures, mutation-checked) and **not hosted** for the recovery branch; the `Ran N` reading of a live run is
+**hosted-only** (no local .NET and no local `gh`-equivalent log channel); `PC5.exe` boots a **generic** guest on a
+Windows runner, which is supporting infrastructure and not the objective. Ceiling unchanged:
+`application-builds (E1)`; no genuine PS5 operating system has executed here.
+
+| Gate | Cases | Verdict, and the mutation that proves it |
+|---|---|---|
+| `tests/test_completion.py::FilingPushRetryTests` | 10 | passed, against a real bare `origin` and two clones; the four refusals §131 added (ref must exist, `already_upstream` must be compared, no-paths is not a filing, ancestry must hold) each redden a named case when deleted, and the one mutation that survives — deleting only the blob comparison — is recorded as defence in depth rather than as tested behaviour |
+| `tests/test_completion.py::RecordToolTests` | 13 | passed; three of them are the annotation channel the shipped tool could not read — the published one-line verdict, the count with no verdict recorded as a `gap`, and `FAILED (failures=2)` keeping its `details` — and every one of the four mutations applied to `build_record`/`published_pair` reddens at least one |
+
+156 PR runs, 94 push twins and 2 dispatched runs, 252 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)

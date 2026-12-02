@@ -1803,6 +1803,38 @@ class FilingPushRetryTests(unittest.TestCase):
         self.assertIn("nothing was staged", str(caught.exception),
                       "a filing with no paths at all was reported as already carried by the branch")
 
+    def test_a_policy_refusal_is_not_mistaken_for_a_race(self) -> None:
+        """`! [rejected]` is git's word for every refused update; a race is only one of them.
+
+        GitHub's branch protection answers a push with `remote: error: GH006: Protected branch update
+        failed` *inside* a `! [rejected]` line, which is the same shape as "someone pushed first". Reading
+        only the word `rejected` spends the retry rebasing over a policy that has nothing to do with
+        ordering, and reports `was rejected 2 time(s)` where the remote had already stated the reason -- a
+        diagnosis invented from a classification, on a job whose whole duty is to report what happened.
+        """
+        counter = self.origin / "hook-count"
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\nn=$(cat '%s' 2>/dev/null || echo 0)\necho $((n+1)) > '%s'\n"
+                        "echo 'remote: error: GH006: Protected branch update failed for refs/heads/main.' "
+                        ">&2\nexit 1\n" % (counter, counter), encoding="utf-8")
+        hook.chmod(0o755)
+        (self.a / "docs" / "evidence" / "ci" / "900.json").parent.mkdir(parents=True, exist_ok=True)
+        (self.a / "docs" / "evidence" / "ci" / "900.json").write_text("ours\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.a, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "-m", "evidence: file the bundle"], cwd=self.a, check=True,
+                       capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main", "BotA", "a@example.invalid",
+                        paths=["docs/evidence/ci/900.json"])
+        message = str(caught.exception)
+        self.assertIn("GH006", message, "the remote's own sentence was replaced by ours")
+        self.assertIn("a rebase cannot change", message)
+        self.assertNotIn("2 time(s)", message,
+                         "a policy was retried as if it were a race")
+        self.assertEqual("1", counter.read_text(encoding="utf-8").strip(),
+                         "the push was attempted twice against a refusal that could not change")
+
     def test_a_tip_that_dropped_our_base_is_not_a_race_to_rebase_over(self) -> None:
         """Filing rebases onto a branch that still contains the commit the run was built from.
 
@@ -1867,10 +1899,61 @@ class RecordToolTests(unittest.TestCase):
 
     def test_a_verified_run_is_recorded_with_its_real_tally(self):
         record = R.build_record(self.run, self.jobs)
-        self.assertEqual(record["host_tests"], {"ran": 1227, "result": "OK", "skipped": 13})
+        # The record carries the verdict *and* the line it was read from, with the job that published it:
+        # a number without its sentence cannot be put beside the API by a reader who has only the file.
+        self.assertEqual(record["host_tests"], {
+            "ran": 1227, "seconds": 485.35, "result": "OK", "skipped": 13,
+            "annotation": "Ran 1227 tests in 485.350s / OK (skipped=13)",
+            "job": "build and verify"})
         self.assertEqual(record["conclusion"], "success")
         publish = [j for j in record["jobs"] if j["name"] == "publish release assets"][0]
         self.assertEqual(publish["conclusion"], "skipped", "a skipped job must stay skipped")
+
+    def test_the_published_one_line_verdict_is_read_as_a_pair(self) -> None:
+        """The shape the API really returns, not the shape a log has.
+
+        `tools/host_tally.py --github` publishes the count and the verdict as ONE annotation
+        (`Ran 1853 tests in 508.048s / OK (skipped=13)`), and GitHub files it in `message` with `body`
+        null. The record tool read annotations with its own two patterns -- `"Ran "` in the text, the text
+        *starting* with `OK` -- which matched a hand-made two-annotation fixture and matched nothing real:
+        every record the hosted filing job wrote carried `ran` and no verdict, and the published dashboard
+        rendered `1853 host tests ?`. Measured against run `46814124622`, whose annotation this is.
+        """
+        jobs = [{"id": 1, "name": "build and verify", "conclusion": "success", "steps": [],
+                 "annotations": [{"annotation_level": "notice", "path": ".github", "start_line": 2650,
+                                  "body": None,
+                                  "message": "Ran 1853 tests in 508.048s / OK (skipped=13)"}]}]
+        tests = R.build_record(self.run, jobs)["host_tests"]
+        self.assertEqual(1853, tests["ran"])
+        self.assertEqual("OK", tests.get("result"), "the verdict was lost again")
+        self.assertEqual(13, tests.get("skipped"))
+        self.assertEqual(508.048, tests["seconds"])
+        self.assertEqual(".github:2650", tests["annotation_path"])
+        self.assertEqual("Ran 1853 tests in 508.048s / OK (skipped=13)", tests["annotation"])
+
+    def test_a_count_with_no_verdict_is_recorded_as_a_gap(self) -> None:
+        """"Ran N" alone is not a pass, and the record says so instead of saying nothing.
+
+        The other half of the same defect: a run whose suite died between the count and the verdict used to
+        produce a record that looked merely unfinished. `gap` keeps the reason, so a reader of the
+        dashboard sees a stated hole rather than a number to be read generously.
+        """
+        jobs = [{"id": 1, "name": "build and verify", "conclusion": "success", "steps": [],
+                 "annotations": [{"annotation_level": "notice", "message": "Ran 12 tests in 0.501s"}]}]
+        tests = R.build_record(self.run, jobs)["host_tests"]
+        self.assertEqual(12, tests["ran"])
+        self.assertNotIn("result", tests, "a verdict was invented for a run that printed none")
+        self.assertIn("no status line", tests["gap"], tests)
+
+    def test_a_failed_verdict_keeps_its_details(self) -> None:
+        """`FAILED (failures=2)` is recorded as failed, with the numbers, not as a bare count."""
+        jobs = [{"id": 1, "name": "build and verify", "conclusion": "failure", "steps": [],
+                 "annotations": [{"annotation_level": "notice",
+                                  "message": "Ran 1853 tests in 508.048s / FAILED (failures=2)"}]}]
+        tests = R.build_record(self.run, jobs)["host_tests"]
+        self.assertEqual("FAILED", tests["result"])
+        self.assertEqual("failures=2", tests["details"],
+                         "the count without its failure list reads like a pass one grep away")
 
     def test_a_cancelled_run_is_recorded_as_cancelled(self):
         run = dict(self.run, conclusion="cancelled", status="completed")

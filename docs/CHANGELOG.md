@@ -1248,6 +1248,37 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **`push_head()` can no longer report a filing it did not make, nor write where it has no authority** (§131).
+  Audited as production evidence-integrity machinery, the recovery from §130 had three holes and one bad
+  classifier. (1) `git push origin HEAD:refs/heads/<branch>` *creates* a ref it cannot fast-forward, so a
+  mistyped `--branch` or a tag-triggered run would publish a new branch under an automation's identity; the
+  remote is now read first and a *readable* remote without the ref is refused before any push, while an
+  unreachable remote keeps its own error instead of being reported as a missing branch. (2) `already_upstream`
+  was inferred from "the rebase left nothing to push" — which is also what a commit that staged nothing
+  produces, so a green run could report evidence nobody committed; each filed path is now compared
+  blob-for-blob with the new tip, a path this commit never changed is refused, and a filing naming no path is
+  refused rather than blessed. (3) The recovery rebased onto any new tip, including one that had dropped the
+  commit the run was built from, which would have published a `run_id`/`commit` pair whose ancestry did not
+  exist; ancestry is checked after the fetch and a rewrite is refused with nothing aborted and nothing pushed.
+  (4) `! [rejected]` is git's word for every refused update, so a `GH006` protected-branch refusal was
+  classified as a race and spent the one retry rebasing over a rule unrelated to ordering, reporting
+  "was rejected 2 time(s)" where the remote had already said the reason; policy-shaped refusals now raise the
+  remote's own sentence after a single attempt. Ten cases in `FilingPushRetryTests` against a real bare
+  `origin` and two clones; five of six mutations caught, and the blob comparison is recorded as defence in
+  depth because no fixture reaches it without tripping the staging guard first.
+- **A filed CI record could not read its own verdict** (§131). `tools/progress_record.py build_record` parsed
+  run annotations with two private patterns — a text containing `"Ran "`, and a text *starting* with `OK` —
+  while `tools/host_tally.py --github` publishes the pair as one line, `Ran 1853 tests in 508.048s /
+  OK (skipped=13)`, in the annotation `message` with `body` null. The synthetic two-annotation fixture matched
+  the parser and not the API, so every record the hosted filing job wrote carried a count and no verdict, and
+  the generated README row printed `1853 host tests ?`. `host_tally.published_pair()` now undoes the join
+  beside the code that makes it, `build_record` calls the one parser, and a record additionally keeps the
+  verbatim annotation line, its level, its `.github:2650` location and the job it came from; a count with no
+  verdict beside it is filed as a stated `gap` and a `FAILED (failures=2)` keeps its details. Three cases in
+  `RecordToolTests`, a round-trip case in `TallyPairTests`, four mutations, all caught. Seven runs at these
+  heads (`46814124622`, `46814130300`, `46814130421`, `46813983500`, `46813988526`, `46815334889`,
+  `46815335003`) were filed through that same CLI against the live API, including two `cancelled` and two
+  `action_required` runs whose records hold empty `jobs` arrays and no tally.
 - **A filing job that loses a race with a human push now rebases once instead of dying** (§130). At `e2e6deabc`
   the `build` walk passed its whole suite — `Ran 1848 tests in 504.405s`, `OK (skipped=13)` — and the run still
   concluded `failure`, because 67 seconds before its `File the guest evidence bundle in the repository` job
