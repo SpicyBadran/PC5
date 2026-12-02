@@ -9753,10 +9753,178 @@ anything was skipped for the campaign's benefit, and the payload is still the 13
 taken …; the box's own words: no dialog was opened` — i.e. `M23`'s launch step is `verified`, and `not taken`
 twice is the parked-child and route frames that a headless process never reaches. `marker:` filed
 `pc5.selfcheck.result ok`. Two rows in the launch record whose counters depend on those phrases move with this
-entry rather than being back-filled silently: 16 rows quote the marker line and 27 quote `process created=True`,
-across 14 and 25 distinct heads, counted from `record.json` by the gate rather than by hand.
+entry rather than being back-filled silently — and this sentence is amended by §122 the moment it is
+written, because the counts it reports as coming "from the gate" were typed: the gate
+(`test_the_readmes_closing_count_line_is_recomputed_not_remembered`) had already recomputed 19 marker
+rows across 16 heads and 27 process-creation rows across 25 heads at that same moment, and Entry 100
+files the pair at 20 across 17 and 28 across 26. The numbers above are left as typed to show the shape
+of the failure: a prose count that is not regenerated in the same breath as the entry is a count that is
+already rotting, even in the entry whose subject is counting.
 
 **Ceiling.** `application-builds (E1)`, unchanged and unreconcilable with anything here: 214 passing application
 cases and 1805 host-suite cases measure how carefully PC5 reads files it does not have. No PlayStation 5
 firmware was retrieved, decrypted or executed; no CPUID value has been read; the guest in the real-guest legs is
 a generic Alpine kernel under QEMU; and `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+## §122 — the gap of 22 was a package, and a notice printed on green asserted a red
+
+Two findings from one cycle. The first closes a number this repository has carried for two campaigns as
+"unexplained"; the second is what happened when the closing line was read out of the annotation channel instead
+of inferred from a sandbox.
+
+**The 1783-versus-1805 gap is `unicorn`, and it is now pinned where it is created.** `make check` in this sandbox
+prints `Ran 1783`; the hosted `Host tool tests` step printed `Ran 1805` at the same tree. The difference is
+`tests/test_madt64.py:128` and `tests/test_apic64_kernel.py:54`, which skip in `setUpClass` when `import
+unicorn` fails — 16 methods and 6 methods, and `16 + 6 = 22`. The hosted runner installs that package on purpose
+(`.github/workflows/build.yml` "Provision the harness venv", `unicorn==2.1.4` into `.venv`), so those 22 run
+there and cannot run here. The arithmetic was already in the tree in a weaker form: §120 recorded `1751 + 22 =
+1773` as the *same* gap at an older head, and treated the hosted total as unrecoverable. It was recoverable. The
+line `Ran 1805 tests in 505.591s` is an annotation, and annotations are reachable
+(`gh api …/check-runs/<job-id>/annotations`) for jobs that concluded `success` as well as for jobs that failed —
+only the raw log bodies are not, and §118 wrote a rule against quoting a green run's hosted `Ran N` that was
+aimed at the right hazard and produced the wrong pessimism. What is unreachable is the *body*, not the number.
+
+Two gates now hold this. `SuiteTotalProvenance` in `tests/test_ci_triage.py` runs discovery and the 57-file
+walk `tools/ci_triage.py` drives in the same environment, and asserts the loader's total is at least the
+runner's *and* that the shortfall equals the modules whose skip reason names a missing `unicorn`, counting their
+methods in the source. It fails on its own premise here — `Ran 57 of 57 files` reports a total of 1783 against
+the loader's 1805, which is this sandbox's true and honest state — and `ci_triage` carries its `unicorn`
+substring in the same file for that reason: if the string ever stops appearing in the note, the reading that
+made the two totals agree is gone. `WorkflowStructureTests` gained a clause tying the interpreter's package state
+to the step that installs it, so a hosted `Ran N` that differs from the local one by exactly a package's case
+count can be attributed rather than filed as a mystery.
+
+**Prediction, and its outcome.** §120 predicted that the push at `91fae4494` would print `Ran 1805` again. It
+printed **`Ran 1807`** — `1805 + 2`, the two `SuiteTotalProvenance` cases, the first time this repository's
+suite total was predicted *and* hit one cycle later by a number that moved for exactly the reason the prediction
+gave. The prediction was right in shape and wrong in value, and the value was wrong because it did not account
+for the cases the same cycle added. `build and verify` on that run had not concluded when this section was
+written, so `skipped=13` against 1807 is the reading of a line printed mid-run and not yet a verdict.
+
+**The notice that asserted a red onto a green job.** The other find came from the same annotations. Job
+`143119679604` — `PC5.Core builds and tests cross-platform`, conclusion **`success`** — carried
+`::notice::the result file holds no Failed case, so the red is not a test assertion (a build or a runner failure
+is)`. There was no red. `tools/app_evidence.py:126` words that sentence in the branch that runs when the `.trx`
+has no failed case, and because the workflow step is `if: always()` the sentence prints on green runs too, where
+its second half is about an event that did not happen. It also makes its own step look like a finding: the reader
+who opens a green job and sees a line beginning "so the red is not…" has to know that the notice is unconditional
+to not be misled, and the one thing a notice should not need is a caveat. The comment above the Windows twin
+promised more than the code did: *"a green is silent"*, which has never been true of a step whose job is to
+report. Both are fixed in the same direction — `format_failures` now states what the file holds and makes the
+interpretation conditional on the reader's own job status (`if this job is red then the cause is not a test
+assertion … and if it is green this line means nothing was asserted by the tests`), and the comment says what the
+step is silent about (the verdict) instead of claiming silence it does not have.
+
+Two gates, one on each side: `test_a_green_result_file_says_what_the_file_holds_and_no_more` runs the tool
+against a green `.trx` and pins both halves of the condition plus the absence of the bare assertion, and
+`test_the_naming_step_describes_the_file_and_not_the_jobs_outcome` reads `format_failures`' empty branch and both
+workflow files, refusing the old wording, the false comment, and any change to the `if: always()` trigger without
+the matching change in the tool.
+
+**What this does not establish.** The hosted count of 1807 has no conclusion behind it yet, so §120's gap
+statement is proven for the *composition* of the gap (22 unicorn cases) and not for the totals agreeing — that
+needs `skipped=13` and `OK` at the same head. And the notice fix is a wording fix: it changed what a reader can
+infer from a line, not what the run measured, and no previously-red job is green because of it.
+
+## 122. A notice printed on a green job asserted a red, and the channel that reads runs has a boundary
+
+**Read at `91fae4494` and `8e181a39c`, on 2026-12-02.** Two findings, one fix, one withdrawal.
+
+**The notice.** Both green jobs of the `windows app` pull-request run at `91fae4494` filed the same line:
+
+> `::notice::the result file holds no Failed case, so the red is not a test assertion (a build or a runner failure is)`
+
+on jobs that concluded **`success`** — `PC5.Core builds and tests cross-platform` (143119679604, whose 19
+annotations are this one `notice`, seventeen analyzer warnings and one runner-deprecation warning, and *no*
+xUnit tally: the per-case count is filed by the Windows job, not the portable one) and `PC5.exe builds and
+packages on Windows` (143119678399, whose other notices are the `evidence record`, `launch record`, `marker:` and
+`process created=True` lines Entry 100 quotes). There was no red on either job. `tools/app_evidence.py:129-133`,
+the empty-result branch of `format_failures`, wrote a clause about an event it cannot observe, and because both
+naming steps are `if: always()` that clause prints on every green run of the workflow — which is the right
+*trigger* (a job that died in a build step still needs the sentence) and the wrong *sentence*. The comment above
+the Windows twin promised more than the code delivered: it said a green run of that step is silent, and the
+annotation above is the counterexample the comment never met.
+
+The fix keeps the instrument and trims the claim. `format_failures` now states the one fact the file supplies and
+hands the interpretation to the reader's own job status — `the result file holds no Failed case; if this job is
+red then the cause is not a test assertion (a build or a runner failure is), and if it is green this line means
+nothing was asserted by the tests` — and the comment says what the step is silent about (the verdict) instead of
+asserting silence. It is the same rule this repository already applies to a `.trx` with no cases in it: absence of
+evidence is printed as absence, never as a verdict.
+
+**Gates, and what the mutations actually caught.** `tests/test_app_evidence.py` gained
+`test_a_green_result_file_says_what_the_file_holds_and_no_more` (behavioural: run the tool over an all-`Passed`
+`.trx`; expect both halves of the condition and the absence of the bare assertion), and
+`tests/test_pc5_app_structure.py::LaunchEvidenceTests` — 42 cases to 43 — gained
+`test_the_naming_step_describes_the_file_and_not_the_jobs_outcome` (source and workflow: the printed notice inside
+`format_failures`, the old clause absent, the false comment absent, and the `if: always()` trigger on both steps,
+with a note that if the trigger ever becomes conditional the conditional wording should go back to a statement
+because the two are one decision). Mutations, all of them run:
+
+| Mutation | Caught by |
+|---|---|
+| revert the branch to the old unconditional sentence | both cases |
+| delete `if: always()` from the Windows naming step | the workflow case |
+| reword the notice to `no case data was found` | **the behavioural case only — then, after the fix below, both** |
+
+That last row is a finding about writing gates, and it arrived before the entry did. The first version of the
+workflow-side assertion read `assertIn("holds no Failed case", body)` where `body` is the text of
+`format_failures` — and the *comment* above that return quotes the phrase, so the gate stayed green while the
+printed string no longer contained it. A gate over a function's prose passes through any mutation that leaves the
+prose. It now matches `::notice::the result file holds no Failed case`, the printed form, and the mutation reddens
+both cases.
+
+**The boundary of the channel §120 opened.** Two corrections to "green runs are readable", both met while trying
+to read this head:
+
+* The path is `GET /repos/{owner}/{repo}/check-runs/{id}/annotations`. Its plausible neighbour
+  `GET /repos/{owner}/{repo}/actions/check-runs/{id}/annotations` answers `404` for every id tried — including a
+  job whose annotations the other path returns in full. It is not an annotations endpoint. `Ran 1805 tests in
+  505.591s` and `OK (skipped=13)` for `143085668064` were re-read while writing this section, days after that run
+  concluded, so the channel is durable exactly where the log body is not.
+* It is durable for *concluded* check runs only. `build and verify` 143119643758 at this head was still
+  `in_progress`, and both paths answered `404` for it while
+  `GET /repos/…/actions/jobs/143119643758` returned the step list — `Host tool tests` in progress, ten steps
+  pending. A run mid-walk can be located and cannot be quoted.
+
+**So §120's prediction is still open, and it is not being quietly reworded.** §120 expected the next hosted
+`build and verify` to print `Ran 1807` (`1785 + 22`, `skipped=13`). At this head `Host tool tests` had not
+finished, so `1807` stays an expectation and appears nowhere in the record as a reading. What is pinned now
+independently of any hosted run is the mechanism behind the two totals:
+`SuiteTotalProvenance.test_a_class_level_skip_is_counted_by_the_loader_and_not_by_the_runner` re-derives
+`test_madt64`'s 16 loaded cases and `test_apic64_kernel`'s 6 against the `Ran 0` each file prints here and asserts
+the gap is exactly 22 — so if a skip moves from class level to method level, or `unicorn` ever becomes importable
+in this sandbox, §120's arithmetic has to be re-derived before it can be quoted again. The other case in that
+class pins `tools/ci_triage.py`'s own summary sentence (`ran %d of %d files … %d did not return 0`), which is the
+line that makes a short sum visible in the sum itself.
+
+**And the prediction moves with the tree, which is stated here so it cannot be scored against a stale number.**
+This entry's own push adds three cases to the sandbox suite: `Ran 1786` where `91fae4494` printed `Ran 1785`
+(§120's two `SuiteTotalProvenance` cases plus the naming gate this section files). So the reading due at
+`91fae4494`, whose walk is still running, is `1785 + 22 = 1807`, and the reading due at the head this entry is
+pushed at is `1786 + 22 = 1808`. If the in-flight run prints 1805, the two cases did not reach it and §120's
+account of what the hosted runner does with class-level skips needs reopening; if it prints 1807, §120 is
+scored; and a head that has moved the local total without moving the prediction sentence is the failure mode this
+paragraph exists to prevent.
+
+**One suspicion withdrawn.** This cycle also went looking for the file that ought to be updated to move
+`findings-answer`, on the theory that a count in the documents had gone stale. No Python file produces it. The
+line is printed by the application itself — `app/src/PC5.App/Diagnostics/StartupSelfCheck.cs:200`,
+`Check("findings-answer", capabilities.Findings.Count > 0, $"{capabilities.Findings.Count} finding(s),
+unestablished: {capabilities.Unknowns.Count}")`, fed by `IHostCapabilityProbe.DetectAsync`. That is why
+`docs/evidence/2026-11-29-app-launch/README.md:1022` can carry `8 finding(s), unestablished: 3` while §114
+carries `9 finding(s), unestablished: 4`: two readouts of a Windows process at two heads, not two counts of one
+repository. Nothing was changed and no gate was added. A Python case asserting a number that only the app's own
+probe can produce would be red for reasons that have nothing to do with the app, and the C# assertion that the
+sentence's shape is the report's shape already lives in the assembly that prints it.
+
+**What this does not establish.** The notice fix changed what a reader may infer from a line; it changed no
+verdict, and no job that was red is green because of it. This head's hosted total is unread, so the
+1807-versus-1805 question runs one more cycle. And the frame-count difference in the same annotations —
+`launch record: verified: managed stacks: control frame-lines=1` here against `frame-lines=3` at `3c677c077` — is
+filed by Entry 100 as a reading and not as a regression, for the specific reason that it can move: nothing in the
+tree asserts a frame count beyond the text of the notice that reports it.
+
+**Ceiling.** `application-builds (E1)`, 54 bundles on disk. A green compiler, a green packaging job, a host walk
+in flight and a wording fix in a reporter: what PC5 has shown is that it reads its inputs strictly and says what
+it cannot see. The genuine original PlayStation 5 operating system has not executed; no firmware was retrieved,
+decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.

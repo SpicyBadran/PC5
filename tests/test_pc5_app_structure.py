@@ -3744,6 +3744,47 @@ class LaunchEvidenceTests(unittest.TestCase):
                                        "must end the job, not annotate it")
 
 
+    def test_the_naming_step_describes_the_file_and_not_the_jobs_outcome(self):
+        """A step that runs on `always()` may not print a sentence about a red that may not exist.
+
+        `format_failures`' empty-result branch used to read `… so the red is not a test assertion`, and because
+        both naming steps are `if: always()` it printed that on green jobs too: `PC5.Core builds and tests
+        cross-platform` at `91fae4494` concluded `success` with the notice filed anyway. The comment above the
+        Windows step meanwhile promised "a green is silent", which the code had never done — a false statement
+        about a step, in the file a future reader trusts to describe it. Both halves are pinned here so the
+        instrument stays usable and stops overreaching: the conditional wording, the non-gating `if:`, and no
+        silence claim in the comment.
+        """
+        tool = (REPO / "tools" / "app_evidence.py").read_text(encoding="utf-8")
+        body = tool[tool.index("def format_failures"):]
+        body = body[:body.index("\ndef ")]
+        # The *printed* sentence, not the phrase anywhere in the function: the comment above the return explains
+        # the wording and repeats it, so `assertIn("holds no Failed case", body)` stays green when only the
+        # comment survives. Mutation M2 — the notice reworded to `no case data was found` — is what found that.
+        self.assertRegex(body, r'::notice::the result file holds no Failed case',
+                         "the notice no longer states the fact the tool can see, which is the half that has to "
+                         "survive any rewording of the other two")
+        self.assertIn("if this job is red", body, "the empty-file notice lost the condition that makes it true "
+                                                  "on a green run")
+        self.assertIn("if it is green", body, "and the other half of it")
+        self.assertNotIn("so the red is not", body, "the bare assertion that a red exists is back; this step "
+                                                    "runs on always() and cannot know")
+        # Both naming steps live in `windows-app.yml` — one per job, since only that workflow runs `dotnet test`
+        # and only its two jobs write a `.trx`. `build.yml` has no test project of its own to name cases from.
+        for path, label in ((REPO / ".github/workflows/windows-app.yml", label)
+                            for label in ("Name the failed cases from the result file (reported, never gating)",
+                                          "Name the failed cases from the Windows result file "
+                                          "(reported, never gating)")):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("a green is silent", text,
+                             f"{path.name} promises its naming step stays quiet on green, which it does not")
+            self.assertIn(f"- name: {label}", text, f"{path.name} lost the step that names the cases")
+            head = text[text.index(f"- name: {label}"):]
+            self.assertRegex(head[:200], r"if: always\(\)",
+                             f"{label} changed its trigger; if it is no longer unconditional, the conditional "
+                             "wording in `format_failures` can go back to a plain statement — the two are one "
+                             "decision")
+
     def test_the_hosted_test_run_names_its_failed_cases_from_the_result_file(self):
         """A red `dotnet test` is only actionable when the failing case is named, and the name must not come
         from console prose.

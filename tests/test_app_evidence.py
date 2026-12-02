@@ -162,15 +162,26 @@ class AppEvidenceTests(unittest.TestCase):
                 self.assertNotIn("no Failed case", out.stdout,
                                  "not being able to look is not the same finding as looking and seeing nothing")
 
-    def test_a_green_result_file_says_the_red_is_not_a_test_assertion(self):
-        # The step runs on `always()`, so it also prints on green runs and on runs whose job died in a build
-        # step. "There is no failed case here" is the sentence that keeps a red *build* from being read as a
-        # red *test* -- the same distinction this file draws between `not_run` and zero failures.
+    def test_a_green_result_file_says_what_the_file_holds_and_no_more(self):
+        """The naming step runs on `always()`, so its sentence has to survive a green job.
+
+        It used to read `the result file holds no Failed case, so the red is not a test assertion`, which is a
+        claim about the job's outcome printed on jobs that had no red — the `PC5.Core` job at `91fae4494`
+        concluded `success` with that notice attached. `format_failures` can only see the file, so the wording is
+        now conditional, and this case pins both halves of the condition plus the fact itself: the *distinction*
+        the sentence exists to draw (a red build is not a red test) survives, and the assertion about an outcome
+        the tool cannot observe does not. Same shape as the `not_run`-versus-zero-failures rule elsewhere in
+        this file: absence of evidence is printed as absence, never as a verdict.
+        """
         with tempfile.TemporaryDirectory() as root:
             out = run("--name-failures", str(self.write(root, trx(["Passed"] * 4))))
             self.assertEqual(0, out.returncode)
             self.assertIn("holds no Failed case", out.stdout)
-            self.assertIn("not a test assertion", out.stdout)
+            self.assertIn("if this job is red", out.stdout, "the conditional half is what keeps a red *build* "
+                                                             "from being read as a red *test*")
+            self.assertIn("if it is green", out.stdout, "and the other half is what stops the line asserting "
+                                                         "a red that the job does not have")
+            self.assertNotIn("so the red is not", out.stdout, "the bare assertion is back")
 
 class LaunchRecordTests(unittest.TestCase):
     """`--launch` is the difference between "a compiler accepted PC5" and "PC5 ran".

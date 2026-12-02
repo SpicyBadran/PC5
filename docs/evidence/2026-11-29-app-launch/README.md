@@ -89,7 +89,7 @@ Two rules were added with it, both enforced by `tests/test_app_evidence.py::Buil
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 42 | `python3`, no .NET | passed; held against 36 mutations of the step, `App.xaml.cs` and the workflow — 33 caught, and the 3 that were missed reword a `-Bad` annotation while keeping the refusal and `exit 1` |
+| `tests/test_pc5_app_structure.py::LaunchEvidenceTests` | 43 | `python3`, no .NET | passed; held against 36 mutations of the step, `App.xaml.cs` and the workflow — 33 caught, and the 3 that were missed reword a `-Bad` annotation while keeping the refusal and `exit 1` |
 | `tests/test_pc5_app_structure.py::LaunchRecordTests` (this file's twin) | 4 | `python3`, no .NET | passed; holds this record to its own bans, and its attribution rule was probed with three mutations, all caught |
 | `tests/test_app_evidence.py::LaunchRecordTests` | 32 | `python3`, no .NET | passed, including the refusal of a window claim at the tool boundary |
 | `tests/test_app_evidence.py::BuildLogTests` | 6 | `python3`, no .NET | passed; both wrap directions, mark hygiene, and the two demotion rules |
@@ -4399,12 +4399,45 @@ headless launch measure one thing: PC5 reads its inputs strictly and says what i
 original PlayStation 5 operating system has not executed; no firmware was retrieved or decrypted; no CPUID value
 has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
+## Entry 100 — the hosted total was read at the step, not at the finish, and a notice on a green job asserted a red
 
-136 PR runs, 85 push twins and 2 dispatched runs, 223 entries in `record.json`, 19 of them quoting `pc5.selfcheck.result ok` (16 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+**Filed at `91fae4494` (with `8e181a39c`, the filing commit on top of it), on 2026-12-02.** Four runs were
+rewritten or added: the `build` pair at `91fae4494`, the `windows app` PR run at the same head, and the
+`action_required` pair the bot's own commit produced.
+
+**The two `build and verify` jobs are `in_progress` and stay that way for this entry.** §120 left a prediction
+for this head — the next hosted `build and verify` should print `Ran 1807`, i.e. `1785 + 22` — and a row written
+while a walk is running cannot score it, because the tally is printed when `Host tool tests` finishes and
+`check-runs/143119643758/annotations` answers **`404`** for a check run that has not concluded. What the platform
+does answer mid-run is the step list: `actions/jobs/<id>` gave `steps 1-8 success / 9 in_progress / 10-22
+pending` for the push leg and all three jobs running for the PR twin. So the boundary of §118's rule is drawn in
+the other direction this time — the annotation channel carries a green job's numbers and refuses a running one's,
+which is the position *between* "everything is reachable" and the pessimism Entry 98 corrected. The row for the
+push leg also records the filing that happened anyway: `8e181a39c` committed `docs/evidence/real-guest/91fae4494/`
+as the 54th bundle while its own host suite was mid-walk.
+
+**The application side read whole, and 214 staying 214.** `PC5.exe builds and packages on Windows`
+(143119678399, `success`) carries `evidence record: … status passed (214 of 214 tests passed (0 skipped)) …
+ceiling: application-builds (E1); no guest of any kind ran here`, `launch record: verified: … control
+frame-lines=1 …`, `marker: pc5.selfcheck.result ok`, `process created=True pid=6804 exit=0 timedOut=False`.
+Nothing in `app/` changed this cycle, so the unchanged count is the consistent reading rather than an absent
+one. `control frame-lines=1` where `3c677c077` printed `3` is filed as a reading, with the note that no case
+outside the notice text asserts a frame count.
+
+**The defect this entry exists for.** Both green jobs at this head — the portable core and the Windows packaging
+step — filed `::notice::the result file holds no Failed case, so the red is not a test assertion (a build or a
+runner failure is)`. There was no red on either. `tools/app_evidence.py`'s empty-result branch is unconditional,
+and the two naming steps are `if: always()`, so the sentence about a red prints on every green run of
+`windows-app.yml`; the comment above the Windows twin also promised that "a green is silent", which the code had
+never done. `format_failures` now states only what the file holds and hands the interpretation to the reader's own
+job status, the comment says what the step is silent about (the verdict), and three gates hold the pair: the
+behavioural case in `tests/test_app_evidence.py`, the source-and-workflow case in
+`tests/test_pc5_app_structure.py::LaunchEvidenceTests` (now 43), and the suite-total case §120 added.
+
+**Ceiling.** `application-builds (E1)`. Four of five `windows app` jobs green, two host walks in flight, 214
+application cases and 54 bundles: what PC5 has demonstrated is that it reads its inputs strictly and prints
+sentences it can defend. The genuine original PlayStation 5 operating system has not executed; no firmware was
+retrieved or decrypted; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
 
-
-
-
-
-
+139 PR runs, 86 push twins and 2 dispatched runs, 227 entries in `record.json`, 20 of them quoting `pc5.selfcheck.result ok` (17 distinct heads) and 28 recording `process created=True` (26 distinct heads)

@@ -474,8 +474,12 @@ jobs:
           exit $status
 
       # The Windows half of the same instrument: the two jobs write different result files, and a name has to
-      # come from whichever one this job produced. Reported, never gating — a red here is read as evidence
-      # about an assertion, and a green is silent, exactly as the Linux step above.
+      # come from whichever one this job produced. Reported, never gating. `if: always()` means this step also
+      # runs on green, so the claim this comment used to make -- that a green run of it says nothing -- was
+      # never true of the code: the annotation filed by `PC5.Core builds and tests cross-platform` at
+      # `91fae4494`, a job that concluded `success`, is the counterexample. What the step stays silent about is
+      # the *verdict*. What it prints on green is one notice saying the result file holds no Failed case, and
+      # `format_failures` now words that sentence conditionally so it cannot be read as claiming a red exists.
       - name: Name the failed cases from the Windows result file (reported, never gating)
         if: always()
         shell: pwsh

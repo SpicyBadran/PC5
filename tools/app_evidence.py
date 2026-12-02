@@ -123,8 +123,14 @@ def format_failures(entries: list, error: str | None, limit: int = 10) -> list:
     if error:
         return [f"::warning::{ci_annotations.quote(error)}"]
     if not entries:
-        return ["::notice::the result file holds no Failed case, so the red is not a test assertion "
-                "(a build or a runner failure is)"]
+        # Conditional on purpose. The step runs on `always()`, so this line prints on green runs as well as
+        # red ones, and the previous wording asserted "the red is not a test assertion" to a job that had no
+        # red at all -- a claim about an outcome the tool cannot see, in the one channel a reader trusts to
+        # be a fact. What the tool *can* see is the file: it holds no Failed case. What the file means depends
+        # on the job, so the sentence hands that half back to the reader.
+        return ["::notice::the result file holds no Failed case; if this job is red then the cause is not a "
+                "test assertion (a build or a runner failure is), and if it is green this line means nothing "
+                "was asserted by the tests"]
     lines = [f"::notice::failed cases in the result file: {len(entries)}"
              + (f" (the {limit} below are the first; the file holds the rest)" if len(entries) > limit else "")]
     lines += [f"::notice::{ci_annotations.quote(name)}: {ci_annotations.quote(text)}" for name, text in entries[:limit]]

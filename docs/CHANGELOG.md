@@ -780,6 +780,18 @@ ones: the commit that files them is the first thing they describe.
   change to either must be able to redden it. It has never run; nothing it will report is claimed here.
 
 ### Changed
+- **The xUnit tally for a green run, and the two counters that were typed instead of regenerated** (§121, §122).
+  `check-runs/<job>/annotations` returns an application run's per-case sentence for jobs that concluded
+  `success`, so the record can now quote `212 of 212` at `83e1180d6`/`52cfd605f` and `214 of 214 … 0 failed` at
+  `1faa85421`/`3c677c077`/`91fae4494` as readings rather than inferences — and the `+2` is exactly the two
+  `FirmwareArtifactTests` cases the pointer-contradiction refusal added, which is the strongest form of that
+  claim available from this side of the egress line. Entry 99 and Entry 100 file the four runs behind those
+  readings, the 54th bundle (`8e181a39c`, `docs/evidence/real-guest/91fae4494/`, committed while its own host
+  suite was mid-walk), the `action_required` pair the bot's filing commit produced, and the two
+  `build and verify` jobs that had not finished; the record's closing line now reads 139 PR runs, 86 push twins,
+  2 dispatched, 227 entries, 20 marker rows across 17 heads and 28 process-creation rows across 26, recomputed
+  by `test_the_readmes_closing_count_line_is_recomputed_not_remembered` rather than typed — the failure §121
+  records about its own sentence, in the entry whose subject is counting.
 - **The runs between two campaigns are now in the record, including the ones that decided nothing** (§115).
   `docs/evidence/2026-11-29-app-launch/record.json` gained thirteen rows covering `3983a5b40`, `9f29bd9ad`,
   `2417581c2`, `6bfbcb218` and `e1a09aa50`: four `cancelled` by the branch's concurrency group, four
@@ -1165,6 +1177,26 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A green job's notice asserted a red that the job did not have** (§122). The naming step in both app jobs is
+  `if: always()`, so `tools/app_evidence.py`'s empty-result branch printed
+  `the result file holds no Failed case, so the red is not a test assertion` onto `PC5.Core builds and tests
+  cross-platform` and `PC5.exe builds and packages on Windows` at `91fae4494` — both `success`, neither red —
+  while the comment above the Windows step claimed the step "is silent" on green, which it had never been. The
+  sentence now states the fact the file supplies and hands the verdict to the reader's own job status ("if this
+  job is red … and if it is green this line means nothing was asserted by the tests"), the comment says what is
+  silent (the verdict) rather than that anything is, and two cases hold the pair: a behavioural one that runs the
+  tool over an all-`Passed` `.trx`, and a source-and-workflow one that reads `format_failures`, both naming steps
+  and both triggers. The mutation that reworded the printed notice slipped past the second case for one run —
+  its assertion matched a phrase the *comment* also contains — which is why the gate now matches
+  `::notice::the result file holds no Failed case`: a gate over a function's prose passes through any mutation
+  that leaves the prose. §122 also draws the line §120's retrieval lesson did not:
+  `GET /repos/…/check-runs/<id>/annotations` answers for concluded jobs and `404`s for `in_progress` ones (and
+  the `…/actions/check-runs/…` neighbour is not an annotations endpoint at all), so §120's `Ran 1807` stays a
+  prediction while `Host tool tests` is mid-file — the step list is readable, the tally is not. The `findings-answer`
+  count this cycle went looking for turned out to belong to the application, not to Python:
+  `app/src/PC5.App/Diagnostics/StartupSelfCheck.cs` prints it from a live `IHostCapabilityProbe` call, so the
+  `8 finding(s)` and `9 finding(s)` in the two documents are two heads of a Windows process and nothing was
+  changed to reconcile them.
 - **A diagnostic that counted six dependency skips as failures, and a total with no provenance** (§120).
   `tools/ci_triage.py`'s own docstring explained its `--only` narrowing with "Walking all 47 files in the
   firmware job reported `6 did not return 0`" — a file count two campaigns out of date (the suite has 57) and a
