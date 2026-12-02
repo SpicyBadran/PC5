@@ -4806,7 +4806,7 @@ from. Three cases added to `RecordToolTests` (the class holds 13), four mutation
 at the same head in a different group, ran to `success`. Read narrowly: the switch protects a job that has a
 runner, not a run that is still pending; §129's "waited 7m47s instead of dying" stands as a measurement of that
 older in-progress job and not as a property of the setting. **`e2e6deabc`'s bundle stays absent** from
-`docs/evidence/real-guest/` (60 directories, 59 heads before this head's filing): the artifact
+`docs/evidence/real-guest/` (61 directories after the run at `8c70743cd` filed its own bundle twelve seconds into its walk, Entry 108's second half): the artifact
 (`15570305901`, 59688 B, `expired=false`) is reachable in metadata but this sandbox may only open
 `github.com`/`api.github.com`/`codeload`/`pypi`/`npm`, and the zip host the redirect points at returns an EOF, so
 no re-download path exists from here and no `bundle.json` was written by hand to fill the hole.
@@ -4823,4 +4823,4 @@ Windows runner, which is supporting infrastructure and not the objective. Ceilin
 | `tests/test_completion.py::FilingPushRetryTests` | 10 | passed, against a real bare `origin` and two clones; the four refusals §131 added (ref must exist, `already_upstream` must be compared, no-paths is not a filing, ancestry must hold) each redden a named case when deleted, and the one mutation that survives — deleting only the blob comparison — is recorded as defence in depth rather than as tested behaviour |
 | `tests/test_completion.py::RecordToolTests` | 13 | passed; three of them are the annotation channel the shipped tool could not read — the published one-line verdict, the count with no verdict recorded as a `gap`, and `FAILED (failures=2)` keeping its `details` — and every one of the four mutations applied to `build_record`/`published_pair` reddens at least one |
 
-156 PR runs, 94 push twins and 2 dispatched runs, 252 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)
+157 PR runs, 95 push twins and 2 dispatched runs, 254 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)

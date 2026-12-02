@@ -10619,10 +10619,26 @@ instead of inferring one from silence.
 **§130's prediction, closed.** It expected `Ran 1853 tests` with `OK (skipped=13)` on the next head; both twins
 printed exactly that. The head tally on this branch has moved `1748 → 1763 → 1785 → 1787 → 1809 → 1813 → 1814 →
 1832 → 1848 → 1853`, and `1853 = 1831` local `+ 22` artifact-gated cases, the same difference §129 explained
-through the loader rather than a constant.
+through the loader rather than a constant. A head pushed mid-pass extends it: `8c70743cd` (the three refusals,
+before this section's docs) printed `Ran 1857 tests in 452.358s` / `OK (skipped=13)` on run `46819725572`, which
+is 1835 local plus the same 22 — arithmetic reproduced on a third head instead of carried forward, and the record
+`docs/evidence/ci/46819725572.json` carries the verbatim annotation line because `published_pair()` was already in
+place when it was written.
 
-**A prediction, kept separate from any score:** the head this section commits carries eight more local cases, so
-its hosted expectation is `Ran 1862` with `OK (skipped=13)`. It will be scored when it concludes, and if it
+**The collision, seen from both sides.** That same run's filing job committed `docs/evidence/real-guest/8c70743cd/`
+as `3be59d0` in twelve seconds (job `143250905329`, 05:49:39Z→05:49:51Z), and 41 minutes later my own push of
+this section's docs commit was rejected by `3be59d0` — the race §130 described, with the roles reversed: the bot
+moved the tip under me and I ran the tool's own recovery by hand, `fetch`, rebase, re-verify, re-push. Both halves
+are worth keeping apart. The recovery is not hypothetical: this branch has collided twice inside one campaign and
+the automated path exists because the manual one is a thing a person has to remember at the moment they least
+expect it. The automated path also still has **no hosted exercise** — that filing job pushed onto a branch that
+was quiet for its twelve seconds, its only annotation is the runner's Node.js deprecation warning, and
+`push_attempts`/`rebased` are in nothing readable from here. Provoking a race on the shared branch to manufacture
+the number is refused: it would write a synthetic collision into the same history the evidence records exist to
+describe, and the record would then be about the provocation.
+
+**A prediction, kept separate from any score:** the head this section commits carries nine more local cases, so
+its hosted expectation is `Ran 1862` with `OK (skipped=13)` — `8c70743cd`'s 1857 is the same arithmetic one head back, and it matched exactly. It will be scored when it concludes, and if it
 disagrees the disagreement is the finding.
 
 ### Step 2 — `push_head()` against the ten propositions

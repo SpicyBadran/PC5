@@ -3203,6 +3203,24 @@
       "outcome": "**`action_required`**, zero jobs, 05:11:58Z — the application workflow's twin of the row above, same commit and same cause.",
       "what_it_established": "That the approval gate is repository-wide rather than workflow-specific: both workflows are held at the same commit, so an app-side sentence about `d2366d0` would be as unsupported as a host-side one.",
       "what_it_does_not_prove": "Whether the tree at `d2366d0` builds. It is `4ad85b77e` plus one evidence directory, and the next push re-measures it."
+    },
+    {
+      "at": "8c70743cd",
+      "id": 46819725572,
+      "job": "build",
+      "kind": "push",
+      "outcome": "**`success`** 05:47:46Z→06:10:31Z: `build and verify` `Ran 1857 tests in 452.358s` / `OK (skipped=13)` (job `143250147638`, annotation `.github:2658`), guest `success` 05:47:49Z→05:49:37Z, OVMF `success` 05:47:48Z→06:01:31Z, `File the guest evidence bundle in the repository` **`success`** 05:49:39Z→05:49:51Z (job `143250905329`), `publish release assets` `skipped`.",
+      "what_it_established": "Two things at once. The case arithmetic: 1835 local + the 22 artifact-gated cases = 1857, printed on a head that had never been measured hosted, so the loader explanation §129 gave is now reproduced on a third head rather than asserted. And the fixed filing path working a second time — the job committed `docs/evidence/real-guest/8c70743cd/` as `3be59d0` (authored 05:49:48Z, twelve seconds of job), which is why `docs/evidence/real-guest/` holds 61 directories and why §131's own directory count had to be re-measured after the rebase it required.",
+      "what_it_does_not_prove": "Not the retry branch: the only annotation the filing job published is the runner's Node.js deprecation warning, so `push_attempts`/`rebased` are not in anything readable from here, and the job's push landed on a branch that was quiet for those twelve seconds. What the collision looks like from the other side is my own push of `08c7a31`, rejected 41 minutes later by `3be59d0` — the same race, which I resolved by hand with `fetch` + rebase exactly as the tool does."
+    },
+    {
+      "at": "8c70743cd",
+      "id": 46819730932,
+      "job": "windows app",
+      "kind": "pull_request",
+      "outcome": "**`success`** 05:47:49Z→05:58:10Z, five jobs `success`.",
+      "what_it_established": "The application half is unaffected by a host-only tool change, at the head that changed only `tools/progress_record.py` and its tests.",
+      "what_it_does_not_prove": "No `.NET` claim from this sandbox: the hosted Windows job remains the compilation authority, quoted not reproduced."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
