@@ -10805,20 +10805,25 @@ gate records the dashboard reads), four in `SuiteVerdictPairingTests`, and four 
 
 ### Step 1, extended: the records themselves, inspected
 
-Sixteen records are filed. Measured against the directory: the four zero-job runs (`46813983500`,
-`46813988526` `cancelled`; `46815334889`, `46815335003` `action_required`) keep `jobs: []` — the empty array,
-not an omitted field — carry no `host_tests`, and render amber or grey: no non-success record is credited as
-green anywhere in the generated rows. `46814130421`, `46819730932` and `46823323216` are `windows app`
-records, each with five jobs and **no** `host_tests`, because that workflow prints per-project dot output and no
-`Ran N` line exists to parse; the absence is the truthful shape. Of the twelve `build` records, nine carry a
-`host_tests` object, and the three that do not are exactly the three build runs with no jobs. Only the **three**
-filed after §131's parser shipped carry the full shape — `46814124622` `1853/508.048s`, `46814130300`
-`1853/517.323s`, `46819725572` `1857/452.358s` — each with `result`, `skipped`, the verbatim annotation line and
-its `.github:26xx` location; the six older ones carry `ran`/`result`/`skipped` alone and `46102447128` has no
-`seconds` at all, which is what the row's "counted with no verdict line" wording exists to say out loud. The
-census behind the backwards-compatibility clause below: `grep -L '"workflow"' docs/evidence/ci/*.json` returns
-**nothing** — every committed record names its workflow — so the clause carries no legacy file today, and its
-case pins a behaviour rather than a file that happens to exist.
+Twenty records are filed at the head that ships this section, and the directory grows while a long pass runs —
+four new files landed between the first draft of this paragraph and its last — so every count here is stated
+beside the filing it was taken from, as a snapshot rather than a standing fact. Measured against the directory
+now: **14** records from `build.yml` and **6** from `windows-app.yml`.
+
+The four zero-job runs (`46813983500`, `46813988526` `cancelled`; `46815334889` `action_required`;
+`46815335003` `action_required`, the application one) keep `jobs: []` — the empty array, not an omitted field —
+carry no `host_tests`, and render amber or grey: no non-success record is credited as green anywhere in the
+generated rows. Of the 14 build records, **11** carry a `host_tests` object and the three that do not are exactly
+the three build runs with no jobs; all 6 application records carry none, one because it has no jobs and five
+because that workflow prints per-project dot output with no `Ran N` line to parse — the absence is the truthful
+shape, and it is why `hosted_summary()` refuses to let such a record become the suite verdict. Five records carry
+the full shape §131's parser writes, with the verbatim annotation line and its `.github:26xx` location:
+`46814124622` `1853/508.048s`, `46814130300` `1853/517.323s`, `46819725572` `1857/452.358s`, `46823317422`
+`1862/755.329s`, `46823323256` `1862/500.550s`. The six older ones carry `ran`/`result`/`skipped` alone — and
+`46102447128` has no `seconds` at all, which is exactly what the row's "counted with no verdict line" wording
+exists to say out loud instead of printing `?`. The census behind the backwards-compatibility clause below:
+`grep -L '"workflow"' docs/evidence/ci/*.json` returns **nothing** — all 20 records name their workflow — so the
+clause carries no legacy file today, and its case pins a behaviour rather than a file that happens to exist.
 
 **Filing those application records exposed the presentation defect §131's own table had almost missed.** Both
 generated rows read *the newest record in the directory*, and `windows app` runs finish minutes after any
@@ -10951,4 +10956,95 @@ the twelve is the re-run of the comparison §131 could not reach, which is caugh
 and the map records the boundary in both directions: the genuine original PlayStation 5 operating system has
 not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is
 135 bytes naming 1,423,697,408.
+
+## 133. A bundle that lost a file agreed with itself: the census rule for `verify`
+
+*Found while walking the fourteen files of step 4 for duplicated authority, and it was not where the search was
+looking. Local totals only; nothing hosted was re-scored for this section.*
+
+### The measurement that found it
+
+`tools/evidence_bundle.py` has two commands that matter, `build` (the filing job runs it) and `verify` (a person
+or a release step runs it). `verify` re-hash-checked every listed member, refused a file present in the directory
+but not in the manifest, and refused a size or digest mismatch — three rules, three of the file's own cases. So
+the experiment to try was the one no case described: take a **real filed bundle**, `docs/evidence/real-guest/fc10cedb4`,
+copy it out of the repository, and delete a member from **both** sides.
+
+```
+$ rm -rf /tmp/bt && cp -r docs/evidence/real-guest/fc10cedb4 /tmp/bt
+$ # unlink files/boot-1/guest-evidence.json and delete manifest["members"]["boot-1/guest-evidence.json"]
+$ python3 tools/evidence_bundle.py verify --bundle /tmp/bt
+evidence-bundle: verified /tmp/bt: 21 member(s), verdict e2_earned=True (11/11 criteria met), run 46826043533 at fc10cedb4 on push
+$ echo $?
+0
+```
+
+Twenty-one members where the run wrote twenty-two, the file that carries that boot's image record gone, and the
+word `verified` — with the E2 tally printed beside it. The reason is structural rather than accidental: `verify`
+compares the manifest with the directory and the directory with the manifest, which is a circle, and a bundle
+that quietly omits something agrees with itself perfectly inside it. The realistic ways in are ordinary: a `git
+add` of part of a bundle directory, a trim to fit the 4 MiB ceiling, a rerun that wrote a smaller set. The
+manifest even had the vocabulary for the honest case — `absent`, holding `build_exit:boot-1 (…)`, which is why
+`test_a_member_the_run_never_wrote_is_an_answer_too` deletes `build.exit` rather than inventing a shape — but
+nothing anywhere required that vocabulary to *cover the question*.
+
+### The fix, and the limit that comes with it
+
+`collect()` now answers for every candidate it was asked about, in the same loop that files the bytes: a
+`census` entry per lookup, carrying `filed` (names), `withheld` (name plus the text rule's reason) and `absent`.
+`build()` writes it into the manifest. `verify()` requires every census entry to be satisfied — filed, withheld,
+or declared absent — requires each `filed` name to exist among the members, and requires each member to appear in
+some census entry, which is what makes "the manifest and the census were not written by one pass" its own refusal.
+Because the census is produced by the loop that reads `MEMBERS` and `PER_BOOT_MEMBERS`, this repository still has
+one list of required bundle members rather than two, which was the point of step 4's search in the first place.
+
+The first implementation of the last check was wrong and the mutation battery said so: it compared
+`filed ∪ withheld` against the members, so every bundle that legitimately excludes an empty `build.err` —
+every good run — failed verification. A withheld name is the opposite kind of answer: the rule saw the file and
+declined to copy it. `test_a_withheld_member_is_an_answer_and_not_a_refusal` is now the case that keeps that
+straight, and P6 (dropping the withheld bookkeeping, all three sites) reddens five cases.
+
+What this does **not** buy: a census can be forged, like any field in the file it describes. `verify` is a
+re-checker of copies and refuses to re-decide anything — that is its contract, restated in `not_claimed` — so the
+binding force still comes from the run's own artifact and the digests pinned to a commit. The census closes "the
+copy lost a file"; it does not close "someone rewrote the record", and it is not described as doing so.
+
+Every committed bundle predates the rule and declares no
+census — **64** directories and 64 manifests under `docs/evidence/real-guest/` at the head that ships this
+section, zero of them carrying a `census` key. That count was taken twice during §133 and differed twice, because
+the filing job adds a directory while a section is being written: the number belongs beside its run id, not as a
+standing fact. The old bundles are not retroactively failures:
+`verify` now says so in the line it prints and in `--json` — `census undeclared (filed before the census rule,
+so completeness was not checked)` — so a reader of an old bundle learns what was and was not checked, instead of
+being handed either a false green or a false red. `test_every_filed_bundle_in_the_repository_verifies` walks all
+63 and stays green on that basis.
+
+### Validation
+
+`tests/test_evidence_bundle.py` grows from thirteen cases to twenty-one: `CensusTests` covers the coordinated
+deletion (with the refusal naming the missing member, not merely "short"), the census's coverage of both boots
+and the top level (read from `MEMBERS`/`PER_BOOT_MEMBERS` rather than restated), one-candidate-one-entry, the
+`filed`-to-`members` bijection, legitimately absent members verifying clean with the manifest's `absent` list and
+the census agreeing on length, withheld-by-rule members verifying clean, a census entry claiming nothing, a
+member no entry asked for, and the pre-rule manifest reporting its own gap.
+
+Measured mutations, each applied to `tools/evidence_bundle.py`, each reverted and hash-verified: **P1** the
+"neither filed nor declared absent" refusal → 1 case; **P2** `build` writing an empty census → 7; **P3** the
+`filed ⊆ members` check → 1; **P4** the "member outside the census" check → 1; **P5** the `absent` flag never
+set → 2; **P6** the `withheld` bookkeeping removed at all three text-rule sites → 5; **P7** the pre-rule gap
+reported as `not applicable` instead of naming what was not checked → 1. P1 and P5 were survivors of the first
+version of these cases, which is why two of the eight exist solely to hold them: P1's branch is unreachable from
+`collect()` today and is kept for the day the census has another writer — the same judgement §131 recorded about
+the blob comparison, and this time written with the case attached rather than with an apology.
+
+Local `make check` on this tree: `Ran 1882 tests` (`Ran 1874` at `95543bc`, plus these eight), `OK`, with
+`audit`, `DOCS`, `CITATIONS`, `PRESENTATION` and `BRAND` green; the hosted tally for the head that ships it is a
+prediction, `+22` on the local figure per §132's law.
+
+**Ceiling.** `application-builds (E1)`. Nothing about a bundle's contents changed — no bundle was rewritten, no
+`absent` entry edited, no digest re-stated. Measured after the change: `docs/evidence/real-guest/` holds 64
+directories and 64 manifests, **0** of which declare a census, which is the state §133 promises not to punish; the
+one copy that was edited is `/tmp/bt`, outside the repository, made for the demonstration and deleted with it.
+The genuine original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or
+executed; no CPUID value has been read; `PS5UPDATE.PUP` is still 135 bytes naming 1,423,697,408.
 

@@ -3257,6 +3257,15 @@
       "outcome": "**`success`** 06:37:06Z→06:46:52Z, five jobs all `success`: application structure gates (no .NET required) 06:37:09→06:37:18, milestone map 06:37:09→06:37:14, `PC5.Core builds and tests cross-platform` 06:37:10→06:38:00, `PC5.exe builds and packages on Windows` 06:37:09→06:41:12, `PC5.exe starts, holds and stops a real guest` 06:41:14→06:46:49. Filed record `docs/evidence/ci/46826052582.json` with five jobs and no `host_tests` key.",
       "what_it_established": "The application walk at the head that shipped the subsystem map and the tally law is green, including the guest walk that starts, holds and stops a real guest. Its record is the third one where `host_tests` is *absent because the workflow prints no `Ran N` line* -- the shape `hosted_summary()` was taught to distrust in §132, and the reason the row now names a later application run instead of letting it become the CI verdict.",
       "what_it_does_not_prove": "Nothing about the host suite: no `Ran N` line exists in this workflow, so reading this record as a suite result is a category error. Not a PS5 guest; no release assets (this workflow never publishes)."
+    },
+    {
+      "at": "e2a200f38",
+      "id": 46829355320,
+      "job": "windows app",
+      "kind": "pull_request",
+      "outcome": "**`success`** 07:02:06Z→07:12:17Z, five jobs `success`. Filed record `docs/evidence/ci/46829355320.json`: five jobs, no `host_tests` key (the workflow prints per-project dot output, so no `Ran N` line exists). The head's two `build` runs (`46829347879` push, `46829355306` PR) had `build and verify` **still running** when this was filed — OVMF and the guest job already `success`, the filing job `success` on the push side (writing `df4b842`, the `e2a200f38` bundle) and `skipped` on the pull side.",
+      "what_it_established": "The first real-data exercise of §132's row selection: with this application record filed as the newest file in the directory, the Hosted CI row still reports the newest **build** run (`46823317422`, 1862 host tests OK) and adds `· a `windows app` run finished later (`e2a200f`, success)`. Before the fix this record would have *become* the CI verdict with the test count dropped — and the `completed_at` comparison is what makes the clause true here rather than accidentally printed.",
+      "what_it_does_not_prove": "Nothing about the host suite, whose hosted total for `e2a200f` is still the prediction §132 filed (local + 22). Not a PS5 guest; no assets published."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -4373,6 +4382,22 @@
       ],
       "host": "python3, temp files",
       "verdict": "the release-metadata entry for the host suite: the last leg's pair, a quotation that is not a verdict, `unknown` when there is nothing to pair, and `summarise_log` with a real file so the shape (name, tests, verdict, log digest) is checked (4 cases)"
+    },
+    {
+      "gate": "tests/test_evidence_bundle.py::CensusTests",
+      "cases": 8,
+      "case_names": [
+        "test_a_bundle_filed_before_the_rule_verifies_and_says_its_census_is_undeclared",
+        "test_a_census_entry_that_claims_nothing_is_refused",
+        "test_a_member_lost_from_the_tree_and_the_manifest_is_refused",
+        "test_a_member_no_census_entry_asked_for_is_refused",
+        "test_a_member_the_run_never_wrote_is_an_answer_too",
+        "test_a_withheld_member_is_an_answer_and_not_a_refusal",
+        "test_no_boot_directory_is_recorded_as_absent_and_not_as_an_empty_census",
+        "test_the_census_covers_both_boots_and_the_top_level"
+      ],
+      "host": "python3, temp run directories, one copy of a filed bundle",
+      "verdict": "a bundle that lost a member file *and* its manifest entry verified clean with `e2_earned=True`; the census written by `collect()` and required by `verify()` closes it, and these eight cases hold it. Measured mutations P1-P7 all redden a named case; P1 and P5 survived the first draft of the cases and are the reason two of the eight exist (4=§133)"
     }
   ],
   "not_proven": [

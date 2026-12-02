@@ -1248,6 +1248,17 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A real-guest bundle could lose a member and still verify** (§133). `tools/evidence_bundle.py verify` compared
+  the manifest with the directory and the directory with the manifest, so a bundle whose member file *and* whose
+  `members` entry were both gone agreed with itself: measured on a copy of the filed `fc10cedb4` bundle with
+  `boot-1/guest-evidence.json` deleted, it exited 0 and printed `e2_earned=True (11/11 criteria met)` beside 21
+  members where the run wrote 22. `collect()` now records a census — one entry per candidate it resolved, with
+  the files that answered for it, what the text rule withheld, and what was absent — `build` writes it into the
+  manifest, and `verify` requires every candidate to be accounted for, every `filed` name to exist, and every
+  member to have been asked for. The census comes from the loop that reads `MEMBERS`/`PER_BOOT_MEMBERS`, so the
+  required set stays a single list. The 63 bundles already in the tree declare none and are reported as such
+  (`census undeclared (filed before the census rule, so completeness was not checked)`) rather than retroactively
+  refused. A forged census is still a forgery: the tool re-checks copies, and says so.
 - **One tally law for the record, the reporter, the gate records and the release metadata** (§132). Four tools
   read a suite's summary, and three of them disagreed with the one that owns the rule (§127).
   `tools/ci_report.py` judged whether a gate had failed with `any(line.startswith("FAILED"))`, so a test

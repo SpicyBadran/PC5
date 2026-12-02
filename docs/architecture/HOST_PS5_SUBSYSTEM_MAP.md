@@ -68,7 +68,7 @@ L5  PS5-specific            docs/research/PS5_SYSTEM_SOFTWARE_MAP.md · docs/pla
 ```
 
 1. **What runs today:** L0–L4, on a Windows runner, against a **generic** guest image; the shipped `PC5.exe`
-   starts, holds and stops that guest and files a bundle the repository re-hashes on every `make check`.
+   starts, holds and stops that guest and files a bundle the repository re-hashes on every `make check`, and whose member list is now checked against the census the collector wrote, so a bundle that lost a file cannot verify (§133).
 2. **What exists only as an interface:** `GuestKind.Ps5Component`/`Ps5SystemSoftware` (classification labels
    whose only behaviour is refusal), `FirmwareArtifactProbe`/`PupContainer` (a verdict over a prefix),
    `docs/PS5_SYSTEM_SOFTWARE_TARGET.md`'s target surface.

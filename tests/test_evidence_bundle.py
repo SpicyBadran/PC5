@@ -30,6 +30,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TOOL = ROOT / "tools" / "evidence_bundle.py"
 BUNDLE_DIR = ROOT / "docs" / "evidence" / "real-guest"
+
+sys.path.insert(0, str(ROOT / "tools"))
+import evidence_bundle as B  # noqa: E402  the tables are the authority; the test reads them, never restates them
 WORKFLOW = ROOT / ".github" / "workflows" / "build.yml"
 
 
@@ -375,3 +378,177 @@ class EvidenceBundleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CensusTests(unittest.TestCase):
+    """EXP-BG-2: a bundle has to say what it was asked for, or "verified" only means "self-consistent".
+
+    `verify` compared the manifest with the directory and the directory with the manifest, which is a circle: a
+    bundle that lost a member file *and* its manifest entry — a partial `git add`, a trimmed copy, a rerun that
+    wrote a smaller set — agrees with itself and passes. Measured, on a copy of the filed bundle at
+    `fc10cedb4`: with `boot-1/guest-evidence.json` deleted from `files/` and from `members`, verify exited 0 and
+    printed `e2_earned=True (11/11 criteria met)` (docs/TEST_RESULTS.md §133). So the collector now records a
+    census — one entry per candidate it resolved, saying which files answered for it, which the text rule
+    withheld, and which it looked for and did not find — and the verifier requires every candidate to be
+    accounted for. The census comes from the same loop that files the bytes, so this repository still has one
+    list of required members rather than two that can drift apart.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+
+    def file(self, run: Path, out: Path) -> subprocess.CompletedProcess:
+        return run_tool("build", "--run-dir", str(run), "--out", str(out),
+                        "--run-id", "46368227229", "--job-id", "real-guest",
+                        "--commit", "c01ef9e1ea80efecfb75042c34cb215929bc9d5a", "--event", "push",
+                        "--url", "https://example.invalid/runs/46368227229")
+
+    def manifest(self, out: Path) -> dict:
+        return json.loads((out / "bundle.json").read_text(encoding="utf-8"))
+
+    def rewrite(self, out: Path, manifest: dict) -> None:
+        (out / "bundle.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                                         encoding="utf-8")
+
+    def test_a_member_lost_from_the_tree_and_the_manifest_is_refused(self) -> None:
+        run = make_run(self.root)
+        out = self.root / "bundle"
+        self.assertEqual(0, self.file(run, out).returncode)
+        manifest = self.manifest(out)
+        key = "image_record:boot-1"
+        name = manifest["members"][f"{key.replace('image_record:', 'boot-1/')}/guest-evidence.json"] \
+            if False else "boot-1/guest-evidence.json"
+        (out / "files" / name).unlink()
+        del manifest["members"][name]
+        self.rewrite(out, manifest)
+        refused = run_tool("verify", "--bundle", str(out))
+        self.assertEqual(2, refused.returncode, refused.stdout + refused.stderr)
+        self.assertIn("census", refused.stdout + refused.stderr)
+        self.assertIn(name, refused.stdout + refused.stderr,
+                      "the refusal has to name the member that went missing, not just say the bundle is short")
+
+    def test_the_census_covers_both_boots_and_the_top_level(self) -> None:
+        run = make_run(self.root)
+        out = self.root / "bundle"
+        self.assertEqual(0, self.file(run, out).returncode)
+        manifest = self.manifest(out)
+        keys = {entry["key"] for entry in manifest["census"]}
+        for key, _relative, _why in B.MEMBERS:
+            self.assertIn(key, keys, f"the census skipped the top-level member {key}")
+        for boot in ("boot-1", "boot-2"):
+            for key, _relative, _why in B.PER_BOOT_MEMBERS:
+                self.assertIn(f"{key}:{boot}", keys, f"the census skipped {key} for {boot}")
+        self.assertEqual(len(manifest["census"]), len(keys),
+                         "one candidate, one census entry: two entries for one lookup would let a drop hide "
+                         "in whichever of them the verifier happened to read")
+        filed = [name for entry in manifest["census"] for name in entry["filed"]]
+        self.assertEqual(sorted(filed), sorted(manifest["members"]),
+                         "every filed member must be answered for by exactly one census entry")
+
+    def test_a_withheld_member_is_an_answer_and_not_a_refusal(self) -> None:
+        """The text rule declining to copy a file is a decision, and it has to keep verifying."""
+        run = make_run(self.root)
+        (run / "boot-1" / "oversize.log").write_bytes(b"x" * (1024 * 1024 * 2))  # over the member ceiling
+        out = self.root / "bundle"
+        self.assertEqual(0, self.file(run, out).returncode)
+        manifest = self.manifest(out)
+        withheld = [w for entry in manifest["census"] for w in entry["withheld"]]
+        self.assertTrue(withheld, "the fixture was meant to make the text rule withhold something")
+        self.assertTrue(all(entry["filed"] or entry["withheld"] or entry["absent"]
+                            for entry in manifest["census"]))
+        self.assertEqual(0, run_tool("verify", "--bundle", str(out)).returncode)
+
+    def test_a_bundle_filed_before_the_rule_verifies_and_says_its_census_is_undeclared(self) -> None:
+        """Sixty-three committed bundles predate the census; they must not become failures, or the rule would
+        read as an accusation about evidence this project already filed."""
+        run = make_run(self.root)
+        out = self.root / "bundle"
+        self.assertEqual(0, self.file(run, out).returncode)
+        manifest = self.manifest(out)
+        del manifest["census"]
+        self.rewrite(out, manifest)
+        checked = run_tool("verify", "--bundle", str(out), "--json")
+        self.assertEqual(0, checked.returncode, checked.stdout + checked.stderr)
+        self.assertIn("undeclared", checked.stdout, checked.stdout)
+        self.assertIn("census", checked.stdout)
+
+    def test_a_member_no_census_entry_asked_for_is_refused(self) -> None:
+        """The other direction, which is the one a rerun with a wider table would hit."""
+        run = make_run(self.root)
+        out = self.root / "bundle"
+        self.assertEqual(0, self.file(run, out).returncode)
+        manifest = self.manifest(out)
+        planted = "boot-1/planted.log"
+        (out / "files" / planted).write_text("booted, trust me\n", encoding="utf-8")
+        manifest["members"][planted] = {"path": f"files/{planted}", "key": "serial:boot-1",
+                                       "source": f"boot-1/{planted}", "bytes": 18,
+                                       "sha256": hashlib.sha256(b"booted, trust me\n").hexdigest(),
+                                       "why": "planted after the fact"}
+        self.rewrite(out, manifest)
+        refused = run_tool("verify", "--bundle", str(out))
+        self.assertEqual(2, refused.returncode, refused.stdout + refused.stderr)
+        self.assertIn("census", refused.stdout + refused.stderr)
+
+    def test_a_member_the_run_never_wrote_is_an_answer_too(self) -> None:
+        """The census has three ways to be satisfied, and the third is the common one.
+
+        `build.exit` is removed from one boot below, because a refused or interrupted build is exactly the case
+        where the run wrote no builder status; that silence is a complete answer, and
+        the refusal must not fire on it. The `absent` flag is what says so, and it is set in the same branch of
+        `one()` that appends to `missing` -- if those two ever stop agreeing, a bundle with a legitimately absent
+        member would start being refused, which is the failure that would push people back to `--no-verify`.
+        """
+        run = make_run(self.root)
+        (run / "boot-1" / "build.exit").unlink()   # the run left no builder status for this boot
+        out = self.root / "bundle"
+        self.assertEqual(0, self.file(run, out).returncode)
+        manifest = self.manifest(out)
+        absent = [e for e in manifest["census"] if e["absent"]]
+        self.assertTrue(absent, "the fixture stopped producing a legitimately absent member")
+        for entry in absent:
+            self.assertFalse(entry["filed"] or entry["withheld"], entry["key"])
+        self.assertEqual(0, run_tool("verify", "--bundle", str(out)).returncode)
+        self.assertEqual(len(manifest["absent"]), len(absent),
+                         "`absent` in the manifest and `absent` in the census are one list, not two opinions")
+
+    def test_a_census_entry_that_claims_nothing_is_refused(self) -> None:
+        """The defensive branch, proved rather than asserted to be needed.
+
+        `collect()` always answers each candidate one of the three ways, so no bundle this tool writes reaches
+        the "neither filed nor declared absent" refusal today. It exists for the day the census is written by
+        something else -- a manifest edited down to fit the size ceiling, a future `--only` flag, a bundle
+        carried over from a tool that forgot a rule -- and §131's lesson is that a guard with no case in it is
+        a guard that gets deleted as dead code and missed exactly once.
+        """
+        run = make_run(self.root)
+        out = self.root / "bundle"
+        self.assertEqual(0, self.file(run, out).returncode)
+        manifest = self.manifest(out)
+        target = [e for e in manifest["census"] if e["filed"]][0]
+        target["filed"] = []
+        target["absent"] = False
+        self.rewrite(out, manifest)
+        refused = run_tool("verify", "--bundle", str(out))
+        self.assertEqual(2, refused.returncode, refused.stdout + refused.stderr)
+        self.assertIn(target["key"], refused.stdout + refused.stderr)
+        self.assertIn("neither filed it nor declared it absent", refused.stdout + refused.stderr,
+                      refused.stdout + refused.stderr)
+
+    def test_no_boot_directory_is_recorded_as_absent_and_not_as_an_empty_census(self) -> None:
+        """A run whose boots were lost is a recorded absence, not a census that quietly covers less.
+
+        The fixture is built with a boot and then has it removed, because a run directory with no boots at all
+        has no evidence for `make_run` to write and would test the fixture rather than the tool.
+        """
+        run = make_run(self.root, boots=1)
+        shutil.rmtree(run / "boot-1")
+        out = self.root / "bundle"
+        built = self.file(run, out)
+        if built.returncode != 0:
+            self.skipTest(f"the fixture run without boots is refused by the tool: {built.stderr[:120]}")
+        manifest = self.manifest(out)
+        entry = [e for e in manifest["census"] if e["key"] == "boots"]
+        self.assertTrue(entry and entry[0]["absent"],
+                        "no boots has to be a recorded absence, not a census that says nothing")

@@ -107,18 +107,30 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def collect(run_dir: Path) -> tuple[dict[str, dict], list[str], list[dict]]:
-    """(members, missing, excluded) for one run directory, with globs resolved as the run left them.
+def collect(run_dir: Path) -> tuple[dict[str, dict], list[str], list[dict], list[dict]]:
+    """(members, missing, excluded, census) for one run directory, globs resolved as the run left them.
 
     A member's name is its path *inside the run directory*, not its bare file name, because `boot-1/backend.log`
     and `boot-2/backend.log` are two different files that a single `files/backend.log` would silently collapse
     into whichever boot was packed last.
+
+    The fourth value is the census: one record per candidate the collector was asked to resolve, saying which
+    files answered for it and which are declared absent. It exists because `verify` used to be able to prove
+    only that the manifest agrees with the directory, and a bundle that quietly *omits* a required member agrees
+    with itself -- measured on a copy of a filed bundle with `boot-1/guest-evidence.json` deleted from the tree
+    and from `members`, which verified clean and printed `e2_earned=True` (docs/TEST_RESULTS.md §133). The
+    census is written by the same loop that resolves each candidate, so there is still one list of required
+    members in this repository and one place that reads it.
     """
     members: dict[str, dict] = {}
     missing: list[str] = []
     excluded: list[dict] = []
+    census: list[dict] = []
 
     def one(key: str, relative: str, why: str, base: Path, bucket: str) -> None:
+        entry: dict = {"key": key, "relative": relative, "under": base.name, "why": why,
+                       "filed": [], "withheld": [], "absent": False}
+        census.append(entry)
         globbed = any(ch in relative for ch in "*?[")
         matches = sorted(base.glob(relative)) if globbed else []
         if not matches:
@@ -126,6 +138,7 @@ def collect(run_dir: Path) -> tuple[dict[str, dict], list[str], list[dict]]:
             matches = [direct] if direct.exists() else []
         if not matches:
             missing.append(f"{key} ({relative} under {base.name})")
+            entry["absent"] = True
             return
         for path in matches:
             # The member's *name* is its path inside the run directory, and the manifest is keyed by it. A glob
@@ -139,16 +152,20 @@ def collect(run_dir: Path) -> tuple[dict[str, dict], list[str], list[dict]]:
                 # An empty file is a fact about the run — `build.err` is empty on every successful boot — and
                 # filing an empty member says less than excluding it with the reason for its absence. The
                 # exception is `KEEP_IF_EMPTY`, where emptiness is the only answer the member exists to carry.
-                excluded.append({"member": name, "key": key, "reason": f"empty ({relative})"})
+                reason = f"empty ({relative})"
+                excluded.append({"member": name, "key": key, "reason": reason})
+                entry["withheld"].append({"member": name, "reason": reason})
                 continue
             if size > MAX_MEMBER_BYTES:
-                excluded.append({"member": name, "key": key,
-                                 "reason": f"{size} B exceeds the {MAX_MEMBER_BYTES} B text ceiling"})
+                reason = f"{size} B exceeds the {MAX_MEMBER_BYTES} B text ceiling"
+                excluded.append({"member": name, "key": key, "reason": reason})
+                entry["withheld"].append({"member": name, "reason": reason})
                 continue
             data = path.read_bytes()
             if b"\x00" in data:
-                excluded.append({"member": name, "key": key,
-                                 "reason": "binary: the evidence directory stays readable as text"})
+                reason = "binary: the evidence directory stays readable as text"
+                excluded.append({"member": name, "key": key, "reason": reason})
+                entry["withheld"].append({"member": name, "reason": reason})
                 continue
             members[name] = {
                 "path": f"files/{name}",
@@ -158,16 +175,23 @@ def collect(run_dir: Path) -> tuple[dict[str, dict], list[str], list[dict]]:
                 "sha256": sha256_file(path),
                 "why": why,
             }
+            entry["filed"].append(name)
 
     for key, relative, why in MEMBERS:
         one(key, relative, why, run_dir, bucket="")
     boots = sorted(p for p in run_dir.glob("boot-*") if p.is_dir())
     if not boots:
         missing.append("boots (no boot-* directory)")
+        # The per-boot table has nothing to resolve against, and that is recorded as one census entry rather
+        # than as a census that silently covers only the top-level files: "no boots" and "no per-boot members"
+        # are different claims, and the second is the one a reader must not be allowed to infer.
+        census.append({"key": "boots", "relative": "boot-*", "under": run_dir.name,
+                       "why": "the boot directories themselves", "filed": [], "withheld": [],
+                       "absent": True})
     for boot in boots:
         for key, relative, why in PER_BOOT_MEMBERS:
             one(f"{key}:{boot.name}", f"{boot.name}/{relative}", why, run_dir, bucket=boot.name)
-    return members, missing, excluded
+    return members, missing, excluded, census
 
 
 def verdict_of(run_dir: Path) -> dict:
@@ -196,7 +220,7 @@ def build(args: argparse.Namespace) -> int:
     if out.exists() and any(out.iterdir()):
         fail(f"{out} already holds files; a bundle is written once, over a fresh directory, so that a rerun "
              "cannot leave a mixture of two runs")
-    members, missing, excluded = collect(run_dir)
+    members, missing, excluded, census = collect(run_dir)
     if not members:
         fail(f"{run_dir} yielded no text evidence at all (missing: {', '.join(missing) or 'nothing'})",
              EXIT_NOT_TESTED)
@@ -228,6 +252,10 @@ def build(args: argparse.Namespace) -> int:
         "members": members,
         "absent": missing,
         "excluded": excluded,
+        # What the collector was asked for, and how each request was answered. `members` alone can agree with a
+        # directory that lost a file; the census is what makes "we looked and it was not there" a claim that can
+        # be checked instead of an absence of evidence.
+        "census": census,
         "not_claimed": [
             "this bundle is a copy of what one run wrote; it re-decides nothing",
             "the binaries a run built (kernel image, initramfs) are deliberately not here — their digests are in "
@@ -273,6 +301,38 @@ def verify(args: argparse.Namespace) -> int:
             continue
         if path.resolve() not in listed:
             problems.append(f"{path.relative_to(bundle)}: present in the directory and not in the manifest")
+    # The completeness rule, and its honest limit. Every candidate the collector resolved has to be accounted
+    # for here: filed, withheld with a reason, or declared absent. That catches the failure mode the file check
+    # cannot see -- a bundle whose directory lost a member *and* whose `members` block lost the entry with it,
+    # which agrees with itself perfectly and used to verify green. It does not catch a forged census: only the
+    # run's own artifact and the digests bound to it do, and this tool's whole contract is that it re-checks
+    # copies rather than re-deciding anything.
+    census = manifest.get("census")
+    if isinstance(census, list) and census:
+        filed = {name for m in members.values() for name in [m["path"].removeprefix("files/")]}
+        for entry in census:
+            if not isinstance(entry, dict):
+                problems.append(f"census: entry {entry!r} is not an object")
+                continue
+            answers = set(entry.get("filed") or []) | {w.get("member") for w in entry.get("withheld") or []
+                                                        if isinstance(w, dict)}
+            if not entry.get("absent") and not answers:
+                problems.append(f"{entry['key']}: the census asked for `{entry['relative']}` and the bundle "
+                                f"neither filed it nor declared it absent")
+            # Only `filed` has to be present in the directory. A `withheld` name is the opposite kind of answer --
+            # the text rule saw the file and deliberately did not copy it -- so requiring it to appear among the
+            # members would refuse every bundle that excludes an empty `build.err`, which is every good run.
+            for name in set(entry.get("filed") or []) - filed:
+                problems.append(f"{entry['key']}: the census says `{name}` was filed and the directory has no "
+                                f"such member")
+        declared = {name for e in census if isinstance(e, dict)
+                    for name in (e.get("filed") or [])}
+        for name in sorted(set(members) - declared):
+            problems.append(f"{name}: filed but no census entry asked for it, so the manifest and the census "
+                            f"were not written by one pass")
+        census_state = f"{len(census)} candidate(s)"
+    else:
+        census_state = "undeclared (filed before the census rule, so completeness was not checked)"
     if problems:
         for problem in problems:
             print(f"evidence-bundle: {problem}", file=sys.stderr)
@@ -280,10 +340,11 @@ def verify(args: argparse.Namespace) -> int:
     verdict = manifest.get("verdict") or {}
     log(f"verified {bundle}: {len(members)} member(s), verdict e2_earned={verdict.get('e2_earned')} "
         f"({verdict.get('criteria_met')}/{verdict.get('criteria_total')} criteria met), "
-        f"run {manifest['run_id']} at {manifest['commit'][:9]} on {manifest['event']}")
+        f"census {census_state}, run {manifest['run_id']} at {manifest['commit'][:9]} on {manifest['event']}")
     if args.json:
         print(json.dumps({"ok": True, "members": len(members), "verdict": verdict,
-                          "absent": manifest.get("absent") or [], "commit": manifest["commit"]}, indent=2))
+                          "census": census_state, "absent": manifest.get("absent") or [],
+                          "commit": manifest["commit"]}, indent=2))
     return EXIT_OK
 
 
