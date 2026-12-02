@@ -44,6 +44,9 @@ import pup_fixture  # noqa: E402
 import pup_format  # noqa: E402
 import pup_identity  # noqa: E402
 
+import firmware  # noqa: E402  (the third reader; see PointerReaderAgreementTests)
+import presentation as P  # noqa: E402  (the fourth, and the only one that writes into a shipped page)
+
 
 class _Scratch(unittest.TestCase):
     """Scratch directories owned by the case, per the suite's isolation rules."""
@@ -1000,6 +1003,139 @@ class CrossLanguageAgreement(_Scratch):
             with self.subTest(name):
                 self.assertLessEqual(len(blob), 1 << 19, f"{name} is {len(blob)} bytes")
                 self.assertNotEqual(1423697408, len(blob), "a fixture may not be a full package")
+
+
+
+class PointerReaderAgreementTests(unittest.TestCase):
+    """Four readers of one grammar, one answer each — measured over the blobs where they used to differ.
+
+    `tools/pup_format.py` defines what a Git LFS pointer is; `tools/firmware.py`, `tools/presentation.py` and
+    `tools/pup_identity.py` each answered "is this a pointer?" from their own test — two `startswith` prefixes
+    (of *different lengths*, so they disagreed with each other as well) and a second compiled copy of the
+    grammar. The loose readers said "pointer" to any file that opens with the version line, which is 10 of the
+    15 blobs in the battery below, and `presentation` wrote that answer into the generated README row while
+    `firmware` promised the reader that "the bytes hash the object id" for bytes naming no object. So this
+    class is not a test of the grammar — `parse_pointer` has its own — it is the check that nobody re-answers
+    the question, plus the property that made the disagreement safe to have: a refused pointer used to be
+    reported three different ways, and now it is one state with a sentence about which line failed.
+    """
+
+    M = pup_format.LFS_POINTER_MARKER
+    OID = b"oid sha256:" + b"c" * 64
+
+    def battery(self) -> dict:
+        m = self.M
+        return {
+            "well-formed": m + b"\n" + self.OID + b"\nsize 10\n",
+            "no trailing newline": m + b"\n" + self.OID + b"\nsize 10",
+            "NUL padded": m + b"\n" + self.OID + b"\nsize 10\n" + b"\0" * 16,
+            "fields reordered": m + b"\nsize 10\n" + self.OID + b"\n",
+            "size not a number": m + b"\n" + self.OID + b"\nsize 10 KiB\n",
+            "oid uppercase": m + b"\noid sha256:" + b"C" * 64 + b"\nsize 10\n",
+            "oid too short": m + b"\noid sha256:" + b"c" * 63 + b"\nsize 10\n",
+            "size repeated": m + b"\n" + self.OID + b"\nsize 10\nsize 11\n",
+            "marker alone": m + b"\n",
+            "crlf endings": m + b"\r\n" + self.OID + b"\r\nsize 10\r\n",
+            "later spec version": b"version https://git-lfs.github.com/spec/v2\n" + self.OID + b"\nsize 10\n",
+            "marker as substring": b"prefix " + m + b"\n" + self.OID + b"\nsize 10\n",
+            "trailing blank line": m + b"\n" + self.OID + b"\nsize 10\n\n",
+            "not a pointer": b"SLB2" + bytes(64),
+            "empty": b"",
+        }
+
+    def expected(self, state: str):
+        return {pup_format.POINTER: "git-lfs-pointer",
+                pup_format.POINTER_MARKER_REFUSED: "git-lfs-pointer-refused",
+                pup_format.NOT_POINTER: None}[state]
+
+    def test_every_reader_gives_the_grammars_answer_for_every_blob(self):
+        for name, blob in self.battery().items():
+            with self.subTest(blob=name):
+                state = pup_format.pointer_state(blob)
+                self.assertIn(state["state"], (pup_format.POINTER, pup_format.POINTER_MARKER_REFUSED,
+                                               pup_format.NOT_POINTER), "a fourth state has no ceiling")
+                kind, sentence = firmware.identify(blob[:64], blob)
+                want = self.expected(state["state"])
+                if want is None:
+                    self.assertFalse(kind.startswith("git-lfs"),
+                                     f"{name}: `firmware` calls a file that never claims the marker a pointer "
+                                     "variant after all")
+                else:
+                    self.assertEqual(want, kind,
+                                     f"{name}: `firmware` reads {kind}, the grammar reads {state['state']}")
+                    self.assertNotIn("", [sentence])
+                work = Path(scratch.directory("pup_format_agreement", name.replace(" ", "-")))
+                path = work / "PS5UPDATE.PUP"
+                path.write_bytes(blob)
+                facts = P.pup_facts(path)
+                self.assertEqual(state["state"] == pup_format.POINTER, facts["pointer"],
+                                 f"{name}: the generator's `pointer` fact is not the grammar's answer")
+                self.assertEqual(state["state"] != pup_format.NOT_POINTER, facts["marker"],
+                                 f"{name}: the generator lost the difference between 'no marker' and "
+                                 "'marker, refused'")
+                if state["state"] == pup_format.POINTER:
+                    self.assertIsNone(facts["refusal"], "a pointer that parses still owes a refusal sentence")
+                    self.assertEqual(state["oid_sha256"], facts["oid"])
+                    self.assertEqual(state["declared_size_bytes"], facts["size"])
+                else:
+                    self.assertTrue(facts["refusal"], f"{name}: a refused file printed no reason")
+
+    def test_a_refused_pointer_is_printed_as_refused_and_not_as_a_pointer(self):
+        """The generated row is the artefact a reader trusts, and it used to lie in exactly one case.
+
+        `pup_markdown` printed `a Git LFS pointer` whenever the bytes started with a shorter prefix than the
+        grammar's version line, and `unknown` otherwise — two states for three, and the one state that matters
+        (the file announces an object and fails to name it) was printed as a claim about a pointer that parses.
+        """
+        blob = self.M + b"\nsize 10\n" + self.OID + b"\n"  # reordered: refused
+        work = Path(scratch.directory("pup_format_agreement", "row"))
+        path = work / "PS5UPDATE.PUP"
+        path.write_bytes(blob)
+        row = P.pup_markdown(path)
+        self.assertNotIn("| working-tree content | a Git LFS pointer", row,
+                         "a file the grammar refused is still advertised as a pointer in the shipped table")
+        self.assertIn("not a readable pointer", row, "the middle state has no row, which is how it got lost")
+        self.assertIn("the second line", pup_format.pointer_state(blob)["detail"],
+                      "the refusal has to name the line that failed; a bare `no` is the loose readers' "
+                      "answer wearing the strict reader's clothes")
+
+    def test_a_refusal_never_echoes_the_bytes_it_refused(self):
+        """A refusal that quotes the rejected field puts the refused value back where a reader looks.
+
+        `tests/test_presentation.py` holds the same rule for the repeated-`oid` case with `assertNotIn`; this
+        is the general form, at the source of the sentence, because three tools quote `pointer_state`'s detail
+        and only one of them has a table to spoil.
+        """
+        leak = b"a" * 64
+        for name, blob in (("uppercase oid", self.M + b"\noid sha256:" + b"A" * 64 + b"\nsize 1\n"),
+                           ("trailing junk", self.M + b"\n" + self.OID + b"\nsize 1ZZ" + leak[:8] + b"\n")):
+            with self.subTest(blob=name):
+                detail = pup_format.pointer_state(blob)["detail"]
+                self.assertNotIn(leak[:8].decode(), detail, f"{name}: the refusal quotes the payload")
+                self.assertNotIn("b'", detail, f"{name}: the refusal embeds a Python repr of the bytes")
+
+    def test_no_second_copy_of_the_marker_or_the_grammar_exists(self):
+        """Ownership, checked as text: the single source is single because nothing else may hold it.
+
+        Matched as code, not as prose — the comments in these files quote the version line to explain the
+        rule, and a gate that matched prose would be a gate on the explanation. §122 met the same trap in
+        `tools/app_evidence.py`, one cycle before it could matter here.
+        """
+        readers = ("tools/firmware.py", "tools/presentation.py", "tools/pup_identity.py")
+        for rel in readers:
+            source = (REPO / rel).read_text(encoding="utf-8")
+            code = "\n".join(line for line in source.splitlines()
+                              if not line.lstrip().startswith("#"))
+            self.assertNotIn("version https://git-lfs", code,
+                             f"{rel} carries its own copy of the marker literal; ask `pup_format` instead")
+            self.assertNotIn("spec/v1", code, f"{rel} spells the version line again, which is how a second "
+                                              "grammar starts")
+        owner = (REPO / "tools/pup_format.py").read_text(encoding="utf-8")
+        self.assertIn("LFS_POINTER_MARKER = b\"version https://git-lfs.github.com/spec/v1\"", owner,
+                      "the module that owns the marker no longer defines it, so the readers above have nothing "
+                      "to defer to")
+
+
 
 
 if __name__ == "__main__":

@@ -4462,4 +4462,54 @@ reporting step that could not report, and 54 bundles: the original PlayStation 5
 executed; no firmware was retrieved or decrypted; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes
 naming 1,423,697,408.
 
-139 PR runs, 86 push twins and 2 dispatched runs, 227 entries in `record.json`, 20 of them quoting `pc5.selfcheck.result ok` (17 distinct heads) and 28 recording `process created=True` (26 distinct heads)
+## Entry 101 — §122's sentence read off a green runner, and four readers of one pointer grammar made three
+
+**Filed at `a53785762`, on 2026-12-02.** Four rows added: both `windows app` triggers (green, five of five) and
+both `build` twins (in flight, host step green).
+
+**The wording fix is now verified by a runner rather than by a sandbox.** `PC5.Core builds and tests
+cross-platform` 143134385407 and `PC5.exe builds and packages on Windows` 143134385115 both concluded `success`
+and both filed `the result file holds no Failed case; if this job is red then the cause is not a test assertion (a
+build or a runner failure is), and if it is green this line means nothing was asserted by the tests`. That is the
+conditional sentence §122 wrote, printed on the two jobs whose earlier readings asserted a red that did not
+exist — the strongest form available for a change of words, because the only evidence that a notice is honest is
+the notice. The application's own count stayed `214 of 214 tests passed (0 skipped)`, which is the consistent
+reading rather than a missing one: this head changed `tools/` and `tests/`, and no C# counterparty exists for a
+Python-only refactor to move. `launch record: verified: managed stacks: control frame-lines=4 …` is the third
+different frame count in three heads (`3`, `1`, `4`), recorded as a reading with the note that no case outside
+the notice asserts one. Same 280576-byte `PC5.exe`, different digest than `91fae4494`'s (`961207EC0440E9D4`
+against `CBE2C82D3D8037A9`) — a second measurement of why size is never identity in this record.
+
+**The audit, and the disagreement it measured.** Phase Two re-read the pointer-grammar readers §119 counted and
+found the count short: `tools/firmware.py` and `tools/presentation.py` each decided pointerhood from their *own*
+`startswith` prefix (of different lengths, so they disagreed with each other on a `spec/v2` file), and
+`tools/pup_identity.py` carried a byte-identical second copy of the grammar under a comment claiming it was kept
+"in one place". Over a 15-blob battery the loose readers called 10 files pointers that the grammar refuses —
+reordered fields, an uppercase object id, a `size` line with trailing text, a repeated declaration, CRLF, the
+version line alone — and `presentation` wrote that answer into the generated README row two rows above
+`declared object | **none**`. `firmware` promised "the bytes hash the object id" for bytes that name none. All
+four now route through `pup_format.pointer_state`, whose middle state (`pointer-marker-refused`) is the fact the
+booleans used to swallow; `identify` gained the kind `git-lfs-pointer-refused`; `pup_identity` lost its grammar
+and gained a refusal field; and a refusal describes shape and never echoes the rejected bytes, which is a rule
+this cycle learned from its own first draft.
+
+| Gate | Cases | Host | Verdict |
+|---|---|---|---|
+| `tests/test_pup_format.py::PointerReaderAgreementTests` | 4 | `python3`, no .NET | passed; mutation-checked by restoring each old reader — 11 subtests, 8 subtests, the ownership case, the no-echo case |
+
+**Host suite, mid-run and already decisive in one respect.** At the push twin, `Host tool tests` concluded
+**`success`** and the job moved on to `Verify, test and stage the release assets`; because the step now re-raises
+the suite's status after reporting (`§122`'s fix), that step conclusion *is* the suite's verdict and not the
+absence of one. `Ran 1809 tests … OK (skipped=13)` had not yet arrived as an annotation — a check run in flight
+returns an empty annotation list, measured as `[]` rather than a 404 — so §120's number is scored on the step
+this entry can read and the line itself is left for the run's conclusion instead of being back-filled from the
+arithmetic. `Real emulator guest integration` is `success` on both twins, `UEFI boot under genuine OVMF` on the
+PR twin, and the push twin's filing job put `docs/evidence/real-guest/a53785762/` in the branch as the 55th
+directory while the PR twin's filing job is `skipped` by its own trigger.
+
+**Ceiling.** `application-builds (E1)`. A wording fix proven by a runner, four readers reduced to one grammar,
+and a README that can no longer be generated into a contradiction: the genuine original PlayStation 5 operating
+system has not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read;
+`PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+141 PR runs, 88 push twins and 2 dispatched runs, 231 entries in `record.json`, 21 of them quoting `pc5.selfcheck.result ok` (18 distinct heads) and 29 recording `process created=True` (27 distinct heads)

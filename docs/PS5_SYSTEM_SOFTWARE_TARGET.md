@@ -49,7 +49,7 @@ fetched, because fetching proprietary firmware is a decision the firmware track 
 question answered rather than something a probe discovers by accident. See
 `docs/research/PS5_FIRMWARE_AND_PUP.md` §Third instrument.
 
-| payload present in this checkout | **no** | `tools/firmware.py analyze` → `size 135 bytes`, `kind unidentified`, entropy 4.924 |
+| payload present in this checkout | **no** | `tools/firmware.py analyze` → `size 135 bytes`, `kind git-lfs-pointer`, entropy 4.924 — re-measured at `a53785762`; the row read `kind unidentified` until §123, which is what this page said before `identify` had a pointer kind, and `size`/entropy were right the whole time |
 | consumed by any tool in the tree | **no** | no reference outside documentation |
 
 The two LFS rows above are not a contradiction and neither has been overwritten:
@@ -62,7 +62,9 @@ the repository — the declared input is now unreachable, so every content claim
 now unambiguously consistent with ADR-022 and with the roadmap's own exclusion of Sony
 firmware redistribution: what the repository asserts about the package is a pointer, an
 object id, a size, and nothing else. `tools/firmware.py analyze` still reports `size 135
-bytes`, `kind unidentified`, entropy 4.924 for the file in the tree, and
+bytes`, `kind git-lfs-pointer`, entropy 4.924 for the file in the tree (the kind word in this sentence was
+stale from before the pointer verdict existed and is corrected by §123, which also gave `identify` a second
+pointer state so a file that claims the marker and fails the grammar stops being called a pointer), and
 `tests/test_product_identity.py` keeps asserting that the file must be under 1 KiB, that
 its oid and size agree with this document, and that no `.pup`/`.self`/`.prx`/`.pkg`
 payload or oversized blob appears anywhere in the tracked trees. Re-run the batch query

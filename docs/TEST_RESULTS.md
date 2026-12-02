@@ -9950,3 +9950,96 @@ tree asserts a frame count beyond the text of the notice that reports it.
 in flight and a wording fix in a reporter: what PC5 has shown is that it reads its inputs strictly and says what
 it cannot see. The genuine original PlayStation 5 operating system has not executed; no firmware was retrieved,
 decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+## 123. Four readers of the pointer grammar answered three different questions, and the loose ones wrote the README
+
+**Measured and fixed at `a53785762`, on 2026-12-02.** This is Campaign 33's Phase Two — the regression audit of
+the readers §119 counted — and the audit found the count was wrong.
+
+**§119 said five readers of the pointer grammar and fixed the loosest.** The five were `pup_format.LFS_POINTER_RE`
+(the definition), `FirmwareArtifact.LfsPointer.TryParse`, `PupContainer.IsExactPointerText`, the app's digest
+shape rule, and `presentation.pup_facts`, which was made to delegate its *fields*. What the enumeration missed
+was that delegating the fields left the *classification* in each reader's own hands, and two readers had
+classified from a prefix all along:
+
+| Blob | `pup_format` grammar | `presentation.pup_facts` | `firmware.identify` |
+|---|---|---|---|
+| the tracked `PS5UPDATE.PUP` | pointer | pointer | `git-lfs-pointer` |
+| fields reordered | **refused** | pointer | `git-lfs-pointer` |
+| `size 10 KiB` | **refused** | pointer | `git-lfs-pointer` |
+| uppercase object id | **refused** | pointer | `git-lfs-pointer` |
+| two contradicting `size` lines | **refused** | pointer | `git-lfs-pointer` |
+| CRLF line endings | **refused** | pointer | `git-lfs-pointer` |
+| the version line alone | **refused** | pointer | `git-lfs-pointer` |
+| `spec/v2` instead of `v1` | not-a-pointer | **pointer** | `unidentified` |
+| a payload that starts elsewhere | not-a-pointer | not | `unidentified` |
+
+Ten of the fifteen blobs in the battery got an answer from `presentation` that the grammar it defers to refuses;
+`firmware` agreed with it on eight of those (its prefix was the *longer* `…/spec/v1`, presentation's was the
+shorter `version https://git-lfs`, so the two tools disagreed with each other as well — the `spec/v2` row is one
+file called a pointer by a generator and unidentified by another). And `pup_identity` held a second compiled copy
+of the grammar, byte-identical to `pup_format`'s, under a comment reading "kept in one place so the two readers of
+this file cannot drift" — which is true of the copy and false of the sentence: a copy inside one of two files is
+not one place, and the duplication was invisible to every test in the repository until someone edits one of them.
+
+**Why the loose answer was not merely inelegant.** `presentation.pup_facts` feeds the generated README block. Its
+`working-tree content` row printed `a Git LFS pointer` for anything starting with the marker, two rows above a
+`declared object | **none**` row — one document asserting the file is a pointer and denying that it names an
+object, in the same table. `firmware.identify`'s sentence was worse in a specific way: for the same refused bytes
+it promised *"the bytes hash the object id, not the firmware"*, and a file the grammar refused has no object id
+to hash. That is the pattern this record keeps meeting: a classifier that answers a question it cannot see
+("is there a payload here?" from a prefix) rather than the one it can ("do these bytes parse?").
+
+**The change.** `pup_format` now exports the state the booleans were losing —
+`LFS_POINTER_MARKER`, `POINTER`, `POINTER_MARKER_REFUSED`, `NOT_POINTER`, and `pointer_state(blob)` returning
+`{state, oid_sha256, declared_size_bytes, detail}` — and all three loose readers ask it. `presentation` carries
+`pointer` (the grammar's answer) *and* `marker` (the version line's), and its row says
+`**not a readable pointer** — pointer-shaped, grammar refused` in the middle state instead of choosing a side.
+`firmware.identify` has a new kind, `git-lfs-pointer-refused`, whose sentence quotes the reason and nothing else;
+its `git-lfs-pointer` sentence now also carries the declared size and the declared id's prefix, which is the
+half a reader could previously get only from JSON. `pup_identity` lost its copy of the grammar and gained
+`index_blob_pointer_state` plus `index_blob_pointer_refusal`, so "the tracked blob is not a pointer" and "the
+tracked blob claims a marker and fails to name an object" are different facts in the record. The refusal
+*describes shape and never echoes the bytes*: my first version quoted the offending line, and the generated table
+then printed the refused declaration inside the row whose entire content is "no object is declared" — caught by
+`tests/test_presentation.py`'s existing repeated-declaration case before this section was written, and pinned
+since by a case of its own.
+
+**Four cases in `PointerReaderAgreementTests`** (`tests/test_pup_format.py`) hold it: the 15-blob battery across
+all four readers; the generated row's three states; the no-echo rule; and a source-level ownership rule that no
+reader may write `version https://git-lfs` or `spec/v1` in its code (comments excluded on purpose — §122 met the
+trap of gating a function's prose one cycle earlier). Mutation outcomes, all run: restoring `presentation`'s
+prefix reddened **11** of the class's subtests; restoring `firmware`'s prefix test reddened **8**; putting a
+marker literal back into `pup_identity` reddened the ownership case; and re-adding the byte echo to the refusal
+reddened the no-echo case. Restored, the class is green.
+
+**One document rotted, and it was the one that said so.** `docs/PS5_SYSTEM_SOFTWARE_TARGET.md` claims
+`tools/firmware.py analyze` reports `size 135 bytes`, `kind unidentified`, entropy 4.924 for the tracked file.
+Run at this head: the size and the entropy are exact, and the kind is `git-lfs-pointer`. The document's `kind`
+word predates the pointer verdict, which `docs/FIRMWARE_ANALYSIS.md`'s own table also omits (it enumerates
+`SLB2`, `\x7fFIH`, `\x7fCNT`, `ELF`, `SELF/NPXS`, `PKG`, `ZIP`, `unidentified` — no pointer kind at all). Both
+pages now carry `git-lfs-pointer` and the new `git-lfs-pointer-refused`, and the target page's sentence names the
+measurement it was taken from. This is the same drift as §116's stale README row, one file over, and no gate
+connected the two documents to the tool: `tests/test_product_identity.py` pins the file's size, oid and
+byte-ceiling against those pages, and the pages' *kind* vocabulary to nothing.
+
+**The suite total this change moves, and the prediction that has to move with it.** `make check` at this head
+prints `Ran 1791 tests in 159.007s`, `OK (skipped=141)` — four over §122's 1787, all four from
+`PointerReaderAgreementTests`. So §120's expectation for the head that carries §123 is `1791 + 22 = 1813`, with
+`skipped=13` on the hosted runner, while the run in flight at `a53785762` still owes `Ran 1809`: the numbers
+differ because the heads do, which is the entire content of §120 and §122 restated one cycle later by the act of
+adding tests to prove a point about tests.
+
+**What this does not establish.** Nothing about a payload: the tracked file remains 135 bytes naming
+1,423,697,408, and a well-typed refusal is a better answer about a pointer, not a better pointer. No C# reader
+changed — `LfsPointer.TryParse`, `PupContainer.IsExactPointerText` and the digest-shape rule were already strict
+against the grammar, which is *why* this cycle needed no hosted compile and the `windows app` runs stayed at
+`214 of 214` — and no case in `PC5.Core.Tests` was added to hold a Python-only refactor, because that would be a
+test that can only be red for the wrong reason. The 15-blob battery is a disagreement measurement, not a
+completeness claim: it covers the shapes §118-§119 found in this repository's own history, not every pointer a
+Git host can emit.
+
+**Ceiling.** `application-builds (E1)`. Four readers now answer one question, and the README can no longer be
+generated into a contradiction. The genuine original PlayStation 5 operating system has not executed; no firmware
+was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming
+1,423,697,408.

@@ -32,6 +32,24 @@ entry that no run answered says so instead of being silent, which is why no comm
 ones: the commit that files them is the first thing they describe.
 
 ### Added
+- **Four readers of the pointer grammar, reduced to one answer the README can be generated from** (§123).
+  `tools/pup_format.py` owns `pointer_state`, `LFS_POINTER_MARKER` and the three states a pointer-shaped file
+  can be in (`pointer`, `pointer-marker-refused`, `not-a-pointer`); `tools/firmware.py`'s `identify` and
+  `tools/presentation.py`'s `pup_facts` classify through it instead of through `startswith` prefixes of two
+  different lengths, and `tools/pup_identity.py` lost a byte-identical second copy of the grammar that its own
+  comment called "one place". Before: 10 of 15 adversarial blobs — reordered fields, an uppercase object id, a
+  `size` line with trailing text, a repeated declaration, CRLF endings, the version line alone — were reported as
+  pointers by the generator whose table also printed `declared object | **none**`, and `identify` said "the bytes
+  hash the object id" about bytes naming no object. After: `identify` has a `git-lfs-pointer-refused` kind whose
+  sentence quotes the reason, `pup_facts` carries `pointer` *and* `marker` so the middle state has a row
+  (`**not a readable pointer** — pointer-shaped, grammar refused`), and `pup_identity` records
+  `index_blob_pointer_state` plus a refusal detail. A refusal describes shape and never echoes the rejected
+  bytes — the first draft quoted the offending line and put the refused declaration back into the row that
+  denies it. Four cases in `PointerReaderAgreementTests` hold the pair, mutation-checked by restoring each old
+  reader in turn (11 subtests, 8 subtests, the ownership case, the no-echo case). Two documents were corrected
+  against the measurement while it was being taken: `docs/FIRMWARE_ANALYSIS.md` never listed a pointer kind, and
+  `docs/PS5_SYSTEM_SOFTWARE_TARGET.md` still said `kind unidentified` for the tracked file where
+  `tools/firmware.py analyze --input PS5UPDATE.PUP` prints `kind git-lfs-pointer`.
 - **The CPU row became a measurement** (§115). `app/src/PC5.Core/Diagnostics/HostInstructionSetSurface.cs`
   reads the instruction-set classes the runtime has enabled for *this process* — `X86Base`, SSE2, SSE4.2,
   Popcnt, AES, AVX, AVX2, BMI1/2, and the ARM pair on an ARM process — and `RuntimeHostProbe` reports them as

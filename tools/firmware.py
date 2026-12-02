@@ -39,6 +39,10 @@ import os
 import struct
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import pup_format  # noqa: E402  (sibling module, after sys.path)
+
 TOOL_VERSION = "0.1.0"
 
 
@@ -85,18 +89,37 @@ def printable_strings(data, minimum=6, limit=24):
     return out
 
 
-LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
+# The prefix is no longer this module's own test. It used to be `startswith(LFS_POINTER_PREFIX)` on both the
+# 64-byte header and the read window, which made `identify` a second, looser reader of a grammar
+# `tools/pup_format.py` already owns: every pointer-shaped file that fails that grammar — a repeated field, an
+# uppercase object id, a `size` line with trailing text, the version line alone — was reported here as
+# `git-lfs-pointer`, and the sentence attached to that verdict then asserted that "the bytes hash the object
+# id" for bytes that declare no object id at all. `LFS_POINTER_PREFIX` stays as a name because the analysis
+# manifest and the documents cite it; the answer now comes from `pointer_state`, which has three states.
+LFS_POINTER_PREFIX = pup_format.LFS_POINTER_MARKER
 
 
 def identify(header: bytes, data_prefix: bytes):
     """Identify the container from its documented signature."""
-    if data_prefix.startswith(LFS_POINTER_PREFIX) or header.startswith(LFS_POINTER_PREFIX):
+    window = data_prefix if len(data_prefix) >= len(header) else header
+    state = pup_format.pointer_state(window)
+    if state["state"] == pup_format.POINTER:
         # The state that cost this project a campaign of mistaken claims: a tracked path whose bytes are
         # a pointer to an object the checkout does not have. Reported as itself, because "unidentified
         # firmware" invites a reader to keep looking for a signature and "PS5 update" invites them to
         # believe a payload was read. Neither is what the bytes say.
         return ("git-lfs-pointer",
-                "A Git LFS pointer, not a payload: the bytes hash the object id, not the firmware.")
+                "A Git LFS pointer, not a payload: the bytes hash the object id, not the firmware. "
+                f"It declares {state['declared_size_bytes']} bytes under "
+                f"`sha256:{state['oid_sha256'][:12]}…`, and PC5 has read none of them.")
+    if state["state"] == pup_format.POINTER_MARKER_REFUSED:
+        # Named as its own kind rather than folded into either neighbour, for the usual reason: the two
+        # readings send a reader in opposite directions. "Pointer" says the object is declared elsewhere;
+        # "unidentified" says go looking for a signature. This file says something *tried* to declare an
+        # object and did not, which is a defect in the pointer and not a fact about the payload.
+        return ("git-lfs-pointer-refused",
+                "Pointer-shaped text the pointer grammar refuses: " + state["detail"]
+                + ". Nothing is declared, so nothing here identifies a payload.")
     if header.startswith(b"SLB2"):
         return "ps5-update-container (SLB2)", "Outer PlayStation update container."
     if len(header) >= 4 and header[0] == 0x7F and header[1:4] == b"FIH":

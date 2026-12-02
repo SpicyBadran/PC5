@@ -211,6 +211,67 @@ def parse_pointer(blob: bytes) -> dict | None:
     return {"oid_sha256": match.group(1).decode("ascii"), "declared_size_bytes": int(match.group(2))}
 
 
+#: The version line a Git LFS pointer must open with. One module owns this byte string and the grammar
+#: around it, because three readers used to carry their own copies of the test and each was looser than the
+#: one it was supposed to defer to: `presentation.pup_facts` and `firmware.identify` decided pointerhood with
+#: `startswith`, and `pup_identity` kept a second compiled grammar. Measured over a battery of 15 blobs, the
+#: loose readers called 10 of them pointers that the grammar refuses — a reordered field pair, an uppercase
+#: object id, a `size` line with trailing text, a repeated line, CRLF endings, the marker alone. The
+#: disagreement is not cosmetic: `presentation` writes the row that the README is generated from, so a file
+#: that names no object was printed as "a Git LFS pointer", and `firmware` said "the bytes hash the object
+#: id" when the bytes declare no object id at all. `pointer_state` is now the answer all of them give.
+LFS_POINTER_MARKER = b"version https://git-lfs.github.com/spec/v1"
+
+#: The three things a file can do about being a pointer. `marker_refused` is the one a loose reader loses.
+POINTER = "pointer"
+POINTER_MARKER_REFUSED = "pointer-marker-refused"
+NOT_POINTER = "not-a-pointer"
+
+_OID_LINE_RE = re.compile(rb"^oid sha256:[0-9a-f]{64}$")
+_SIZE_LINE_RE = re.compile(rb"^size [0-9]+$")
+
+
+def pointer_state(blob: bytes) -> dict:
+    """`{state, oid_sha256, declared_size_bytes, detail}` for bytes that may be a pointer.
+
+    Three states because there are three facts: the grammar accepts the file, the file claims the version
+    line and the grammar refuses it, or the file does not claim it. Collapsing the middle one into either
+    neighbour is the mistake this function exists to prevent — "not a pointer" hides that the bytes announce
+    an object they fail to name, and "is a pointer" invents a name for an object nothing declared. The
+    `detail` is a sentence about *which* line failed, because a refusal that cannot be reproduced by the
+    reader who got it is a verdict with no path back.
+    """
+    parsed = parse_pointer(blob)
+    if parsed is not None:
+        return {"state": POINTER, "detail": "", **parsed}
+    body = blob.strip(b"\0")
+    if not body.startswith(LFS_POINTER_MARKER):
+        return {"state": NOT_POINTER, "oid_sha256": None, "declared_size_bytes": None,
+                "detail": f"{len(blob)} bytes that do not open with the pointer's version line"}
+    lines = body.split(b"\n")
+    while lines and lines[-1] == b"":
+        lines.pop()
+    # The refusal describes the shape of what it rejected and never echoes it. A generator that quotes the
+    # offending line puts the refused value back in front of the reader — in `presentation`'s case, into the
+    # table whose only honest row is "no object is declared" — and `tests/test_presentation.py`'s repeated
+    # -declaration case is precisely a check that the refused declaration is not printed. So: lengths, order
+    # and expectations, no bytes.
+    if len(lines) < 3:
+        why = (f"the text holds {len(lines)} line(s) after the version line; a pointer declares an `oid` "
+               "and a `size`, in that order, one per line")
+    elif not _OID_LINE_RE.match(lines[1]):
+        why = ("the second line is not `oid sha256:` followed by exactly 64 lowercase hex digits "
+               f"(it is {len(lines[1])} bytes)")
+    elif not _SIZE_LINE_RE.match(lines[2]):
+        why = (f"the third line is not `size ` followed by decimal digits (it is {len(lines[2])} bytes)")
+    else:
+        why = (f"the three lines are individually well-formed and the text still is not a pointer: it holds "
+               f"{len(lines)} lines, so a field is repeated or trailing content follows the size")
+    return {"state": POINTER_MARKER_REFUSED, "oid_sha256": None, "declared_size_bytes": None,
+            "detail": f"{len(blob)} bytes open with the pointer's version line and the grammar refuses them: "
+                      + why}
+
+
 def _coverage(usable: dict, read_bytes: int) -> dict:
     """For each layout the table is consistent with, what the read window actually reached.
 

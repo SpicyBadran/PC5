@@ -57,13 +57,18 @@ python3 tools/firmware.py analyze --input /path/PS5UPDATE.PUP \
 | Step | Output |
 |---|---|
 | hash | SHA-256 of the whole image |
-| identify | container kind from documented signatures: `SLB2`, `\x7fFIH`, `\x7fCNT`, `ELF`, `SELF/NPXS`, `PKG`, `ZIP`, or `unidentified` |
+| identify | container kind from documented signatures: `git-lfs-pointer` (the bytes *are* a pointer, and the sentence names the object and size it declares), `git-lfs-pointer-refused` (the version line is there, the grammar refuses the rest), `SLB2`, `\x7fFIH`, `\x7fCNT`, `ELF`, `SELF/NPXS`, `PKG`, `ZIP`, or `unidentified` — the two pointer kinds are decided by `tools/pup_format.pointer_state`, which is the one owner of that grammar, and not by a prefix test in this tool |
 | structure | header bytes (hex), printable entry names, PFS offset for `FIH` images |
 | entropy | 1 MiB-window Shannon entropy, mean; > 7.5 bits/byte means encrypted or compressed payload |
 | manifest | `pc5.firmware-manifest/1` JSON, embeddable into a build as a short text summary |
 
 It performs **no decryption**, key handling or patching. Anything it cannot
-identify is reported as unidentified — which is a result, not a failure.
+identify is reported as unidentified — which is a result, not a failure. A file that opens with the
+Git LFS version line is *not* unidentified and never was, but until §123 the page did not say so, and the
+table above did not list the kind the tool has been printing for the tracked file all along: `tools/firmware.py
+analyze --input PS5UPDATE.PUP` at `a53785762` reports `size 135 bytes`, `kind git-lfs-pointer`, entropy mean
+4.924. The two pointer kinds are also the only two whose classification comes from another module — a reader
+that re-decided pointerhood from a prefix disagreed with the grammar it quoted.
 
 ## 4. What the running system reports
 

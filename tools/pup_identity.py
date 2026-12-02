@@ -39,7 +39,6 @@ import datetime as _dt
 import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 import urllib.error
@@ -51,9 +50,15 @@ import pup_format  # noqa: E402  (sibling module, after sys.path)
 
 TOOL_VERSION = "0.1.0"
 
-#: The pointer grammar, kept in one place so the two readers of this file cannot drift.
-POINTER_RE = re.compile(r"^version https://git-lfs\.github\.com/spec/v1\n"
-                        r"oid sha256:([0-9a-f]{64})\nsize (\d+)\n?\Z")
+# The pointer grammar is not this module's to own. Until §123 this file carried a second compiled copy of
+# it — byte-identical to `pup_format.LFS_POINTER_RE`, which is the only reason the two ever agreed — and a
+# comment claiming the copy was "kept in one place so the two readers of this file cannot drift". A copy in
+# one of two files is not one place: the day someone widens the grammar (a repeated `oid` line, an LFS
+# spec `v2`) the tool that answers "is the blob the repository tracks a pointer?" would have disagreed with
+# the tool that defines what a pointer is, in the file that writes the evidence records. So `git_facts`
+# asks `pup_format.pointer_state`, and the answer this tool reports is three-valued like the grammar: a blob
+# can be a pointer, be pointer-shaped and refused, or be neither. `re` stays imported for the git plumbing
+# below, which is this module's own grammar and has nothing to do with pointers.
 
 
 def _git(repo: str, *args: str) -> tuple[int, str]:
@@ -97,11 +102,17 @@ def git_facts(repo: str, relpath: str) -> dict:
         facts["index_blob_bytes"] = int(size) if code == 0 and size.isdigit() else None
         code, text = _git(repo, "cat-file", "-p", blob)
         if code == 0:
-            match = POINTER_RE.match(text)
-            facts["index_blob_is_pointer"] = bool(match)
-            if match:
-                facts["index_pointer_oid"] = match.group(1)
-                facts["index_pointer_size"] = int(match.group(2))
+            state = pup_format.pointer_state((text or "").encode("utf-8", "surrogateescape"))
+            facts["index_blob_is_pointer"] = state["state"] == pup_format.POINTER
+            facts["index_blob_pointer_state"] = state["state"]
+            if facts["index_blob_is_pointer"]:
+                facts["index_pointer_oid"] = state["oid_sha256"]
+                facts["index_pointer_size"] = state["declared_size_bytes"]
+            elif state["state"] == pup_format.POINTER_MARKER_REFUSED:
+                # The state the boolean would have swallowed: the tracked blob announces a pointer and does
+                # not name an object. A `False` here and a `git-lfs-pointer` from `tools/firmware.py` over the
+                # same bytes is how two tools of one repository end up in two documents saying two things.
+                facts["index_blob_pointer_refusal"] = state["detail"]
     code, out = _git(repo, "log", "--all", "--format=%H %ad %s", "--date=iso-strict", "--", relpath)
     commits = [line for line in out.splitlines() if line.strip()] if code == 0 else []
     facts["commits_touching_path"] = len(commits)

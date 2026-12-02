@@ -2978,6 +2978,42 @@
       "outcome": "**`action_required`** — `completed action_required`, zero jobs, and its `windows app` pair 46781549632 concluded the same way: 46781549632 `action_required`, zero jobs.",
       "what_it_established": "The fourth sighting of one mechanism (after `a68ed1609`, `5d81c9a59` and the `52cfd605f` neighbourhood): a commit authored by `github-actions[bot]` at the head of a branch with an open pull request starts runs that wait for a person and receive no jobs at all. The filing commit is therefore the one kind of commit this branch can land without a hosted reading of its own.",
       "what_it_does_not_prove": "That anything at `8e181a39c` fails. No step ran, so there is no result in either direction, and the tree at that head is `91fae4494` plus one bundle directory."
+    },
+    {
+      "id": 46785533616,
+      "kind": "push",
+      "job": "windows app",
+      "at": "a53785762",
+      "outcome": "**success** — `completed success`, five of five jobs: `which app milestones this touches` 143134385376, `PC5.Core builds and tests cross-platform` 143134385407, `Application structure gates (no .NET required)` 143134385702, `PC5.exe builds and packages on Windows` 143134385115 and `PC5.exe starts, holds and stops a real guest` 143136292310.",
+      "what_it_established": "The §122 wording fix, read off a hosted runner rather than off a sandbox: both green jobs at this head file `the result file holds no Failed case; if this job is red then the cause is not a test assertion (a build or a runner failure is), and if it is green this line means nothing was asserted by the tests` — the conditional sentence, on two `success` jobs, which is the case it was rewritten to survive. Same head also carries `evidence record: subsystem app-windows, status passed (214 of 214 tests passed (0 skipped)) … ceiling: application-builds (E1); no guest of any kind ran here`, `launch record: verified: managed stacks: control frame-lines=4 …`, `marker: 2026-12-02T01:17:50.7505130+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `process created=True pid=8580 exit=0 timedOut=False`, and `PC5.exe: 280576 bytes, sha256 961207EC0440E9D4`.",
+      "what_it_does_not_prove": "214 unchanged is the expected reading and not a missing one: §123 touched `tools/` and `tests/` only, so no C# counterparty existed for a count to move, and adding a `PC5.Core.Tests` case to make a number look alive would be a case that can only be red for the wrong reason. And the same 280576 bytes with a different digest than `91fae4494`'s `CBE2C82D3D8037A9` is a second measurement of the rule that size is never identity here — nothing about reproducibility of the executable is claimed by either reading."
+    },
+    {
+      "id": 46785543497,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "a53785762",
+      "outcome": "**success** — `completed success`, five of five: 143134417711, 143134417990, 143134418027, 143134418217 and the guest leg 143135963775, all `success`.",
+      "what_it_established": "Both triggers of the app workflow green at the head that carries the pointer-reader audit, which is the pair §120 had to assemble from two different heads the last time. No C# line moved between them, so the value of this row is that the Python-side refactor is provably harmless to the application's own build on a second trigger and not only on the push.",
+      "what_it_does_not_prove": "Nothing about the host suite, and nothing about the four reader states: no job in this workflow parses the pointer for a *classification* — `tools/pup_format.py` and `tools/firmware.py` are host tools, gated by `build and verify` and by the repository gates."
+    },
+    {
+      "id": 46785533655,
+      "kind": "push",
+      "job": "build",
+      "at": "a53785762",
+      "outcome": "**in progress when this row was filed, with the reporting step already green** — `build and verify` 143134386518 had completed `Host tool tests` and moved on to `Verify, test and stage the release assets`; `Real emulator guest integration` 143134386273 and `File the guest evidence bundle in the repository` 143135575202 concluded `success` (the 55th bundle directory, `docs/evidence/real-guest/a53785762/`), `UEFI boot under genuine OVMF` 143134386081 was still running. Filed as unfinished: the job had no conclusion when this was read.",
+      "what_it_established": "The step list is the channel that works mid-run, and §122's fix made it say more than it used to: `Host tool tests` concluded **`success`**, and because the step now ends by re-raising the suite's own status, that conclusion is the suite's verdict rather than the absence of one. That scores §120's arithmetic one step at a time — `1787 + 22 = 1809` is the count the step ran to green — while the `Ran 1809 tests … OK (skipped=13)` annotation itself arrives only when the check run is patched, since a check run mid-flight returns an empty annotation list (measured here: `[]`, not a tally, not a 404).",
+      "what_it_does_not_prove": "It does not yet carry the tally line itself, and this row does not pretend to: §120's prediction is scored on `Ran 1809` with `skipped=13`, and until that string is readable from the annotations the score is one step short. `Real emulator guest integration` green says a generic Linux guest booted under the shipped C# backend; it says nothing about a PlayStation 5."
+    },
+    {
+      "id": 46785543448,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "a53785762",
+      "outcome": "**in progress when this row was filed** — `build and verify` 143134417393 running, `Real emulator guest integration` 143134417749 and `UEFI boot under genuine OVMF` 143134417804 `success`, `File the guest evidence bundle in the repository` 143135462365 `skipped` because the trigger is a pull request. No conclusion of its own; nothing here is coverage.",
+      "what_it_established": "The trigger asymmetry, again and on the same SHA as the push row: the bundle is produced on both triggers and committed on one, so a pull-request run's green guest leg is evidence in the run and not in the repository. That is why the 55th directory is attributed to the push twin above.",
+      "what_it_does_not_prove": "Nothing about any tally, and nothing about the fix's effect on the PR trigger beyond the two boot legs above."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -3917,6 +3953,18 @@
       ],
       "host": "python3, no .NET",
       "verdict": "Six cases on the shape of the two workflows, one of them new and filed by a red run: `test_a_red_host_suite_still_files_its_own_tally` pins the order of the four lines of `Host tool tests` — run the suite with `|| status=$?`, emit the `::notice title=Host suite ::` tail, write the `### Host suite` summary block, `exit $status` — because the step runs under `set -eu` with pipefail and an unguarded discovery pipe ends the step where a red suite is exactly the run a reader needs the tally from. Measured at `91fae4494`: the job failed on a case of ours, filed four annotations, and printed no `Ran N` at all. Both mutations (the exit moved above the summary, the capture deleted) redden the case; the assertion anchors are matched as code lines so the step's own prose cannot satisfy them."
+    },
+    {
+      "gate": "tests/test_pup_format.py::PointerReaderAgreementTests",
+      "cases": 4,
+      "case_names": [
+        "test_a_refusal_never_echoes_the_bytes_it_refused",
+        "test_a_refused_pointer_is_printed_as_refused_and_not_as_a_pointer",
+        "test_every_reader_gives_the_grammars_answer_for_every_blob",
+        "test_no_second_copy_of_the_marker_or_the_grammar_exists"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "Four cases that keep one pointer grammar owned by one module: the 15-blob battery run through `pup_format.pointer_state`, `firmware.identify`, `presentation.pup_facts` and (behaviourally, through `pointer_state`) `pup_identity.git_facts`; the generated README row printed for a pointer-shaped file the grammar refuses; the rule that a refusal describes shape and never echoes the rejected bytes; and a source-level ban on any reader writing the version line or a second grammar of its own. Mutation-checked with the old readers restored one at a time: presentation's `startswith` prefix reddened 11 subtests, firmware's prefix test 8, a marker literal back in `pup_identity` reddened the ownership case, and re-adding the byte echo to the refusal message reddened the no-echo case."
     }
   ],
   "not_proven": [
