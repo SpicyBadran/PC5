@@ -11290,5 +11290,29 @@ success: it is not filed, and §136 does not claim anything about its suite. The
 campaign has been circling are unchanged: no hosted case-level access, no local .NET toolchain (the hosted Windows
 jobs are the compilation authority), and no guest that is a PS5.
 
+**Follow-up, appended in the same pass because the run it waited on finished.** `46837282617`, the pull-request twin at
+`e3357dd9d`, concluded `success` with `Ran 1907 tests in 623.022s / OK (skipped=13)` at `.github:2745` — the same
+1907 and the same 13 skips as its push twin, from an independent runner and an independent job, 623.022s against
+603.233s, after sitting *queued* from 07:59:43Z to 08:30:30Z. Half an hour of queueing on a run whose suite took ten
+minutes, which is the fourth time this campaign has had to say that a hosted duration is not a suite measurement. Two
+consequences, both in the ledger entry filed for it. First, the agreement sharpens the outlier instead of fading it:
+two runners on one tree yield one number, and the head where the number came out `1882` has **no twin to
+cross-check it**, because `46833879372` was cancelled with `jobs: []`. A single unconfirmed measurement is now the
+whole of the counter-evidence, which is not a licence to discard it either. Second, the paragraph above beginning
+*"Not done, in this section's own words"* is superseded by this one: the run is filed, `docs/evidence/ci/` holds 41
+records, `record.json` holds 280 entries, and the closing line of the launch README was regenerated from the file it
+counts rather than edited by hand. `46847529692` (push) and `46847538750` (PR) at `3d52b44b2` were `in_progress` as
+this was written, and the windows-app run `46847538800` likewise — three gaps in this document, not three verdicts.
+
+**A gate on this section's own ledger edit, and it earned its place.** The first draft of the row above was refused by
+`tests/test_pc5_app_structure.py::LaunchEvidenceTests::test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished`:
+the sentence describing the half hour the run spent waiting used the word `queued`, and that case watches the
+vocabulary `in_progress|queued` in every filed `outcome`, requiring the same string to admit that a status is
+not a conclusion (`no conclusion`, `unfinished`, `when this was read`, among the accepted phrasings). The row was fixed
+by *saying the thing the gate asks for* — the queueing is a fact about the runner and no measurement of the suite —
+rather than by deleting the word `queued`, which would have made the row lie more smoothly. That is the same rule
+§132 recorded for the `kind` field: correct the data, not the check. Nothing here reads a wait as a verdict, and the
+three runs at `3d52b44b2` stay unfiled and unnamed as verdicts until they conclude.
+
 **Ceiling.** `application-builds (E1)`. One claim this section removes is a claim the campaign had been making about
 itself: that a pattern found across six runs had no exceptions.
