@@ -32,6 +32,18 @@ entry that no run answered says so instead of being silent, which is why no comm
 ones: the commit that files them is the first thing they describe.
 
 ### Added
+- **`tools/eltorito.py`, the El Torito boot catalog's one reading** (§128). Three files used to hold a meaning
+  for the same 32 bytes: `tools/mkiso.py` writes the catalog, `tools/verify_iso.py` judged it with an inline
+  `while offset + 64 <= SECTOR and catalog[offset] in (0x90, 0x91)` walk, `tools/iso_manifest.py` described it
+  with a second, differently-shaped one, and no gate anywhere compared the two. Mutating one byte of the shipped
+  image's own catalog sector made them disagree on every case. The new module owns the pair — `0x90` promises
+  another header and is never final, `0x91` ends the walk — and returns `entries`, `sections` and `problems`,
+  with the problems split into `REFUSED` (the entries cannot be trusted, so the manifest raises) and `REPORTED`
+  (a sentence the manifest is obliged to say rather than tidy away: a reader that normalises a broken indicator
+  is repairing the image it was asked to describe). Sixteen cases in `tests/test_eltorito.py`, twelve over
+  synthesised bytes and four running `tools/verify_iso.py` as a subprocess against `iso_manifest.boot_catalog`
+  over the same mutated images, so the agreement is a property of the two shipped tools and not of an in-process
+  call that shares a helper by construction.
 - **`tools/host_tally.py`, a suite-tally reader that cannot mispair** (§127). `build.yml`'s `Host tool tests` step
   published its annotations with `tail -n 3 build/logs/host.log` and its job summary with
   `grep -E "^(Ran |OK|FAILED)"` over the whole log. Measured against this repository's real log: the last three
@@ -1236,6 +1248,19 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A malformed boot catalog was accepted by silence, in both readers, in opposite directions** (§128). A section
+  header advertising `0` entries and an unrecognised indicator byte each ended `verify_iso`'s inline walk without
+  failing a single check — `every section advertises at least one entry` could not fire, because the walk had
+  already dropped the section it was written to judge — while `iso_manifest` printed non-zero bytes parked past the
+  `0x91` marker as a live boot section no firmware would consult. Both readers now consult `eltorito.walk`: the
+  verifier files a failing check per problem code and vetoes its four named catalog checks with
+  `code not in said`, the manifest refuses on `REFUSED` and publishes the rest. Nothing about a *good* image moved:
+  the ten catalog lines `make verify` prints for `build/pc5.iso` are character-identical to the ones recorded here
+  for a hundred sections, and the generated manifest diffs empty against the old reader (`boot_catalog identical:
+  True`). Nine mutations, all caught, including a verifier re-fork that only added the `in (0x90, 0x91)` loop back
+  without changing a value — invisible to any data comparison, and visible to the case that forbids a reader outside
+  `tools/eltorito.py` from comparing a catalog byte against those two numbers. `make check` is `Ran 1826 tests`,
+  `OK (skipped=141)`.
 - **The host suite's verdict can no longer be paired with the wrong count, and a ref census can no longer enter a
   committed document** (§127). Both workflow legs at `82e64bfa3` went red in step 16 while step 9 was green on the
   same commit; the annotations' own message named the cause, and the three shipped-block tests are green again in a

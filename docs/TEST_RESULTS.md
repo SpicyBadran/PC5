@@ -10342,3 +10342,96 @@ count from 4 to 5 and reddens the check, and that the hosted legs split at exact
 construction, the workflow can no longer misreport its own suite, and 57 guest bundles still describe a generic
 Linux guest: the genuine original PlayStation 5 operating system has not executed; no firmware was retrieved,
 decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+## 128. Two readers of one catalog byte: the verifier accepted a malformed El Torito sector in silence
+
+§127 closed the half of the campaign about *reporting* a verdict. This one went looking for the next
+place where two files could answer the same question differently, and found it in `tools/`: three of
+them hold a meaning for the same 32 bytes. `tools/mkiso.py` writes the El Torito boot catalog,
+`tools/verify_iso.py` judges an image with an inline
+`while offset + 64 <= SECTOR and catalog[offset] in (0x90, 0x91)` walk, and `tools/iso_manifest.py`
+describes the same sector with a second, differently-shaped walk. Nothing in the tree asserted that
+the two walks agreed, so the method was to make them agree or disagree on purpose: take the shipped
+image's own catalog sector (LBA 23; offset 64 holds `0x91`, `0xEF`, count `1`), change one byte at a
+time, and run **both** readers over the result.
+
+| catalog bytes                | `verify_iso` said                                       | `iso_manifest` said                       |
+|------------------------------|---------------------------------------------------------|-------------------------------------------|
+| last section header is `0x90`| fail: `the last section header is 0x91 (no further sections)` | accept, publishing `final: false`         |
+| section header, `0` entries  | **accept the catalog**: the section vanished from `sections`, and the only failing check was the image digest | refuse, blaming `unexpected catalog byte 0x88 at offset 96` — the *entry* after the header |
+| indicator `0x92`             | **accept**: the walk stopped and nothing said why        | refuse, correctly                         |
+| a whole section past `0x91`  | stop at the marker (the right answer)                    | **publish it as a live boot section**      |
+| section repeating platform `0x00` | fail: `no duplicate platform sections`             | publish two `x86` sections happily          |
+| validation checksum bumped | fail `catalog validation checksum sums to zero` **and** `signature 55AA` — the word at offset 30 is both | refuse on the key, which is the field it actually broke |
+
+Two of those are defects in the verifier, which is the authority `make verify` runs on the way to a
+release: malformed catalog bytes were *accepted by silence*, and the check named
+`every section advertises at least one entry` could never fire, because the walk dropped the section it
+was meant to judge before the check read the list. The third is a defect in the manifest, which is what
+a human reads: bytes that no firmware will ever consult were described as a boot target. The last row
+is the pair's difference in *kind* rather than in correctness — one file judges, the other describes —
+and it is the reason the fix separates the two roles instead of merging them.
+
+**The fix is one law in one file, and two consumers that no longer decode anything.** `tools/eltorito.py`
+owns the semantics: `INDICATOR_MORE = 0x90` promises *another header follows* and is never a final
+marker, `INDICATOR_LAST = 0x91` ends the walk, a header promising zero entries or more records than the
+sector holds is refused rather than skipped, and non-zero bytes past the final marker are counted and
+named but never parsed. `walk()` returns `entries` (what a manifest publishes), `sections` (the shape the
+verifier judges, with its raw `bootable`/`media_type` bytes intact because the downstream checks compare
+them to `0x88` and `0`) and `problems` (every way the bytes can be wrong, each with a code and a
+sentence). Problems are then split into `REFUSED` — the entries cannot be trusted, so
+`iso_manifest.boot_catalog` raises — and `REPORTED`, which the manifest publishes as a *description*
+because "the last header announced a continuation and none came" is a sentence a release note has to be
+able to say, and a reader that normalises it is repairing the image it was asked to describe.
+`verify_iso` files a failing check for **every** problem and vetoes its four named catalog checks with
+`code not in said`, which is the clause each of them was missing.
+
+**Both directions were checked, because only one of them is interesting.** On the shipped image the ten
+catalog lines are character-identical to the ones recorded in this file for a hundred sections
+(`[PASS] catalog validation checksum sums to zero  (0x0)` through
+`[PASS] no duplicate platform sections  ({0: 1, 239: 1})`), and the generated manifest for
+`build/pc5.iso` was diffed against the one the *old* reader produces: `top-level keys differing: []`,
+`boot_catalog identical: True`, image `sha256 af8181bb3a9912d8…`. `make iso`, `make verify` and
+`iso_manifest --verify` all pass. So the shared walk changed no verdict about any image this repository
+can build — it changed what a *broken* image would have got away with.
+
+| Gate | Cases | Verdict, and what a mutation does |
+|---|---|---|
+| `tests/test_eltorito.py::SectionIndicatorLawTests` | 12 | passed; over synthesised catalog bytes — the writer's `0x91` read as final, a trailing `0x90` never repaired into final, `0`-entry and `62`-entry sections both refused, `0x92` named rather than a clean stop, bytes past the marker counted, a BIOS-only catalog problem-free, `55AA` demanded of the validation entry only, the initial entry counted in the platform census, every code the walk can emit classified into exactly one tier, and the three ways an image has no catalog at all |
+| `tests/test_eltorito.py::BothReadersAgreeTests` | 4 | passed; the differential one — six mutations of a real `mkiso` image must give `verify_iso`'s `data.sections` and the walk's `sections` the *same list*, and every problem must be either refused by the manifest or filed as a failing check by the verifier. `verify_iso` is run as a subprocess for the same reason as §122's tally tool: the shipped tool is the thing under test, not an in-process call that shares the helper by construction |
+
+Nine mutations were run against the tree, and all nine were caught:
+inverting the pair (`out["final"] = indicator == INDICATOR_MORE`, 4 cases), deleting the
+`more-promised-none` check (2), ignoring bytes after the final marker (2), dropping a zero-entry
+section in silence the way the old walk did (2), moving `zero-entry-section` out of `REFUSED` (1),
+excluding the initial entry from the duplicate census (2), removing the truncation guard (2, as
+`IndexError`s the walk cannot produce), and two re-forks of the verifier's walk — one that recomputed
+`sections` inline (5 cases, caught by the agreement assertion itself) and one that *only added the
+`in (0x90, 0x91)` loop* without changing a value, which no data comparison could see and which the
+structural case catches by forbidding any reader outside `tools/eltorito.py` from comparing a catalog
+byte against those two numbers.
+
+`tests/test_iso_manifest.py`, `tests/test_tools.py`, `tests/test_uefi.py`, `tests/test_hybrid.py`,
+`tests/test_release_esp.py` and `tests/test_ovmf_gate_profiles.py` together: `Ran 208 tests`,
+`OK (skipped=1)`. The full path is `make check` → **`Ran 1826 tests in 159.242s`, `OK (skipped=141)`**,
+with `DOCS OK: 108 Markdown files, 50 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`,
+`BRAND OK`, `audit: OK`. Sixteen new cases over §127's 1810, and the hosted expectation the §123 rule
+gives at the head these documents are pushed at is `1826 + 22 = 1848`, `skipped=13`.
+
+**One precedent worth naming, and one thing this does not establish.** `tests/test_iso_manifest.py`
+already carried the case `test_a_continuation_indicator_at_the_end_is_reported_and_not_repaired`, filed
+when the inversion of this very pair was §1's defect; it asserted that the reader says `final: false`
+and invents nothing. That case still passes and still means what it said — but it described the
+*manifest*, which is the reader entitled to be merely honest. The verifier, whose silence is what ships
+an image, was not covered by it, and no gate anywhere compared the two walks. That is the shape of this
+finding: the rule was written down twice, tested on one side once, and the disagreement lived in the
+untested half. What this section does **not** establish is anything about a real machine's firmware: no
+OVMF or SeaBIOS run was added here, and the boot tests that exercise the image end-to-end
+(`tests/ovmf_boot.py`, `tests/boot_test.py`) stay skipped in this sandbox for want of the emulator.
+Reading a catalog two ways is a bug in a Python tool; whether a BIOS boots the medium it describes
+remains a hosted, emulator-gated fact.
+
+**Ceiling.** `application-builds (E1)`. The ISO's own boot catalog can no longer be misread by either
+of the tools that read it, which is a claim about `tools/`, not about a console: the genuine original
+PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or executed; no
+CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.

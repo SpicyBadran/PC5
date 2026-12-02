@@ -31,6 +31,12 @@ import struct
 import sys
 from pathlib import Path
 
+try:  # `eltorito` is the boot-catalog law, shared with tools/verify_iso.py so one byte means one thing
+    import eltorito
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import eltorito
+
 SECTOR = 2048
 TOOL = "iso_manifest/1"
 PVD = 16          # primary volume descriptor sector
@@ -162,68 +168,44 @@ def _catalog_entry(raw: bytes, platform: str, role: str) -> dict:
 def boot_catalog(image: bytes) -> list[dict]:
     """El Torito: what firmware will actually execute, and for which platform.
 
-    The initial entry at offset 32 is the BIOS/x86 default. Everything after it is
-    either a section header (``0x90``/``0x91``) introducing entries for another
-    platform -- which is how the UEFI image is announced -- an entry extension
-    (``0x44``), or a further default entry. A reader that ignores section headers
-    mislabels the UEFI entry as x86 and reports one entry too many, which is
-    exactly what an earlier draft of this tool did.
+    The parsing law is `tools/eltorito.py`, shared with `tools/verify_iso.py`; this function only
+    projects it onto the shape a manifest prints. The reason both readers now share one law is a
+    measurement (§128): with the walk written twice, mutating one byte of a real image's catalog made
+    the verifier and the manifest disagree on every case -- a section header promising zero entries
+    vanished from the verifier without failing a check, while the manifest blamed the *entry* after it;
+    non-zero bytes parked after the final marker were live boot sections for the manifest and nothing
+    at all for the verifier. A release note and a release gate must not read the same eight bytes two
+    ways, so the disagreement is gone by construction rather than by review.
+
+    Structural problems are refused here (a manifest that printed a half-parsed catalog would be
+    describing a medium nobody can boot) and *filed* by the verifier, which owns the check list.
     """
     off = BOOT_RECORD * SECTOR
     if image[off + 1:off + 6] != b"CD001" or image[off] != 0:
         raise ManifestError("sector 17 is not an El Torito boot record")
-    catalog_lba = _u32(image, off + 0x47)
-    cat = image[catalog_lba * SECTOR:(catalog_lba + 1) * SECTOR]
-    if len(cat) < SECTOR:
-        raise ManifestError("boot catalog runs past the end of the image")
-    if cat[0:] == b"\x00" * SECTOR:
-        raise ManifestError("boot catalog is empty")
-    if cat[0] != 1:
-        raise ManifestError(f"boot catalog header is version {cat[0]}, not 1")
-    if cat[30:32] != b"\x55\xaa":
-        raise ManifestError("boot catalog validation entry has no 55 AA key")
-    platform = PLATFORMS.get(cat[1], "unknown")
-    entries: list[dict] = [{
-        "role": "validation",
-        "platform": platform,
-        "id": cat[4:28].rstrip(b"\x00 ").decode("ascii", "replace"),
-    }]
-    if cat[32] in (0x88, 0x00) and any(cat[32:64]):
-        entries.append(_catalog_entry(cat[32:64], platform, "initial"))
-
-    index = 64
-    while index + 32 <= len(cat):
-        head = cat[index]
-        if head == 0:
-            break
-        if head in (0x90, 0x91):
-            platform = PLATFORMS.get(cat[index + 1], "unknown")
-            count = _u16(cat, index + 2)
-            entries.append({
-                "role": "section-header",
-                "platform": platform,
-                # 0x90 announces that further section headers follow; 0x91 says this is the last one.
-                # Reading the pair the other way round was this tool's own defect for a whole cycle: the
-                # writer in tools/mkiso.py emits 0x91 for a single UEFI section, so every manifest filed
-                # for build/pc5.iso labelled its last section as "not final".
-                "final": head == 0x91,
-                "entry_count": count,
-                "id": cat[index + 4:index + 32].rstrip(b"\x00 ").decode("ascii", "replace"),
-            })
-            index += 32
-            for _ in range(count):
-                if index + 32 > len(cat):
-                    raise ManifestError("section header promises entries the catalog lacks")
-                entries.append(_catalog_entry(cat[index:index + 32], platform, "section"))
-                index += 32
-            continue
-        if head == 0x44:
-            index += 32
-            continue
-        raise ManifestError(f"unexpected catalog byte {head:#04x} at offset {index}")
-    if not any(e.get("bootable") for e in entries):
-        raise ManifestError("the boot catalog contains no bootable entry")
-    return entries
+    try:
+        cat = eltorito.catalog_sector(image, BOOT_RECORD)
+    except ValueError as exc:
+        raise ManifestError(str(exc)) from None
+    parsed = eltorito.walk(cat)
+    fatal = eltorito.refused(parsed["problems"])
+    if fatal:
+        raise ManifestError("boot catalog: " + "; ".join(
+            f"{p['code']} ({p['detail']})" for p in fatal))
+    published: list[dict] = []
+    for entry in parsed["entries"]:
+        if entry["role"] == "validation":
+            published.append({"role": "validation", "platform": entry["platform"], "id": entry["id"]})
+        elif entry["role"] == "section-header":
+            published.append({"role": "section-header", "platform": entry["platform"],
+                              "final": entry["final"], "entry_count": entry["entry_count"],
+                              "id": entry["id"]})
+        else:
+            published.append({"role": entry["role"], "bootable": entry["bootable"],
+                              "platform": entry["platform"], "media": entry["media"],
+                              "load_segment": entry["load_segment"], "system_type": entry["system_type"],
+                              "sector_count": entry["sector_count"], "load_rba": entry["load_rba"]})
+    return published
 
 
 #: The build record ships under its 8.3 name; `iso_name()` in the writer folds
