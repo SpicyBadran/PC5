@@ -333,7 +333,45 @@ def _ahead(work: Path, branch: str) -> bool:
     return out != "0"
 
 
-def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2) -> dict:
+def _is_repo_with_parent(work: Path) -> bool:
+    """Does `HEAD` have a parent at all? A first commit has none, and "moved past us" cannot apply."""
+    return subprocess.run(["git", "rev-parse", "-q", "--verify", "HEAD^"], cwd=work,
+                          capture_output=True, text=True, check=False).returncode == 0
+
+
+def _blob(work: Path, ref: str, path: str) -> str:
+    """The id of the blob `ref` carries at `path`, or "" when the ref has no such path."""
+    code, out = _git(["rev-parse", "--verify", "-q", f"{ref}:{path}"], root=work)
+    return out.strip() if code == 0 else ""
+
+
+def remote_branch_state(work: Path, branch: str) -> str:
+    """`"present"`, `"absent"`, or `"unreadable"` for `refs/heads/<branch>` on `origin`.
+
+    Why three answers and not one: a filing job must never *create* the ref it files onto -- a mistyped
+    `--branch` that silently produced `refs/heads/main` from a bot's token would be a new branch published
+    under an automation's name, which is the one outcome this job must not reach even once. But `git
+    ls-remote --exit-code` fails for two different reasons: the ref is missing, and the remote cannot be
+    read at all. Treating the second as the first would replace an unreachable remote's own message ("does
+    not appear to be a git repository") with a confident statement that the branch does not exist, which is
+    a new wrong fact invented to avoid an old one. So an unreadable remote is reported as unreadable and the
+    push is attempted, and only a *readable* remote that lacks the ref is refused.
+    """
+    done = subprocess.run(["git", "ls-remote", "--heads", "origin"], cwd=work,
+                          capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        return "unreadable"
+    return "present" if f"refs/heads/{branch}" in done.stdout else "absent"
+
+
+def _descends(work: Path, ancestor: str, ref: str) -> bool:
+    """Is `ancestor` in the history of `ref`?"""
+    return subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, ref], cwd=work,
+                          capture_output=True, text=True, check=False).returncode == 0
+
+
+def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2,
+              paths: tuple[str, ...] | list[str] = ()) -> dict:
     """Push `HEAD` onto `branch`, once through a rebase if the tip moved under us.
 
     Why a rejection needs handling at all is §130: `File the guest evidence bundle in the repository`
@@ -350,6 +388,27 @@ def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2)
     retrying those turns one clear error into two.
     """
     identity = ["-c", f"user.name={name}", "-c", f"user.email={email}"]
+    if remote_branch_state(work, branch) == "absent":
+        raise ActionError(f"origin has no refs/heads/{branch}, and this tool does not create branches: "
+                          f"a filing job writes the ref it was triggered on, so an absent ref is a wrong "
+                          f"ref (check --branch against the run's own GITHUB_REF)")
+    # The commit our filing sits on, recorded before any rebase can move it: the branch is allowed to have
+    # grown *past* this commit and no further. A tip that does not contain it has been rewritten, or belongs
+    # to another line of history, and rebasing evidence onto either would graft a bot's commit onto a
+    # history that never produced it.
+    base = _run(["git", "rev-parse", "HEAD^"], cwd=work).strip() if _is_repo_with_parent(work) else ""
+    intended = {}
+    for path in paths:
+        here = _blob(work, "HEAD", path)
+        was = _blob(work, "HEAD^", path) if base else ""
+        if here == was:
+            # The commit being filed does not change this path: a caller whose list drifted from its own
+            # staging. Refused here because every later judgement -- "already upstream", "conflicted",
+            # "filed" -- is made about these bytes, and a path that was never staged makes all three
+            # statements about a filing that did not happen.
+            raise ActionError(f"{path} is listed as filed but is unchanged by HEAD, so this commit does "
+                              f"not file it: stage it, or drop it from the path list")
+        intended[path] = here
     last = ""
     for attempt in range(1, attempts + 1):
         completed = subprocess.run(["git", "push", "origin", f"HEAD:refs/heads/{branch}"],
@@ -367,15 +426,38 @@ def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2)
         # committed row, but a filing job has no business changing what the clone believes about tags.
         _run(["git", "fetch", "--no-tags", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"],
              cwd=work)
+        if base and not _descends(work, base, f"origin/{branch}"):
+            raise ActionError(
+                f"origin/{branch} does not contain {base[:9]}, the commit this filing was made on top of: "
+                f"the branch was rewritten or the name refers to another line of history, and neither is a "
+                f"race to rebase over. Nothing was pushed")
         rebase = subprocess.run(["git", *identity, "rebase", f"origin/{branch}"], cwd=work,
                                 capture_output=True, text=True, check=False)
         if rebase.returncode == 0 and not _ahead(work, branch):
-            # Git drops a commit whose patch is already upstream, and an evidence bundle replayed onto a
-            # tip that already carries it is exactly that case. Then there is nothing to push, and saying
-            # `pushed: true` about a push that transferred nothing would be a small lie with a long tail:
-            # the next reader would go looking for a commit id that was never made.
+            # Git drops a commit whose patch is already upstream. The claim "the branch already carries it"
+            # has to be *checked*, not inferred from a rebase that had nothing left to do: an empty commit --
+            # a caller that staged nothing, a path that differs from the one just filed -- is dropped by the
+            # same rule and means the opposite. So every intended path is compared blob-for-blob against the
+            # new tip, and a mismatch is refused rather than reported as a filing that never happened.
+            if not intended:
+                # Nothing was asked to be filed, so "the branch already carries it" has no subject. The
+                # production caller passes the paths it just staged (`commit_update`), which is what makes an
+                # empty list meaningful: a caller wired to no paths at all is a caller whose evidence never
+                # reached the commit, and the rebase's empty result is its symptom, not its explanation.
+                raise ActionError("the rebase left nothing to push and no path was named for this filing, "
+                                  "so it cannot be reported as already upstream -- nothing was staged, "
+                                  "which is a different fact and a fixable one")
+            upstream = {path: _blob(work, f"origin/{branch}", path) for path in intended}
+            missing = sorted(path for path, blob in intended.items() if upstream.get(path) != blob)
+            if missing:
+                raise ActionError(
+                    "the rebase left nothing to push, but the branch's tip does not carry this filing: "
+                    + ", ".join(f"{path} ({'absent' if not upstream.get(path) else 'a different blob'})"
+                               for path in missing)
+                    + " -- reported instead of claimed as filed, because an evidence record that says "
+                      "`already upstream` about bytes nobody committed is worse than a red run")
             return {"pushed": True, "push_attempts": attempt, "rebased": True,
-                    "already_upstream": True}
+                    "already_upstream": True, "verified_paths": sorted(intended)}
         if rebase.returncode != 0:
             subprocess.run(["git", "rebase", "--abort"], cwd=work, capture_output=True,
                            text=True, check=False)
@@ -417,7 +499,7 @@ def commit_update(message: str, dry_run: bool = True, push: bool = True,
     reason = "presentation regenerated from verified state"
     outcome = {"pushed": False}
     if push:
-        outcome = push_head(work, branch, name, email)
+        outcome = push_head(work, branch, name, email, paths=touched)
         pushed = bool(outcome.get("pushed"))
         if outcome.get("rebased"):
             # A rebase rewrites the commit, so its id is a different id. Reporting the pre-rebase sha
@@ -429,6 +511,7 @@ def commit_update(message: str, dry_run: bool = True, push: bool = True,
             reason = ("the branch's new tip already carries this content; the rebase dropped our commit "
                       "and nothing was pushed")
     return {"committed": True, "sha": sha, "pushed": pushed, "paths": sorted(touched),
+            "verified_paths": outcome.get("verified_paths", []),
             "push_attempts": outcome.get("push_attempts", 0),  # 0 means no attempt: `--no-push`
             "rebased": bool(outcome.get("rebased")),
             "already_upstream": bool(outcome.get("already_upstream")),

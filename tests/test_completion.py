@@ -1707,6 +1707,139 @@ class FilingPushRetryTests(unittest.TestCase):
                                            "lives leaves the next person searching the run for it")
 
 
+    def test_a_ref_the_remote_lacks_is_refused_not_created(self) -> None:
+        """The recovery may move a branch; it may never bring one into existence.
+
+        `branch` arrives from a workflow input, and `git push origin HEAD:refs/heads/<name>` *creates* what
+        it cannot fast-forward. A mistyped name, or a run triggered on a tag, would then publish a new
+        branch under an automation's identity -- an action this job has no authority to take, and one no
+        later reader would describe as a filing. So the remote is consulted first.
+        """
+        self.write_and_commit(self.b, "docs/evidence/ci/901.json", "from b\n", "BotB")
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main-typo", "Bot", "bot@example.invalid",
+                        paths=["docs/evidence/ci/901.json"])
+        self.assertIn("does not create branches", str(caught.exception))
+        listed = subprocess.run(["git", "--git-dir", str(self.origin), "rev-parse", "--verify",
+                                "-q", "refs/heads/main-typo"], capture_output=True, text=True,
+                               check=False)
+        self.assertNotEqual(0, listed.returncode,
+                            "the refusal still created the ref, which makes the guard decorative")
+
+    def test_an_unreadable_remote_stays_the_remote_own_error(self) -> None:
+        """Three answers, so a broken URL is never reported as a missing branch.
+
+        `git ls-remote --exit-code` is silent about *why* it failed: the ref is absent, or the remote cannot
+        be read. Reading the second as the first would replace "does not appear to be a git repository" with
+        a confident statement that the branch does not exist -- a new wrong fact invented to dodge an old one,
+        and the kind of wording a reader acts on.
+        """
+        broken = self.tmp / "broken"
+        subprocess.run(["git", "-c", "init.defaultBranch=main", "init", "-q", str(broken)],
+                       check=True, capture_output=True, text=True)
+        subprocess.run(["git", "remote", "add", "origin", str(self.tmp / "nowhere.git")], cwd=broken,
+                       check=True, capture_output=True, text=True)
+        self.assertEqual("unreadable", R.remote_branch_state(broken, "main"))
+        (broken / "f.txt").write_text("x\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=broken, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=B", "-c", "user.email=b@example.invalid",
+                        "commit", "-q", "-m", "work"], cwd=broken, check=True,
+                       capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(broken, "main", "B", "b@example.invalid", paths=["f.txt"])
+        self.assertIn("does not appear to be a git repository", str(caught.exception),
+                      "the remote's own complaint was overwritten by ours")
+
+    def test_already_upstream_is_a_compared_claim_not_an_inference(self) -> None:
+        """"Nothing left to push" has two causes, and only one of them means the evidence is filed.
+
+        A rebase drops a commit whose patch is already upstream, and it drops an empty one for the same
+        price. The old code reported either as `already_upstream`, which is how a run goes green while the
+        bundle it meant to file was never staged -- a false record is worse than a red run, because the red
+        one is looked at. So each path is compared blob-for-blob against the new tip, and a path the commit
+        never changed is refused outright.
+        """
+        ci = self.a / "docs" / "evidence" / "ci"
+        ci.mkdir(parents=True, exist_ok=True)
+        # A staged nothing at all yet names a file as filed: the list and the commit disagree.
+        (ci / "902.json").write_text("nobody staged me\n", encoding="utf-8")
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "--allow-empty", "-m", "evidence: nothing at all"], cwd=self.a,
+                       check=True, capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main", "BotA", "a@example.invalid",
+                        paths=["docs/evidence/ci/does-not-exist.json"])
+        self.assertIn("unchanged by HEAD", str(caught.exception))
+        # The real false-positive shape: a commit whose patch the moved tip already carries, so the rebase
+        # drops it and the only honest answer is "already upstream" -- *provided the bytes are compared*.
+        subprocess.run(["git", "reset", "-q", "--hard", "HEAD^"], cwd=self.a, check=True,
+                       capture_output=True, text=True)
+        self.write_and_commit(self.b, "docs/evidence/ci/901.json", "from b\n", "BotB")
+        subprocess.run(["git", "merge", "-q", "--ff-only", "origin/main"], cwd=self.a, check=False,
+                       capture_output=True, text=True)
+        (ci / "903.json").write_text("ours, and theirs\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.a, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "-m", "evidence: file a path the tip lacks"], cwd=self.a,
+                       check=True, capture_output=True, text=True)
+        # The tip does not carry 903.json, so this is a real filing: it goes through, not through the
+        # already-upstream door.
+        outcome = R.push_head(self.a, "main", "BotA", "a@example.invalid",
+                              paths=["docs/evidence/ci/903.json"])
+        self.assertTrue(outcome["pushed"], outcome)
+        self.assertFalse(outcome.get("already_upstream"),
+                         "a path the new tip does not carry was called already upstream")
+        # And the vacuous moment: the tip really does carry the patch, the rebase drops the commit, and this
+        # caller named no path to compare. `already_upstream` would then be a claim about an empty list --
+        # the one answer that turns "nothing was staged" into "the evidence is on the branch".
+        self.write_and_commit(self.b, "docs/evidence/ci/905.json", "from b\n", "BotB")
+        (ci / "905.json").write_text("from b\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.a, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "-m", "evidence: bytes the tip already had"], cwd=self.a,
+                       check=True, capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main", "BotA", "a@example.invalid", paths=[])
+        self.assertIn("nothing was staged", str(caught.exception),
+                      "a filing with no paths at all was reported as already carried by the branch")
+
+    def test_a_tip_that_dropped_our_base_is_not_a_race_to_rebase_over(self) -> None:
+        """Filing rebases onto a branch that still contains the commit the run was built from.
+
+        A rewritten history and an ordinary race look identical from the client: both arrive as a rejected
+        non-fast-forward. The recovery for a race is to put our commit on top; done onto a rewrite, that
+        publishes a filing whose ancestry is fiction -- the run id and commit sha in `bundle.json` would
+        point at a build the branch never contained. So ancestry is checked after the fetch, and a tip that
+        does not contain our base aborts nothing and pushes nothing.
+        """
+        filed = self.write_and_commit(self.a, "docs/evidence/ci/900.json", "from a\n", "BotA")
+        self.assertTrue(filed["pushed"])
+        # B replaces the branch with an orphan: one commit, none of A's history in it.
+        orphan = self.tmp / "orphan"
+        subprocess.run(["git", "-c", "init.defaultBranch=main", "init", "-q", str(orphan)], check=True,
+                       capture_output=True, text=True)
+        (orphan / "docs").mkdir()
+        (orphan / "docs" / "rewritten.md").write_text("new line of history\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=orphan, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotB", "-c", "user.email=b@example.invalid",
+                        "commit", "-q", "-m", "evidence: a rewritten tip"], cwd=orphan, check=True,
+                       capture_output=True, text=True)
+        subprocess.run(["git", "push", "-q", "--force", str(self.origin), "HEAD:refs/heads/main"],
+                       cwd=orphan, check=True, capture_output=True, text=True)
+        (self.a / "docs" / "evidence" / "ci" / "903.json").parent.mkdir(parents=True, exist_ok=True)
+        (self.a / "docs" / "evidence" / "ci" / "903.json").write_text("from a again\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.a, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "-m", "evidence: file after the rewrite"], cwd=self.a, check=True,
+                       capture_output=True, text=True)
+        before = self.origin_log(1)[0]
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main", "BotA", "a@example.invalid",
+                        paths=["docs/evidence/ci/903.json"])
+        self.assertIn("does not contain", str(caught.exception))
+        self.assertEqual(before, self.origin_log(1)[0], "the refusal still moved the branch")
+
+
 class RecordToolTests(unittest.TestCase):
     """Part 11, as a runnable cycle: the fixtures are synthetic, the code path is real."""
 
