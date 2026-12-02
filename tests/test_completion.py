@@ -1872,6 +1872,147 @@ class FilingPushRetryTests(unittest.TestCase):
         self.assertEqual(before, self.origin_log(1)[0], "the refusal still moved the branch")
 
 
+class HostedRowOrderTests(unittest.TestCase):
+    """Which filed record the two CI rows speak for, when several workflows file into one directory.
+
+    `docs/evidence/ci/` holds `build` and `windows app` records alike, ordered by when they finished, and the
+    `windows app` ones arrive minutes earlier. Two rows used to follow that order blindly: the Hosted CI row
+    could render an application run as the project's suite verdict (with the test count silently gone, because
+    that workflow prints no `Ran N` line), and the Release-readiness row degraded from a read fact -- "the
+    `publish release assets` job was `skipped`" -- to "publication unknown", because the newest record happened
+    to be from a workflow that has no such job. Both rows now name what they read (docs/TEST_RESULTS.md §132).
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.dir = self.tmp / "docs" / "evidence" / "ci"
+        self.dir.mkdir(parents=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def file(self, run_id, workflow, completed_at, jobs, host_tests=None, conclusion="success",
+             head_sha="0" * 40):
+        record = {"schema": "pc5.ci/1", "run_id": run_id, "workflow": workflow,
+                  "event": "push", "branch": "arena/x", "head_sha": head_sha,
+                  "conclusion": conclusion, "started_at": completed_at, "completed_at": completed_at,
+                  "jobs": jobs}
+        if host_tests:
+            record["host_tests"] = host_tests
+        (self.dir / f"{run_id}.json").write_text(json.dumps(record), encoding="utf-8")
+
+    def test_a_later_application_run_does_not_become_the_suite_verdict(self) -> None:
+        self.file(10, "build.yml", "2026-12-02T05:00:00Z",
+                  [{"name": "build and verify", "conclusion": "success"}],
+                  {"ran": 1857, "result": "OK", "skipped": 13}, head_sha="a" * 40)
+        self.file(11, "windows-app.yml", "2026-12-02T06:00:00Z",
+                  [{"name": "PC5.exe builds and packages on Windows", "conclusion": "success"}],
+                  head_sha="b" * 40)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(10, summary["run_id"], "the newest record is not the one holding the suite")
+        self.assertIn("1857 host tests OK", summary["text"], summary["text"])
+        self.assertIn("windows app", summary["text"],
+                      "the later run has to be visible, or the row hides a measurement that happened")
+        self.assertIn("`windows app`", summary["text"])
+
+    def test_the_later_run_clause_is_a_claim_about_time_and_workflow(self) -> None:
+        """Three orders, three sentences, none of them invented.
+
+        `later` is the row's only way of admitting that a faster workflow filed something after the suite. The
+        first version took "the next record in the directory", which is *older* whenever the newest record is
+        itself the build one -- and a row about a run that finished earlier is not a caveat, it is a false
+        statement. A later build record is also not worth naming: it is the same measurement, superseded.
+        """
+        self.file(30, "build.yml", "2026-12-02T05:00:00Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1870, "result": "OK", "skipped": 13}, head_sha="c" * 40)
+        self.file(31, "build.yml", "2026-12-02T06:00:00Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1871, "result": "OK", "skipped": 13}, head_sha="d" * 40)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(31, summary["run_id"], "the newest build record is the figure")
+        self.assertNotIn("finished later", summary["text"],
+                         "a later run of the *same* workflow is a newer measurement, not a second event")
+        self.assertIn("1871", summary["text"])
+
+    def test_an_earlier_application_run_is_not_reported_as_happening_after(self) -> None:
+        self.file(32, "windows-app.yml", "2026-12-02T05:00:00Z",
+                  [{"name": "app", "conclusion": "success"}], head_sha="e" * 40)
+        self.file(33, "build.yml", "2026-12-02T06:00:00Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1872, "result": "OK", "skipped": 13}, head_sha="f" * 40)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(33, summary["run_id"])
+        self.assertNotIn("finished later", summary["text"], summary["text"])
+        self.assertIsNone(summary["later_run"])
+
+    def test_a_record_written_before_the_workflow_key_exists_is_still_the_figure(self) -> None:
+        """Backwards compatibility has to have a case, or it is a guess about the past.
+
+        `workflow` entered the record with §131's parser, so a record predating it names no workflow at all,
+        and `hosted_summary` reads such a record as a build run. The measured census behind the clause: all 16
+        committed records in `docs/evidence/ci/` carry the key (`grep -L '"workflow"'` returns nothing), so
+        the clause is not carrying a legacy file that exists today -- it is what keeps a record that ever loses
+        the key (written by hand, or by a `record` call whose API response had no `name`) from silently
+        stopping being the figure the row reports. Which is a behaviour, and a behaviour needs a case.
+        """
+        (self.dir / "9.json").write_text(json.dumps({"schema": "pc5.ci/1", "run_id": 9, "event": "push",
+                                                      "branch": "arena/x", "head_sha": "9" * 40,
+                                                      "conclusion": "success", "started_at": "2026-11-01T00:00:00Z",
+                                                      "completed_at": "2026-11-01T00:00:00Z",
+                                                      "host_tests": {"ran": 1748, "result": "OK", "skipped": 14},
+                                                      "jobs": []}), encoding="utf-8")
+        # ...so the fixture has to put the application run *after* the old build record. Make it the older of
+        # the two and `next((r for r in runs if _is_build(r)), runs[0])` still lands on the build record by
+        # way of its fallback, and the clause stays invisible: the first version of this case did exactly
+        # that, and the mutation survived it. A case no deletion can redden is a comment with an assert in it.
+        self.file(40, "windows-app.yml", "2026-12-01T00:00:00Z", [{"name": "app", "conclusion": "success"}])
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(9, summary["run_id"], "a record with no `workflow` key is not a stranger to be skipped")
+        self.assertIn("1748 host tests OK", summary["text"], summary["text"])
+
+    def test_a_zero_job_build_record_says_there_is_no_tally(self) -> None:
+        """The cancelled-and-filed case, which the row reaches whenever a filing dies before its suite.
+
+        `docs/evidence/ci/` holds two of these (`46813983500`, `46813988526`): a build run cancelled with zero
+        jobs, whose record therefore has no `host_tests` at all. The row must say the tally is missing rather
+        than fall back to the "no hosted record filed" wording -- the record *is* filed, and the light has to
+        stay amber for the cancellation, or the row would report a healthy-looking run that never ran.
+        """
+        self.file(41, "build.yml", "2026-12-02T08:00:00Z", [], conclusion="cancelled")
+        summary = C.hosted_summary(self.tmp)
+        self.assertIn("no suite tally", summary["text"], summary["text"])
+        self.assertIn("CANCELLED", summary["text"])
+        self.assertEqual("amber", summary["light"])
+        self.assertNotIn("no hosted record filed", summary["text"])
+
+    def test_a_build_record_without_a_tally_says_so(self) -> None:
+        """Pre-§131 records carry `ran` and no verdict; the row must not render that as a mystery mark."""
+        self.file(12, "build.yml", "2026-12-02T07:00:00Z",
+                  [{"name": "build and verify", "conclusion": "success"}], {"ran": 1848})
+        summary = C.hosted_summary(self.tmp)
+        self.assertIn("no verdict line", summary["text"], summary["text"])
+        self.assertIn("1848", summary["text"])
+        self.assertNotIn("?", summary["text"],
+                         "a question mark is not a statement of what was missing")
+
+    def test_publication_is_read_from_the_record_that_can_see_it(self) -> None:
+        publish = {"name": "publish release assets", "conclusion": "skipped"}
+        self.file(20, "build.yml", "2026-12-02T05:00:00Z",
+                  [{"name": "build and verify", "conclusion": "success"}, publish])
+        self.file(21, "windows-app.yml", "2026-12-02T06:00:00Z",
+                  [{"name": "PC5.exe builds and packages on Windows", "conclusion": "success"}])
+        facts = C.publication_facts(self.tmp)
+        self.assertEqual("not published", facts["state"], facts)
+        self.assertEqual(20, facts["run_id"], "a workflow with no publish job was read as an absence of data")
+        self.assertIn("was `skipped`", facts["reason"])
+
+    def test_a_directory_of_records_with_no_publish_job_is_an_explicit_unknown(self) -> None:
+        self.file(22, "windows-app.yml", "2026-12-02T06:00:00Z",
+                  [{"name": "PC5.exe builds and packages on Windows", "conclusion": "success"}])
+        facts = C.publication_facts(self.tmp)
+        self.assertEqual("unknown", facts["state"])
+        self.assertIn("1 filed record(s)", facts["reason"],
+                      "the row has to say how many records it read and found nothing in")
+
+
 class TipCarriesFilingTests(unittest.TestCase):
     """The proof behind `already_upstream`, read straight off the repository.
 

@@ -1248,6 +1248,31 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **One tally law for the record, the reporter, the gate records and the release metadata** (§132). Four tools
+  read a suite's summary, and three of them disagreed with the one that owns the rule (§127).
+  `tools/ci_report.py` judged whether a gate had failed with `any(line.startswith("FAILED"))`, so a test
+  printing that phrase -- or an earlier leg's verdict in a multi-leg transcript -- marked a healthy gate as the
+  culprit and pointed a reviewer away from the step that died; `suite_verdict()` now pairs through
+  `tools/host_tally.py`. `tools/validation.py` ranked the count line above the status line, which made a red
+  gate's committed record read `Ran 1840 tests in 170.0s` -- the shape of a pass -- and its totals came from
+  the *first* `Ran N` in the log; both read the last pair now, and `make unit`'s
+  `PASSED: 165 checks, 0 failures` line is finally parsed, through `tools/buildmeta.py`'s `UNIT_RE` instead of
+  a third spelling. `tools/buildmeta.py`'s host-suite entry, which travels into release metadata, paired a
+  first-leg count with `verdict: ok` if the word `OK` appeared anywhere; `host_tally_entry()` answers from the
+  pair and says `unknown` when there is nothing to pair.
+- **`already_upstream` is proved, not inferred, and the proof is tested** (§132). The comparison §131 recorded
+  as untestable defence in depth is `tip_carries_filing()`: real blobs at the new tip, six cases including a
+  whitespace near-miss and a deletion the branch has not applied, so deleting the comparison reddens three of
+  them. Reaching for the unreachable path found a live one -- `git status --porcelain` collapses a new
+  directory to `docs/`, so a first filing under a fresh path handed the proof a tree id where the claim is about
+  a file; `commit_update` passes `-uall`.
+- **Two generated rows stopped describing whichever run filed last** (§132). `windows app` runs finish minutes
+  after a push and carry no `Ran N` line and no publish job, so the Hosted CI row was rendering an application
+  run as the project's CI verdict -- with the test count silently dropped -- while Release readiness degraded
+  from "nothing published: the `publish release assets` job in run N was `skipped`" to "publication unknown".
+  `hosted_summary()` now reads the newest `build` record and *names* a later run from another workflow;
+  `publication_facts()` walks to the newest record that has the job and counts the records it read otherwise; a
+  count with no verdict renders as a sentence instead of `?`.
 - **`push_head()` can no longer report a filing it did not make, nor write where it has no authority** (§131).
   Audited as production evidence-integrity machinery, the recovery from §130 had three holes and one bad
   classifier. (1) `git push origin HEAD:refs/heads/<branch>` *creates* a ref it cannot fast-forward, so a

@@ -4822,5 +4822,11 @@ Windows runner, which is supporting infrastructure and not the objective. Ceilin
 |---|---|---|
 | `tests/test_completion.py::FilingPushRetryTests` | 10 | passed, against a real bare `origin` and two clones; the four refusals §131 added (ref must exist, `already_upstream` must be compared, no-paths is not a filing, ancestry must hold) each redden a named case when deleted, and the one mutation that survives — deleting only the blob comparison — is recorded as defence in depth rather than as tested behaviour |
 | `tests/test_completion.py::RecordToolTests` | 13 | passed; three of them are the annotation channel the shipped tool could not read — the published one-line verdict, the count with no verdict recorded as a `gap`, and `FAILED (failures=2)` keeping its `details` — and every one of the four mutations applied to `build_record`/`published_pair` reddens at least one |
+| `tests/test_completion.py::TipCarriesFilingTests` | 6 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
+| `tests/test_completion.py::HostedRowOrderTests` | 8 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
+| `tests/test_ci_report.py::SuiteVerdictPairingTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
+| `tests/test_validation.py::SummariseTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
+| `tests/test_validation.py::CountsTests` | 8 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
+| `tests/test_validation.py::ReleaseMetadataTallyTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 
-157 PR runs, 95 push twins and 2 dispatched runs, 254 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)
+158 PR runs, 95 push twins and 2 dispatched runs, 255 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)

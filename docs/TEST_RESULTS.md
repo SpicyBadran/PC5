@@ -10743,3 +10743,183 @@ authority for the head this section files.
 genuine original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or
 executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
+## 132. The proof beside the signal: one tally law for four readers, and the subsystem map that found them
+
+*The two outstanding Campaign 33 steps — the host↔PS5 subsystem map and the fourteen-file regression
+battery — plus the resolution of the mutation §131 recorded as surviving. Local totals from `make check` on
+this tree; hosted totals from the Actions API by exact job id; the two sets are never added together.*
+
+### The survivor, resolved
+
+§131 closed with: *"the blob comparison alone is recorded as defence in depth because no fixture reaches it
+without tripping the staging guard first."* That is a description of an untested branch, not a safety
+argument, and the brief refused to accept it. Both halves of the answer are now in the tree.
+
+`tip_carries_filing(work, branch, intended)` is the comparison, extracted and named, and it is answered
+directly against real git objects in `tests/test_completion.py::TipCarriesFilingTests` (six cases): the exact
+blob present; a path the tip has never held; **a whitespace near-miss** — the state a reader most fears, where
+the branch carries something *similar* (measured on git 2.39: a whitespace-only divergence is a merge conflict,
+not a dropped patch, so `patch-id` equivalence is not what decides); a deletion the branch has already applied;
+a deletion it has not; and an end-to-end case where the signal and the proof agree on a real two-clone race and
+`already_upstream` is returned *with* `verified_paths`. Deleting the comparison now reddens three of them, so
+§131's mutation `Q3` is caught — and the classification is not "harmless": the comparison is redundant
+**for `commit_update`** (a whole dropped commit means every path it named already holds those bytes) and
+load-bearing **for any other caller**, which is exactly the hand-run `commit --apply` path this tool documents
+in its own refusal message.
+
+Chasing an unreachable mismatch found a reachable one instead. `commit_update` builds its path list from
+`git status --porcelain`, which collapses a wholly new directory to `docs/`; `git add` accepts that, the commit
+gets made, and the proof is then handed a *tree* id where the claim is about a bundle file. So the status call
+passes `-uall` now, and the end-to-end case asserts per-file paths — which is why the collapsed-directory
+mutation (`AA`) is caught too.
+
+The twelve safety properties the brief lists are each answered by a mechanism and a case, and the mapping is
+worth keeping because it is what an audit produces besides prose: normal success without a fetch (case
+`a_moved_tip…`'s first attempt; `push_attempts == 1`); genuine non-fast-forward only (`REJECTION`, plus
+`test_a_failure_that_is_not_a_rejection…`); GH006 not treated as a race (`REFUSED_BY_POLICY`, counted by a hook
+that writes how many times it ran); no branch creation (`remote_branch_state`, three-valued); no force (the
+string `--force` appears nowhere in the function, and `WorkflowTests` reddens the *word* in the filing job);
+one remote and one ref (`fetch --no-tags origin +refs/heads/B:refs/remotes/origin/B`, pinned by the
+wrong-remote case); rebase only onto the fetched target, ancestry-verified (`_descends`); conflict aborted and
+reported; a second rejection surfaced with no loop (`attempts=2`); the sha re-read after a rewrite; the
+`already_upstream` proof above; and no empty/no-staged/vacuous claim (the staging guard, the empty-path
+refusal).
+
+### Four readers of one tally, and the three that were wrong
+
+The map's audit step asked the battery's question of every file §128–§131 had touched: *does a consumer
+duplicate an authoritative parser?* For the suite tally there were four readers, and only one of them was
+allowed to exist.
+
+| file | what it did | what it does now | mutation |
+| --- | --- | --- | --- |
+| `tools/host_tally.py` | the authoritative pair (last `Ran N` + adjacent status), §127 | unchanged; also owns `published_pair()`, the inverse of its own `lines_of()` | `V` (§131) |
+| `tools/progress_record.py` | its own two patterns over annotations, which matched a fixture and not the API | calls `host_tally` through `tally_from_annotations()` | `Q2`, `Q3`, `U`–`X` (§131) |
+| `tools/ci_report.py` | `any(line.startswith("FAILED"))` to decide whether *this gate* failed — a test printing that phrase, or an earlier leg's verdict, marked a healthy gate as the culprit and pointed the reviewer at the wrong log | `suite_verdict()`, pairing through `host_tally`; both callers share it; `Ran 0 tests` stays §121's collection gap | `AB` |
+| `tools/validation.py` | `summarise()` ranked the count line *above* the status line, so a red gate's committed record read `Ran 1840 tests in 170.0s` — the shape of a pass; `counts()` took the **first** `Ran` in the log; and its check-total regex matched a spelling no target emits | the summary is the published pair; totals come from the last leg; `make unit`'s `PASSED: 165 checks, 0 failures` is read through `buildmeta.UNIT_RE`, imported rather than retyped | `AC`, `AE` |
+| `tools/buildmeta.py` | release metadata's host entry: first `Ran N` for the count, and `verdict: ok` if the word `OK` appeared anywhere in the transcript | `host_tally_entry()`: the last leg's pair, `unknown` when there is nothing to pair | `AD` |
+
+Fourteen cases in `tests/test_validation.py` (a file that did not exist — `tools/validation.py` had four
+assertions in `tests/test_presentation.py` and nothing else covering two functions that write the committed
+gate records the dashboard reads), four in `SuiteVerdictPairingTests`, and four in `HostedRowOrderTests`.
+
+### Step 1, extended: the records themselves, inspected
+
+Sixteen records are filed. Measured against the directory: the four zero-job runs (`46813983500`,
+`46813988526` `cancelled`; `46815334889`, `46815335003` `action_required`) keep `jobs: []` — the empty array,
+not an omitted field — carry no `host_tests`, and render amber or grey: no non-success record is credited as
+green anywhere in the generated rows. `46814130421`, `46819730932` and `46823323216` are `windows app`
+records, each with five jobs and **no** `host_tests`, because that workflow prints per-project dot output and no
+`Ran N` line exists to parse; the absence is the truthful shape. Of the twelve `build` records, nine carry a
+`host_tests` object, and the three that do not are exactly the three build runs with no jobs. Only the **three**
+filed after §131's parser shipped carry the full shape — `46814124622` `1853/508.048s`, `46814130300`
+`1853/517.323s`, `46819725572` `1857/452.358s` — each with `result`, `skipped`, the verbatim annotation line and
+its `.github:26xx` location; the six older ones carry `ran`/`result`/`skipped` alone and `46102447128` has no
+`seconds` at all, which is what the row's "counted with no verdict line" wording exists to say out loud. The
+census behind the backwards-compatibility clause below: `grep -L '"workflow"' docs/evidence/ci/*.json` returns
+**nothing** — every committed record names its workflow — so the clause carries no legacy file today, and its
+case pins a behaviour rather than a file that happens to exist.
+
+**Filing those application records exposed the presentation defect §131's own table had almost missed.** Both
+generated rows read *the newest record in the directory*, and `windows app` runs finish minutes after any
+push: the Hosted CI row rendered an application run as the project's CI verdict and dropped the test count with
+no word about it, while Release readiness fell from `nothing published: the publish release assets job in run
+46819725572 was skipped` to `publication unknown` — because that workflow has no publish job to read. Neither
+row was false; both were *silent about which record they spoke for*, which is the §125 hazard in a new costume.
+Now `hosted_summary()` takes the newest **build** record, names a later non-build run in the same row, and
+renders a count-without-verdict as a sentence instead of `?`; `publication_facts()` walks the records to the
+newest one that *has* a publish job and counts how many it read when none does. The rows read:
+
+```
+| **Hosted CI** | run `46819725572` SUCCESS at `8c70743` on `arena/5e36f38b-pc5`, 1857 host tests OK (13 skipped) · a `windows app` run finished later (`bfc728c`, success) |
+| **Release readiness** | `M1b` BLOCKED — 2 acceptance criteria outstanding (nothing published: the `publish release assets` job in run `46819725572` was `skipped`) |
+```
+
+**Scored since §131.** `8c70743cd`'s push run `46819725572` — `success`, `build and verify`
+`Ran 1857 tests in 452.358s / OK (skipped=13)` — which is 1835 local plus the 22 artifact-gated cases, so the
+loader arithmetic holds on a fourth head. `bfc728c7d`'s application run `46823323216` — `success`, five jobs,
+06:16:09Z→06:27:24Z. Its two build runs, `46823317422` and `46823323256`, were **still `in_progress`** when this
+section was written (`build and verify` and OVMF legs open; the guest leg and the filing job — job
+`143263046520`, 06:18:16Z→06:18:23Z, commit `01f4305` — already `success`), so §131's `Ran 1862` expectation
+for that head stays a **prediction**, filed as such and not scored here. The head carrying this section is
+`fc10ced`, pushed onto a quiet branch: **no rejection, no rebase, no retry**, which is the third consecutive
+hosted filing that did not need the recovery path, and the retry branch therefore remains
+**unobserved in production**. The brief's condition is met in the negative form and stated plainly: local
+bare-remote integration evidence proves the algorithm under controlled concurrent advancement (ten cases, two
+clones, one bare origin, real rejects); hosted *normal* filing is verified; hosted *retry* execution has not
+been seen, and will not be manufactured on a shared branch.
+
+### The subsystem map, and what it refused to invent
+
+[architecture/HOST_PS5_SUBSYSTEM_MAP.md](architecture/HOST_PS5_SUBSYSTEM_MAP.md) classifies thirteen
+subsystems by files and symbols rather than by name. Its load-bearing findings:
+
+- **CPU feature discovery is a runtime question, not a PS5 fact.** `HostInstructionSetSurface` reads the .NET
+  intrinsics flags (`X86Base`, `Sse2`, `Sse4.2`, `Popcnt`, `Aes`, `Avx`, `Avx2`, `Bmi1`, `Bmi2`, `Avx512BW`),
+  each guarded. No CPUID leaf is read anywhere in this repository, so no sentence about PS5 instruction
+  requirements is available from it.
+- **PS5-named kinds exist only to be refused.** `GuestKind.Ps5Component`/`Ps5SystemSoftware` are parsed from a
+  descriptor's `kernel.kind` label in `GuestImageRecord` and rejected *there* (about the file: "PC5 cannot run
+  PS5 material and will not try") and again in `EmulatorGuestBackend` (about capability: it "needs the
+  secure-boot and hypervisor layers PC5 does not have"). The ladder cannot be climbed by a label: E2 is reached
+  only for `kind == GenericGuest` with a completion observation.
+- **The PUP path is grammar plus verdicts.** `PupContainerVerdict` distinguishes `Absent` from `Unreadable`
+  (a permission refusal and a missing file send a reader to different places), and `pup_identity` asks
+  `pup_format.pointer_state` instead of owning a copy of the pattern — the §123 rule, checked by
+  `PointerReaderAgreementTests`. `PS5UPDATE.PUP` remains a 135-byte pointer naming 1,423,697,408 bytes.
+- **Interrupts, timers, GPU, display, a guest-visible block device and any PS5 device model are `missing`.**
+  Nothing in `app/` or the boot chain implements them; the map says so per row instead of rounding the row count
+  up. The smallest next step it identifies — a device-tree and block-device seam on
+  `EmulatedGuestOptions`, which today names an image and a machine and nothing else — needs no Sony material
+  and would give the research findings somewhere to land; it is *not* implemented in this commit, and the map
+  says which of its rows a code change cannot close (lawful provenance for a genuine package, a signed update
+  path this project may read, and hardware or an authorised equivalent to observe boot behaviour against, which
+  stand between here and E3 `IdentifiedComponent`).
+
+### Validation and ledger
+
+LOCAL. `make check` on this tree grew by **eight** cases over `fc10ced` (the `HostedRowOrderTests`), on top of
+the 22 `fc10ced` itself added over `bfc728c` (`6 TipCarriesFilingTests` + `16 tests/test_validation.py`), with
+every gate green (`audit`, `DOCS`, `CITATIONS`, `PRESENTATION`, `BRAND`). The suite total is stated in the commit
+that ships this section rather than here, because a number written mid-pass is out of date before the section is:
+§131 got this wrong in the other direction and its tree outgrew its own sentence. HOSTED. The count for the head
+that ships this section will be the local total plus the 22 cases `real-guest` evidence gates out here — a
+prediction in the same form §131 filed `Ran 1862`, scored from the annotation when the run concludes, and never
+merged with the local number.
+
+**Mutations, labelled N1–N13: each applied to the real tree, each reverted and hash-verified by the same
+script.** N1 the blob comparison deleted → **3** cases (`test_a_path_the_tip_lacks_is_never_already_upstream`,
+`test_a_similar_patch_is_not_the_same_bytes`, `test_a_deletion_the_branch_has_not_applied_is_not_carried`);
+N2 `git status` back to its collapsing default → **1** (the real-race end-to-end case); N3 the `make unit` reader
+removed → **3**; N4 `buildmeta`'s two independent scans restored → **2**; N5 `summarise`'s pair branch deleted so
+the ranking decides again → **2**; N6 `ci_report`'s `startswith("FAILED")` scan brought back as the adjudicator →
+**1**; N7 the figure taken from the newest record of any workflow → **5**, including the two shipped-page currency
+gates, which is how a `tools/` change is shown to be a *published* change and not a private one; N8 the
+later-run clause stripped of its time and workflow tests → **3**; N9 `publication_facts` reading only the newest
+record → **5**; N10 `Ran 0 tests` recorded as a clean zero → **1**; N11 an absent verdict invented as `OK` →
+**1**; N12 the no-`workflow`-key clause deleted → **0 at first**; N13 a zero-job build record rendered as if
+nothing had been filed → **0 at first**.
+
+**Both survivors are recorded as found, not smoothed over.** N12 survived because the fixture put the
+application run *earlier* than the old build record, so `next((r for r in runs if _is_build(r)), runs[0])` landed
+on the build record through its own fallback and the clause was never consulted; moving the application run after
+it made the mutant redden one case, and the case now says in its comment why the order is the point. N13 survived
+because no case had a build record whose `host_tests` key was absent altogether — the cancelled-run shape
+`docs/evidence/ci/` really holds twice — and the new case asserts the sentence, the `CANCELLED` word and the
+amber light together. One mutant is recorded as correctly unkillable: the first N11 was `else:` → `elif True:`,
+which is the same program. An equivalent mutant is not a gap in the tests, and counting it as one — or counting
+it as a catch — is how a mutation total becomes theatre; the label was re-run as "invent the missing verdict" and
+caught.
+
+The ledger across the passes, as the sections themselves state it: §130's sentence says "**Twelve** mutations,
+all caught"; §131's says "twenty-one mutations applied to it and twenty of them are caught" while counting
+§130's list as fifteen. Those two committed sections disagree about §130 by three. This pass records the
+disagreement instead of editing either section to harmonise it — an appendix number is evidence of what was known
+when it was written, and tidying it is the same error as refreshing it. On top of §131's total, thirteen more
+were applied here and twelve are caught by a named case, the thirteenth being the equivalent mutant above; among
+the twelve is the re-run of the comparison §131 could not reach, which is caught now.
+**Ceiling.** `application-builds (E1)`. Four readers became one, an untested safety claim became a tested one,
+and the map records the boundary in both directions: the genuine original PlayStation 5 operating system has
+not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is
+135 bytes naming 1,423,697,408.
+

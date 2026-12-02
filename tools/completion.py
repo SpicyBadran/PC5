@@ -213,20 +213,59 @@ def hosted_runs(root: Path | None = None) -> list[dict]:
     return found
 
 
+def _workflow_name(record: dict) -> str:
+    """`windows-app.yml` -> `windows app`, for the one place a row has to name a workflow.
+
+    The file name is what the record stores because that is what the API reports; a dashboard row is for a
+    person, and the two should not be the same string when they mean different things.
+    """
+    name = str(record.get("workflow") or "").removesuffix(".yml") or "unnamed workflow"
+    return name.replace("-", " ")
+
+
 def hosted_summary(root: Path | None = None) -> dict:
     """One honest line about hosted CI, or the explicit statement that none is filed."""
     runs = hosted_runs(root)
     if not runs:
         return {"available": False, "text": "**no hosted record filed**", "light": "grey", "ref": "",
                 "conclusion": "unknown", "attempts": 0}
-    newest = runs[0]
+    # The row's meaning has to be pinned, not left to the calendar. "Newest filed record" and "the hosted
+    # suite" are different things: `windows app` runs finish minutes after their push and carry no `Ran N`
+    # line at all (their legs print per-project dot output), so a row that simply took the newest record
+    # would one day render a Windows application run as the project's CI verdict — and lose the test count
+    # without saying so, which is the silent half of the swap. So the figure comes from the newest `build`
+    # record, and a later non-build run is *named* rather than preferred or hidden (docs/TEST_RESULTS.md
+    # §132). A record with no `workflow` key is read as a build record: that is what every record predating
+    # this clause was.
+    def _is_build(record: dict) -> bool:
+        return str(record.get("workflow") or "build.yml") in ("build.yml", "build")
+
+    newest = next((r for r in runs if _is_build(r)), runs[0])
+    # "Finished later" is a claim about time and about which workflow, so both are checked: an earlier run
+    # would be described as having happened after the figure the row reports, and a later *build* run is not
+    # an event worth announcing -- it is the same measurement, updated. `completed_at` is the only ordering
+    # the records carry, and `hosted_runs` sorts on it descending, so the first candidate is the newest.
+    when = str(newest.get("completed_at") or "")
+    later = next((r for r in runs if not _is_build(r) and str(r.get("completed_at") or "") > when), None)
     conclusion = str(newest.get("conclusion") or "unknown")
     tests = newest.get("host_tests") or {}
     tally = ""
     if tests.get("ran") is not None:
-        tally = f", {tests['ran']} host tests {tests.get('result', '?')}"
-        if tests.get("skipped") is not None:
-            tally += f" ({tests['skipped']} skipped)"
+        result = tests.get("result")
+        if result:
+            tally = f", {tests['ran']} host tests {result}"
+            if tests.get("skipped") is not None:
+                tally += f" ({tests['skipped']} skipped)"
+        else:
+            # A count with no verdict, which is what every record the hosted job filed before §131 holds.
+            # It used to render as `1848 host tests ?` — a punctuation mark standing in for "this tool
+            # could not read its own source". The sentence is the fix's evidence: the gap is stated, and a
+            # reader who wants the verdict is pointed at the run that produced the count.
+            tally = (f", {tests['ran']} host tests counted with no verdict line in this record "
+                     f"(docs/TEST_RESULTS.md §131)")
+    elif _is_build(newest):
+        # A build record without a tally at all: no `Ran N` line was ever filed for it.
+        tally = " — no suite tally in this record (docs/TEST_RESULTS.md §131)"
     # The ref is part of the figure, not a footnote to it.  `run 46102447128 SUCCESS at a79df48`
     # read as a statement about `main` at a moment when main's tip had no run at all, and the row was
     # not lying — it was silent about which history it described (docs/TEST_RESULTS.md §125).  A row
@@ -238,8 +277,13 @@ def hosted_summary(root: Path | None = None) -> dict:
             "head": str(newest.get("head_sha") or ""), "file": newest["_file"],
             "completed_at": newest.get("completed_at"),
             "text": f"run `{newest.get('run_id')}` **{conclusion.upper()}** at "
-                    f"`{str(newest.get('head_sha') or '')[:7]}` on `{ref}`" + tally,
+                    f"`{str(newest.get('head_sha') or '')[:7]}` on `{ref}`" + tally
+                    + (f" · a `{_workflow_name(later)}` run finished later "
+                       f"(`{str(later.get('head_sha') or '')[:7]}`, "
+                       f"{later.get('conclusion')})" if later else ""),
             "ref": ref, "event": str(newest.get("event") or ""),
+            "workflow": str(newest.get("workflow") or "build.yml"),
+            "later_run": (later or {}).get("run_id"),
             "skipped_note": str(newest.get("notes") or "")}
 
 
@@ -556,20 +600,29 @@ def publication_facts(root: Path | None = None) -> dict:
     if not runs:
         return {"state": "unknown", "run_id": None, "conclusion": None,
                 "reason": "no hosted CI record has been filed, so no publish job has been read"}
+    # Not just the newest record: the newest record that *could* observe publication.
+    # `windows app` has no publish job, so as soon as one of its runs became the most recently filed record
+    # (it happens minutes after any app-touching push, because the workflow is fast), this row degraded from
+    # "nothing published: the `publish release assets` job in run N was `skipped`" to "publication unknown",
+    # which is a weaker statement about the same world and a false one about the tool -- the job had been
+    # read, in a build record sitting in the same directory. The loop walks the filed records newest-first
+    # and stops at the first one that holds the job; the fallback keeps the verified negative out of the
+    # sentence, as it always has.
     newest = runs[0]
-    for job in newest.get("jobs") or []:
-        if str(job.get("name", "")) != PUBLISH_JOB:
-            continue
-        conclusion = str(job.get("conclusion") or "unknown")
-        assets = job.get("assets")
-        detail = f"the `{PUBLISH_JOB}` job in run `{newest.get('run_id')}` was `{conclusion}`"
-        if isinstance(assets, int):
-            detail += f" with {assets} asset(s)"
-        return {"state": "published" if conclusion == "success" else "not published",
-                "run_id": newest.get("run_id"), "conclusion": conclusion, "assets": assets,
-                "reason": detail}
+    for record in runs:
+        for job in record.get("jobs") or []:
+            if str(job.get("name", "")) != PUBLISH_JOB:
+                continue
+            conclusion = str(job.get("conclusion") or "unknown")
+            assets = job.get("assets")
+            detail = f"the `{PUBLISH_JOB}` job in run `{record.get('run_id')}` was `{conclusion}`"
+            if isinstance(assets, int):
+                detail += f" with {assets} asset(s)"
+            return {"state": "published" if conclusion == "success" else "not published",
+                    "run_id": record.get("run_id"), "conclusion": conclusion, "assets": assets,
+                    "reason": detail}
     return {"state": "unknown", "run_id": newest.get("run_id"), "conclusion": None,
-            "reason": f"run `{newest.get('run_id')}` filed no `{PUBLISH_JOB}` job, so "
+            "reason": f"{len(runs)} filed record(s), none of them naming a `{PUBLISH_JOB}` job, so "
                       f"publication was never observed by this tool"}
 
 
