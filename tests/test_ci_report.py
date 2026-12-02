@@ -683,5 +683,58 @@ class GuestVerdictTests(unittest.TestCase):
         self.assertEqual("", ci_report.report_for("build/logs/real-guest.log", text))
 
 
+class SuiteVerdictPairingTests(unittest.TestCase):
+    """Whether a log's own suite failed is answered by the pair, not by a scan.
+
+    `annotations_for` and `report_for` used to ask `any(line.startswith("FAILED") for line in tally)`, the
+    independent-status reader §127 retired for the *tally* and left standing here. Two false answers were
+    available: a test that prints `FAILED (failures=1)` at column 0 -- several in this repository, including
+    tests about reporters -- and an earlier leg's `FAILED` in a log whose last leg passed. Both put an
+    `::error::` on a gate that had nothing wrong with it, which is not a harmless noise: the annotation
+    stream is how a reader finds the cause, and a confident wrong pointer costs more than a silence.
+
+    `ci_report.suite_verdict` now asks `host_tally`, the one parser of this pair, so the reporter and the
+    published tally cannot disagree about which line is the verdict.
+    """
+
+    def test_a_line_a_test_printed_is_not_this_gates_verdict(self):
+        text = ("test_reports_a_failure ... ok\n"
+                "the fixture prints FAILED (failures=1) verbatim\n"
+                "Ran 3 tests in 1.0s\n\nOK\n")
+        found = ci_report.suite_verdict(text)
+        self.assertEqual(3, found["ran"])
+        self.assertEqual("OK", found["status"])
+        self.assertFalse(found["failed"], "a quoted line became this gate's verdict")
+        self.assertEqual([], ci_report.annotations_for("build/logs/unit.log", text),
+                         "a green gate was annotated as a failing one")
+        self.assertEqual("", ci_report.report_for("build/logs/unit.log", text))
+
+    def test_an_earlier_legs_failure_is_not_the_last_legs_verdict(self):
+        text = ("Ran 9 tests in 2.0s\nFAILED (failures=1)\n"
+                "Ran 12 tests in 3.0s\n\nOK (skipped=2)\n")
+        found = ci_report.suite_verdict(text)
+        self.assertEqual(12, found["ran"])
+        self.assertFalse(found["failed"], "the verdict was borrowed backwards across legs")
+        self.assertEqual([], ci_report.annotations_for("build/logs/check.log", text))
+
+    def test_a_paired_failure_is_still_reported(self):
+        text = "FAIL: test_x (tests.test_y.Case.test_x)\nAssertionError: nope\nRan 12 tests in 3.0s\nFAILED (failures=1)\n"
+        found = ci_report.suite_verdict(text)
+        self.assertEqual("FAILED", found["status"])
+        self.assertTrue(found["failed"], "the fix swallowed a real verdict")
+        self.assertNotEqual("", ci_report.report_for("build/logs/check.log", text))
+        self.assertTrue(any(a.startswith("::error")
+                            for a in ci_report.annotations_for("build/logs/check.log", text)),
+                        "a gate that really failed must still earn an annotation")
+
+    def test_a_run_that_collected_nothing_is_a_gap_and_not_a_failure(self):
+        """`Ran 0 tests` carries §121's flag, because an empty collection is not a pass either."""
+        text = "Ran 0 tests in 0.000s\nOK\n"
+        found = ci_report.suite_verdict(text)
+        self.assertEqual(0, found["ran"])
+        self.assertFalse(found["failed"])
+        self.assertTrue(any("Ran 0 tests" in note for note in found["notes"]), found["notes"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

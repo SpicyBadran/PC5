@@ -1872,6 +1872,153 @@ class FilingPushRetryTests(unittest.TestCase):
         self.assertEqual(before, self.origin_log(1)[0], "the refusal still moved the branch")
 
 
+class TipCarriesFilingTests(unittest.TestCase):
+    """The proof behind `already_upstream`, read straight off the repository.
+
+    `push_head()` enters its already-upstream answer on a *signal* -- a rebase that leaves
+    `rev-list --count origin/B..HEAD` at zero -- and `tip_carries_filing()` is the *proof* that turns that
+    signal into a claim about bytes. Under the one production caller the proof is provably redundant, and
+    §132 states the argument: `git rebase` drops a commit only when applying it leaves no diff, so a whole
+    dropped commit means every path it named already holds exactly those bytes at the tip. The function is
+    tested directly anyway, for two reasons. A hand-run `commit --apply` builds its own path list, so the
+    redundancy is a property of one caller and not of this function; and the state a reader most fears --
+    the branch carries something *similar* and the tool calls it a filing -- is decided here, not by the
+    signal. Deleting the comparison reddens this class, which is the mutation §131 recorded as surviving.
+
+    Real blobs in a real bare repository, because "the tip carries it" is a statement about git objects.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True,
+                       capture_output=True, text=True)
+        self.work = self.tmp / "work"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.work)], check=True,
+                       capture_output=True, text=True)
+        (self.work / "README.md").write_text("base\n", encoding="utf-8")
+        (self.work / "docs" / "evidence").mkdir(parents=True, exist_ok=True)
+        self.publish("base")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, path, text):
+        target = self.work / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def publish(self, message, push=True):
+        subprocess.run(["git", "add", "-A"], cwd=self.work, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                        "commit", "-q", "-m", message], cwd=self.work, check=True,
+                       capture_output=True, text=True)
+        if push:
+            subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=self.work,
+                           check=True, capture_output=True, text=True)
+            subprocess.run(["git", "fetch", "-q", "origin"], cwd=self.work, check=True,
+                           capture_output=True, text=True)
+
+    def amend(self, message):
+        subprocess.run(["git", "add", "-A"], cwd=self.work, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                        "commit", "-q", "--amend", "-m", message], cwd=self.work, check=True,
+                       capture_output=True, text=True)
+
+    def intended(self, *paths):
+        return {path: R._blob(self.work, "HEAD", path) for path in paths}
+
+    def test_the_tip_carrying_the_exact_blob_is_a_filing(self) -> None:
+        self.write("docs/evidence/ci/900.json", "bundle\n")
+        self.publish("evidence: file the bundle")
+        self.assertEqual([], R.tip_carries_filing(self.work, "main",
+                                                  self.intended("docs/evidence/ci/900.json")),
+                         "a filing the branch holds byte for byte was reported as missing")
+
+    def test_a_path_the_tip_lacks_is_never_already_upstream(self) -> None:
+        """One commit, two files, and the branch only knows one of them.
+
+        The amend puts both paths into a single commit that the remote has never seen, which is the shape a
+        caller gets when its list describes the commit correctly and the branch still disagrees about part of
+        it -- precisely the disagreement `already_upstream` must not be allowed to paper over.
+        """
+        self.write("docs/evidence/ci/900.json", "bundle\n")
+        self.publish("evidence: file one bundle")
+        self.write("docs/evidence/ci/901.json", "a second bundle\n")
+        self.amend("evidence: file both bundles")
+        self.assertEqual(["docs/evidence/ci/901.json"],
+                         R.tip_carries_filing(self.work, "main",
+                                              self.intended("docs/evidence/ci/900.json",
+                                                            "docs/evidence/ci/901.json")))
+
+    def test_a_similar_patch_is_not_the_same_bytes(self) -> None:
+        """The near-miss: same lines, different whitespace, so the tip holds something *like* the filing.
+
+        This is the state `already_upstream` must never describe. Git's 3-way merge does not treat the two as
+        equal (measured on git 2.39: a whitespace-only divergence conflicts rather than dropping the commit),
+        and a reader told "already upstream" about a bundle whose digest differs from the branch's would go
+        looking for a `bundle.json` that does not exist. The blob ids here differ by construction, so the
+        refusal is about content, not about a string comparison the test could accidentally satisfy.
+        """
+        self.write("docs/evidence/ci/900.json", "a\n  b\n")
+        self.publish("evidence: two spaces")
+        ours = "a\n\tb\n"
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.work, input=ours,
+                              capture_output=True, text=True, check=True).stdout.strip()
+        self.assertNotEqual(R._blob(self.work, "origin/main", "docs/evidence/ci/900.json"), blob,
+                            "the fixture collapsed both contents to one object")
+        self.assertEqual(["docs/evidence/ci/900.json"],
+                         R.tip_carries_filing(self.work, "main", {"docs/evidence/ci/900.json": blob}),
+                         "a whitespace variant at the tip satisfied the proof")
+
+    def test_a_deletion_the_branch_already_applied_is_carried(self) -> None:
+        """An intended blob of "" is a removal, and it is carried when the tip has no such path."""
+        self.write("docs/evidence/ci/902.json", "temporary\n")
+        self.publish("evidence: file, to be removed")
+        (self.work / "docs" / "evidence" / "ci" / "902.json").unlink()
+        self.publish("evidence: remove it")
+        self.assertEqual([], R.tip_carries_filing(self.work, "main", {"docs/evidence/ci/902.json": ""}))
+
+    def test_a_deletion_the_branch_has_not_applied_is_not_carried(self) -> None:
+        self.write("docs/evidence/ci/900.json", "bundle\n")
+        self.publish("evidence: file it")
+        (self.work / "docs" / "evidence" / "ci" / "900.json").unlink()
+        self.publish("evidence: remove it locally", push=False)
+        self.assertEqual(["docs/evidence/ci/900.json"],
+                         R.tip_carries_filing(self.work, "main", {"docs/evidence/ci/900.json": ""}),
+                         "a removal the branch has not made was reported as carried")
+
+    def test_the_proof_and_the_signal_agree_on_a_real_race(self) -> None:
+        """End to end: the tip moves onto the same bytes, and the refusal does NOT fire.
+
+        The other direction of the same relationship. Two clones, a real push order, and the filing that
+        arrives second finds its own patch already upstream -- the signal says "nothing to push" and the
+        proof says "carried", and `push_head()` is allowed to say `already_upstream` with the paths it
+        checked. Both halves are asserted together because the defect this class guards is a disagreement
+        between them, whichever way it falls.
+        """
+        other = self.tmp / "other"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(other)], check=True,
+                       capture_output=True, text=True)
+        (other / "docs" / "evidence" / "ci" / "903.json").parent.mkdir(parents=True, exist_ok=True)
+        (other / "docs" / "evidence" / "ci" / "903.json").write_text("theirs\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=other, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=O", "-c", "user.email=o@example.invalid",
+                        "commit", "-q", "-m", "evidence: the same filing, first"], cwd=other, check=True,
+                       capture_output=True, text=True)
+        subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=other, check=True,
+                       capture_output=True, text=True)
+        self.write("docs/evidence/ci/903.json", "theirs\n")
+        outcome = R.commit_update("evidence: file the same bytes a second time", root=self.work,
+                                  dry_run=False, branch="main",
+                                  author_name="T", author_email="t@example.invalid")
+        self.assertTrue(outcome["pushed"], outcome["reason"])
+        self.assertTrue(outcome["already_upstream"], outcome)
+        self.assertEqual(["docs/evidence/ci/903.json"], outcome["verified_paths"])
+        self.assertEqual([], R.tip_carries_filing(self.work, "main",
+                                                  self.intended("docs/evidence/ci/903.json")))
+
+
 class RecordToolTests(unittest.TestCase):
     """Part 11, as a runnable cycle: the fixtures are synthetic, the code path is real."""
 

@@ -44,6 +44,12 @@ import re
 import subprocess
 import sys
 
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import host_tally  # noqa: E402  sibling: the one reader of a suite's tally pair
+import sys
+
 SCHEMA = "pc5.build-metadata/1"
 
 #: What each `PC5_UEFI` mode is, in the words the release record uses.
@@ -163,6 +169,28 @@ def summarise_firmware_boot(report: dict, source: str | None) -> dict:
     }
 
 
+def host_tally_entry(text: str) -> dict:
+    """The host suite's own pair, read by the one parser this repository has for it.
+
+    `summarise_log` used to answer two questions with two independent scans: `regex.search` took the
+    *first* `Ran N tests` in the log, and the verdict was "ok" if `^OK` appeared anywhere in the text. A
+    gate log is a transcript -- several legs, and this repository's own tests print lines quoting `OK` and
+    `FAILED` -- so a release record could state `tests: 12, verdict: ok` for a run whose last leg failed.
+    This is the §127 pairing rule, applied where it mattered most: the metadata a release carries.
+
+    Returns `verdict: "unknown"` rather than a guess when the pair is not there, which is what the old code
+    did and remains the honest answer.
+    """
+    found = host_tally.tally(text.splitlines())
+    status = found["status"]
+    entry: dict = {"tests": found["ran"], "verdict": {"OK": "ok", "FAILED": "failed",
+                                                      "ERROR": "failed"}.get(status, "unknown")}
+    skipped = re.search(r"skipped=(\d+)", found.get("details") or "")
+    if skipped:
+        entry["skipped"] = int(skipped.group(1))
+    return entry
+
+
 def summarise_log(name: str, path: str | None, regex: re.Pattern) -> dict | None:
     if not path or not os.path.exists(path):
         return None
@@ -178,12 +206,9 @@ def summarise_log(name: str, path: str | None, regex: re.Pattern) -> dict | None
             }
         )
     else:
-        entry.update(
-            {
-                "tests": int(m.group(1)) if m else None,
-                "verdict": "ok" if re.search(r"^OK\b", text, re.M) else "unknown",
-            }
-        )
+        # The host suite's own verdict, from the pair -- not from a scan for the word `OK` anywhere in the
+        # transcript, which is how a release record could carry `verdict: ok` for a run that failed (§132).
+        entry.update(host_tally_entry(text))
     return entry
 
 

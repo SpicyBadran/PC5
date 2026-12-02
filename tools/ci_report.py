@@ -28,6 +28,10 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import host_tally  # noqa: E402  sibling: the one reader of a suite's tally pair
+
 SUMMARY_LIMIT = 4000
 ANNOTATION_LIMIT = 5000
 MAX_BLOCKS_PER_LOG = 2
@@ -112,6 +116,30 @@ def gate_logs(root="."):
         if os.path.exists(path) and path not in names:
             names.append(path)
     return names
+
+
+def suite_verdict(text):
+    """Does *this log's own* suite report a failure? Answered by pairing, not by scanning.
+
+    Both callers used to ask `any(line.startswith("FAILED") for line in tally)`, which is the reader
+    `tools/host_tally.py` was written to replace (§127): a log is a transcript, and its `FAILED`/`OK` lines
+    arrive from several places. A test that prints the literal `FAILED (failures=1)` at column 0 -- this
+    repository has several, including ones about this reporter -- made a green gate look like a failed one,
+    and a `FAILED` from an earlier leg made the leg that ran last look failed too. Both false positives put
+    an `::error::` on the wrong log, which is worse than annotating nothing: the reviewer is sent to a gate
+    that passed while the step that actually died stays unquoted.
+
+    So the question is asked of the pair -- the last `Ran N tests` line and the status line adjacent to it --
+    and a log that collected nothing (`Ran 0`) is not a failure either. `extract()` keeps returning the tally
+    lines, because a *quoted* line is a quotation and needs no adjudication.
+    """
+    found = host_tally.tally(text.splitlines())
+    return {
+        "ran": found["ran"],
+        "status": found["status"],
+        "failed": found["status"] in ("FAILED", "ERROR"),
+        "notes": list(found["notes"]),
+    }
 
 
 def extract(text):
@@ -269,9 +297,10 @@ def annotations_for(path, text):
     """
     blocks, tally, marks = extract(text)
     unmet, outcome, not_tested = guest_verdict(text)
-    # A `FAILED (...)` tally *is* a verdict: a gate whose own output ended there, with
-    # no block and no marker line, still earns an annotation.  A bare `OK` does not.
-    failed = any(l.startswith("FAILED") for l in tally)
+    # A `FAILED (...)` verdict *is* a verdict: a gate whose own output ended there, with
+    # no block and no marker line, still earns an annotation.  A bare `OK` does not, and
+    # neither does a `FAILED` line that this leg's `Ran` line never claimed (see `suite_verdict`).
+    failed = suite_verdict(text)["failed"]
     tb = traceback_annotation(path, text, unquoted_tracebacks(text, blocks))
     # A traceback means the harness itself crashed rather than returning a verdict.  Its
     # exception line is the cause, so it leads -- and it is emitted *in addition to* the
@@ -317,10 +346,10 @@ def annotations_for(path, text):
 def report_for(path, text):
     """The markdown block this log contributes to the job summary."""
     blocks, tally, marks = extract(text)
-    # The same rule as `annotations_for`: only a verdict that something went wrong is a
-    # "failed gate".  A green gate's tally appearing in a failure report is noise that
+    # The same rule as `annotations_for`, from the same function: only a verdict that something went
+    # wrong is a "failed gate".  A green gate's tally appearing in a failure report is noise that
     # reads like evidence, which is the one thing this step must not produce.
-    failed = any(l.startswith("FAILED") for l in tally)
+    failed = suite_verdict(text)["failed"]
     found = unquoted_tracebacks(text, blocks)
     unmet, outcome, not_tested = guest_verdict(text)
     if (unmet or not_tested) and not blocks and not marks and not failed:

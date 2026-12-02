@@ -40,6 +40,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import host_tally  # noqa: E402  sibling: the one reader of a suite's tally pair
+
 RECORDS = ROOT / "docs/evidence/validation"
 SCHEMA = "pc5.validation/1"
 PINNED_EPOCH = "1763251200"
@@ -91,7 +95,19 @@ def git(*args: str) -> str:
 
 
 def summarise(output: str) -> str:
-    """The line that best says what happened — the test verdict, not the first match."""
+    """The line that best says what happened — the test verdict, not the first match.
+
+    The docstring promised the verdict and the ranks contradicted it: a `Ran ` line ranked 3 and an
+    `OK`/`FAILED` line ranked 2, so a red gate's record read `Ran 1840 tests in 170.0s` — the exact shape
+    of a pass, with the failure two lines below it (§132). Where the log carries the pair, the summary is
+    now the published pair itself (`Ran N tests in Xs / FAILED (failures=2)`), read by `tools/host_tally.py`
+    — the same parser the hosted annotation and the CI record use, so the three cannot disagree about which
+    line is the verdict. A log with a count and no status still falls through to the ranking scan, because
+    "no verdict" is not a verdict to promote.
+    """
+    found = host_tally.tally(output.splitlines())
+    if found["ran"] is not None and found["status"] is not None:
+        return host_tally.lines_of(found)[0][:200]
     best, best_rank = "", 0
     for line in output.splitlines():
         stripped = line.strip()
@@ -108,17 +124,41 @@ def summarise(output: str) -> str:
 
 
 def counts(output: str) -> dict | None:
-    """Pick the check/test totals a gate prints, when it prints them."""
-    ran = re.search(r"Ran (\d+) tests", output)
+    """The totals a gate prints, from the pair that ends the leg — not from the first count in the log.
+
+    Two errors lived in one `re.search` over the whole output: it took the *first* `Ran N tests` line, so a
+    gate that runs several legs wrote the earliest leg's total into a record about the whole gate; and it
+    read the verdict from anywhere after that line, so an `OK` printed by a test could stand in for the
+    suite's own answer. `tools/host_tally.py` already settled both rules for this repository (§127), and a
+    second reader of the same pair is how a settled rule comes undone.
+
+    `Ran 0 tests` reports no totals at all: a collection that gathered nothing is not `0 of 0 passed`, and
+    §121's reason for flagging it is the same reason not to record it as a measurement.
+    """
+    found = host_tally.tally(output.splitlines())
+    if found["ran"] is not None:
+        if found["ran"] == 0:
+            return None
+        skipped = 0
+        details = found.get("details") or ""
+        match = re.search(r"skipped=(\d+)", details)
+        if match:
+            skipped = int(match.group(1))
+        green = found["status"] == "OK"
+        return {"passed": found["ran"] - skipped if green else 0,
+                "total": found["ran"], "skipped": skipped if green else 0}
+    # `make unit` prints `PASSED: 165 checks, 0 failures`; `make stubtest` prints `PASSED: 42/47 checks`.
+    # The first form had no reader here at all -- `tools/buildmeta.py` owns that pattern (`UNIT_RE`), so this
+    # imports it rather than writing a third spelling of a line two tools already parse -- and the record for
+    # the kernel-unit gate has therefore never carried its totals.
+    from buildmeta import UNIT_RE  # noqa: PLC0415  sibling: the shape of a gate's own check line
+    unit = UNIT_RE.search(output)
+    if unit:
+        checks, failures = int(unit.group(2)), int(unit.group(3))
+        green = unit.group(1) == "PASSED"
+        return {"passed": checks - failures if green else 0,
+                "total": checks, "skipped": 0}
     passed = re.search(r"PASSED: (\d+)/(\d+) checks", output)
-    if ran:
-        # the verdict is the line after the run line, not any "OK" earlier in the log
-        tail = output[ran.end():]
-        verdict = re.search(r"^(OK|FAILED)(?: \(skipped=(\d+)\))?", tail, re.M)
-        skipped = int(verdict.group(2)) if verdict and verdict.group(2) else 0
-        total = int(ran.group(1))
-        return {"passed": total - skipped if verdict and verdict.group(1) == "OK" else 0,
-                "total": total, "skipped": skipped}
     if passed:
         return {"passed": int(passed.group(1)), "total": int(passed.group(2)), "skipped": 0}
     return None

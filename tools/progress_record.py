@@ -425,6 +425,35 @@ def remote_branch_state(work: Path, branch: str) -> str:
     return "present" if f"refs/heads/{branch}" in done.stdout else "absent"
 
 
+def tip_carries_filing(work: Path, branch: str, intended: dict[str, str]) -> list[str]:
+    """Which of `intended` the tip of `origin/<branch>` does NOT carry, path by path.
+
+    This is the *proof* behind `already_upstream`, deliberately separated from the signal. The signal is
+    git's: a rebase that leaves `rev-list --count origin/B..HEAD` at zero had nothing left to put on the
+    branch. That signal has more than one cause, and only this comparison distinguishes them -- it reads
+    the blob each intended path has at the tip and asks whether it is the blob this commit made.
+
+    Is it redundant under the one production caller? For `commit_update` yes, and the argument is worth
+    stating rather than hinting at: `git rebase` drops a commit only when applying it to the new base
+    leaves no diff, so if the whole commit was dropped then every path it changed already holds exactly
+    those bytes at the tip -- which is what this function would go on to confirm. Two things make it stay
+    anyway. (1) It is the only check that reads the *repository* instead of trusting a control-flow
+    outcome, and `push_head` is called by hand (`commit --apply`) as well as by the job, where a caller's
+    path list is not produced by the same staging step as the commit -- the guard beside it (`unchanged by
+    HEAD`) catches a stale list, this one catches a list that is right about the commit and wrong about the
+    branch. (2) A near-miss patch -- same lines, different whitespace -- is NOT dropped by git's 3-way
+    merge (measured on git 2.39: `patch-id` equality is not what decides, the merge is), so the state a
+    reader most fears, "the tip has something similar", lands here as a refusal rather than as a filing.
+
+    Returns the paths that do not match: empty means the filing is present, byte for byte.
+    """
+    missing = []
+    for path, blob in intended.items():
+        if _blob(work, f"origin/{branch}", path) != blob:
+            missing.append(path)
+    return sorted(missing)
+
+
 def _descends(work: Path, ancestor: str, ref: str) -> bool:
     """Is `ancestor` in the history of `ref`?"""
     return subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, ref], cwd=work,
@@ -513,12 +542,12 @@ def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2,
                 raise ActionError("the rebase left nothing to push and no path was named for this filing, "
                                   "so it cannot be reported as already upstream -- nothing was staged, "
                                   "which is a different fact and a fixable one")
-            upstream = {path: _blob(work, f"origin/{branch}", path) for path in intended}
-            missing = sorted(path for path, blob in intended.items() if upstream.get(path) != blob)
+            missing = tip_carries_filing(work, branch, intended)
             if missing:
+                state = {path: _blob(work, f"origin/{branch}", path) for path in missing}
                 raise ActionError(
                     "the rebase left nothing to push, but the branch's tip does not carry this filing: "
-                    + ", ".join(f"{path} ({'absent' if not upstream.get(path) else 'a different blob'})"
+                    + ", ".join(f"{path} ({'absent' if not state[path] else 'a different blob'})"
                                for path in missing)
                     + " -- reported instead of claimed as filed, because an evidence record that says "
                       "`already upstream` about bytes nobody committed is worse than a red run")
@@ -542,7 +571,12 @@ def commit_update(message: str, dry_run: bool = True, push: bool = True,
                   author_name: str = "", author_email: str = "") -> dict:
     """Stage, commit, push -- only if there is a diff.  No force, no tag, no release."""
     work = root or ROOT
-    status = subprocess.run(["git", "status", "--porcelain"], cwd=work,
+    # `-uall`, and not the default collapse: a wholly new directory is reported as `docs/evidence/`, and a
+    # collapsed path is not a filing path. `git add` accepts it, so the commit gets made, and then the proof
+    # beside it (`tip_carries_filing`) would be handed a directory and compare *tree* ids where the claim is
+    # about the bundle file inside it -- `already_upstream` would then be true of a tree object that happens
+    # to match, which is not the statement the record makes. The file list is what the record asserts over.
+    status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=work,
                             capture_output=True, text=True, check=False).stdout
     touched = [line[3:] for line in status.splitlines()
                if line[1:3] != "??" or line[3:].startswith(CI_DIR)]
