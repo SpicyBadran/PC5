@@ -11121,6 +11121,21 @@ here subtracts them, which is the reason `seconds` in a record comes from the an
 That makes six confirmations of the `+22` law and zero exceptions: 1835→1857, 1840→1862, 1866→1888 (×2),
 1874→1896 (×2).
 
+**The plural branch, from data.** Two more concluded runs were filed straight after — `ea9fd745a`'s pull run
+`46833879372`, **cancelled with an empty job list** (created 07:35:17Z, updated 07:47:25Z, the API returning no
+jobs at all), and its application run `46833879439`, `success`. With both in the directory the generated row reads
+
+```
+| **Hosted CI** | run `46829347879` **SUCCESS** at `e2a200f` on `arena/5e36f38b-pc5`, 1896 host tests OK (13 skipped) · 2 later runs, the newest a `build` run (`ea9fd74`, cancelled) carrying no suite tally |
+```
+
+which is the `len(after) > 1` phrasing — the branch `test_several_later_runs_are_counted_as_well_as_named` was
+written for, and the reason N16 (always-singular) was worth applying: a row that names one of two later records
+without saying there were two under-reports its own staleness, which is the §125 hazard in its mildest and easiest
+form to forget. Every branch of the row's law has now been produced by a real record rather than a fixture:
+a later application run (§132), a later single untallied build run, and two later runs of mixed kind.
+`docs/evidence/ci/` is 28 records; `record.json` is 267 entries.
+
 **Ceiling.** `application-builds (E1)`, unchanged by a row change and by four green hosted runs: no genuine PS5
 OS execution, no firmware retrieved, decrypted or executed, no CPUID value read anywhere; `PS5UPDATE.PUP` is
 still the 135-byte pointer whose hash `git hash-object` reports as `f76e9560542a…`, matching the blob the API

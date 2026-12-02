@@ -3125,6 +3125,15 @@
     },
     {
       "at": "e2a200f38",
+      "id": 46829347879,
+      "job": "build and verify",
+      "kind": "push",
+      "outcome": "**`success`** 07:02:03Z…07:39:15Z, the push twin of `46829355306` (five jobs): `build and verify` 143287791446 `Ran 1896 tests in 514.457s / OK (skipped=13)` at `.github:2725`; OVMF 143287790866 `success` 07:14:20→07:28:04; guest integration 143287791479 `success`; filing job 143288626115 `success` 07:16:10→07:16:29 (it wrote `10b699d`, the bundle carrying the first census — §135); `publish release assets` 143299217262 `skipped`, with the API reporting `started_at` 07:39:15 and `completed_at` 07:39:14 for it.",
+      "what_it_established": "The fifth and sixth confirmations of §132's law in one head: push 514.457s and pull 525.686s, both `Ran 1896 / OK (skipped=13)` against a local 1874 — the same total from two events measured eleven seconds apart in the annotation and eleven minutes apart in the legs. It also shows why the record files the raw timestamp pair instead of a computed duration: a *skipped* job's two timestamps can be non-monotonic (07:39:15 → 07:39:14 here), so any tool that derived `seconds` from them could report a negative duration; nothing in this repository does arithmetic on job timestamps, and `hosted_summary()`'s only comparison is a lexicographic one over ISO-8601 UTC strings.",
+      "what_it_does_not_prove": "Nothing published (`publish release assets` skipped on both sides). Not a PS5 guest. And the head's own hosted total is not the local total: 1896 hosted against 1874 local, the 22 never added to anything."
+    },
+    {
+      "at": "e2a200f38",
       "id": 46829355306,
       "job": "build and verify",
       "kind": "pull_request",
@@ -3167,6 +3176,24 @@
       "outcome": "**`success`** — five of five jobs: `PC5.Core builds and tests cross-platform` 143206586906, `which app milestones this touches` 143206587187, `Application structure gates (no .NET required)` 143206587197, `PC5.exe builds and packages on Windows` 143206587229, `PC5.exe starts, holds and stops a real guest` 143208272075. `214 of 214 tests passed (0 skipped)`, `marker: 2026-12-02T04:04:45.9706608+00:00 … pc5.selfcheck.result ok`, `process created=True pid=8464 exit=0`, `PC5.exe: 280576 bytes, sha256 BC344B53B916B1E0` (full `BC344B53B916B1E010A75C8983F0FF994A3F82AB0D231D4A0D80B93DC12134F1`), and the guest leg `serial-frames=308` with `pc5.guestboot.result ok` at 04:09:35Z against `serial-frames=0` on both refusal legs at 04:07:31Z and 04:07:32Z.",
       "what_it_established": "That §128's rewrite of both ISO readers reaches a shipped image without moving the application: the head that changed how `tools/verify_iso.py` and `tools/iso_manifest.py` parse the boot catalog still builds, launches and boots a guest at `214 of 214`. It also files the calibration line's *other* branch verbatim — `the reader ran but saw 0 in the control, a process known to hold managed frames, so the child and route counts here measure the reader and not the run (control status=reported)` — where the head before reported `control frame-lines=13`, which is the clearest argument yet for §123's rule that this field is quoted and never asserted.",
       "what_it_does_not_prove": "Not that `308` or `0` serial frames, or a frame count of zero in the control, say anything about a console: the first is QEMU's serial output on a generic kernel and the second is the tool's own hedge about itself."
+    },
+    {
+      "at": "ea9fd745a",
+      "id": 46833879372,
+      "job": "none — zero jobs",
+      "kind": "pull_request",
+      "outcome": "**`cancelled`**, created 07:35:17Z, updated 07:47:25Z, `jobs: []` — the API returns an empty job list, so no job started. Second zero-job cancellation filed in this directory after `46831248507`.",
+      "what_it_established": "The plural branch of §134's later-run clause, on real records rather than fixtures: with this file in the directory the generated row reads `run 46829347879 SUCCESS at e2a200f … · 2 later runs, the newest a build run (ea9fd74, cancelled) carrying no suite tally` — the count and the newest named, so two superseded runs are neither adopted as the figure nor silently dropped. `test_several_later_runs_are_counted_as_well_as_named` is the fixture that predicted this shape; mutation N16 (always singular) was caught by it.",
+      "what_it_does_not_prove": "Nothing about the suite — no job ran. A cancellation caused by the branch advancing is not a red test, and the row says so rather than showing a green one."
+    },
+    {
+      "at": "ea9fd745a",
+      "id": 46833879439,
+      "job": "windows app",
+      "kind": "pull_request",
+      "outcome": "**`success`**, five jobs, no `host_tests` key. Record `docs/evidence/ci/46833879439.json`.",
+      "what_it_established": "The application walk is green at the head that shipped the census rule, so the rule that checks evidence did not disturb the path that produces it.",
+      "what_it_does_not_prove": "Nothing about the host suite; nothing published; not a PS5 guest."
     },
     {
       "id": 46523628193,
@@ -3311,15 +3338,6 @@
       "outcome": "**`success`** 06:37:06Z→06:46:52Z, five jobs all `success`: application structure gates (no .NET required) 06:37:09→06:37:18, milestone map 06:37:09→06:37:14, `PC5.Core builds and tests cross-platform` 06:37:10→06:38:00, `PC5.exe builds and packages on Windows` 06:37:09→06:41:12, `PC5.exe starts, holds and stops a real guest` 06:41:14→06:46:49. Filed record `docs/evidence/ci/46826052582.json` with five jobs and no `host_tests` key.",
       "what_it_established": "The application walk at the head that shipped the subsystem map and the tally law is green, including the guest walk that starts, holds and stops a real guest. Its record is the third one where `host_tests` is *absent because the workflow prints no `Ran N` line* -- the shape `hosted_summary()` was taught to distrust in §132, and the reason the row now names a later application run instead of letting it become the CI verdict.",
       "what_it_does_not_prove": "Nothing about the host suite: no `Ran N` line exists in this workflow, so reading this record as a suite result is a category error. Not a PS5 guest; no release assets (this workflow never publishes)."
-    },
-    {
-      "at": "e2a200f38",
-      "id": 46829347879,
-      "job": "build and verify",
-      "kind": "push",
-      "outcome": "**`success`** 07:02:03Z…07:39:15Z, the push twin of `46829355306` (five jobs): `build and verify` 143287791446 `Ran 1896 tests in 514.457s / OK (skipped=13)` at `.github:2725`; OVMF 143287790866 `success` 07:14:20→07:28:04; guest integration 143287791479 `success`; filing job 143288626115 `success` 07:16:10→07:16:29 (it wrote `10b699d`, the bundle carrying the first census — §135); `publish release assets` 143299217262 `skipped`, with the API reporting `started_at` 07:39:15 and `completed_at` 07:39:14 for it.",
-      "what_it_established": "The fifth and sixth confirmations of §132's law in one head: push 514.457s and pull 525.686s, both `Ran 1896 / OK (skipped=13)` against a local 1874 — the same total from two events measured eleven seconds apart in the annotation and eleven minutes apart in the legs. It also shows why the record files the raw timestamp pair instead of a computed duration: a *skipped* job's two timestamps can be non-monotonic (07:39:15 → 07:39:14 here), so any tool that derived `seconds` from them could report a negative duration; nothing in this repository does arithmetic on job timestamps, and `hosted_summary()`'s only comparison is a lexicographic one over ISO-8601 UTC strings.",
-      "what_it_does_not_prove": "Nothing published (`publish release assets` skipped on both sides). Not a PS5 guest. And the head's own hosted total is not the local total: 1896 hosted against 1874 local, the 22 never added to anything."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",

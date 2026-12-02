@@ -409,7 +409,7 @@ never weakened to keep a gate green.
 | **Milestones** | 10 complete · 9 in progress · 6 blocked · 18 not started, in 15 workstreams |
 | **Current milestone** | `M2a`, `M2b`, `M9`, `M10`, `M23`, `M24`, `M25`, `M27`, `M28` |
 | **Last verified** | 2026-11-23 — `verify` recorded **passed** at `86b862f` (10/11 committed gate records passed) |
-| **Hosted CI** | run `46829347879` **SUCCESS** at `e2a200f` on `arena/5e36f38b-pc5`, 1896 host tests OK (13 skipped) |
+| **Hosted CI** | run `46829347879` **SUCCESS** at `e2a200f` on `arena/5e36f38b-pc5`, 1896 host tests OK (13 skipped) · 2 later runs, the newest a `build` run (`ea9fd74`, cancelled) carrying no suite tally |
 | **Release** | `M1b` **BLOCKED** — nothing published |
 | **Canonical roadmap** | [docs/ROADMAP.md](ROADMAP.md) · [`roadmap.json`](architecture/roadmap.json) |
 
