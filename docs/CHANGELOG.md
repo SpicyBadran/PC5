@@ -798,6 +798,23 @@ ones: the commit that files them is the first thing they describe.
   change to either must be able to redden it. It has never run; nothing it will report is claimed here.
 
 ### Changed
+- **Main's two red cases, measured where main actually runs** (§125). `origin/main` at `9b20228ed` was checked
+  out into a shared clone and its gates executed: `Ran 1360 tests in 135.456s`, `FAILED (failures=2,
+  skipped=148)`, and `make check` aborting in the `suite` leg so that docs, citations, presentation and brand
+  never run on main at all — though all four pass when run directly (`DOCS OK: 84 Markdown files, 48 make
+  targets`, `CITATIONS OK: 263`, presentation and brand current). The two failures are
+  `AlwaysSucceedsTests.test_exit_zero_when_a_log_is_unreadable` and
+  `test_a_truncated_log_is_distinguished_from_an_absent_one`: at that head `tools/ci_report.py` pastes the raw
+  output of `python3 -c 'import unicorn'` into its `### runner environment` block, and where the package is
+  absent that output is a `Traceback (most recent call last)`, which the report's own test forbids. One file
+  accounts for all of it — main's tests with this branch's `ci_report` are `Ran 33 tests … OK (skipped=9)` — so
+  main is red because `6a83af9`/`9dc51a9` have not reached it, not because of anything main does differently.
+  The hosted half is the part a reader gets wrong: main's most recent `build` run is `46102447128` at
+  `a79df489e`, and every one of its ten newest runs is a `skipped` `refresh the progress dashboard`, so the
+  README's `Hosted CI … SUCCESS at a79df48` line is true about a predecessor of main and says nothing about
+  main. Its arithmetic closes too: `1360 + 22 = 1382`, the hosted figure the README quotes, so the red is not a
+  moved total. The table also records that main is an ancestor of this branch (211 commits, fast-forwardable)
+  and that neither §123's single pointer grammar nor §124's `cancel-in-progress: false` has reached it.
 - **The xUnit tally for a green run, and the two counters that were typed instead of regenerated** (§121, §122).
   `check-runs/<job>/annotations` returns an application run's per-case sentence for jobs that concluded
   `success`, so the record can now quote `212 of 212` at `83e1180d6`/`52cfd605f` and `214 of 214 … 0 failed` at
@@ -1195,6 +1212,23 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **§123's number read off a wholly successful `build` run, and main's red attributed to this branch** (§125, §126).
+  `build` push `46788673493` and PR `46788679989` at `2c4141b98` concluded `success` with `Ran 1813 tests in
+  651.519s` / `Ran 1813 tests in 504.037s`, both `OK (skipped=13)` — the fourth consecutive hit of the
+  sandbox-plus-22 rule across six heads (`1748 → 1763 → 1785 → 1787 → 1809 → 1813`), and the first time the tally
+  came from a run that finished by itself instead of being rescued from a cancellation. The head's `windows app`
+  PR run repeated the application's own readings (`214 of 214`, `control frame-lines=4`, a booted guest with
+  `serial-frames=307`, `PC5.exe` 280576 bytes with a third new digest in three heads), and it is the head's *only*
+  application run because `windows-app.yml`'s push trigger is path-filtered to `app/**` and the five `tools/`
+  files the application jobs read — a silence that is the filter answering its own question, and the reason the
+  app pair ran at `a53785762` instead. `origin/main` was checked out and run: `Ran 1360 tests`,
+  **`FAILED (failures=2, skipped=148)`**, `make check` dead in its `suite` leg so docs, citations, presentation
+  and brand never run there (each passes alone: `DOCS OK: 84 Markdown files, 48 make targets`,
+  `CITATIONS OK: 263`), with the two failures traced to one file — main's `tools/ci_report.py` pastes raw
+  `python3 -c 'import unicorn'` output into its own report, which this branch replaced with a mapped probe, and
+  main's tests with this branch's tool are `Ran 33 … OK (skipped=9)`. main's tip has no `build` run; its newest is
+  `46102447128` at `a79df48`, so the `Hosted CI` row in `README.md`, `docs/ABOUT.md` and `docs/PROGRESS.md` is a
+  true statement about a commit two behind main — and `1360 + 22 = 1382` shows the totals agreeing anyway.
 - **The build workflow was cancelling the verdicts the record exists to quote** (§124).
   `.github/workflows/build.yml` ran under `concurrency.group: build-${{ github.ref }}` with
   `cancel-in-progress: true`, so one push to a branch killed the host walk already running on it — and this

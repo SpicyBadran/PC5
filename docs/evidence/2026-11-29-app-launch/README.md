@@ -4560,4 +4560,76 @@ destroying verdicts to queueing them, four pointer readers reduced to one gramma
 original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or executed; no
 CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
-142 PR runs, 89 push twins and 2 dispatched runs, 233 entries in `record.json`, 21 of them quoting `pc5.selfcheck.result ok` (18 distinct heads) and 29 recording `process created=True` (27 distinct heads)
+## Entry 103 — main measured in a clone: two red cases, no hosted signal, and one file that explains all of it
+
+**Filed at `2c4141b98`, on 2026-12-02.** No run was filed for this entry's central reading, because it is a
+measurement of `origin/main` in this sandbox; the rows it does carry are the head's own twin and `d6a7de915`'s
+`action_required` pair, filed in Entry 102 and left as they were read.
+
+**What was measured.** `git clone --shared` of this repository, `git checkout --detach 9b20228ed`, run
+`make check`: `Ran 1360 tests in 135.456s`, `FAILED (failures=2, skipped=148)`, and the run stops in the `suite`
+leg — `make check FAILED in 'suite' (exit 1); every later leg was skipped` — so main's docs, citation,
+presentation and brand gates never execute on main's own command, even though each passes when invoked
+directly (`DOCS OK: 84 Markdown files, 48 make targets`; `CITATIONS OK: 263 commit reference(s)`; presentation and
+brand current). The citations reading carries a caveat the table in §125 states outright: a shared clone has this
+repository's refs, so a dead citation there can look alive.
+
+**Why it is red.** `tests/test_ci_report.py::AlwaysSucceedsTests` — `test_exit_zero_when_a_log_is_unreadable` and
+`test_a_truncated_log_is_distinguished_from_an_absent_one` — both fail because `tools/ci_report.py` at that head
+builds its `### runner environment` block by running `python3 -c 'import unicorn; print(unicorn.__version__)'`
+and pasting the result, and where the package is missing the result is a `Traceback (most recent call last)`
+inside a report whose test forbids that token. This branch maps that probe to a stated answer instead; with
+this branch's `tools/ci_report.py` and main's own tests the file is `Ran 33 tests in 0.428s`, `OK (skipped=9)`.
+One file, one cause, and nothing about main's code.
+
+**What main's CI says, which is the misleading part.** Nothing: main's most recent `build` run is
+`46102447128` at `a79df489e` (`success`), and the ten newest runs recorded against main are
+`refresh the progress dashboard`, all `skipped`. The README's `Hosted CI` row quotes that `a79df489e` run — two
+commits behind main and one fix of `ci_report` behind it — so the sentence a reader trusts as "CI is green on
+main" is a statement about main's predecessor, and the arithmetic still ties: `1360 + 22 = 1382`, the hosted
+count that row prints. `git merge-base --is-ancestor origin/main HEAD` is true and this branch is 211 commits
+ahead, so main is behind rather than diverged: nothing needs reconciling to land §123's grammar ownership or
+§124's switch, both of which main still lacks.
+
+**Ceiling.** `application-builds (E1)`. A branch that is green, a main that is red for a reason this branch has
+already fixed, and neither of them able to say anything about the payload: the genuine original PlayStation 5
+operating system has not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been
+read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+## Entry 104 — §123's number arrived before this entry did: `Ran 1813` on both twins, and the campaign's first head with nothing owed
+
+**Filed at `2c4141b98`, on 2026-12-02.** Four rows added for the head's own runs (`build` push 46788673493 and
+PR 46788679989, `windows app` push and PR), plus §125's measurements of main, which belong to no run at all.
+
+**The prediction, the reading, and the order they happened in.** Entry 103 filed: "the expectation on the runner
+is `1791 + 22 = 1813` with `skipped=13` — a number this record files *before* the reading exists." The reading:
+`build and verify` 143145272551 annotated `Ran 1813 tests in 651.519s` / `OK (skipped=13)` and its PR twin
+143145282751 `Ran 1813 tests in 504.037s` / `OK (skipped=13)`. The run it was read from is the campaign's first
+*wholly successful* `build` run — `completed success`, four jobs `success`, `publish release assets` `skipped`
+because this is not a tag — so the tally is no longer a fragment rescued from a cancelled job, as §124 had to read
+it at the previous head. Fourth consecutive hit of the rule, across six heads: `1748 → 1763 → 1785 → 1787 →
+1809 → 1813`.
+
+**What the same head says about the ceiling.** `windows app` 46788679931 is `success` with five jobs green, and
+the guest leg 143147017861 repeats the sentence the ceiling is built from:
+`verdict-line=… INFO [guestboot] pc5.guestboot.result ok`, `serial-frames=307`, kernel `6.6.134-0-virt` fetched
+and typed by digest, QEMU 11.1.0 accepted for naming itself. `214 of 214 tests passed (0 skipped)` again,
+`control frame-lines=4` again, and `PC5.exe` 280576 bytes with a third different sha256 in three heads
+(`857888E4C6667E5C…`, after `961207EC0440E9D4` and `CBE2C82D3D8037A9`): a stable size and a moving identity, which
+is why no row here ever claims "the same binary".
+
+**Recorded as read.** `make check` on this branch at these documents' head is `Ran 1792 tests`, `OK (skipped=141)`
+— the four `PointerReaderAgreementTests` cases plus the concurrency case over §122's six — and main's two red
+cases at `9b20228ed` (§125, §126) are *this branch's own fix not having landed there*: with this branch's
+`tools/ci_report.py` dropped onto main's tests the file is `Ran 33 tests … OK (skipped=9)`. The launch record's
+own tally line below is regenerated by the gate rather than typed, and Entry 103's caveat that the `2c4141b98`
+host walk might be cancelled by a later push is left standing: it was not, and that is luck about a head that
+predates the switch, not evidence that the switch works. §124's behaviour can only be observed at a head carrying
+it, so the reading to look for is the next one: a push landing mid-walk must queue instead of cancelling.
+
+**Ceiling.** `application-builds (E1)`. Every host gate green on a hosted runner, prediction and reading in
+agreement, 56 guest bundles on disk — and the ceiling's condition untouched: the genuine original PlayStation 5
+operating system has not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read;
+`PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+144 PR runs, 89 push twins and 2 dispatched runs, 235 entries in `record.json`, 22 of them quoting `pc5.selfcheck.result ok` (19 distinct heads) and 30 recording `process created=True` (28 distinct heads)
