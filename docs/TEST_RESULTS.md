@@ -11183,3 +11183,112 @@ system has not executed; no firmware was retrieved, decrypted or executed; no CP
 in this repository; `PS5UPDATE.PUP` is the same 135-byte pointer naming 1,423,697,408 bytes; PR #55 stays
 unmerged and E1 stays unpromoted.
 
+
+## 136. A number is not a law: the `+22` figure loses its exception-free claim, and the census answers twice
+
+**Why this section exists.** Two runs were still in flight when §134 and §135 were written, and one of them contradicts
+a sentence §134 put in its own voice: *"That makes six confirmations of the `+22` law and zero exceptions."* The runs
+have now concluded and been scored from the API, so the claim can be checked instead of trusted. It does not survive.
+Nothing in the repository computes that delta — `grep -rn "+22\|+ 22" tools/ tests/` returns `tools/presentation.py`
+layout arithmetic and a FAT32 offset in `tests/test_fat32.py`, no gate and no assertion — so the correction is
+documentary, in this section, leaving §134's sentence standing as the record of what was believed when it shipped.
+
+**The counterexample, with both halves measured.** `ea9fd745a`'s push run `46833867841` concluded `success` with
+`Ran 1882 tests in 517.734s / OK (skipped=18)` at `.github:2710`, read from that job's own annotation. The same head
+was then measured locally on an isolated checkout (`git worktree add -f /tmp/w-ea9fd74 ea9fd74`, then
+`python3 -B -m unittest discover -s tests -p 'test_*.py'`): `Ran 1882 tests in 174.455s`, `OK (skipped=148)`. The
+delta there is **zero**, not +22 — and that head's *skipped* count on the runner is 18 where every neighbouring run
+reports 13. So the two ends of the comparison move independently: a hosted total is a measurement of one machine's
+environment as much as of one tree's test files. The +5 skips cannot come from the eight cases §133 added, because
+`tests/test_evidence_bundle.py` at that head contains no `skipUnless`, `skipIf` or `skip()` at all — the modules that
+do are `tests/test_boot64_stub.py`, `tests/test_completion.py`, `tests/test_kernel64.py`, `tests/test_kimage64.py`,
+`tests/test_scratch_isolation.py` and `tests/test_unicorn_soft_int.py`, gated on `unicorn`, on `gcc`, on symlink
+support and on whether the maintenance workflow is installed. Which is exactly the kind of thing a runner image
+changes under a suite.
+
+**What the regularity now is.** Six heads where the hosted total is the isolated local total plus 22, one head where it
+is equal, and three heads where no `build` number exists at all. As a table, every cell from this pass or from the
+records it filed:
+
+| head | local, measured on an isolated worktree | hosted, from the run's annotation | delta |
+|---|---|---|---|
+| `8c70743cd` | `Ran 1835`, `skipped=148` | `Ran 1857`, `skipped=13` | +22 |
+| `bfc728c7d` | `Ran 1840`, `skipped=148` | `Ran 1862`, `skipped=13` | +22 |
+| `fc10cedb4` | `Ran 1866`, `skipped=148` | `Ran 1888` (push `46826043533` 510.397s, PR `46826052433` 525.185s) | +22 |
+| `e2a200f38` | `Ran 1874`, `skipped=148` | `Ran 1896` (push `46829347879` 514.457s, PR `46829355306` 525.686s) | +22 |
+| `ea9fd745a` | `Ran 1882`, `skipped=148` | `Ran 1882` (push `46833867841` 517.734s), `skipped=18` | **0** |
+| `bbf333bc9` | `Ran 1885` (the head's own `make check`) | `Ran 1907` (PR `46836792367` 767.958s) | +22 |
+| `e3357dd9d` | `Ran 1885` (`make check`, 177.214s) | `Ran 1907` (push `46837274443` 603.233s) | +22 |
+
+The last two rows are the reason this is worth the correction rather than a footnote: §134 recorded `local + 22` as
+*a prediction* for the next head, and at `e3357dd9d` it paid out exactly — 1885 plus 22 is 1907, observed. A number
+whose prediction paid out on the head it was made for, and whose history contains an exception that was scored only
+afterwards, is a regularity rather than a law; and this campaign's rules say the exception is what a reader needs, not
+the comfort. The mechanism was never established from either side and cannot be
+now: hosted case lists are unobtainable here (`gh run download` fails, `gh run view --log` returns no bytes, and
+`check-runs/<job>/annotations` carries one `Ran N` line and nothing finer), so no code path and no document may claim
+to know *which* 22 cases a runner adds.
+
+**Three heads with no host number, and what the workflow says about why.** `4aca6fbc6`, `8ed849a77` and `bbf333bc9`
+each have a `build` push run concluded `cancelled` with `jobs: []` — `46835541974`, `46836232699`, `46836782451` —
+and `4aca6fbc6` and `8ed849a77` have the same on the PR side (`46835549996`, `46836237311`). The temptation is to
+blame `concurrency`, and the file refuses it: `.github/workflows/build.yml` sets `cancel-in-progress: false` on
+`group: build-${{ github.ref }}`, deliberately, with the comment *"a cancelled job never has its check run patched"*
+and the reasoning that queueing costs minutes while cancelling destroys evidence. These cancellations are therefore
+GitHub's supersession of queued runs whose head had already moved, not this repository cancelling its own verdict.
+Nine zero-job `cancelled` records are filed now, seven of them from the five heads this pass touched
+(`95543bce4`, `ea9fd745a`, `4aca6fbc6` ×2, `8ed849a77` ×2, `bbf333bc9`); the other two are `ad7dc3e0f`'s pair from
+earlier in the campaign. All of it is a cadence problem of my own making: a section every fifteen minutes against a
+suite that needs half an hour. `bbf333bc9` is the head that shows the remedy works — its
+push died, its PR twin ran the whole thing, and `46836792367` is the reason the row has a figure for that commit at
+all. The `windows app` runs are the other half of the picture: `46835550057`, `46836237231` and `46836792434` all
+concluded `success` with five jobs each, so the application gates are evidenced at every head shipped this pass even
+where the host suite never finished. `windows-app.yml` carries no `concurrency` block, which is why no app verdict has
+ever been lost.
+
+**The census answers for itself a second time, and the answer is structural.** `46837274443`'s filing job
+(`143314276367`) pushed `06f487f`, the second bundle written under the census rule: 22 candidates, 22 `filed`, 0
+`withheld`, 2 `absent`, `verify` exit 0 over 22 members, verdict `e2_earned=True` (11/11 criteria met). The census is
+identical in shape to `ea9fd745a`'s, and both absences are the same pair — `build_exit:boot-1` and `build_exit:boot-2`
+— which turns out not to be a coincidence about those two heads but a property of every green run. The guest step
+creates `boot-$n/build.err` unconditionally with a `2>` redirect, and writes `boot-$n/build.exit` only inside
+`if [ "$rc" -ne 0 ]`, the branch that fires when `tools/guest_image.py` refuses to build an image. So a successful
+run *cannot* have a `build.exit`, and pre-rule a reader of the manifest saw `members: 22, excluded: []` with no sign
+that two candidates had been looked for and not found. The rule converts that silence into two declarations.
+
+**One empty file is a finding, and the manifest proves it.** `qemu-after.txt` — the process list taken after both
+boots, the orphan check's input — is 0 bytes in both bundles, and `KEEP_IF_EMPTY` keeps it: `members` lists it with
+`"bytes": 0` and `"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"`, which is the SHA-256
+of empty input. An evidence format that dropped empty files would drop the only member whose emptiness *is* the
+result, and `verify` re-hashes it rather than trusting the manifest, so the digest is checked against the file rather
+than asserted.
+
+**The easiest explanation, tested and rejected.** If a suite grew with the evidence it describes, then the +22 would
+be the runner counting records and bundles that a hand counts too. This pass measured it directly: the local total on
+the tree carrying §136's twelve new `docs/evidence/ci/*.json` records and twelve new `record.json` entries is
+`Ran 1885 tests in 171.557s`, `OK (skipped=141)` — the same 1885, and the same 141 skips, as the tree two commits
+earlier with 28 records and 267 entries — and again after this commit was rebased onto the bot's filing of
+`e3357dd9d`'s bundle, a tree with 66 real-guest directories where the measurement above saw 65: still `Ran 1885`
+and `skipped=141`. Evidence volume moves neither, in either direction. Whatever the 22 cases are, they are not the
+bundle directory being walked, and §136 declines to guess further without a hosted case list.
+
+**Filed, and what that did to the tallies.** Twelve runs were recorded from the API into `docs/evidence/ci/`:
+`46831258697`, `46833867841`, `46835541974`, `46835549996`, `46835550057`, `46836232699`, `46836237231`,
+`46836237311`, `46836782451`, `46836792367`, `46836792434`, `46837274443` — 40 records in the directory now, counted from the files: 16 `build.yml` at
+`push`, 13 `build.yml` at `pull_request`, 11 `windows-app.yml`. Twelve narrative entries went into
+`docs/evidence/2026-11-29-app-launch/record.json`, 267 → 279, sorted by run id and unique, and the closing line of
+`docs/evidence/2026-11-29-app-launch/README.md` was regenerated from the file it describes rather than edited by
+hand: `173 PR runs, 104 push twins and 2 dispatched runs, 279 entries`, with the marker counts recomputed over every
+field of every entry (`25` quoting `pc5.selfcheck.result ok` over 22 distinct heads, `33` recording
+`process created=True` over 31) — unchanged by these twelve, because none of them is a self-check run. Counting those
+markers over `outcome` alone gives 21/18 and 28/26; the README's method is the whole entry, and the two are not
+interchangeable. `python3 -B -m unittest tests.test_pc5_app_structure.LaunchRecordTests` passes on the result.
+
+**Not done, in this section's own words.** The `46837282617` pull-request run at `e3357dd9d` was still `in_progress`
+when this was written — 42 minutes in, its push twin having taken 33 — so it is a gap in this document and not a
+success: it is not filed, and §136 does not claim anything about its suite. The three measurement boundaries this
+campaign has been circling are unchanged: no hosted case-level access, no local .NET toolchain (the hosted Windows
+jobs are the compilation authority), and no guest that is a PS5.
+
+**Ceiling.** `application-builds (E1)`. One claim this section removes is a claim the campaign had been making about
+itself: that a pattern found across six runs had no exceptions.

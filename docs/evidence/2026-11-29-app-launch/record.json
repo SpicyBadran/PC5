@@ -3338,6 +3338,114 @@
       "outcome": "**`success`** 06:37:06Z→06:46:52Z, five jobs all `success`: application structure gates (no .NET required) 06:37:09→06:37:18, milestone map 06:37:09→06:37:14, `PC5.Core builds and tests cross-platform` 06:37:10→06:38:00, `PC5.exe builds and packages on Windows` 06:37:09→06:41:12, `PC5.exe starts, holds and stops a real guest` 06:41:14→06:46:49. Filed record `docs/evidence/ci/46826052582.json` with five jobs and no `host_tests` key.",
       "what_it_established": "The application walk at the head that shipped the subsystem map and the tally law is green, including the guest walk that starts, holds and stops a real guest. Its record is the third one where `host_tests` is *absent because the workflow prints no `Ran N` line* -- the shape `hosted_summary()` was taught to distrust in §132, and the reason the row now names a later application run instead of letting it become the CI verdict.",
       "what_it_does_not_prove": "Nothing about the host suite: no `Ran N` line exists in this workflow, so reading this record as a suite result is a category error. Not a PS5 guest; no release assets (this workflow never publishes)."
+    },
+    {
+      "at": "95543bce4",
+      "id": 46831258697,
+      "job": "build and verify",
+      "kind": "pull_request",
+      "outcome": "**`success`** with `Ran 1896 tests in 521.678s / OK (skipped=13)` at `.github:2725`. `UEFI boot under genuine OVMF` `success` 07:31:12→07:48:17 (8 steps ok, 0 failed, 2 skipped); `build and verify` `success` 07:31:12→07:56:42 (22 steps ok, 0 failed, 2 skipped); `Real emulator guest integration` `success` 07:31:12→07:33:25 (13 steps ok, 0 failed, 1 skipped); `File the guest evidence bundle in the repository` `skipped` 07:33:26→07:33:25; `publish release assets` `skipped` 07:56:42→07:56:42",
+      "what_it_established": "the PR twin of `46831248507`, which was cancelled at the same head and filed a gap: `Ran 1896 tests in 525.686s / OK (skipped=13)` at `.github:2725` is that head's only measurement, and it is `95543bc7d`'s local total 1874 plus 22. A cancellation is not a verdict, but the twin of a cancelled run can be.",
+      "what_it_does_not_prove": "Nothing about the shipped product beyond the host suite: the filing job and `publish release assets` are skipped on `pull_request`, so no bundle and no release asset came from this run. Not a PS5 guest."
+    },
+    {
+      "at": "ea9fd745a",
+      "id": 46833867841,
+      "job": "build and verify",
+      "kind": "push",
+      "outcome": "**`success`** with `Ran 1882 tests in 517.734s / OK (skipped=18)` at `.github:2710`. `build and verify` `success` 07:39:18→08:04:22 (22 steps ok, 0 failed, 2 skipped); `UEFI boot under genuine OVMF` `success` 07:39:17→07:58:26 (8 steps ok, 0 failed, 2 skipped); `Real emulator guest integration` `success` 07:39:17→07:41:03 (13 steps ok, 0 failed, 1 skipped); `File the guest evidence bundle in the repository` `success` 07:41:05→07:41:17 (8 steps ok, 0 failed, 0 skipped); `publish release assets` `skipped` 08:04:22→08:04:22",
+      "what_it_established": "two things at once. Its filing job `143288626115` wrote `10b699d`, the first bundle in this repository to carry a census; and its suite total is the **counterexample** to the +22 regularity — hosted `Ran 1882` with `OK (skipped=18)`, while the isolated local total at that same head is `Ran 1882 tests in 174.455s / OK (skipped=148)` (`git worktree add -f /tmp/w-ea9fd74 ea9fd74`, then `python3 -B -m unittest discover -s tests -p 'test_*.py'`). Delta 0, and five hosted skips more than any other run.",
+      "what_it_does_not_prove": "It does not say *why* the 22 artifact-gated cases are absent from that runner's total: hosted case lists are unobtainable from here (`gh run download` fails; the annotation is the only channel that carries a number), so the mechanism is unestablished and the regularity is empirical, not a law."
+    },
+    {
+      "at": "4aca6fbc6",
+      "id": 46835541974,
+      "job": "none — zero jobs",
+      "kind": "push",
+      "outcome": "**`cancelled`**, created 07:47:21Z, updated 07:52:18Z, `jobs: []` — no job started",
+      "what_it_established": "that a push can be superseded before its first job starts, and that the record still files it: created 07:41:34Z, updated 07:56:29Z, `jobs: []`, because `8ed849a` landed inside the 30-minute suite and the workflow's `concurrency` group cancels in progress. `4aca6fbc6` therefore has **no hosted measurement at all**, push or PR.",
+      "what_it_does_not_prove": "Nothing about the tree's health: no job ran, so nothing was measured. A green twin does not exist for this head on `build.yml`, and §136's tally of superseded heads counts it as a gap."
+    },
+    {
+      "at": "4aca6fbc6",
+      "id": 46835549996,
+      "job": "none — zero jobs",
+      "kind": "pull_request",
+      "outcome": "**`cancelled`**, created 07:47:24Z, updated 07:52:20Z, `jobs: []` — no job started",
+      "what_it_established": "the same cancellation on the PR side: the `build` workflow's PR group was cancelled by the next push as well, 07:41:39Z → 07:56:29Z with `jobs: []`. The two zero-job `build` records at `4aca6fbc6` are the reason the row's `later_count` branch had to count *and* name runs that measured nothing.",
+      "what_it_does_not_prove": "It is not a skipped run and not a failure; the API has no jobs to attribute, and `docs/evidence/ci/46835549996.json` files the empty array rather than inventing one."
+    },
+    {
+      "at": "4aca6fbc6",
+      "id": 46835550057,
+      "job": "windows app",
+      "kind": "pull_request",
+      "outcome": "**`success`** — 5 jobs: `Application structure gates (no .NET required)` `success` 07:47:26→07:47:40 (5 steps ok, 0 failed, 0 skipped); `PC5.Core builds and tests cross-platform` `success` 07:47:27→07:48:09 (15 steps ok, 0 failed, 0 skipped); `PC5.exe builds and packages on Windows` `success` 07:47:27→07:52:45 (19 steps ok, 0 failed, 0 skipped); `which app milestones this touches` `success` 07:47:27→07:47:35 (5 steps ok, 0 failed, 0 skipped); `PC5.exe starts, holds and stops a real guest` `success` 07:52:47→07:58:29 (18 steps ok, 0 failed, 0 skipped)",
+      "what_it_established": "the application gates *did* run at `4aca6fbc6`, even though `build.yml` never finished there: five jobs all `success`, so the Windows build of `PC5.Core`/`PC5.App` and the structure gates are evidenced at the head that shipped §134 and §135.",
+      "what_it_does_not_prove": "It carries no host suite tally — `windows-app.yml` has no `Ran N` line — so it cannot be the figure in the hosted row, which is why `hosted_summary()` waits for a *tallied* `build` record."
+    },
+    {
+      "at": "8ed849a77",
+      "id": 46836232699,
+      "job": "none — zero jobs",
+      "kind": "push",
+      "outcome": "**`cancelled`**, created 07:52:16Z, updated 07:56:09Z, `jobs: []` — no job started",
+      "what_it_established": "the second of the three consecutive push cancellations this campaign produced by its own cadence: 07:53:15Z → 07:56:30Z, `jobs: []`, superseded by the `bbf333b` push 191 seconds after its own start.",
+      "what_it_does_not_prove": "Nothing measured; no job started. `8ed849a77` is the second head with no hosted `build` number."
+    },
+    {
+      "at": "8ed849a77",
+      "id": 46836237231,
+      "job": "windows app",
+      "kind": "pull_request",
+      "outcome": "**`success`** — 5 jobs: `PC5.Core builds and tests cross-platform` `success` 07:52:21→07:52:53 (15 steps ok, 0 failed, 0 skipped); `which app milestones this touches` `success` 07:52:21→07:52:27 (5 steps ok, 0 failed, 0 skipped); `Application structure gates (no .NET required)` `success` 07:52:20→07:52:31 (5 steps ok, 0 failed, 0 skipped); `PC5.exe builds and packages on Windows` `success` 07:52:21→07:56:49 (19 steps ok, 0 failed, 0 skipped); `PC5.exe starts, holds and stops a real guest` `success` 07:56:51→08:02:38 (18 steps ok, 0 failed, 0 skipped)",
+      "what_it_established": "the application gates at `8ed849a77`: five jobs `success`, 07:53:22Z → 08:02:58Z, while the host suite at that head never ran to completion.",
+      "what_it_does_not_prove": "No host tally in it, so no suite verdict for `8ed849a77` exists anywhere; the ceiling is unchanged by this run."
+    },
+    {
+      "at": "8ed849a77",
+      "id": 46836237311,
+      "job": "none — zero jobs",
+      "kind": "pull_request",
+      "outcome": "**`cancelled`**, created 07:52:18Z, updated 07:56:13Z, `jobs: []` — no job started",
+      "what_it_established": "that the PR-side `build` run at `8ed849a77` was cancelled with `jobs: []` (07:53:22Z → 07:56:30Z) — the fifth zero-job cancellation filed, all five of them produced by this campaign's push cadence rather than by any fault in a tree.",
+      "what_it_does_not_prove": "Nothing about the suite. The concurrency rule's purpose (never two suites on one ref) is what these records show; they are not failures of the code under review."
+    },
+    {
+      "at": "bbf333bc9",
+      "id": 46836782451,
+      "job": "none — zero jobs",
+      "kind": "push",
+      "outcome": "**`cancelled`**, created 07:56:08Z, updated 07:59:40Z, `jobs: []` — no job started",
+      "what_it_established": "the third push cancellation in a row: `bbf333b` started 07:56:22Z and was cancelled at 07:59:47Z by the `e3357dd` push, `jobs: []`. `bbf333bc9` has a hosted number only through its PR twin `46836792367`.",
+      "what_it_does_not_prove": "Nothing measured on the push side. Filed with the empty job array and no `host_tests` key, so a reader can see the gap instead of inferring it from absence."
+    },
+    {
+      "at": "bbf333bc9",
+      "id": 46836792367,
+      "job": "build and verify",
+      "kind": "pull_request",
+      "outcome": "**`success`** with `Ran 1907 tests in 767.958s / OK (skipped=13)` at `.github:2745`. `build and verify` `success` 07:56:45→08:30:27 (22 steps ok, 0 failed, 2 skipped); `Real emulator guest integration` `success` 07:56:45→08:01:16 (13 steps ok, 0 failed, 1 skipped); `UEFI boot under genuine OVMF` `success` 07:56:45→08:15:12 (8 steps ok, 0 failed, 2 skipped); `File the guest evidence bundle in the repository` `skipped` 08:01:17→08:01:16; `publish release assets` `skipped` 08:30:28→08:30:28",
+      "what_it_established": "the +22 regularity back on track after the `ea9fd745a` counterexample: `Ran 1907 tests in 767.958s / OK (skipped=13)` at `.github:2745`, which is `bbf333bc9`'s local 1885 plus 22. Its `Real emulator guest integration` (143307342748) and `UEFI boot under genuine OVMF` (143307342887) both `success`; the filing job (143309544274) is `skipped` on a PR, and its timestamps run backwards (08:01:17 → 08:01:16) exactly as §135 recorded for the other skipped jobs — filed raw, because nothing here does duration arithmetic.",
+      "what_it_does_not_prove": "No bundle, no release asset (both skipped on `pull_request`). `publish release assets` 143324380203 `skipped` means the ceiling is still `application-builds (E1)`."
+    },
+    {
+      "at": "bbf333bc9",
+      "id": 46836792434,
+      "job": "windows app",
+      "kind": "pull_request",
+      "outcome": "**`success`** — 5 jobs: `Application structure gates (no .NET required)` `success` 07:56:14→07:56:24 (5 steps ok, 0 failed, 0 skipped); `PC5.Core builds and tests cross-platform` `success` 07:56:15→07:56:57 (15 steps ok, 0 failed, 0 skipped); `which app milestones this touches` `success` 07:56:15→07:56:22 (5 steps ok, 0 failed, 0 skipped); `PC5.exe builds and packages on Windows` `success` 07:56:14→08:00:33 (19 steps ok, 0 failed, 0 skipped); `PC5.exe starts, holds and stops a real guest` `success` 08:00:36→08:06:17 (18 steps ok, 0 failed, 0 skipped)",
+      "what_it_established": "the application gates at `bbf333bc9`: five jobs `success`, 07:56:29Z → 08:03:46Z. Three heads in a row (4aca6fb, 8ed849a, bbf333b) have application evidence and no host-suite measurement of their own, because the campaign shipped sections faster than a 30-minute hosted suite.",
+      "what_it_does_not_prove": "Nothing about the host suite. A `windows-app.yml` success is not a green `build.yml`."
+    },
+    {
+      "at": "e3357dd9d",
+      "id": 46837274443,
+      "job": "build and verify",
+      "kind": "push",
+      "outcome": "**`success`** with `Ran 1907 tests in 603.233s / OK (skipped=13)` at `.github:2745`. `UEFI boot under genuine OVMF` `success` 08:04:25→08:18:29 (8 steps ok, 0 failed, 2 skipped); `Real emulator guest integration` `success` 08:04:25→08:10:51 (13 steps ok, 0 failed, 1 skipped); `build and verify` `success` 08:04:24→08:32:24 (22 steps ok, 0 failed, 2 skipped); `File the guest evidence bundle in the repository` `success` 08:10:53→08:11:06 (8 steps ok, 0 failed, 0 skipped); `publish release assets` `skipped` 08:32:25→08:32:25",
+      "what_it_established": "the first *fulfilled prediction* of the +22 figure rather than a confirmation of it: §134 wrote that a next head's hosted total was `local + 22` as a prediction, and `e3357dd9d`'s local `make check` is `Ran 1885 tests in 177.214s` — the run's annotation reads `Ran 1907 tests in 603.233s / OK (skipped=13)` at `.github:2745`, 1885 + 22. Its filing job `143314276367` pushed `06f487f`, the second census-carrying bundle: 22 candidates, 22 filed, 0 withheld, 2 absent (`build_exit:boot-1`, `build_exit:boot-2`), `verify` exit 0 over 22 members, verdict `e2_earned=True` (11/11 criteria met).",
+      "what_it_does_not_prove": "The 28-minute wall clock of `build and verify` (08:04:24 → 08:32:24) against the suite's own 603.233s says the runner queued and idled, not that the suite grew: only the annotation is quoted as a total, never a duration. `publish release assets` 143325423913 `skipped` — nothing published; ceiling `application-builds (E1)`; not a PS5 guest."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
