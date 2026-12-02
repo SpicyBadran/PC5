@@ -4684,4 +4684,52 @@ construction, the workflow can no longer misreport its own suite, and the generi
 runner: the genuine original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted
 or executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
-146 PR runs, 90 push twins and 2 dispatched runs, 238 entries in `record.json`, 23 of them quoting `pc5.selfcheck.result ok` (20 distinct heads) and 31 recording `process created=True` (29 distinct heads)
+## Entry 106 — §127's number, §124's queue, and the application at the head that rewrote the ISO readers
+
+**Filed at `e2e6deabc` (the branch also carries the bot's filing commit `f2395bd71`), on 2026-12-02.** Four rows:
+`build` push `46804835053` and PR `46804841489` at `9da4b3467`, both `success`; `windows app` PR `46804841816`
+at `9da4b3467` and `46806752381` at `e2e6deabc`, both `success` with five of five jobs. §128 and §129 are the
+sections; this entry is what they mean for the application's record.
+
+**The host number, scored.** §127 filed its expectation before the reading existed — `1810 + 22 = 1832`,
+`skipped=13`. Both twins at `9da4b3467` answered it: `Ran 1832 tests in 474.894s` on the push leg and
+`Ran 1832 tests in 591.075s` on the PR leg, each `OK (skipped=13)`, and each arriving as a single `::notice`
+line from `tools/host_tally.py` rather than as the tail of a log. That is the seventh head on which the
+sandbox total plus the dependency's 22 cases equals the hosted total
+(`1748 → 1763 → 1785 → 1787 → 1809 → 1813 → 1814 → 1832`), and the first where the sentence being checked
+was produced by the tool under test: at `82e64bfa3` the same step's last three log lines were
+`refusing to overwrite /dev/sda2: …`, and a reader of that log could only have said something false.
+
+**The queue, seen from both ends.** §124's switch could previously be credited only with survival, because
+every colliding push was bot-authored and produced an `action_required` run with no jobs. This collision was
+mine: I pushed §128 at 04:00:45Z, eight minutes into both walks at `9da4b3467`. Neither walk was cancelled —
+they concluded `success` at 04:08:29Z and 04:12:48Z on their own merits — and my own run `46806744407` sat
+`pending` for 7m47s, starting its `build and verify` job 3 seconds after the older one released the runner.
+The pair of numbers worth keeping is the cost: the PR twin took 27m46s where the push twin took 23m30s, the
+same job on the same tree, because three walks were sharing capacity. Nothing here is a statement that the
+scheduler is fair; it is a statement that nothing is killed any more and that waiting has become the visible
+price.
+
+**The application at the §128 head.** `windows app` `46806752381` is `success` with `214 of 214 tests passed
+(0 skipped)`, `process created=True pid=8464 exit=0`, `marker: … INFO  [selfcheck] pc5.selfcheck.result ok` at
+04:04:45Z, `serial-frames=308` with `pc5.guestboot.result ok` at 04:09:35Z, both refusal legs at
+`serial-frames=0`, and `PC5.exe: 280576 bytes, sha256 BC344B53B916B1E0`. The head rewrote how
+`tools/verify_iso.py` and `tools/iso_manifest.py` read an El Torito boot catalog (§128), and the application's
+own dimension did not move — which is the correct outcome for a change that only touched *readers*, and is
+recorded as such rather than as a victory.
+
+**The calibration line, in its other branch.** Where `9da4b3467` printed
+`launch record: verified: managed stacks: control frame-lines=13` (and `82e64bfa3` printed 15, `2c4141b98` 4,
+`a53785762` 1), `e2e6deabc` printed
+`the reader ran but saw 0 in the control, a process known to hold managed frames, so the child and route counts
+here measure the reader and not the run (control status=reported)` — the tool saying out loud that its own
+numbers are about itself. Five distinct readings of a field that counts managed stack frames in a parked
+thread, one of them an explicit confession: §123's rule (quote it, assert nothing with it) is not a
+convenience here, it is the only reading the field survives.
+
+**Ceiling.** `application-builds (E1)`. A green host walk on both triggers, a concurrency switch that neither
+kills anything nor lies about its cost, and the same generic guest booting on a Windows runner: the genuine
+original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or executed; no
+CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+149 PR runs, 91 push twins and 2 dispatched runs, 242 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)

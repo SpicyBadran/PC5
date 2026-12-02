@@ -1,0 +1,90 @@
+{
+  "schema": "pc5.ci/1",
+  "run_id": 46804835053,
+  "workflow": "build.yml",
+  "event": "push",
+  "branch": "arena/5e36f38b-pc5",
+  "head_sha": "9da4b34672387d54ddeeb6dc2b5c51e5252bd65f",
+  "conclusion": "success",
+  "attempt": 1,
+  "started_at": "2026-12-02T03:44:56Z",
+  "completed_at": "2026-12-02T04:08:30Z",
+  "jobs": [
+    {
+      "name": "build and verify",
+      "conclusion": "success",
+      "started_at": "2026-12-02T03:44:59Z",
+      "completed_at": "2026-12-02T04:08:29Z",
+      "steps_success": 22,
+      "steps_skipped": 2,
+      "steps_failed": 0,
+      "key_steps": [
+        {
+          "name": "Host tool tests",
+          "conclusion": "success",
+          "started_at": "2026-12-02T03:45:12Z",
+          "completed_at": "2026-12-02T03:53:07Z"
+        },
+        {
+          "name": "Documentation and evidence gates",
+          "conclusion": "success",
+          "started_at": "2026-12-02T03:53:07Z",
+          "completed_at": "2026-12-02T03:53:08Z"
+        },
+        {
+          "name": "Verify, test and stage the release assets",
+          "conclusion": "success",
+          "started_at": "2026-12-02T03:57:06Z",
+          "completed_at": "2026-12-02T04:08:22Z"
+        }
+      ]
+    },
+    {
+      "name": "UEFI boot under genuine OVMF",
+      "conclusion": "success",
+      "started_at": "2026-12-02T03:44:59Z",
+      "completed_at": "2026-12-02T03:59:01Z",
+      "steps_success": 8,
+      "steps_skipped": 2,
+      "steps_failed": 0
+    },
+    {
+      "name": "Real emulator guest integration",
+      "conclusion": "success",
+      "started_at": "2026-12-02T03:45:00Z",
+      "completed_at": "2026-12-02T03:56:30Z",
+      "steps_success": 13,
+      "steps_skipped": 1,
+      "steps_failed": 0
+    },
+    {
+      "name": "File the guest evidence bundle in the repository",
+      "conclusion": "success",
+      "started_at": "2026-12-02T03:56:33Z",
+      "completed_at": "2026-12-02T03:56:51Z",
+      "steps_success": 8,
+      "steps_skipped": 0,
+      "steps_failed": 0,
+      "note": "filed docs/evidence/real-guest/9da4b3467/ as commit f2395bd71c9abdacb450b2ee6273f24ec3eff398 by this run's own job"
+    },
+    {
+      "name": "publish release assets",
+      "conclusion": "skipped",
+      "started_at": "2026-12-02T04:08:29Z",
+      "completed_at": "2026-12-02T04:08:29Z",
+      "steps_executed": 0,
+      "reason": "not a tag push"
+    }
+  ],
+  "host_tests": {
+    "ran": 1832,
+    "result": "OK",
+    "skipped": 13,
+    "seconds": 474.894
+  },
+  "annotation": "notice | .github:2615 | Ran 1832 tests in 474.894s / OK (skipped=13)",
+  "notes": "the first hosted tally produced by `tools/host_tally.py` rather than by `tail -n 3`, and the first head where `Host tool tests` and `Verify, test and stage the release assets` are green on the same tree; `Ran 1832` is §127's filed expectation (docs/TEST_RESULTS.md §129).",
+  "recorded_at": "2026-12-02",
+  "recorded_by": "Arena agent, from the Actions API",
+  "source": "gh api repos/SpicyBadran/pc5/actions/runs/46804835053, then /jobs, then /check-runs/143200123354/annotations and /actions/jobs/143200123354"
+}

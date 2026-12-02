@@ -10435,3 +10435,59 @@ remains a hosted, emulator-gated fact.
 of the tools that read it, which is a claim about `tools/`, not about a console: the genuine original
 PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or executed; no
 CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+## 129. `Ran 1832` at `9da4b3467`, and the second half of §124's switch: a run that waited instead of dying
+
+Two readings this section files, one of them three seconds wide.
+
+**The prediction, kept.** §127 filed: local `Ran 1810` plus the 22 artifact-gated cases, so the hosted
+expectation at the head it pushed (`9da4b3467`) was `1832` with `skipped=13`. The reading, from the
+`build and verify` job `143200123354` of push run `46804835053`: **`Ran 1832 tests in 474.894s`** and
+**`OK (skipped=13)`**, one `notice` annotation and nothing else the step had to say about the suite. The
+arithmetic has now held on six consecutive heads —
+`1748 → 1763 → 1785 → 1787 → 1809 → 1813 → 1814 → 1832` — and this one is the first where the number
+being checked was *written down by the tool under test*: the annotation is `tools/host_tally.py`'s output,
+not a `tail`, so the count and the verdict arrived as the pair §127 defines. The head's other
+`Verify, test and stage the release assets` step also passed, which is the leg that reddened
+`82e64bfa3` three times over; all four jobs of that run concluded `success` except
+`publish release assets`, `skipped` because this is not a tag.
+
+**The switch, both halves, at last.** §124 turned `cancel-in-progress` off on the `build` workflow, and
+§127 could report only that in-flight runs *survived* a colliding push, because the runs the collision
+produced were `action_required` with zero jobs — a bot-authored commit cannot start a run. This time the
+collision was mine: I pushed §128 at `e2e6deabc` at 04:00:45Z while `46804835053` was still walking.
+| time (UTC) | fact |
+|---|---|
+| 04:00:45 | run `46806744407` created at `e2e6deabc`; its `build and verify` job is `pending` |
+| 04:08:29 | `46804835053`'s build job `143200123354` completes, `success`, its `Ran 1832` filed |
+| 04:08:32 | `46806744407`'s build job starts — **3 seconds** after the runner came free |
+The older run was not cancelled and the newer one waited seven minutes forty-seven seconds for the
+runner. So the two clauses of the switch — finish what started, start what arrived — are both observed now,
+on one pair of runs, in one log trail, and the 3-second gap is the part that cannot be read as anything
+else: a queue emptied into a free slot, not a scheduler that happened to be idle. One runner's capacity is
+the mechanism, which is also the ceiling of the claim: this is a statement about `build` runs on this
+repository's runner, and what it costs is now visible too — a second `build` walk means the second one
+starts eight minutes later, so the `+22` head-to-head turnaround grows with the queue.
+
+**Both twins, and the tool's own first hosted sentence.** The PR leg `46804841489` of the same head answers
+`Ran 1832 tests in 591.075s` / `OK (skipped=13)` — 116 seconds of wall clock apart from the push twin's
+`474.894s`, same count, same verdict, and neither leg carrying a `warning` annotation, which is how
+`NO_PAIR_NOTE` or `NO_STATUS_NOTE` would have announced themselves. `File the guest evidence bundle in the
+repository` is `skipped` on the PR twin and `success` on the push twin, which filed
+`docs/evidence/real-guest/9da4b3467/` as the 58th bundle (`f2395bd`). The PR twin's `build and verify` took
+27m46s against the push twin's 23m30s — the same job, the slower one, because a third `build` was queueing
+behind them: the switch's benefit and its price in one pair of numbers.
+
+**What §128's head will say.** `make check` at `e2e6deabc` is `Ran 1826 tests in 159.242s`,
+`OK (skipped=141)` — §128's 16 cases over §127's 1810, with `DOCS OK: 108 Markdown files, 50 make
+targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `audit: OK` — and the expectation filed here,
+before any reading of that head exists, is **`Ran 1848`** with `skipped=13` on both twins. If the fork
+`tests/test_eltorito.py` forbids ever returns in a runner's log, the `BothReadersAgreeTests` cases go red
+there and stay green here, which is the asymmetry the differential gate was built to expose; the mutation
+battery that ran locally reddened 1 to 5 cases for each of the nine edits, and the tree answered `OK` after
+every revert.
+
+**Ceiling.** `application-builds (E1)`. A workflow's concurrency rule, a tally tool's output and a boot
+catalog's two readers are all now measurable facts about this repository's own plumbing: the genuine
+original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or executed;
+no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
