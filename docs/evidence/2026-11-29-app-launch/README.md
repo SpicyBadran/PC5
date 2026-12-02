@@ -4751,8 +4751,9 @@ refused to cancel. `tools/progress_record.py commit --apply` would not force ove
 about the application, the image or the suite was in question: the same run's `build and verify` job concluded
 `success` twenty-four minutes later, on 22 green steps.
 
-**What it cost, and what changed.** This head's guest bundle is not in the repository — `docs/evidence/
-real-guest/` holds 58 directories, newest `9da4b3467` — which is the whole price of a refusal, and the reason
+**What it cost, and what changed.** This head's guest bundle is not in the repository: `docs/evidence/real-guest/`
+holds 59 directories, in which `e2e6deabc` is absent (`f2149eae4` was filed by its own run at 04:35:20Z, 17 minutes
+before the fix below was even committed, so the mechanism was never the problem — the race was) — which is the whole price of a refusal, and the reason
 the tool now rebases once onto a fetched tip instead of only refusing: a conflict is still refused and aborted,
 the sha a rebase rewrote is re-read rather than reported stale, and a patch the new tip already carries is
 reported as `already_upstream` with `nothing was pushed` rather than as a push. Five cases in

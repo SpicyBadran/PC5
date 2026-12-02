@@ -10522,8 +10522,10 @@ The failing job is `File the guest evidence bundle in the repository` — the on
 because the only answer to "someone else pushed first" that this repository permits is *not* `--force`: a
 filing job that overwrites a human commit would destroy the thing it exists to preserve. Useless, because
 the refusal left the evidence in a workflow artifact nobody reads and reddened a run whose every gate had
-passed — and `docs/evidence/real-guest/` still holds 58 directories with `9da4b3467` as the newest, which is
-the missing bundle stated as a fact.
+passed — and `docs/evidence/real-guest/` holds 59 directories in which `e2e6deabc` is absent: the missing bundle
+stated as a fact rather than as a worry. The most recently filed is `f2149eae4`, committed by that head's own
+filing job (`9b48e52`, 04:35:20Z), which is the same step that failed at `e2e6deabc` succeeding on a branch
+nobody was pushing to.
 
 **The fix is a bounded rebase, in the tool rather than in the workflow.** `push_head()` now reads git's own
 words: a failure matching `non-fast-forward|rejected|fetch first|stale info|behind its remote` is a *race*,
