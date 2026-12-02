@@ -11167,6 +11167,15 @@ evidence of what was known when it was written, the rule §134 stated when it de
 and it is an argument for writing every count beside the ref it was measured at, which is why this section's
 counts name `ea9fd745a` rather than "today".
 
+**Anchors written this pass, and one that is off-tip.** `recovery-campaign33-e2a200f`, `-95543bc`, `-6ac0ac6`,
+`-4aca6fb`, `-8ed849a`, `-bbf333b` all exist on `origin`. Five are ancestors of the branch tip; **`6ac0ac6` is
+not**: it was tagged immediately after its own commit, the branch had in the meantime advanced with the bot's
+`10b699d` bundle filing, and the rebase that followed moved that commit's content to `4aca6fb`. The tag was left
+in place rather than deleted, because a tag that records "this commit existed and was anchored" is evidence of
+what happened, and deleting a published tag to make the history look tidier is the one act this campaign's rules
+put beyond reach. A reader who resolves `recovery-campaign33-6ac0ac6` therefore lands on a commit that is not on
+the branch, and the explanation is here rather than only in a chat log.
+
 **Ceiling.** `application-builds (E1)`. A bundle that the repository itself filed is what this section reports:
 no member content was authored here, nothing was re-decided, and no committed bundle was rewritten — the one
 manifest with a census was written by the CI job that runs the tool. The genuine original PlayStation 5 operating
