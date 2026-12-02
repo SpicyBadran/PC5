@@ -1248,6 +1248,30 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The Hosted CI row waits for a measurement instead of a calendar entry** (§134). §132 narrowed the row to
+  "the newest `build` record", and `95543bc`'s push run `46831248507` -- cancelled with **zero jobs** when a rebase
+  superseded it -- is a build record and was the newest, so the row was one filing away from reporting
+  "no suite tally in this record" where `1896 host tests OK` belonged. The figure is now the newest build record
+  that *carries a tally*, and everything that filed after it is named, counted when there is more than one:
+  `· a later build run (95543bc, cancelled) carrying no suite tally`. `_later_clause()` holds the one-versus-many
+  grammar so it is a unit under test, and three cases join `HostedRowOrderTests` (eleven). Mutations: N14 drop the
+  tally requirement → 4 cases; N15 silence the clause → 4; N16 remove the plural branch → 2; N17 accept any
+  `host_tests` object → 1, caught only by the shipped-page currency gate, recorded as the weak spot it is.
+- **The census rule's first production run, and a count that went stale three times** (§135). The bundle at
+  `docs/evidence/real-guest/ea9fd745a/` was filed by CI with the amended tool -- 22 census entries, 22 `filed`
+  names against 22 members, 2 `absent` (`build.exit`, both boots), 0 `withheld`, 0 unaccounted, `verify --json`
+  printing `"census": "22 candidate(s)"` and exiting 0 -- while the 64 older bundles still verify on the
+  "census undeclared" footing §133 promised them. §133's own "64 directories, 0 with a census" is left as
+  measured and superseded in prose: three counts of that directory in one pass produced 63, 64 and 65, because the
+  filing job adds a directory between a section being written and being read.
+- **Six scored runs, and the `+22` law with no exception yet**: `1835→1857`, `1840→1862`, `1866→1888` (push and
+  pull), `1874→1896` (push and pull), every one `OK (skipped=13)`, every one read from the annotation by job id.
+  Filing the last of them produced a small lesson of its own: the ledger entry was first written with `kind`
+  `"pull_request→push twin"`, and `LaunchRecordTests.test_no_run_is_filed_twice` refuses a fourth `kind` exactly so
+  that the closing tally keeps adding up -- so a scripted edit that *looks* more informative is caught by the
+  invariant, not by the reviewer. The record files raw `started_at`/`completed_at` pairs and no code here subtracts
+  them, which matters because a *skipped* job can report `07:39:15 → 07:39:14`; `seconds` in a tally comes from the
+  annotation, never from a duration.
 - **The Hosted CI row reports the newest tallied build run, not the newest build run** (§134). §132 narrowed the
   row from "whichever record filed last" to "the newest `build` record", and filing the next four runs showed one
   step was missing: `95543bc`'s push run `46831248507` was **cancelled with zero jobs** (superseded by a rebase),

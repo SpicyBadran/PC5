@@ -11107,6 +11107,20 @@ Local `make check` on this tree: `Ran 1885 tests`, `OK (skipped=141)` (1882 at `
 Hosted total for the head that ships this section: predicted from the local figure plus 22, scored later by
 whoever reads the annotation.
 
+**Scored after this section shipped, in the same head's favour.** `e2a200f38`'s push run `46829347879` concluded
+while the tag was being written: `success`, `Ran 1896 tests in 514.457s / OK (skipped=13)` at `.github:2725` — the
+same total as its pull twin eleven seconds of annotation apart and eleven minutes of leg apart — so the row's
+newest figure is a push run again and the `95543bc` cancellation has fallen behind it, which is the two branches of
+§134's rule exercised in one filing — and the ledger's own gate caught a mistake in this very entry, which is
+worth recording because the mistake was mine: the entry was first written with `kind`
+`"pull_request→push twin"`, a fourth value, and `LaunchRecordTests.test_no_run_is_filed_twice` refuses a fourth
+`kind` precisely so that the closing tally keeps adding up; it became `push`, the run's actual event, with the
+twin relationship moved into the prose. Its `publish release assets` job reports `started_at` 07:39:15 against
+`completed_at` 07:39:14, a *skipped* job's timestamps running backwards; the record files the pair and no code
+here subtracts them, which is the reason `seconds` in a record comes from the annotation and not from a duration.
+That makes six confirmations of the `+22` law and zero exceptions: 1835→1857, 1840→1862, 1866→1888 (×2),
+1874→1896 (×2).
+
 **Ceiling.** `application-builds (E1)`, unchanged by a row change and by four green hosted runs: no genuine PS5
 OS execution, no firmware retrieved, decrypted or executed, no CPUID value read anywhere; `PS5UPDATE.PUP` is
 still the 135-byte pointer whose hash `git hash-object` reports as `f76e9560542a…`, matching the blob the API
