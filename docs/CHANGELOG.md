@@ -1165,6 +1165,17 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A diagnostic that counted six dependency skips as failures, and a total with no provenance** (§120).
+  `tools/ci_triage.py`'s own docstring explained its `--only` narrowing with "Walking all 47 files in the
+  firmware job reported `6 did not return 0`" — a file count two campaigns out of date (the suite has 57) and a
+  diagnosis that left the six unexplained. They were unicorn-gated class skips, and the same dependency answers
+  the question this record had carried since `6bfbcb218`: `TestLoader` counts `test_madt64`'s 16 and
+  `test_apic64_kernel`'s 6 methods while `Ran` omits them when `unicorn` is missing, and `build.yml:104-122`
+  installs `unicorn==2.1.4` so the hosted runner counts them — `1783 + 22 = 1805`, read off the green run's own
+  annotation, and `1751 + 22 = 1773` at the older head. `tests/test_ci_triage.py::SuiteTotalProvenance` re-derives
+  that 22 from the files on every `make check` and pins the walk's `ran %d of %d files … interpreter %s` line, so
+  a sum can never again be quoted without saying what it saw; §120 states the prediction that scores the
+  explanation (next hosted `Ran 1807`, `skipped=13`) instead of asserting it was right.
 - **The README's package table re-implemented the pointer grammar, loosely** (§119).
   `presentation.pup_facts` read `PS5UPDATE.PUP` line by line with `startswith`/`split`, so it accepted a
   `size` that was not a number and handed it to `int()` in the renderer — a crash inside `make presentation`,

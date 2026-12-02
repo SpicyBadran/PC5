@@ -9508,7 +9508,8 @@ point rather than the size: `+5` in `tests/test_iso_manifest.py`, `+1` in `tests
 `PupContainerGateTests`, `+1` in `HostCpuSurfaceGateTests`. The per-file walk that the record's own summary
 line comes from was run in the same form the runner uses — 57 files, each as
 `python3 -m unittest tests.test_<name>` — and sums to **1778 with no file failing to load**, which is the
-reconciliation `Ran 1 test … errors=1` used to break: discovery and attribution now agree exactly, locally. The
+reconciliation `Ran 1 test … errors=1` used to break — and the 22 that still separates *this sandbox* from a
+hosted `Ran` is not an attribution failure either: it is a missing package, and §120 closes it. The
 hosted `Ran 1773` versus a clean worktree's `Ran 1751` at `6bfbcb218` is untouched by that and stays open.
 
 **The consequence of the tag row being generated, found while checking whether to tag this head.**
@@ -9668,17 +9669,40 @@ for one stated reason — *"tests/test_kernel64.py and its siblings **skip** whe
 asserts `import unicorn` twice before the suite runs, so the hosted tally and this sandbox's are computed over
 *different sets of classes*: the hosted line the record has been unable to place, `Ran 1773 … OK (skipped=13)`
 against a clean worktree's `Ran 1751 … OK (skipped=141)`, is 22 wide with 128 fewer skips, which is the signature
-of dependency-gated class skips being un-skipped, not of missing files. That is a mechanism with a name and an
-arithmetic that closes at this head; it is not offered as a reconciliation of two different heads, and no total
-from this repository will again be written down as "the" count without saying whether the loader or the runner
-produced it — the two differ by a multiple of "a class that skipped", and every gate in `Makefile` reads
-whichever number it was handed.
+of dependency-gated class skips being un-skipped, not of missing files.
 
-One measurement here is recorded as **unstable rather than as a fact**: an earlier run of the same 57-file walk
-at the same head summed to **1761** — 22 below the walk's own repeat, which now prints 1783. Nothing about the
-tree changed in between (docs edits only), so the aggregate over per-file subprocesses is not reproducible
-enough to quote, and the one that is quoted above is the repeat, not the outlier. What the walk is for — naming
-the file that is red — is unaffected; it is the *sum* that must not be trusted across runs.
+**And it closes at this head, on the runner, not by arithmetic.** `build and verify` 143085668064 of run
+`46771400658` — the **`success`** run of the host suite at `3c677c077`, the first green one since the README row
+went stale at `52cfd605f` — filed two `notice` annotations reading `Ran 1805 tests in 505.591s` and
+`OK (skipped=13)`. `1783 + 22 = 1805`, measured on both sides at the *same* head, with the loader in this
+sandbox also saying 1805: the three numbers are one fact about `unicorn` and not three facts about the code. No
+total from this repository will be written again as "the" count without naming its source (loader, sandbox
+runner, hosted runner), because they differ by a multiple of "a class that skipped", and every gate in the
+`Makefile` reads whichever number it was handed. `SuiteTotalProvenance.test_a_class_level_skip_is_counted_by_the_loader_and_not_by_the_runner`
+re-derives the 22 from the two files on every `make check` — 16 + 6 loaded against the `Ran` line each prints —
+so the arithmetic above cannot rot into a story. It also makes one falsifiable prediction, recorded here so a
+later head can score it: **the next hosted `build and verify` on this branch should print `Ran 1807`,** which is
+`1785 + 22`, `skipped=13`. If it prints 1785, or the skip count moves without a dependency change, the
+explanation is wrong and §120 must be reopened rather than reworded. **The arithmetic has already held once at a
+head nobody had measured in advance**: `46775712686` (`c3d21503e`, pushed while this was being written) concluded
+`success` with `build and verify` annotated `Ran 1805 tests in 599.872s`, `OK (skipped=13)`, against `Ran 1783`
+in this sandbox for the same test tree — 1783 + 22, before the prediction was phrased. Two independent heads now
+(1751 → 1773 at `6bfbcb218`, 1783 → 1805 at `c3d21503e`), and one filing: the 53rd bundle directory. The retrieval lesson is as load-bearing as the arithmetic:
+**green runs are readable after all** — not through `actions/jobs/<id>/logs`, which stays unreachable
+(`productionresultssa*.blob.core.windows.net`), but through `check-runs/<id>/annotations`, where
+`tools/ci_triage.py`'s per-file lines and `app_evidence.py`'s evidence record are filed as `notice` by the
+workflow itself. §118's "a green run's summary lives in an unreachable log and only red runs copy it into
+annotations" was too pessimistic: the *per-file* summary of a green run is in annotations, and it is what closed
+this. Only the raw log tail is not.
+
+One number here was **my own measurement bug, and it is named as one**: an earlier pass at this head summed the
+walk to **1761**, and I wrote it down as an instability in the walk. It was the regex — `^Ran (\d+) tests` does
+not match `Ran 1 test in 0.000s`, singular, so every file whose module-level skip prints the singular line
+dropped out of the total, and two such files account for the difference. With `^Ran (\d+) test` the walk sums to
+**1783**, equal to discovery, and the repeat is what the table above quotes. The lesson is the same one this
+record keeps re-learning from the opposite direction: an aggregation that silently omits rows looks identical to
+an aggregation of fewer rows, and `tools/ci_triage.py` itself is careful about exactly this (`counted == len` of
+the files seen), which is why its own summary line says `ran 57 of 57 files` and a hand-rolled grep does not.
 
 And a belief this section used to carry is withdrawn outright, because it was load-bearing for the "1773 vs
 1751" question and it is false: **no test module generates cases from the checkout.**
@@ -9690,11 +9714,49 @@ commits, which is exactly the change that was supposed to move a total; `tests/t
 `test_pc5_app_structure` at 147, unchanged, because those `rglob` loops assert *over* a list inside one method
 rather than generating a method per file.
 
-**Suite, quoted from the runner that ran it:** `Ran 1783 tests in 155.456s`, `OK (skipped=141)` under discovery,
-and `make check: suite and all gates passed`. Thirteen cases over `Ran 1770` at the start of this cycle — eight
-from §118 and five from §119 — every one traceable to a defect filed in this cycle, none added to move a number.
+**Suite, quoted from the runner that ran it:** `Ran 1785 tests in 155.549s`, `OK (skipped=141)` under discovery,
+and `make check: suite and all gates passed`. Fifteen cases over `Ran 1770` at the start of this cycle — eight
+from §118, five from §119 and two here — every one traceable to a defect filed in this cycle, none added to move
+a number. `tools/ci_triage.py`'s docstring was corrected in passing for quoting "all 47 files" where the suite
+now has 57, and it now says what those six "failures" were.
 
 **Ceiling.** `application-builds (E1)`, 52 earned bundles on disk at the head this is filed at. Compiled, green
 and cancelled in equal measure: what the runners have verified is that PC5 reads its inputs strictly. The
 genuine original PlayStation 5 operating system has not run; no firmware was retrieved or decrypted; no CPUID
 value has been read; and the file all of this is about remains 135 bytes naming 1,423,697,408.
+
+## 121. The xUnit tally for a green run, and what it moved by
+
+**Read off `check-runs/<job>/annotations` at `83e1180d6`, `52cfd605f`, `1faa85421` and `3c677c077`, on
+2026-12-02.** Every `windows app` leg in this range concluded `success`, so for the first time the campaign can
+quote the application's own test count for a *green* head rather than only for the red ones:
+
+| Head | `evidence record` annotation, verbatim |
+|---|---|
+| `83e1180d6` (both triggers) | `subsystem app-windows, status passed (212 of 212 tests passed (0 skipped)), milestones M23, tests 212/212 passed, 0 failed, ceiling: application-builds (E1)` |
+| `52cfd605f` | the same sentence, `212 of 212 … 0 failed` |
+| `1faa85421` | `… status passed (214 of 214 tests passed (0 skipped)) … 214/214 passed, 0 failed …` |
+| `3c677c077` | `… (214 of 214 tests passed (0 skipped)) … 214/214 passed, 0 failed …` |
+
+**The delta is the finding.** 212 → 214 across those heads, and `+2` is precisely
+`FirmwareArtifactTests.APointerThatContradictsItselfIsRefusedRatherThanReadLast` and
+`AnExactRepetitionParsesAndReportsItself`, the two cases §118 added for the pointer-contradiction refusal. The
+red run at `0488525f8` had printed `Total: 212`; nothing has been added to `PC5.Core.Tests` since `1faa854`
+except those two; and the runner says 214 passed with 0 failed. So the C# half of the refusal is not "compiled"
+alone — the count moved exactly by the cases that hold it, which is the strongest form of the claim available
+from this side of the egress line. **What it still does not prove**: `no guest of any kind ran here` is the
+ceiling clause inside the same annotation, `0 skipped` means the assembly has no skipped cases, not that
+anything was skipped for the campaign's benefit, and the payload is still the 135-byte pointer.
+
+**How the launch line reads at these heads**, from the same annotation channel:
+`launch record: verified: managed stacks: control frame-lines=3, parked child status=not taken frame-lines=not
+taken …; the box's own words: no dialog was opened` — i.e. `M23`'s launch step is `verified`, and `not taken`
+twice is the parked-child and route frames that a headless process never reaches. `marker:` filed
+`pc5.selfcheck.result ok`. Two rows in the launch record whose counters depend on those phrases move with this
+entry rather than being back-filled silently: 16 rows quote the marker line and 27 quote `process created=True`,
+across 14 and 25 distinct heads, counted from `record.json` by the gate rather than by hand.
+
+**Ceiling.** `application-builds (E1)`, unchanged and unreconcilable with anything here: 214 passing application
+cases and 1805 host-suite cases measure how carefully PC5 reads files it does not have. No PlayStation 5
+firmware was retrieved, decrypted or executed; no CPUID value has been read; the guest in the real-guest legs is
+a generic Alpine kernel under QEMU; and `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.

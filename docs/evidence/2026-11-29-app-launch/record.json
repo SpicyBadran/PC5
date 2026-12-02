@@ -2840,18 +2840,18 @@
       "kind": "push",
       "job": "windows app",
       "at": "1faa85421",
-      "outcome": "**success** \u2014 `completed success` with **five of five jobs** green: `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`, `Application structure gates (no .NET required)`, `which app milestones this touches` and `PC5.exe starts, holds and stops a real guest`. This is the first hosted compile of Campaign 32's C#: the `LfsPointer` contradiction refusal and the `RepeatedFields` member are new code that only a runner can judge, and the two cases that exercise them (`APointerThatContradictsItselfIsRefusedRatherThanReadLast`, `AnExactRepetitionParsesAndReportsItself`) are inside the assembly that went green. No per-case count is quoted: a green run's `Passed: N, Failed: 0` line lives in a job log this sandbox cannot fetch, so the claim is the job's own conclusion and nothing more.",
-      "what_it_established": "that the C# settings boundary, the pointer reader's new refusal and the rewritten README row all hold on the compiler and runner that can say so, on a real guest leg included",
-      "what_it_does_not_prove": "anything about the payload: `PS5UPDATE.PUP` still answers `pointer-only` in the same job family, and the guest is a generic kernel under QEMU"
+      "outcome": "**success** \u2014 `completed success`, **five of five jobs** green, and the app job's own annotation reads `evidence record: subsystem app-windows, status passed (214 of 214 tests passed (0 skipped)), milestones M23, tests 214/214 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`, beside `launch record: verified: \u2026 the box's own words: no dialog was opened` and a `marker:` line filing `pc5.selfcheck.result ok`. The count is the point: **212 at `83e1180d6`/`52cfd605f`, 214 here**, and the +2 is exactly `APointerThatContradictsItselfIsRefusedRatherThanReadLast` plus `AnExactRepetitionParsesAndReportsItself`. A green run's per-case tally turns out to be reachable \u2014 through `check-runs/<job>/annotations`, where `app_evidence.py` files the record as a `notice` \u2014 and not through `actions/jobs/<id>/logs`, which stays outside this sandbox's egress.",
+      "what_it_established": "that the pointer-contradiction C# and its two xUnit cases compile and pass on both triggers and both heads, and that the application's case count moved by exactly the two cases added to hold the refusal",
+      "what_it_does_not_prove": "that `0 skipped` is a statement about this campaign's evidence \u2014 it says the assembly has no skipped cases; and nothing here is about the payload"
     },
     {
       "id": 46767600874,
       "kind": "pull_request",
       "job": "windows app",
       "at": "1faa85421",
-      "outcome": "**success** \u2014 `completed success` with **five of five jobs** green: `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`, `Application structure gates (no .NET required)`, `which app milestones this touches` and `PC5.exe starts, holds and stops a real guest`. The PR twin of `46767590169`, five of five here as well, so the verdict does not depend on which event started the run.  of Campaign 32's C#: the `LfsPointer` contradiction refusal and the `RepeatedFields` member are new code that only a runner can judge, and the two cases that exercise them (`APointerThatContradictsItselfIsRefusedRatherThanReadLast`, `AnExactRepetitionParsesAndReportsItself`) are inside the assembly that went green. No per-case count is quoted: a green run's `Passed: N, Failed: 0` line lives in a job log this sandbox cannot fetch, so the claim is the job's own conclusion and nothing more.",
-      "what_it_established": "that the C# settings boundary, the pointer reader's new refusal and the rewritten README row all hold on the compiler and runner that can say so, on a real guest leg included",
-      "what_it_does_not_prove": "anything about the payload: `PS5UPDATE.PUP` still answers `pointer-only` in the same job family, and the guest is a generic kernel under QEMU"
+      "outcome": "**success** \u2014 `completed success`, **five of five jobs** green, and the app job's own annotation reads `evidence record: subsystem app-windows, status passed (214 of 214 tests passed (0 skipped)), milestones M23, tests 214/214 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`, beside `launch record: verified: \u2026 the box's own words: no dialog was opened` and a `marker:` line filing `pc5.selfcheck.result ok`. The count is the point: **212 at `83e1180d6`/`52cfd605f`, 214 here**, and the +2 is exactly `APointerThatContradictsItselfIsRefusedRatherThanReadLast` plus `AnExactRepetitionParsesAndReportsItself`. A green run's per-case tally turns out to be reachable \u2014 through `check-runs/<job>/annotations`, where `app_evidence.py` files the record as a `notice` \u2014 and not through `actions/jobs/<id>/logs`, which stays outside this sandbox's egress.",
+      "what_it_established": "that the pointer-contradiction C# and its two xUnit cases compile and pass on both triggers and both heads, and that the application's case count moved by exactly the two cases added to hold the refusal",
+      "what_it_does_not_prove": "that `0 skipped` is a statement about this campaign's evidence \u2014 it says the assembly has no skipped cases; and nothing here is about the payload"
     },
     {
       "id": 46767590330,
@@ -2876,27 +2876,27 @@
       "kind": "push",
       "job": "build",
       "at": "3c677c077",
-      "outcome": "**in progress when filed** \u2014 `Real emulator guest integration` `success` and `File the guest evidence bundle in the repository` `success`, which is the 52nd bundle (`docs/evidence/real-guest/3c677c077/bundle.json`), filed by the bot as `a68ed16`; `build and verify` and `UEFI boot under genuine OVMF` were still `in_progress` when this was written, so the aggregate tally is recorded unfinished rather than guessed from the local `Ran 1783`.",
-      "what_it_established": "that the presentation and record fixes in `3c677c0` did not disturb the guest ladder, and that the bundle for this head exists",
-      "what_it_does_not_prove": "that the host suite passed at this head \u2014 `build and verify` had not concluded, and this row will be corrected by the head after it, as the record's rule says"
+      "outcome": "**success, all five jobs** \u2014 `build and verify` 143085668064 green for the first time since `4d3cbf10c`, annotated `Ran 1805 tests in 505.591s` and `OK (skipped=13)`; `Real emulator guest integration` success; `UEFI boot under genuine OVMF` success; `File the guest evidence bundle in the repository` success, filing `docs/evidence/real-guest/3c677c077/bundle.json` as the 52nd directory (the bot's `a68ed16`); `publish release assets` `skipped`, because the trigger is not a release tag. The host suite's green is the direct answer to `52cfd605f`'s red: the generated row is derived again and the release-tag facts are now read from the publish workflow rather than the tag list, so a recovery tag pushed afterwards cannot quietly stale the page.",
+      "what_it_established": "that the presentation and completion fixes hold on the runner's full host suite, and that `Ran 1805 \u2026 OK (skipped=13)` is the hosted number for the same tree whose sandbox discovery prints `Ran 1783 \u2026 OK (skipped=141)`",
+      "what_it_does_not_prove": "that the two totals are the same measurement: they differ by 22, which is `test_madt64`'s 16 plus `test_apic64_kernel`'s 6, and `build.yml:104-122` installs `unicorn==2.1.4` so the runner executes them while this sandbox skips them at class level (\u00a7120)"
     },
     {
       "id": 46771407839,
       "kind": "pull_request",
       "job": "build",
       "at": "3c677c077",
-      "outcome": "**in progress when filed** \u2014 `Real emulator guest integration` `success` and the filing job `skipped` (already filed by the push leg); `build and verify` and `UEFI boot under genuine OVMF` still running.",
-      "what_it_established": "the PR-side guest leg, green",
-      "what_it_does_not_prove": "that the aggregate had a verdict"
+      "outcome": "**cancelled** \u2014 the PR twin of `46771400658`: `Real emulator guest integration` and `UEFI boot under genuine OVMF` green, `File the guest evidence bundle in the repository` `skipped` because the push leg had filed it, `build and verify` and `publish release assets` `cancelled` when `c3d2150` advanced the ref mid-walk. Filed as `unfinished` at first; corrected when it landed, per the record's rule.",
+      "what_it_established": "that the guest and UEFI legs are green on both triggers at this head even when the aggregate never finishes",
+      "what_it_does_not_prove": "anything about the host suite: only one trigger's `build and verify` concluded, and it is the other row above"
     },
     {
       "id": 46771407793,
       "kind": "pull_request",
       "job": "windows app",
       "at": "3c677c077",
-      "outcome": "**unfinished** \u2014 `in_progress` when this was read, with four jobs already `success`: `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`, `Application structure gates (no .NET required)` and `which app milestones this touches`; `PC5.exe starts, holds and stops a real guest` had not concluded. Filed because the head should have a row the moment it exists, and not a conclusion: this row will be corrected by the head after it, as the record's rule requires.",
-      "what_it_established": "nothing yet",
-      "what_it_does_not_prove": "that a green twin at the previous head transfers to this one"
+      "outcome": "**success** \u2014 `completed success`, **five of five jobs** green, and the app job's own annotation reads `evidence record: subsystem app-windows, status passed (214 of 214 tests passed (0 skipped)), milestones M23, tests 214/214 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`, beside `launch record: verified: \u2026 the box's own words: no dialog was opened` and a `marker:` line filing `pc5.selfcheck.result ok`. The count is the point: **212 at `83e1180d6`/`52cfd605f`, 214 here**, and the +2 is exactly `APointerThatContradictsItselfIsRefusedRatherThanReadLast` plus `AnExactRepetitionParsesAndReportsItself`. A green run's per-case tally turns out to be reachable \u2014 through `check-runs/<job>/annotations`, where `app_evidence.py` files the record as a `notice` \u2014 and not through `actions/jobs/<id>/logs`, which stays outside this sandbox's egress.",
+      "what_it_established": "that the pointer-contradiction C# and its two xUnit cases compile and pass on both triggers and both heads, and that the application's case count moved by exactly the two cases added to hold the refusal",
+      "what_it_does_not_prove": "that `0 skipped` is a statement about this campaign's evidence \u2014 it says the assembly has no skipped cases; and nothing here is about the payload"
     },
     {
       "id": 46769783939,
@@ -2933,6 +2933,15 @@
       "outcome": "**`action_required`** \u2014 `completed action_required`, zero jobs, its pair.",
       "what_it_established": "nothing about the code",
       "what_it_does_not_prove": "that the app workflow ran for that commit"
+    },
+    {
+      "id": 46775712686,
+      "kind": "push",
+      "job": "build",
+      "at": "c3d21503e",
+      "outcome": "**success** \u2014 `completed success`, all five jobs: `build and verify` 143100516307 annotated `Ran 1805 tests in 599.872s` and `OK (skipped=13)`, `Real emulator guest integration` success, `UEFI boot under genuine OVMF` success, `File the guest evidence bundle in the repository` success (the 53rd directory, the bot's `5d81c9a`), `publish release assets` `skipped` for want of a release tag. Two green host suites in a row, at `3c677c077` and here, after the `52cfd605f` staleness \u2014 and the annotation is the \u00a7120 arithmetic holding at a second head: this sandbox's discovery prints `Ran 1783` for the same test tree and 1783 + 22 = 1805.",
+      "what_it_established": "that the reconciliation is not a one-head coincidence, and that the presentation and completion fixes in `3c677c0`/`c3d2150` pass the runner's full host suite",
+      "what_it_does_not_prove": "that the suite is 1805 tests: it is 1783 where `unicorn` is absent, and the 22 is a dependency, not a verdict about the code"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -3847,6 +3856,16 @@
       ],
       "host": "python3, no .NET",
       "verdict": "Five cases on the generator that builds the README's package table, filed with the pointer-grammar audit that follows \u00a7118: `pup_facts` re-read the tracked file's lines with `startswith` and `split` instead of calling `tools/pup_format.parse_pointer`, which made it a fifth reader of one grammar and the laxest of them \u2014 an unvalidated `size` reached `int()` inside `make presentation` (so the gate that exists to keep the page honest could crash on a file the app merely refuses), a repeated declaration printed the last one, and a pointer missing its `size` line printed no `declared object` row at all, which is a fact vanishing into an absence. `pup_markdown` now always emits exactly one such row \u2014 declaration, refusal with a reason, or stated absence \u2014 and the tracked file's rows are byte-identical, so the regenerated README differs by one sentence: the footer no longer claims the sizes cannot drift without naming the grammar that makes that true. Mutations M27 (the lax local parse restored) and M28 (the row dropped again) reddened the case each was built for, and `test_the_generator_delegates_the_grammar_instead_of_reimplementing_it` fails on the shape of `pup_facts` itself, so the delegation survives a rewrite that reads correctly today."
+    },
+    {
+      "gate": "tests/test_ci_triage.py::SuiteTotalProvenance",
+      "cases": 2,
+      "case_names": [
+        "test_a_class_level_skip_is_counted_by_the_loader_and_not_by_the_runner",
+        "test_a_sum_over_subprocesses_has_to_say_how_many_it_saw"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "Two cases on the difference between a loader's count and a runner's, which is the whole of the `Ran 1773`-against-`Ran 1751` question this record carried since `6bfbcb218`: `test_madt64`'s 16 and `test_apic64_kernel`'s 6 methods are loaded by `TestLoader` and omitted by `Ran` here, because each class skips at `setUpClass` for want of `unicorn`, and `.github/workflows/build.yml:104-122` installs `unicorn==2.1.4` so the runner counts them. The case re-derives 22 from the files on every `make check`, so the prose in \u00a7120 cannot rot, and the second case pins the walk's own provenance line (`ran %d of %d files \u2026 interpreter %s`) because a sum that does not say how many it saw is how `Ran 1 test \u2026 errors=1` hid `tests/test_tools.py` for a campaign. `tools/ci_triage.py`'s docstring, which quoted \"all 47 files\" where the suite has 57, was corrected in the same commit and now names the six as dependency skips rather than defects."
     }
   ],
   "not_proven": [

@@ -315,5 +315,73 @@ class OnlyFilterTests(unittest.TestCase):
                                 "nothing is not a check" % seen)
 
 
+class SuiteTotalProvenance(unittest.TestCase):
+    """A suite total is a claim about an invocation, and this is the evidence for that sentence.
+
+    §120 exists because the record carried a "22-case discrepancy" between a hosted `Ran N` and a local one as
+    though one of them were wrong. Both were right: `tests/test_madt64.py` and `tests/test_apic64_kernel.py`
+    hold 16 and 6 methods in classes whose `setUpClass` raises `SkipTest` when `unicorn` is missing, and a
+    class-level skip is *not* counted by `Ran` while `TestLoader` counts every method. `.github/workflows/build.yml`
+    installs `unicorn==2.1.4` for precisely that reason, so the hosted total is 22 larger than this sandbox's —
+    which is the whole of the difference, at two independent heads. The case below re-derives the mechanism from
+    the two files rather than trusting the prose: if someone moves a skip from class level to method level, or
+    installs the dependency here, the arithmetic changes and this fails so that §120 has to be re-read.
+    """
+
+    GATED = ("test_madt64", "test_apic64_kernel")
+    EXPECTED_METHODS = {"test_madt64": 16, "test_apic64_kernel": 6}
+
+    def _loaded(self, name: str) -> int:
+        import unittest
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        module = __import__(name)
+        return unittest.TestLoader().loadTestsFromModule(module).countTestCases()
+
+    def _ran(self, name: str) -> int:
+        proc = subprocess.run([sys.executable, "-B", "-m", "unittest", "-v", name],
+                              capture_output=True, text=True, cwd=os.path.join(ROOT, "tests"), timeout=600)
+        import re
+        match = re.search(r"^Ran (\d+) test", proc.stderr, re.M)
+        self.assertIsNotNone(match, f"{name} printed no `Ran N tests` line:\n{proc.stderr[-500:]}")
+        return int(match.group(1))
+
+    def test_a_class_level_skip_is_counted_by_the_loader_and_not_by_the_runner(self):
+        gap = 0
+        for name in self.GATED:
+            loaded, ran = self._loaded(name), self._ran(name)
+            self.assertEqual(self.EXPECTED_METHODS[name], loaded,
+                             f"{name} no longer holds {self.EXPECTED_METHODS[name]} loaded cases; §120's "
+                             "arithmetic and this expectation are the same claim and must move together")
+            self.assertLessEqual(ran, loaded,
+                                f"{name} now reports more in `Ran` than the loader sees, which means the skip "
+                                "moved and the recorded 22 is no longer the story")
+            gap += loaded - ran
+        self.assertEqual(22, gap, "the sandbox-to-hosted gap this section documents is no longer 22; re-derive "
+                                  "§120 and the two record rows that quote the totals")
+
+    def test_a_sum_over_subprocesses_has_to_say_how_many_it_saw(self):
+        """Why a total can be quietly short, and the one line in the tool that prevents it.
+
+        The `Ran 1 test … errors=1` that `tests/test_tools.py` printed on every hosted run for a campaign was
+        not a wrong count — it was a *file that did not load*, counted as nothing by the aggregate while the
+        walk that ran it knew exactly what had happened. So the tool's summary is pinned as behaviour rather
+        than as prose: it states `ran N of M files`, and `M` is what it meant to run, so a short sum is
+        visible in the line itself. A gate that re-added the numbers by hand (or, worse, ran the suite twice
+        to prove they agree — twenty minutes for a fact the walk already prints) would be a gate on the wrong
+        thing.
+        """
+        with open(os.path.join(ROOT, "tools", "ci_triage.py"), encoding="utf-8") as handle:
+            src = handle.read()
+        # The exact sentence, so a rewrite that drops either count fails here rather than in a log nobody reads.
+        self.assertRegex(src, r'"ran %d of %d files in [^"]*%d did not return 0',
+                         "the summary no longer carries all three numbers — what ran, what was meant to run, "
+                         "and how many disagreed — which is the whole provenance of a total")
+        self.assertRegex(src, 'note = \("ran', "the line is no longer built as a note, so a green walk "
+                                                     "may print nothing at all and leave a total with no origin")
+        # and the interpreter is named, because `python3` vs a venv is what makes two `Ran` totals differ
+        self.assertIn("interpreter %s", src, "the summary stopped naming which interpreter ran the files; that "
+                                             "is the difference between two counts of one suite (see §120)")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

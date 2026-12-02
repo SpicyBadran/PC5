@@ -4108,7 +4108,8 @@ now sits in `docs/engineering/PUP_INSPECTION_PIPELINE.md` step 5, beside the res
 | `tests/test_ci_annotations.py::WiringTests` | 18 | the job graph and the annotation channels a reviewer can actually read, plus two width/order rules that runs `46416934222` and `46459142100` were the evidence for: a consumer of `app-hashes.txt` may compare no more digits than the producer records and must name `app-windows-evidence.json` as the source of the whole digest; and no step may read a `steps.<id>.` context that no *earlier* step of the same job wrote, because an unresolved expression is not a workflow error -- its text reaches the shell, where it stops the script from parsing. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
 | `tests/test_pc5_app_structure.py::SystemImageIntakeGateTests` | 4 | The four cases hold what the xUnit file cannot hold from the inside: every status the enum can report is reached by a test, the PS5 refusal is decided before the payload is opened (ordering is the guard, and a fixture passes either way), the settings key is validated and named in a problem message rather than declared and ignored the way `guestImageRecord` was for two campaigns, and no verb stronger than measuring - mounting, copying, installing, booting - reaches the intake surface. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
 | `tests/test_pc5_app_structure.py::Iso9660ElToritoGateTests` | 10 | Five cases over the read-only walk: every status the enum can report is named by a fixture; the walk opens its candidate read-only, allocates only fixed sectors, and keeps both its cap on trusted structures and its overflow guard in the offset helper; the intake refusal is ordered before the walk is entered and the before/after digest comparison survives; the report sentence keeps its denials and gains no affirmative verb about bootability, compatibility or installation; and the two arithmetic rules the format states - endianness agreement inside the volume space size, and the primary volume descriptor coming first - are present in the source with a fixture that refuses each. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
-| `tests/test_presentation.py::PupPointerReadingTest` | 5 | Five cases on the generator that builds the README's package table, filed with the pointer-grammar audit that follows §118: `pup_facts` re-read the tracked file's lines with `startswith` and `split` instead of calling `tools/pup_format.parse_pointer`, which made it a fifth reader of one grammar and the laxest of them — an unvalidated `size` reached `int()` inside `make presentation` (so the gate that exists to keep the page honest could crash on a file the app merely refuses), a repeated declaration printed the last one, and a pointer missing its `size` line printed no `declared object` row at all, which is a fact vanishing into an absence. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
+| `tests/test_presentation.py::PupPointerReadingTest` | 5 |
+| `tests/test_ci_triage.py::SuiteTotalProvenance` | 2 | Two cases on why a loader's total and a runner's total differ by 22 here and agree with the hosted line once `unicorn` is installed — `docs/TEST_RESULTS.md` §120 is the prose, this is the check. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. | Five cases on the generator that builds the README's package table, filed with the pointer-grammar audit that follows §118: `pup_facts` re-read the tracked file's lines with `startswith` and `split` instead of calling `tools/pup_format.parse_pointer`, which made it a fifth reader of one grammar and the laxest of them — an unvalidated `size` reached `int()` inside `make presentation` (so the gate that exists to keep the page honest could crash on a file the app merely refuses), a repeated declaration printed the last one, and a pointer missing its `size` line printed no `declared object` row at all, which is a fact vanishing into an absence. The full verdict is in [`record.json`](record.json), whose `gates_added` list is what these numbers must agree with, and `tests/test_pc5_app_structure.py::LaunchRecordTests` refuses a row that drifts. |
 
 **Ceiling, in the same sentence as the wiring.** `application-builds (E1)`. A finding that reaches a user is
 worth more than an API that does not, and that is the whole claim: the shipped binary will now say, truthfully
@@ -4360,7 +4361,47 @@ payload remains 1,423,697,408 bytes held here as 135 bytes of pointer text, noth
 no CPUID value has been read, and no PlayStation 5 software has executed anywhere in this campaign.
 
 
-136 PR runs, 84 push twins and 2 dispatched runs, 222 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 99 — the host suite went green, and the per-case tally turned out to be readable after all
+
+**Filed at `3c677c077` (with `1faa85421` corrected alongside it), on 2026-12-02.** Five rows changed or were
+added: both `windows app` runs at `1faa85421`, the PR `windows app` run at `3c677c077`, the push `build` run
+`46771400658` at `3c677c077`, and its PR twin.
+
+**`build and verify` concluded `success` at `3c677c077` — the first green host suite since `4d3cbf10c`** — with
+`Real emulator guest integration` and `UEFI boot under genuine OVMF` green in the same run, the push leg filing
+`docs/evidence/real-guest/3c677c077/bundle.json` as the 52nd directory, and `publish release assets` `skipped`
+because the trigger is not a release tag. The two things that had reddened that job at `52cfd605f` are gone: the
+generated row is derived before every push, and the release line now reads its pattern from
+`.github/workflows/build.yml` instead of enumerating tags, so a recovery tag can no longer stale the page. No
+new recovery tag was filed — §118 explains the paradox that any tag moves the total the row prints.
+
+**The correction that matters for how this record reads green runs.** Entries 96-98 each said a green run's
+per-case count is unreachable, because `actions/jobs/<id>/logs` resolves to
+`productionresultssa*.blob.core.windows.net` and this sandbox cannot fetch it. That was true of the log and wrong
+about the conclusion: `tools/app_evidence.py` and `tools/ci_triage.py` file their own summaries as **`notice`
+annotations**, and `check-runs/<job>/annotations` is reachable. So the numbers are here, from the runner's
+mouthful: `status passed (214 of 214 tests passed (0 skipped)) … 214/214 passed, 0 failed` at both `1faa85421`
+and `3c677c077`, against `212 of 212` at `83e1180d6` and `52cfd605f` — the **+2 is exactly the two xUnit cases
+the pointer-contradiction refusal added**, which is the strongest form of the claim this campaign could make
+about its own C#. And the host aggregate for the same tree: `Ran 1805 tests in 505.591s`, `OK (skipped=13)`
+hosted against `Ran 1783 … OK (skipped=141)` in this sandbox — **22 apart, and the 22 is
+`test_madt64`'s 16 plus `test_apic64_kernel`'s 6**, class-level skips that only exist here because
+`build.yml:104-122` installs `unicorn==2.1.4` for the runner. §120 closes the `1773`-vs-`1751` question the same
+way (`1751 + 22 = 1773`), so the oldest unexplained figure in this record is a missing package, not a hidden
+difference in the suite.
+
+**Launch, in the same channel**: `launch record: verified: managed stacks: control frame-lines=3, parked child
+status=not taken frame-lines=not taken, parked route status=not taken frame-lines=not taken; … no dialog was
+opened`, with `marker:` filing `pc5.selfcheck.result ok`. `M23`'s launch step is `verified` on both heads.
+
+**Ceiling.** `application-builds (E1)`. 214 application cases, 1805 host cases, 52 bundles and a verified
+headless launch measure one thing: PC5 reads its inputs strictly and says what it cannot see. The genuine
+original PlayStation 5 operating system has not executed; no firmware was retrieved or decrypted; no CPUID value
+has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+
+136 PR runs, 85 push twins and 2 dispatched runs, 223 entries in `record.json`, 19 of them quoting `pc5.selfcheck.result ok` (16 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+
 
 
 
