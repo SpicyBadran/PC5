@@ -1248,6 +1248,22 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The Hosted CI row reports the newest tallied build run, not the newest build run** (§134). §132 narrowed the
+  row from "whichever record filed last" to "the newest `build` record", and filing the next four runs showed one
+  step was missing: `95543bc`'s push run `46831248507` was **cancelled with zero jobs** (superseded by a rebase),
+  it is a build record, and it was the newest — so the row would have replaced `1896 host tests OK` with a
+  sentence about a scheduling event that measured nothing. The figure is now the newest build record that carries
+  a suite total, and everything that filed afterwards is *named*, with a count when there is more than one:
+  `run 46829355306 SUCCESS at e2a200f on arena/5e36f38b-pc5, 1896 host tests OK (13 skipped) · a later build run
+  (95543bc, cancelled) carrying no suite tally`. The phrasing moved into `_later_clause()` so the one-versus-many
+  grammar is a unit under test, and three cases in `HostedRowOrderTests` (eleven in all) hold it; mutations N14
+  (drop the tally requirement) → 4 cases, N15 (silence the clause) → 4, N16 (always singular) → 2, N17 (accept
+  any `host_tests` object) → 1, caught by the shipped-page currency gate and recorded as the weak spot it is.
+- **Four more runs scored, and the `+22` law confirmed on every one that concluded**: `fc10cedb4`'s push
+  `46826043533` (`Ran 1888 tests in 510.397s`) and pull `46826052433` (`Ran 1888 tests in 525.185s`), both
+  `OK (skipped=13)`, plus `e2a200f38`'s pull `46829355306` (`Ran 1896`, 1874 + 22) and the zero-job cancellation
+  above — against `8c70743cd`'s `1857` (1835 + 22) and `bfc728c7d`'s `1862` (1840 + 22) from §132. The directory
+  is 25 records (18 build, 7 application), 14 with a `host_tests` object and 11 carrying the annotation shape.
 - **A real-guest bundle could lose a member and still verify** (§133). `tools/evidence_bundle.py verify` compared
   the manifest with the directory and the directory with the manifest, so a bundle whose member file *and* whose
   `members` entry were both gone agreed with itself: measured on a copy of the filed `fc10cedb4` bundle with
