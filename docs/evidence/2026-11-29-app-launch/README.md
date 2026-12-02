@@ -4732,4 +4732,37 @@ kills anything nor lies about its cost, and the same generic guest booting on a 
 original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or executed; no
 CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
-149 PR runs, 91 push twins and 2 dispatched runs, 242 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)
+## Entry 107 — the run that was green and red at once: `Ran 1848`, and a filing job that refused to overwrite me
+
+**Filed at `e2e6deabc`, on 2026-12-02.** Two rows, both at the §128 head: `build` PR `46806752316`
+(`success`, `Ran 1848 tests in 591.042s`) and `build` push `46806744407` (`failure`, same suite, same
+`Ran 1848 tests in 504.405s`, one step of one job red). §130 is the section.
+
+**The number, scored before it existed.** §129 filed `1826 + 22 = 1848` with `skipped=13` on both twins for
+the head these documents were pushed at; both twins printed it. Ninth head of the rule, and the first where
+the head also rewrote the two readers that describe the bootable medium — `Verify ISO structure and
+checksums` and `Boot the image in the emulator` are the legs that would notice a catalog mis-parsed, and both
+passed on both triggers.
+
+**The red, stated exactly.** The push twin died in `File the guest evidence bundle in the repository`, step
+`Commit the bundle`, `Process completed with exit code 2`, at 04:18:40Z→04:18:46Z — 67 seconds after I pushed
+§129 (`f2149eae4`, 04:17:33Z) and moved the branch tip out from under a walk that §124's switch had correctly
+refused to cancel. `tools/progress_record.py commit --apply` would not force over a human commit. Nothing
+about the application, the image or the suite was in question: the same run's `build and verify` job concluded
+`success` twenty-four minutes later, on 22 green steps.
+
+**What it cost, and what changed.** This head's guest bundle is not in the repository — `docs/evidence/
+real-guest/` holds 58 directories, newest `9da4b3467` — which is the whole price of a refusal, and the reason
+the tool now rebases once onto a fetched tip instead of only refusing: a conflict is still refused and aborted,
+the sha a rebase rewrote is re-read rather than reported stale, and a patch the new tip already carries is
+reported as `already_upstream` with `nothing was pushed` rather than as a push. Five cases in
+`FilingPushRetryTests` against a real bare remote and two clones, twelve mutations, all caught — one of which
+(a rejection pattern widened to match any output) survived the first version of the case meant to catch it, and
+the case was rewritten to forbid a second `git` command in the refusal at all.
+
+**Ceiling.** `application-builds (E1)`. A run can now be green where it measures and red where it files, and
+the redness is a queue rather than a verdict: the genuine original PlayStation 5 operating system has not
+executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is
+135 bytes naming 1,423,697,408.
+
+150 PR runs, 92 push twins and 2 dispatched runs, 244 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)

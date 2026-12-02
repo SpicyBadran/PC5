@@ -1,0 +1,77 @@
+{
+  "schema": "pc5.ci/1",
+  "run_id": 46806744407,
+  "workflow": "build.yml",
+  "event": "push",
+  "branch": "arena/5e36f38b-pc5",
+  "head_sha": "e2e6deabc98713ef3a4a8b7c9a2a738aeb23ae25",
+  "conclusion": "failure",
+  "attempt": 1,
+  "started_at": "2026-12-02T04:00:45Z",
+  "completed_at": "2026-12-02T04:33:16Z",
+  "jobs": [
+    {
+      "name": "build and verify",
+      "conclusion": "success",
+      "started_at": "2026-12-02T04:08:32Z",
+      "completed_at": "2026-12-02T04:33:16Z",
+      "steps_success": 22,
+      "steps_skipped": 2,
+      "steps_failed": 0
+    },
+    {
+      "name": "UEFI boot under genuine OVMF",
+      "conclusion": "success",
+      "started_at": "2026-12-02T04:08:32Z",
+      "completed_at": "2026-12-02T04:22:36Z",
+      "steps_success": 8,
+      "steps_skipped": 2,
+      "steps_failed": 0
+    },
+    {
+      "name": "Real emulator guest integration",
+      "conclusion": "success",
+      "started_at": "2026-12-02T04:08:33Z",
+      "completed_at": "2026-12-02T04:18:38Z",
+      "steps_success": 13,
+      "steps_skipped": 1,
+      "steps_failed": 0
+    },
+    {
+      "name": "File the guest evidence bundle in the repository",
+      "conclusion": "failure",
+      "started_at": "2026-12-02T04:18:40Z",
+      "completed_at": "2026-12-02T04:18:46Z",
+      "steps_success": 7,
+      "steps_skipped": 0,
+      "steps_failed": 1,
+      "failing_step": "Commit the bundle",
+      "annotation": "failure | .github:27 | Process completed with exit code 2."
+    },
+    {
+      "name": "publish release assets",
+      "conclusion": "skipped",
+      "started_at": "2026-12-02T04:33:16Z",
+      "completed_at": "2026-12-02T04:33:16Z",
+      "steps_executed": 0,
+      "reason": "not a tag push"
+    }
+  ],
+  "host_tests": {
+    "ran": 1848,
+    "result": "OK",
+    "skipped": 13,
+    "seconds": 504.405
+  },
+  "annotation": "notice | .github:2644 | Ran 1848 tests in 504.405s / OK (skipped=13)",
+  "sibling_run": {
+    "run_id": 46806752316,
+    "event": "pull_request",
+    "conclusion": "success",
+    "detail": "the PR leg of the same head concluded success end-to-end with the same verdict, `Ran 1848 tests in 591.042s` / `OK (skipped=13)`, because it files nothing"
+  },
+  "notes": "a red run that is not a red suite: the failure is one step of the bundle-filing job, 67 seconds after a human push moved the branch under it, and the tool refused to force over it (docs/TEST_RESULTS.md §130). This head's `e2e6deabc` guest bundle is therefore NOT in the repository: `docs/evidence/real-guest/` holds 58 directories and the newest is `9da4b3467`.",
+  "recorded_at": "2026-12-02",
+  "recorded_by": "Arena agent, from the Actions API",
+  "source": "gh api repos/SpicyBadran/pc5/actions/runs/46806744407, then /jobs, then /actions/jobs/143213908574 and /check-runs/<job>/annotations"
+}

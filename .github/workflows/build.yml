@@ -931,6 +931,13 @@ jobs:
           git add -- "docs/evidence/real-guest/$short"
           # `progress_record.py commit` refuses when there is nothing to make and takes the message from here;
           # it does not invent the content, and the author it is given is the honest one: its token writes.
+          # A push rejected because the branch moved is fetched and rebased over, once, inside the tool, and a
+          # conflicting rebase is aborted and refused for a person to read. That sentence is what this step's
+          # `exit 2` at `e2e6deabc` bought: a human push 67 seconds ahead of it, on a walk §124's switch had
+          # rightly let finish (docs/TEST_RESULTS.md §130). Nothing here needs to know how the race is settled:
+          # the step asks for a filing, the tool owns the retry, and this job's token may only ever push what
+          # fast-forwards -- which `tests/test_tools.py` keeps closed by refusing this file the word for the
+          # other kind of push.
           python3 tools/progress_record.py commit --apply \
             --branch "$GITHUB_REF_NAME" \
             --author-name "github-actions[bot]" \

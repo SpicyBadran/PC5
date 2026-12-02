@@ -10491,3 +10491,90 @@ every revert.
 catalog's two readers are all now measurable facts about this repository's own plumbing: the genuine
 original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted or executed;
 no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+## 130. A filing job that lost a race with my own push: `exit 2`, one bundle left unfiled, and the retry that refuses to clobber
+
+**The number first, because it is the good one.** `e2e6deabc` — the head that rewrote both El Torito
+readers (§128) — answered §129's filed expectation on both triggers: push `46806744407` annotated
+`Ran 1848 tests in 504.405s` / `OK (skipped=13)`, its PR twin `46806752316` annotated
+`Ran 1848 tests in 591.042s` / `OK (skipped=13)`. `1826 + 22 = 1848`, the eighth head in the sequence
+`1748 → 1763 → 1785 → 1787 → 1809 → 1813 → 1814 → 1832 → 1848`, and the head's `build and verify` job is
+`success` on 22 steps with 2 skipped on both legs — `Verify ISO structure and checksums`,
+`Boot the image in the emulator` and `Verify, test and stage the release assets` among them. So §128's
+change to how the two readers parse a boot catalog moved no hosted verdict, including the emulator leg that
+boots the image those readers describe.
+
+**And then the run went red, in a job that has nothing to do with it.** `46806744407` concluded `failure`.
+The failing job is `File the guest evidence bundle in the repository` — the one that commits
+`docs/evidence/real-guest/<sha>/` back onto the branch — and the failing step is `Commit the bundle`,
+`Process completed with exit code 2`, at 04:18:40Z→04:18:46Z. Twenty-four minutes later the same run's
+`build and verify` job finished `success`. The arithmetic of the collision:
+
+| time (UTC) | event |
+|---|---|
+| 04:00:45 | the `build` walk at `e2e6deabc` is created by my §128 push |
+| 04:17:33 | I commit and push §129 (`f2149eae4`), moving the branch tip |
+| 04:18:40 | the filing job starts, checked out at `e2e6deabc`, and its `git push` is a non-fast-forward |
+| 04:18:46 | the step dies with the tool's refusal, exit 2 |
+| 04:33:16 | `build and verify` completes `success`, `Ran 1848`, on a run that will never be green |
+
+`tools/progress_record.py commit --apply` was **right** in one direction and **useless** in the other. Right,
+because the only answer to "someone else pushed first" that this repository permits is *not* `--force`: a
+filing job that overwrites a human commit would destroy the thing it exists to preserve. Useless, because
+the refusal left the evidence in a workflow artifact nobody reads and reddened a run whose every gate had
+passed — and `docs/evidence/real-guest/` still holds 58 directories with `9da4b3467` as the newest, which is
+the missing bundle stated as a fact.
+
+**The fix is a bounded rebase, in the tool rather than in the workflow.** `push_head()` now reads git's own
+words: a failure matching `non-fast-forward|rejected|fetch first|stale info|behind its remote` is a *race*,
+and a race is answered by `git fetch --no-tags` for that one ref, one `git rebase origin/<branch>`, and a
+second push. Anything else — a protection rule, an unreadable remote, no credentials — is raised exactly as
+it arrived, because retrying an authentication failure turns one clear error into two confusing ones. Three
+further rules came out of writing the cases rather than out of the design:
+
+* a rebase that **conflicts** is `--abort`ed and refused, in words that say a collision between an evidence
+  commit and a human's edit is read by a person;
+* the reported `sha` is re-read **after** the rebase, because a rebase rewrites the commit and the pre-rebase
+  id names nothing on the branch — the reader would go looking for a commit that was never made;
+* and when `git rebase` silently drops our patch because the new tip already carries it, the outcome says
+  `already_upstream: true` and `nothing was pushed`, because that run *did* achieve its purpose and reporting a
+  push it never performed would be a small lie with a long tail.
+
+Five cases in `tests/test_completion.py::FilingPushRetryTests` (117 in the file, `OK`), against a real bare
+`origin` and two real clones — mocking `git push` here would test my belief about what a rejection looks like
+instead of what it is. Twelve mutations, all caught: never rebase (2 cases), rebase without fetching the tip
+(2), three attempts instead of two (1), treat every failure as a rejection (3), narrow the rejection pattern to
+`non-fast-forward` alone (3), drop `fetch first` from it (3), forget the `--abort` (1), skip the post-rebase
+sha re-read (1), claim `already_upstream` unconditionally (2), never claim it (1), and answer a rejection with
+a silent success (4). One of those — a rejection pattern widened to match *any* output — survived the first
+version of the not-a-race case, which then asserted only that git's own words and exit status reached the
+reader; the case was rewritten to forbid `fetch` and `rebase` from appearing in the message at all, and the
+mutation died.
+
+**One hazard met on the way in.** The step's new comment originally said the tool rebases "never forced", and
+that reddened `tests/test_tools.py::WorkflowTests::test_only_the_release_and_evidence_jobs_can_write`, whose
+last clause refuses the *word* anywhere inside the `file-guest-evidence` job — comments included, deliberately,
+because a job that documents a force-push is a job someone will copy. It is the same trap §124 met when a
+comment quoting `cancel-in-progress: true` tripped a gate that strips comments and compares values: a security
+gate expressed as text is a gate over prose as well as over code, so the honest answer is not to exempt the
+prose but to say the sentence without the token. The comment now names the gate that caught it.
+
+`make check` at this head is **`Ran 1831 tests in 156.181s`, `OK (skipped=141)`** with `DOCS OK: 108
+Markdown files, 50 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `audit: OK`; the
+expectation on the runner, filed before any reading of it exists, is **`Ran 1853`** with `skipped=13`.
+`docs/evidence/ci/46806752316.json` and `docs/evidence/ci/46806744407.json` are filed from the API, and the
+generated `Hosted CI` row now reads `run 46806752316 SUCCESS at e2e6dea … 1848 host tests OK (13 skipped)` —
+the PR twin, deliberately, because it is the newest *concluded* record, and its `notes` carry the push twin's
+redness rather than hiding it.
+
+**What this does not establish.** Nothing about a console, and nothing about whether the retry would have
+saved *this* run: it is tested against a local bare remote, not against Actions' own queue, and the unfiled
+`e2e6deabc` bundle stays unfiled — the fix protects the next collision rather than recovering the last one,
+and the guest evidence for that head exists only as an artifact of run `46806744407`. Nor does it say the
+filing job is now race-free: one bounded retry tolerates a single intervening push, and two pushes in the
+same window still refuse, which is the correct outcome and the reason the bound is tested rather than assumed.
+
+**Ceiling.** `application-builds (E1)`. A green suite on a red run, a red step that was right to refuse, and
+a tool that can now file instead of merely declining: the genuine original PlayStation 5 operating system has
+not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP`
+is 135 bytes naming 1,423,697,408.

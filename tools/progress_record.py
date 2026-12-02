@@ -49,6 +49,11 @@ CI_DIR = "docs/evidence/ci"
 CI_SCHEMA = "pc5.ci/1"
 PREFIX = "docs: refresh the progress dashboard"
 
+#: Git's own words for "someone else pushed first", across the versions this runner has.  A rejection is
+#: recoverable by rebasing; every other push failure -- credentials, a protection rule, a remote that is not
+#: a repository -- is not, and retrying one of those only hides which of the two happened (§130).
+REJECTION = re.compile(r"(non-fast-forward|rejected|fetch first|stale info|behind its remote)", re.I)
+
 
 class ActionError(RuntimeError):
     """A refused action.  Refusing is a normal, successful outcome for this tool."""
@@ -321,6 +326,69 @@ def commit_identity(work: Path, name: str = "", email: str = "") -> tuple[str, s
     return found["user.name"], found["user.email"]
 
 
+def _ahead(work: Path, branch: str) -> bool:
+    """Does `HEAD` hold any commit that `origin/branch` does not?"""
+    out = subprocess.run(["git", "rev-list", "--count", f"origin/{branch}..HEAD"], cwd=work,
+                         capture_output=True, text=True, check=False).stdout.strip()
+    return out != "0"
+
+
+def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2) -> dict:
+    """Push `HEAD` onto `branch`, once through a rebase if the tip moved under us.
+
+    Why a rejection needs handling at all is §130: `File the guest evidence bundle in the repository`
+    died at `e2e6deabc` with `exit 2` because a human push landed 45 seconds before the step ran, so the
+    bundle commit's parent was no longer the branch tip. That is a *consequence* of §124's switch — with
+    `cancel-in-progress: false` a walk is allowed to finish, and a walk that finishes may find the branch
+    it is filing onto has moved — and the old behaviour was the worst of the three possible answers: the
+    run went red, the evidence stayed in an artifact nobody reads, and nothing retried.
+
+    So: a rejection is fetched over and rebased once, and re-pushed. A rebase that *conflicts* is aborted
+    and refused, because a bundle whose paths collide with a human's edit is a decision for a person, not
+    for a tool that has been guessing at collisions all day. And a failure that is not a rejection — no
+    credentials, a protection rule, a remote that is not a repository — is raised exactly as it was, since
+    retrying those turns one clear error into two.
+    """
+    identity = ["-c", f"user.name={name}", "-c", f"user.email={email}"]
+    last = ""
+    for attempt in range(1, attempts + 1):
+        completed = subprocess.run(["git", "push", "origin", f"HEAD:refs/heads/{branch}"],
+                                   cwd=work, capture_output=True, text=True, check=False)
+        if completed.returncode == 0:
+            return {"pushed": True, "push_attempts": attempt, "rebased": attempt > 1}
+        last = (completed.stderr or completed.stdout).strip()
+        if not REJECTION.search(last):
+            raise ActionError(f"git push origin HEAD:refs/heads/{branch}: exit "
+                              f"{completed.returncode}: {last[:300]}")
+        if attempt == attempts:
+            break
+        # Read the tip, move our commit on top of it, and try again. `--no-tags` keeps this fetch from
+        # doing to a tag census what §127's fetch did to a README: the census is no longer in a
+        # committed row, but a filing job has no business changing what the clone believes about tags.
+        _run(["git", "fetch", "--no-tags", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"],
+             cwd=work)
+        rebase = subprocess.run(["git", *identity, "rebase", f"origin/{branch}"], cwd=work,
+                                capture_output=True, text=True, check=False)
+        if rebase.returncode == 0 and not _ahead(work, branch):
+            # Git drops a commit whose patch is already upstream, and an evidence bundle replayed onto a
+            # tip that already carries it is exactly that case. Then there is nothing to push, and saying
+            # `pushed: true` about a push that transferred nothing would be a small lie with a long tail:
+            # the next reader would go looking for a commit id that was never made.
+            return {"pushed": True, "push_attempts": attempt, "rebased": True,
+                    "already_upstream": True}
+        if rebase.returncode != 0:
+            subprocess.run(["git", "rebase", "--abort"], cwd=work, capture_output=True,
+                           text=True, check=False)
+            raise ActionError(
+                f"the bundle commit conflicts with the branch's new tip: {last[:160]} / "
+                f"{(rebase.stderr or rebase.stdout).strip()[:300]}. The rebase was aborted and nothing "
+                f"was pushed: a collision between an evidence commit and a human's edit is read by a "
+                f"person, not resolved by this tool")
+    raise ActionError(f"git push origin HEAD:refs/heads/{branch} was rejected {attempts} time(s) and "
+                      f"is not being retried again: {last[:300]} — the bundle stays in this run's "
+                      f"artifact, and `python3 tools/progress_record.py commit --apply` refils it by hand")
+
+
 def commit_update(message: str, dry_run: bool = True, push: bool = True,
                   branch: str = "main", root: Path | None = None,
                   author_name: str = "", author_email: str = "") -> dict:
@@ -346,12 +414,26 @@ def commit_update(message: str, dry_run: bool = True, push: bool = True,
           "commit", "-m", message], cwd=work)
     sha = _run(["git", "rev-parse", "HEAD"], cwd=work).strip()
     pushed = False
+    reason = "presentation regenerated from verified state"
+    outcome = {"pushed": False}
     if push:
-        _run(["git", "push", "origin", f"HEAD:refs/heads/{branch}"], cwd=work)
-        pushed = True
+        outcome = push_head(work, branch, name, email)
+        pushed = bool(outcome.get("pushed"))
+        if outcome.get("rebased"):
+            # A rebase rewrites the commit, so its id is a different id. Reporting the pre-rebase sha
+            # would be a wrong fact stated with confidence -- the number a reader would go and look for
+            # on the branch, where it does not exist -- so it is read back from the repository after the
+            # push that made it final.
+            sha = _run(["git", "rev-parse", "HEAD"], cwd=work).strip()
+        if outcome.get("already_upstream"):
+            reason = ("the branch's new tip already carries this content; the rebase dropped our commit "
+                      "and nothing was pushed")
     return {"committed": True, "sha": sha, "pushed": pushed, "paths": sorted(touched),
+            "push_attempts": outcome.get("push_attempts", 0),  # 0 means no attempt: `--no-push`
+            "rebased": bool(outcome.get("rebased")),
+            "already_upstream": bool(outcome.get("already_upstream")),
             "author": f"{name} <{email}>",
-            "reason": "presentation regenerated from verified state"}
+            "reason": reason}
 
 
 def git_output(argv: list[str], root: Path | None = None) -> str:

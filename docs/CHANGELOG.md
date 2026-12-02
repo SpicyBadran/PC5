@@ -1248,6 +1248,22 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **A filing job that loses a race with a human push now rebases once instead of dying** (§130). At `e2e6deabc`
+  the `build` walk passed its whole suite — `Ran 1848 tests in 504.405s`, `OK (skipped=13)` — and the run still
+  concluded `failure`, because 67 seconds before its `File the guest evidence bundle in the repository` job
+  started, I had pushed the next commit and moved the tip out from under it. `tools/progress_record.py commit
+  --apply` refused to force, which is the rule this repository keeps: an evidence job that overwrites a human
+  commit destroys the thing it exists to preserve. Refusing was right and useless at once — the bundle is still
+  unfiled, 58 directories with `9da4b3467` newest, and a green walk was reported red. `push_head()` now separates
+  the two kinds of push failure by git's own words: a rejection is fetched (`--no-tags`, so a filing job cannot
+  move a tag census behind a reader's back, §127) and rebased once, and re-pushed; a conflict is `--abort`ed and
+  refused for a person to read; any other failure is raised exactly as it arrived, because retrying an
+  authentication error turns one clear message into two confusing ones. Three details came from the cases rather
+  than the design: the reported sha is re-read after a rebase that rewrote it, a patch the new tip already carries
+  is `already_upstream: true` with `nothing was pushed`, and the retry is bounded at two attempts with the
+  artifact named in the refusal. Five cases against a real bare remote and two clones — mocking `git push` would
+  have tested a belief about rejections instead of one — and twelve mutations, all caught, after one widened
+  pattern survived the first version of the case meant to stop it.
 - **A malformed boot catalog was accepted by silence, in both readers, in opposite directions** (§128). A section
   header advertising `0` entries and an unrecognised indicator byte each ended `verify_iso`'s inline walk without
   failing a single check — `every section advertises at least one entry` could not fire, because the walk had

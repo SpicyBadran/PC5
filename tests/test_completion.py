@@ -1540,6 +1540,173 @@ class CommitIdentityTests(unittest.TestCase):
                       "the author must be the actor whose token performs the write")
 
 
+
+class FilingPushRetryTests(unittest.TestCase):
+    """What the filing job does when the branch moves under it, on real repositories.
+
+    `File the guest evidence bundle in the repository` died at `e2e6deabc` with `exit 2` from
+    `tools/progress_record.py commit --apply`, forty-five seconds after a human push had moved the branch
+    (§130). The step's own guard was right to refuse to force, and wrong to have no other answer: the
+    bundle it could not file is the evidence the record is built from. These cases run against a real bare
+    `origin` and real clones, because the behaviour under test is git's response to a moved tip and no
+    mock of that would distinguish a rejection from a failure to authenticate.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.no_config = mock.patch.dict(
+            os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+        self.origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)],
+                       check=True, capture_output=True, text=True)
+        self.a = self.clone("a")
+        self.seed(self.a)
+        self.b = self.clone("b")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def clone(self, name):
+        dest = self.tmp / name
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(dest)], check=True,
+                       capture_output=True, text=True)
+        return dest
+
+    def seed(self, work):
+        (work / "docs" / "evidence" / "ci").mkdir(parents=True, exist_ok=True)
+        (work / "README.md").write_text("base\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=work, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=Seed", "-c", "user.email=seed@example.invalid",
+                        "commit", "-q", "-m", "base"], cwd=work, check=True,
+                       capture_output=True, text=True)
+        subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=work,
+                       check=True, capture_output=True, text=True)
+
+    def origin_log(self, count):
+        out = subprocess.run(["git", "--git-dir", str(self.origin), "log", "--format=%s",
+                              f"-{count}", "main"], capture_output=True, text=True, check=True)
+        return out.stdout.splitlines()
+
+    def write_and_commit(self, work, path, text, who):
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
+        (work / path).write_text(text, encoding="utf-8")
+        with self.no_config:
+            return R.commit_update(f"evidence: file the bundle from {who}", root=work,
+                                   dry_run=False, push=True, branch="main",
+                                   author_name=who, author_email=f"{who}@example.invalid")
+
+    def test_a_moved_tip_is_rebased_over_and_the_filing_lands(self):
+        self.write_and_commit(self.b, "docs/evidence/ci/901.json", "from b\n", "BotB")
+        outcome = self.write_and_commit(self.a, "docs/evidence/ci/900.json", "from a\n", "BotA")
+        self.assertTrue(outcome["committed"], outcome["reason"])
+        self.assertTrue(outcome["pushed"], "the rejection was not retried at all")
+        self.assertTrue(outcome["rebased"], "the fix is the rebase; a push that happened to win a race "
+                                           "proves nothing about one that lost it")
+        self.assertEqual(2, outcome["push_attempts"], "the retry is bounded at one rebase")
+        head = subprocess.run(["git", "--git-dir", str(self.origin), "rev-parse", "main"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(head, outcome["sha"],
+                         "the tool reported the sha of a commit it had already rewritten: a rebase "
+                         "changes the id, and the reader would have gone looking for a commit that "
+                         "exists nowhere")
+        # Read the bare origin itself, not a clone's remote-tracking ref: `origin/main` in `b` is only
+        # as current as the last thing `b` did, which would test the wrong repository.
+        tip = self.origin_log(3)
+        self.assertEqual("evidence: file the bundle from BotA", tip[0])
+        self.assertEqual("evidence: file the bundle from BotB", tip[1],
+                         "our commit went on top of theirs, not beside it: a force would have dropped "
+                         "the other filing, and the file it carried is the point of the job")
+        files = subprocess.run(["git", "--git-dir", str(self.origin), "ls-tree", "-r", "--name-only",
+                                "main"], capture_output=True, text=True, check=True).stdout
+        for path in ("docs/evidence/ci/900.json", "docs/evidence/ci/901.json"):
+            self.assertIn(path, files, f"{path} was overwritten by the rebase")
+
+    def test_a_conflicting_move_is_aborted_and_refused(self):
+        self.write_and_commit(self.b, "docs/evidence/ci/900.json", "theirs\n", "BotB")
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            self.write_and_commit(self.a, "docs/evidence/ci/900.json", "ours\n", "BotA")
+        message = str(caught.exception)
+        self.assertIn("conflicts", message)
+        self.assertIn("aborted", message)
+        self.assertFalse((self.a / ".git" / "rebase-merge").exists(),
+                         "a refused rebase left the repository mid-rebase: the next step in the same job "
+                         "would then be operating on a tree git is half-way through rewriting")
+        head = subprocess.run(["git", "log", "--format=%s", "-1", "HEAD"], cwd=self.a,
+                              capture_output=True, text=True).stdout.strip()
+        self.assertEqual("evidence: file the bundle from BotA", head,
+                         "the refusal rewrote local history on its way out; it pushes nothing and "
+                         "changes nothing it was not asked to")
+        origin_head = self.origin_log(1)[0]
+        self.assertEqual("evidence: file the bundle from BotB", origin_head)
+
+    def test_a_failure_that_is_not_a_rejection_is_raised_as_it_arrived(self):
+        dead = self.tmp / "not-a-repo.git"
+        dead.mkdir()
+        subprocess.run(["git", "remote", "set-url", "origin", str(dead / "missing")], cwd=self.a,
+                       check=True, capture_output=True, text=True)
+        (self.a / "docs" / "evidence" / "ci" / "900.json").write_text("ours\n", encoding="utf-8")
+        with self.no_config:
+            with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+                R.commit_update("evidence: file the bundle", root=self.a, dry_run=False, push=True,
+                                branch="main", author_name="BotA", author_email="a@example.invalid")
+        message = str(caught.exception)
+        self.assertIn("missing", message, "the remote's own words were replaced by ours")
+        self.assertIn("exit", message, "the refusal lost git's exit status, which is the only part of an "
+                                        "unreachable remote that says what happened")
+        # A non-rejection must stop at the push: not a `fetch`, not a `rebase`, not a second attempt. Without
+        # this line the case is satisfied by *any* second command's exit status, and a REJECTION pattern
+        # widened to match every failure survives — which is the one mutation that turns a refused filing
+        # into a tool quietly rebasing over an authentication problem.
+        for attempted in ("fetch", "rebase"):
+            self.assertNotIn(attempted, message.lower(),
+                             f"a remote that was never reached was treated as a race and retried with "
+                             f"`git {attempted}`; the answer to an unreadable origin is the origin's own "
+                             f"message, not a second round")
+        self.assertNotIn("2 time(s)", message, "a general failure was retried, so the sentence a reader "
+                                               "gets is about a race that never happened — and this case "
+                                               "stays green under a REJECTION pattern widened to match "
+                                               "anything unless it says so here")
+        self.assertNotIn("rebase", message.lower(), "an unreachable remote was retried as if it were a "
+                                                    "race; the two failures need opposite answers and "
+                                                    "only one of them is worth a second attempt")
+
+    def test_a_tip_that_already_carries_the_content_says_so_instead_of_claiming_a_push(self):
+        """The rebase drops a patch that is already upstream, so there is nothing to push.
+
+        A filing job that reaches this state has *achieved* its purpose — the bundle is on the branch — and a
+        tool that answered `pushed: true` would send the next reader to look for a commit that was never made.
+        `git rebase` drops an already-applied patch silently, which is the whole reason this branch exists in
+        the code rather than being assumed.
+        """
+        text = "identical evidence\n"
+        self.write_and_commit(self.b, "docs/evidence/ci/900.json", text, "BotB")
+        # The same bytes, committed independently by the loser of the race: same patch, different parent.
+        outcome = self.write_and_commit(self.a, "docs/evidence/ci/900.json", text, "BotA")
+        self.assertTrue(outcome["rebased"], "the case is about what a rebase decides, so it has to have rebased")
+        self.assertTrue(outcome["already_upstream"],
+                        "the tool reported a push it did not perform")
+        self.assertIn("nothing was pushed", outcome["reason"])
+        tip = self.origin_log(1)[0]
+        self.assertEqual("evidence: file the bundle from BotB", tip,
+                         "a dropped patch was pushed anyway, which cannot happen and must be said rather "
+                         "than trusted")
+
+    def test_the_bound_is_two_attempts_and_then_a_named_refusal(self):
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\necho 'rejected: this origin refuses every ref update' >&2\nexit 1\n",
+                        encoding="utf-8")
+        hook.chmod(0o755)
+        (self.a / "docs" / "evidence" / "ci" / "900.json").write_text("ours\n", encoding="utf-8")
+        with self.no_config:
+            with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+                R.commit_update("evidence: file the bundle", root=self.a, dry_run=False, push=True,
+                                branch="main", author_name="BotA", author_email="a@example.invalid")
+        message = str(caught.exception)
+        self.assertIn("2 time(s)", message)
+        self.assertIn("artifact", message, "a bounded retry that does not say where the evidence still "
+                                           "lives leaves the next person searching the run for it")
+
+
 class RecordToolTests(unittest.TestCase):
     """Part 11, as a runnable cycle: the fixtures are synthetic, the code path is real."""
 
