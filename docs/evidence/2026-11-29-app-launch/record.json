@@ -4471,7 +4471,7 @@
     },
     {
       "gate": "tests/test_completion.py::RecordToolTests",
-      "cases": 13,
+      "cases": 14,
       "case_names": [
         "test_a_cancelled_run_is_recorded_as_cancelled",
         "test_a_commit_is_made_only_when_the_tree_actually_changed",
@@ -4485,7 +4485,8 @@
         "test_every_live_read_hands_gh_exactly_one_endpoint",
         "test_the_guard_refuses_a_progress_commit",
         "test_the_published_one_line_verdict_is_read_as_a_pair",
-        "test_the_record_is_written_once_and_stable"
+        "test_the_record_is_written_once_and_stable",
+        "test_an_unfinished_run_owns_no_completion_timestamp"
       ],
       "host": "python3, no network: the run and job payloads are fixtures, `build_record` is the production reader",
       "verdict": "Eight cases on the record a hosted run leaves behind: a verified run keeps its real tally, a cancelled run is recorded cancelled and never drawn as green, an unfinished run is not shown as green, the file is written once and byte-stable, and the guard refuses a progress commit that would rewrite history. §131 added three on the annotation channel — the published one-line verdict `Ran 1853 tests in 508.048s / OK (skipped=13)` (in `message`, with `body` null, as the API returns it) must yield count *and* verdict *and* the verbatim line with its path and job; a count with no verdict beside it must be recorded as a gap and never as `OK`; and `FAILED (failures=2)` keeps its details. The first two failed against the shipped tool before the fix, which is the defect this entry exists to record."
@@ -4506,7 +4507,7 @@
     },
     {
       "gate": "tests/test_completion.py::HostedRowOrderTests",
-      "cases": 11,
+      "cases": 13,
       "case_names": [
         "test_a_build_record_without_a_tally_says_so",
         "test_a_cancelled_run_that_filed_nothing_is_named_and_not_adopted",
@@ -4518,7 +4519,9 @@
         "test_publication_is_read_from_the_record_that_can_see_it",
         "test_several_later_runs_are_counted_as_well_as_named",
         "test_the_later_run_clause_is_a_claim_about_time_and_workflow",
-        "test_untallied_build_records_are_reported_as_the_only_thing_filed"
+        "test_untallied_build_records_are_reported_as_the_only_thing_filed",
+        "test_both_sides_of_the_later_run_comparison_read_the_same_field_chain",
+        "test_a_record_with_no_completion_still_sorts_after_the_older_figure"
       ],
       "host": "python3, fixtures in a temp tree",
       "verdict": "which filed record the two generated CI rows speak for: an application run that finished later cannot become the suite verdict nor erase the test count, a build record with a count and no verdict says `no verdict line` instead of `?`, and publication is read from the newest record that has a publish job (4 cases)"

@@ -322,7 +322,14 @@ def build_record(run: dict, jobs: list[dict]) -> dict:
         "conclusion": run.get("status") if run.get("status") != "completed" else run.get("conclusion"),
         "attempt": run.get("run_attempt", 1),
         "started_at": run.get("run_started_at"),
-        "completed_at": run.get("updated_at"),
+        # `updated_at` is the API's last write to a run, whichever field it touched: for a completed run it *is*
+        # the completion, and for a run still in flight it is the moment someone last looked. Filed under
+        # `completed_at` either way, it lets a reader subtract `started_at` and publish a duration for a run that
+        # has no end -- which a live record did on 2026-12-02, twenty minutes before its own filing job pushed
+        # the branch (docs/TEST_RESULTS.md §136). So the completion is recorded only when there is one, and the
+        # stamp keeps a name that says what it is.
+        "completed_at": run.get("updated_at") if run.get("status") == "completed" else None,
+        "last_seen_at": run.get("updated_at"),
         "jobs": jobs_out,
         "recorded_at": datetime.now(timezone.utc).date().isoformat(),
         "recorded_by": "tools/progress_record.py",

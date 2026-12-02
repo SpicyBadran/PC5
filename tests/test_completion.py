@@ -1915,6 +1915,54 @@ class HostedRowOrderTests(unittest.TestCase):
                       "the later run has to be visible, or the row hides a measurement that happened")
         self.assertIn("`windows app`", summary["text"])
 
+    def test_both_sides_of_the_later_run_comparison_read_the_same_field_chain(self) -> None:
+        """The figure's own instant is taken through `_when` too, or an older record is announced as later.
+
+        A figure with no completion is not hypothetical: a tallied record filed mid-flight (the shape §136 forced)
+        has `completed_at: null` and a `last_seen_at`. If the comparison used `completed_at` for the figure and the
+        chain for the candidates, the figure would sit at the epoch and every other record would be reported as
+        arriving after it -- a row that invents sequence out of one asymmetric line of code.
+        """
+        figure = {"schema": "pc5.ci/1", "run_id": 30, "workflow": "build.yml", "event": "push",
+                  "branch": "arena/x", "head_sha": "e" * 40, "conclusion": "in_progress",
+                  "started_at": "2026-12-02T07:00:00Z", "completed_at": None,
+                  "last_seen_at": "2026-12-02T09:00:00Z", "jobs": [],
+                  "host_tests": {"ran": 1907, "result": "OK", "skipped": 13}}
+        (self.dir / "30.json").write_text(json.dumps(figure), encoding="utf-8")
+        self.file(31, "windows-app.yml", "2026-12-02T08:00:00Z",
+                  [{"name": "PC5.exe builds and packages on Windows", "conclusion": "success"}],
+                  head_sha="f" * 40)
+        older = json.loads((self.dir / "31.json").read_text(encoding="utf-8"))
+        older["completed_at"] = None
+        older["last_seen_at"] = "2026-12-02T08:00:00Z"
+        (self.dir / "31.json").write_text(json.dumps(older), encoding="utf-8")
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(30, summary["run_id"], "the tallied record is the figure even mid-flight")
+        self.assertNotIn("\u00b7", summary["text"],
+                         "a record that ended before the figure was last seen is not a later run: " + summary["text"])
+
+    def test_a_record_with_no_completion_still_sorts_after_the_older_figure(self) -> None:
+        """Nulling `completed_at` for a run in flight must not slide it to the bottom of the ordering.
+
+        The row's later-run clause is the only place a reader learns that something followed the figure, and that
+        clause is chosen by sort order. Sorting on `completed_at` alone would treat `null` as the epoch, drop the
+        unfinished record behind the tallied one, and let the row report an older run as the last word -- so the key
+        falls back to `last_seen_at`, then `started_at`, all of them fields of the filed file and none a live read.
+        """
+        self.file(20, "build.yml", "2026-12-02T05:00:00Z",
+                  [{"name": "build and verify", "conclusion": "success"}],
+                  {"ran": 1907, "result": "OK", "skipped": 13}, head_sha="c" * 40)
+        in_flight = {"schema": "pc5.ci/1", "run_id": 21, "workflow": "build.yml", "event": "push",
+                     "branch": "arena/x", "head_sha": "d" * 40, "conclusion": "in_progress",
+                     "started_at": "2026-12-02T09:05:38Z", "completed_at": None,
+                     "last_seen_at": "2026-12-02T09:10:20Z", "jobs": []}
+        (self.dir / "21.json").write_text(json.dumps(in_flight), encoding="utf-8")
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(20, summary["run_id"], "an unfinished record must not become the figure")
+        self.assertIn("1907 host tests OK", summary["text"], summary["text"])
+        self.assertIn("in_progress", summary["text"],
+                      "the run still going has to be named, or the row hides that something followed")
+
     def test_the_later_run_clause_is_a_claim_about_time_and_workflow(self) -> None:
         """Three orders, three sentences, none of them invented.
 
@@ -2315,6 +2363,26 @@ class RecordToolTests(unittest.TestCase):
         # and the policy refuses to publish from it
         self.assertEqual(R.decide(str(record["conclusion"]), ["kernel64/x.c"], True)["action"],
                          "refuse")
+
+    def test_an_unfinished_run_owns_no_completion_timestamp(self):
+        """A run that has not ended cannot have a completion, and the record has to say so in its fields.
+
+        `test_a_run_that_has_not_finished_is_never_drawn_as_green` already holds the verdict line; this one is about
+        the *timestamps*, because the API's `updated_at` is a last-write stamp and the shipped record put it in
+        `completed_at` regardless. A reader who subtracts `started_at` from that gets a duration for a run with no
+        end -- which is not hypothetical: a live record filed mid-flight on 2026-12-02 read 09:05:38Z to
+        09:10:20Z, five minutes of a suite that takes thirty, and the run it described was still going.
+        """
+        run = dict(self.run, status="in_progress", conclusion=None)
+        record = R.build_record(run, self.jobs)
+        self.assertIsNone(record["completed_at"], "a completion was invented out of an `updated_at`")
+        self.assertEqual(record["last_seen_at"], self.run["updated_at"])
+        self.assertEqual(record["started_at"], self.run["run_started_at"])
+        self.assertEqual(record["conclusion"], "in_progress")
+        # a finished run keeps the completion it really has, and the stamp keeps its own name beside it
+        done = R.build_record(self.run, self.jobs)
+        self.assertEqual(done["completed_at"], self.run["updated_at"])
+        self.assertEqual(done["last_seen_at"], self.run["updated_at"])
 
     def test_the_guard_refuses_a_progress_commit(self):
         self.assertFalse(R.guard("docs: refresh the progress dashboard at 0123456", "")["proceed"])

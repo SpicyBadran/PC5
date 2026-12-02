@@ -186,8 +186,20 @@ APP_DATED = "docs/evidence"
 APP_DATED_GLOB = "*-app-*"
 
 
+def _when(record: dict) -> str:
+    """The instant a filed record claims, from the only three fields it may claim one in.
+
+    `completed_at` when the run ended, `last_seen_at` for a run filed while it was still going (whose completion is
+    null by §136's rule), `started_at` if neither exists. Two places need this — the sort in `hosted_runs` and the
+    later-run comparison in `hosted_summary` — and they read it through one function on purpose: with a hand-written
+    copy each, the comparison half keeps looking at `completed_at` alone, treats a null as the epoch, and reports an
+    unfinished run as older than everything, which is the row going silent about the one thing it should name.
+    """
+    return str(record.get("completed_at") or record.get("last_seen_at") or record.get("started_at") or "")
+
+
 def hosted_runs(root: Path | None = None) -> list[dict]:
-    """Filed records of completed hosted runs, newest first.
+    """Filed records of hosted runs of any state, newest first.
 
     The dashboard's CI row reads committed evidence rather than a live badge, on
     purpose.  A badge is fresher, but it would make the README assert something no
@@ -208,8 +220,11 @@ def hosted_runs(root: Path | None = None) -> list[dict]:
         if isinstance(record, dict) and record.get("schema") == CI_SCHEMA:
             record["_file"] = f"{CI_EVIDENCE}/{path.name}"
             found.append(record)
-    found.sort(key=lambda r: (str(r.get("completed_at") or ""), str(r.get("run_id") or "")),
-               reverse=True)
+    # Ordering is the row's only notion of "later", so it has to survive a record that has no completion: a run
+    # filed while still in flight carries `completed_at: null` by §136's rule, and sorting on that alone would
+    # slide it below every finished one and let the row report a stale figure as the last word. `_when` is the one
+    # place the fallback chain lives, and `hosted_summary` reads the same function.
+    found.sort(key=lambda r: (_when(r), str(r.get("run_id") or "")), reverse=True)
     return found
 
 
@@ -276,11 +291,10 @@ def hosted_summary(root: Path | None = None) -> dict:
     # "Finished later" is a claim about time and about which workflow, so both are checked: an earlier run would
     # be described as having happened after the figure the row reports, and a later *tallied build* run is not
     # an event worth announcing -- it is the same measurement, updated. Anything else that finished later is
-    # named, including a later build run that carried no tally. `completed_at` is the only ordering the records
+    # named, including a later build run that carried no tally. `_when` is the only ordering the records
     # carry, and `hosted_runs` sorts on it descending, so the first candidate is the newest.
-    when = str(newest.get("completed_at") or "")
-    after = [r for r in runs if (not _has_tally(r) or not _is_build(r))
-             and str(r.get("completed_at") or "") > when]
+    when = _when(newest)
+    after = [r for r in runs if (not _has_tally(r) or not _is_build(r)) and _when(r) > when]
     conclusion = str(newest.get("conclusion") or "unknown")
     tests = newest.get("host_tests") or {}
     tally = ""

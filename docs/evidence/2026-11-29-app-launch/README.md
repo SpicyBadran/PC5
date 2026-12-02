@@ -4799,7 +4799,7 @@ annotations with a private guess at their shape — `"Ran "` in the text, or the
 generated row printed `1853 host tests ?`. The two-annotation fixture hid this because that is not the shape the
 API returns. Now `host_tally.published_pair()` undoes the join beside the code that makes it, `build_record` calls
 the one parser, and the record keeps the verbatim line, its level, its `.github:2650` location and the job it came
-from. Three cases added to `RecordToolTests` (the class holds 13), four mutations caught (`U`–`X`).
+from. Three cases added to `RecordToolTests` (the class holds 14 as of §137, which added a timestamp case), four mutations caught (`U`–`X`).
 
 **Queuing, corrected rather than generalised.** `46813983500` and `46813988526` at `ad7dc3e0f` concluded
 `cancelled` with **zero jobs** — despite `cancel-in-progress: false` — while `46813988489`, the `windows app` run
@@ -4821,10 +4821,10 @@ Windows runner, which is supporting infrastructure and not the objective. Ceilin
 | Gate | Cases | Verdict, and the mutation that proves it |
 |---|---|---|
 | `tests/test_completion.py::FilingPushRetryTests` | 10 | passed, against a real bare `origin` and two clones; the four refusals §131 added (ref must exist, `already_upstream` must be compared, no-paths is not a filing, ancestry must hold) each redden a named case when deleted, and the one mutation that survives — deleting only the blob comparison — is recorded as defence in depth rather than as tested behaviour |
-| `tests/test_completion.py::RecordToolTests` | 13 | passed; three of them are the annotation channel the shipped tool could not read — the published one-line verdict, the count with no verdict recorded as a `gap`, and `FAILED (failures=2)` keeping its `details` — and every one of the four mutations applied to `build_record`/`published_pair` reddens at least one |
+| `tests/test_completion.py::RecordToolTests` | 14 | passed; three of them are the annotation channel the shipped tool could not read — the published one-line verdict, the count with no verdict recorded as a `gap`, and `FAILED (failures=2)` keeping its `details` — and every one of the four mutations applied to `build_record`/`published_pair` reddens at least one |
 | `tests/test_evidence_bundle.py::CensusTests` | 8 | passed at the head that added it; every mutation §133 lists for this gate reddens a named case here |
 | `tests/test_completion.py::TipCarriesFilingTests` | 6 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
-| `tests/test_completion.py::HostedRowOrderTests` | 11 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
+| `tests/test_completion.py::HostedRowOrderTests` | 13 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 | `tests/test_ci_report.py::SuiteVerdictPairingTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 | `tests/test_validation.py::SummariseTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 | `tests/test_validation.py::CountsTests` | 8 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
