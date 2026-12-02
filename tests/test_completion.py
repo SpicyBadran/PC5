@@ -1183,6 +1183,39 @@ class WorkflowStructureTests(unittest.TestCase):
                                 f"a {budget.group(1)}-minute budget over an observed {worst:.1f} minutes is a "
                                 "verdict waiting to be cancelled by runner speed")
 
+    def test_a_red_host_suite_still_files_its_own_tally(self):
+        """The step that reports the suite must not be aborted by the suite it reports.
+
+        `Host tool tests` runs under the workflow's `set -eu` with `pipefail`, so while the discovery pipe was
+        unguarded a red suite ended the step *before* the `tail -n 3` annotation and the job-summary block. At
+        `91fae4494` that is exactly what happened: the job concluded `failure`, `tools/ci_triage.py`'s walk still
+        named the failing case from the later reporting step, and the `Ran N` line plus the skip-reason list —
+        the two things that turn "a test failed" into "which environment differed" — were never emitted. The
+        order is now: capture the status, emit the notice, write the summary, re-raise. Gating it on order rather
+        than on prose is deliberate: any of the four edits that undo the fix (deleting `exit $status`, moving the
+        notice above the `\|\|`, dropping the capture) puts a number back in front of a verdict.
+        """
+        text = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        step = text[text.index("- name: Host tool tests"):]
+        step = step[:step.index("\n      - name:")]
+        # The last one is quoted in the step's own comment, so the anchors are the lines as code: a mark that
+        # matches prose would order the step by what it explains rather than what it runs.
+        marks = ("\n          python3 -m unittest discover", "\n          tail -n 3 build/logs/host.log",
+                 '>> "$GITHUB_STEP_SUMMARY"', "\n          exit $status")
+        where = [step.index(m) for m in marks]
+        self.assertEqual(sorted(where), where,
+                         "the tally or the summary has moved in front of the suite, or the exit code is re-raised "
+                         "before both are filed: on a red `Host tool tests` a reader would get the failure and no "
+                         "count again — the four lines must read: run, report, report, exit")
+        self.assertIn("set -eu", step, "the step stopped asserting under the shell that aborts on a failed pipe, "
+                                       "which is the half that makes the capture load-bearing")
+        run = [line for line in step.splitlines() if "unittest discover -s tests" in line]
+        self.assertEqual(1, len(run), "the suite is invoked from more than one line, so the ordering above "
+                                      "describes one of them and the other can abort the step alone")
+        self.assertTrue(run[0].rstrip().endswith("|| status=$?"),
+                        f"the discovery line does not capture its status, so a red suite aborts the step and the "
+                        f"reporting lines below it are dead code again: {run[0].strip()}")
+
     def test_no_workflow_repeats_a_key_inside_one_mapping(self):
         for path in self.workflows():
             with self.subTest(workflow=path.name):

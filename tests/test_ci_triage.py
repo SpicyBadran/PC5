@@ -346,18 +346,39 @@ class SuiteTotalProvenance(unittest.TestCase):
         return int(match.group(1))
 
     def test_a_class_level_skip_is_counted_by_the_loader_and_not_by_the_runner(self):
+        """The gap is a property of *this* interpreter's packages, and the case says so.
+
+        Its first draft asserted `gap == 22` outright. That is not a law of the repository: it is the reading in
+        an environment without `unicorn`, and `build.yml` installs `unicorn` for the runner. The case found out
+        by going red on the hosted job at `91fae4494` — `Ran 16 tests … FAILED (failures=1)` for
+        `test_ci_triage`, i.e. the file ran its 16 methods there and the gate demanded a shortfall of 22 — which
+        is the same class of mistake §120 closes: quoting a number as the repository's when it is one
+        invocation's. What must hold in both environments is the *mechanism*: every method of both classes is
+        loaded, and `Ran` counts exactly the methods whose class-level skip is not taken here. So the expected
+        shortfall is 22 when the dependency is absent and 0 when it is present, which is the sentence that makes
+        the hosted and the sandbox totals one fact instead of two.
+        """
+        import importlib.util
+        have = importlib.util.find_spec("unicorn") is not None
         gap = 0
         for name in self.GATED:
             loaded, ran = self._loaded(name), self._ran(name)
             self.assertEqual(self.EXPECTED_METHODS[name], loaded,
                              f"{name} no longer holds {self.EXPECTED_METHODS[name]} loaded cases; §120's "
                              "arithmetic and this expectation are the same claim and must move together")
-            self.assertLessEqual(ran, loaded,
-                                f"{name} now reports more in `Ran` than the loader sees, which means the skip "
-                                "moved and the recorded 22 is no longer the story")
+            if have:
+                self.assertEqual(loaded, ran,
+                                 f"{name} loaded {loaded} and ran {ran} with `unicorn` importable, so a "
+                                 "class-level skip survived the dependency being present; §120's account of the "
+                                 "22 is wrong and both record rows that quote it need re-deriving")
+            else:
+                self.assertEqual(0, ran,
+                                 f"{name} ran {ran} cases with the dependency absent, which means the skip moved "
+                                 "off class level and the loader/runner split this case exists to pin is gone")
             gap += loaded - ran
-        self.assertEqual(22, gap, "the sandbox-to-hosted gap this section documents is no longer 22; re-derive "
-                                  "§120 and the two record rows that quote the totals")
+        self.assertEqual(0 if have else 22, gap,
+                         "the loader-to-`Ran` shortfall is no longer the dependency's case count; re-derive §120 "
+                         "and the record rows that quote the totals")
 
     def test_a_sum_over_subprocesses_has_to_say_how_many_it_saw(self):
         """Why a total can be quietly short, and the one line in the tool that prevents it.

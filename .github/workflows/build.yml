@@ -130,7 +130,15 @@ jobs:
           # to be attributable from the log alone.
           python3 -VV 2>&1 | tee build/logs/host.log
           python3 -c 'import unicorn; print("unicorn", unicorn.__version__)' 2>&1 | tee -a build/logs/host.log
-          python3 -m unittest discover -s tests -p 'test_*.py' -v 2>&1 | tee -a build/logs/host.log
+          # The status is captured rather than allowed to abort the step, and re-raised as the last
+          # line below.  This block runs under `set -eu` with `pipefail` (the workflow's `defaults`), so an
+          # unguarded `discover` ends the step at the pipe and nothing after it runs: measured at
+          # `91fae4494`, where the suite went red, the job filed four annotations and none of them was the
+          # `Ran N` line -- the lines that emit it were standing behind the failing pipe.  A run whose suite
+          # failed is precisely the run a reader needs the tally and the skip reasons from, so the reporter
+          # is now unconditional and the verdict is not softened: `exit $status` is the suite's exit code.
+          status=0
+          python3 -m unittest discover -s tests -p 'test_*.py' -v 2>&1 | tee -a build/logs/host.log || status=$?
           # Read the count, not the verdict.  `OK` is compatible with a suite that barely ran, so
           # the tally and every skip reason go into the job summary where a reviewer sees them.
           tail -n 3 build/logs/host.log | sed -n 's/^/::notice title=Host suite ::/p' || true
@@ -143,6 +151,7 @@ jobs:
             grep -oE "skipped '[^']*'" build/logs/host.log | sort | uniq -c | sed 's/^/  - /' \
               || echo "  - none"
           } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
       # The architecture is machine-checked: the roadmap graph must validate,
       # the generated milestone document must match the data, and the product

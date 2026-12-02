@@ -788,7 +788,7 @@ ones: the commit that files them is the first thing they describe.
   claim available from this side of the egress line. Entry 99 and Entry 100 file the four runs behind those
   readings, the 54th bundle (`8e181a39c`, `docs/evidence/real-guest/91fae4494/`, committed while its own host
   suite was mid-walk), the `action_required` pair the bot's filing commit produced, and the two
-  `build and verify` jobs that had not finished; the record's closing line now reads 139 PR runs, 86 push twins,
+  `build and verify` jobs, which concluded `failure` on a case this repository wrote for itself; the record's closing line now reads 139 PR runs, 86 push twins,
   2 dispatched, 227 entries, 20 marker rows across 17 heads and 28 process-creation rows across 26, recomputed
   by `test_the_readmes_closing_count_line_is_recomputed_not_remembered` rather than typed — the failure §121
   records about its own sentence, in the entry whose subject is counting.

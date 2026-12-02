@@ -9827,7 +9827,7 @@ infer from a line, not what the run measured, and no previously-red job is green
 
 ## 122. A notice printed on a green job asserted a red, and the channel that reads runs has a boundary
 
-**Read at `91fae4494` and `8e181a39c`, on 2026-12-02.** Two findings, one fix, one withdrawal.
+**Read at `91fae4494` and `8e181a39c`, on 2026-12-02.** Three findings, two fixes, one withdrawal — and a red the repository wrote for itself, which is the one that paid.
 
 **The notice.** Both green jobs of the `windows app` pull-request run at `91fae4494` filed the same line:
 
@@ -9865,6 +9865,8 @@ because the two are one decision). Mutations, all of them run:
 | revert the branch to the old unconditional sentence | both cases |
 | delete `if: always()` from the Windows naming step | the workflow case |
 | reword the notice to `no case data was found` | **the behavioural case only — then, after the fix below, both** |
+| move `exit $status` above the job summary, in `build.yml` | `test_a_red_host_suite_still_files_its_own_tally` |
+| drop `\|\| status=$?` from the discovery line | `test_a_red_host_suite_still_files_its_own_tally` |
 
 That last row is a finding about writing gates, and it arrived before the entry did. The first version of the
 workflow-side assertion read `assertIn("holds no Failed case", body)` where `body` is the text of
@@ -9873,38 +9875,57 @@ printed string no longer contained it. A gate over a function's prose passes thr
 prose. It now matches `::notice::the result file holds no Failed case`, the printed form, and the mutation reddens
 both cases.
 
-**The boundary of the channel §120 opened.** Two corrections to "green runs are readable", both met while trying
-to read this head:
+**The channel, and the red that came from this repository's own gate.** Two corrections to §120's
+"green runs are readable", both earned by trying to read this head:
 
 * The path is `GET /repos/{owner}/{repo}/check-runs/{id}/annotations`. Its plausible neighbour
-  `GET /repos/{owner}/{repo}/actions/check-runs/{id}/annotations` answers `404` for every id tried — including a
-  job whose annotations the other path returns in full. It is not an annotations endpoint. `Ran 1805 tests in
-  505.591s` and `OK (skipped=13)` for `143085668064` were re-read while writing this section, days after that run
-  concluded, so the channel is durable exactly where the log body is not.
-* It is durable for *concluded* check runs only. `build and verify` 143119643758 at this head was still
-  `in_progress`, and both paths answered `404` for it while
-  `GET /repos/…/actions/jobs/143119643758` returned the step list — `Host tool tests` in progress, ten steps
-  pending. A run mid-walk can be located and cannot be quoted.
+  `GET /repos/{owner}/{repo}/actions/check-runs/{id}/annotations` answers `404` for every id tried, including a
+  job whose annotations the other path returns in full — it is not an annotations endpoint, and a campaign that
+  used the right path once can easily write down the wrong one. `Ran 1805 tests in 505.591s` and
+  `OK (skipped=13)` for `143085668064` were re-read while this section was being written, days after that run
+  concluded: the channel is durable exactly where the log body is not.
+* `build and verify` 143119643758 at `91fae4494` then finished, and it finished **`failure`**. `Host tool tests`
+  is the step that died; steps 10-22 were skipped; `Real emulator guest integration`, `UEFI boot under genuine
+  OVMF` and the bundle-filing job all reached `success` in the same run. Its four annotations name the cause
+  exactly: `FAIL: test_a_class_level_skip_is_counted_by_the_loader_and_not_by_the_runner
+  (test_ci_triage.SuiteTotalProvenance…)`, `exit 1 | … Ran 16 tests in 17.254s / FAILED (failures=1,
+  skipped=1)`, and `ran 57 of 57 files in 590s; 1 did not return 0; interpreter python3`.
 
-**So §120's prediction is still open, and it is not being quietly reworded.** §120 expected the next hosted
-`build and verify` to print `Ran 1807` (`1785 + 22`, `skipped=13`). At this head `Host tool tests` had not
-finished, so `1807` stays an expectation and appears nowhere in the record as a reading. What is pinned now
-independently of any hosted run is the mechanism behind the two totals:
-`SuiteTotalProvenance.test_a_class_level_skip_is_counted_by_the_loader_and_not_by_the_runner` re-derives
-`test_madt64`'s 16 loaded cases and `test_apic64_kernel`'s 6 against the `Ran 0` each file prints here and asserts
-the gap is exactly 22 — so if a skip moves from class level to method level, or `unicorn` ever becomes importable
-in this sandbox, §120's arithmetic has to be re-derived before it can be quoted again. The other case in that
-class pins `tools/ci_triage.py`'s own summary sentence (`ran %d of %d files … %d did not return 0`), which is the
-line that makes a short sum visible in the sum itself.
+**The red is ours, and it is the second half of §120 stated badly.** The case added last cycle asserted
+`assertEqual(22, gap)` outright. 22 is not a law of the repository; it is what the shortfall between loader and
+`Ran` is *in an environment without `unicorn`* — and `build.yml:104-122` installs `unicorn==2.1.4` for the
+runner, so on the hosted job `test_madt64` ran its 16 methods, the gap was 0, and a gate written to prove that a
+number is environment-dependent had become an assertion about one environment. A green sandbox and a red runner
+from the same file is the exact confusion §120 closes, reproduced one cycle later by §120's own instrument. The
+case now asserts the mechanism: every method of both classes is loaded in either environment, and `Ran` counts
+exactly the methods whose class-level skip is not taken *here*, so the expected shortfall is 22 without the
+dependency and 0 with it. That was verified against the hosted configuration rather than argued: a venv with
+`unicorn==2.1.4` installed (`/tmp` here, not in the tree) runs the class green, and reinstating the unconditional
+`assertEqual(22, gap)` under that same interpreter reproduces the hosted failure as `22 != 0`.
 
-**And the prediction moves with the tree, which is stated here so it cannot be scored against a stale number.**
-This entry's own push adds three cases to the sandbox suite: `Ran 1786` where `91fae4494` printed `Ran 1785`
-(§120's two `SuiteTotalProvenance` cases plus the naming gate this section files). So the reading due at
-`91fae4494`, whose walk is still running, is `1785 + 22 = 1807`, and the reading due at the head this entry is
-pushed at is `1786 + 22 = 1808`. If the in-flight run prints 1805, the two cases did not reach it and §120's
-account of what the hosted runner does with class-level skips needs reopening; if it prints 1807, §120 is
-scored; and a head that has moved the local total without moving the prediction sentence is the failure mode this
-paragraph exists to prevent.
+**And a production defect fell out of reading it: a red host suite files no tally.** `Host tool tests` runs under
+the workflow's `set -eu` with `pipefail`, and the discovery pipe was unguarded — so a failing suite aborts the
+step at the pipe, and the two reporting lines that follow it (the `tail -n 3 … ::notice title=Host suite ::` and
+the `### Host suite` block written to `$GITHUB_STEP_SUMMARY`) never run. That is why this head's annotations
+name a case and never print a `Ran N`, while the green head at `3c677c077` printed both: the tally is filed only
+on runs that do not need it. The step now captures `status=$?`, emits the notice, writes the summary and re-raises
+with `exit $status` — the verdict unchanged, the report unconditional — and
+`WorkflowStructureTests.test_a_red_host_suite_still_files_its_own_tally` pins the four lines in that order plus
+the capture on the discovery line itself. Both mutations were run: moving `exit $status` above the summary reddens
+it, and dropping `|| status=$?` reddens it.
+
+**So §120's prediction is unscored at this head — for a reason that is now fixed.** §120 expected the next hosted
+`build and verify` to print `Ran 1807` (`1785 + 22`, `skipped=13`). The run that reached that number went red in
+the step and, because of the abort above, never annotated it; the expectation is neither confirmed nor refuted
+here, and no number has been back-filled from the arithmetic. It moves with the tree, as a prediction must, and the
+movement is measured rather than assumed: `make check` at this entry's head prints **`Ran 1787 tests in 162.684s`,
+`OK (skipped=141)`** — four cases over `91fae4494`'s `Ran 1785`, two from §120's own class, one from the naming
+gate and one from the workflow-order gate filed here. So the reading due at the head that carries these fixes is
+**`Ran 1809`, `OK (skipped=13)`** — `1787 + 22` — and the reporting fix is what makes that line arrive whether the
+suite is green or red. If the next run prints 1809 with 13 skips, §120 is scored on its mechanism and its
+arithmetic at once; if it prints 1787, the conditional case has stopped seeing the two files the way this section
+claims and §120 reopens; if it prints 1809 and `FAILED`, the gate is fine and something else moved; and if it
+prints nothing at all, the reporting fix is the thing that is wrong, not the arithmetic.
 
 **One suspicion withdrawn.** This cycle also went looking for the file that ought to be updated to move
 `findings-answer`, on the theory that a count in the documents had gone stale. No Python file produces it. The
@@ -9918,8 +9939,9 @@ probe can produce would be red for reasons that have nothing to do with the app,
 sentence's shape is the report's shape already lives in the assembly that prints it.
 
 **What this does not establish.** The notice fix changed what a reader may infer from a line; it changed no
-verdict, and no job that was red is green because of it. This head's hosted total is unread, so the
-1807-versus-1805 question runs one more cycle. And the frame-count difference in the same annotations —
+verdict, and no job that was red is green because of it — `build and verify` at `91fae4494` is red on the record
+and stays red, since the head that fixes its cause has not been pushed yet. This head's hosted total is unread,
+so §120's number runs one more cycle, and it runs there as `1809` — `1787 + 22` — and not as `1807`. And the frame-count difference in the same annotations —
 `launch record: verified: managed stacks: control frame-lines=1` here against `frame-lines=3` at `3c677c077` — is
 filed by Entry 100 as a reading and not as a regression, for the specific reason that it can move: nothing in the
 tree asserts a frame count beyond the text of the notice that reports it.

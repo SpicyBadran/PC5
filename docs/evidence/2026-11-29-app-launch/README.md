@@ -4399,45 +4399,67 @@ headless launch measure one thing: PC5 reads its inputs strictly and says what i
 original PlayStation 5 operating system has not executed; no firmware was retrieved or decrypted; no CPUID value
 has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
-## Entry 100 — the hosted total was read at the step, not at the finish, and a notice on a green job asserted a red
+## Entry 100 — a green job's notice asserted a red, and this repository's own gate went red on the runner
 
 **Filed at `91fae4494` (with `8e181a39c`, the filing commit on top of it), on 2026-12-02.** Four runs were
 rewritten or added: the `build` pair at `91fae4494`, the `windows app` PR run at the same head, and the
-`action_required` pair the bot's own commit produced.
+`action_required` pair the bot's own commit produced. All four had reached a conclusion by the time this entry was
+finished, so none of them is filed as `in_progress`.
 
-**The two `build and verify` jobs are `in_progress` and stay that way for this entry.** §120 left a prediction
-for this head — the next hosted `build and verify` should print `Ran 1807`, i.e. `1785 + 22` — and a row written
-while a walk is running cannot score it, because the tally is printed when `Host tool tests` finishes and
-`check-runs/143119643758/annotations` answers **`404`** for a check run that has not concluded. What the platform
-does answer mid-run is the step list: `actions/jobs/<id>` gave `steps 1-8 success / 9 in_progress / 10-22
-pending` for the push leg and all three jobs running for the PR twin. So the boundary of §118's rule is drawn in
-the other direction this time — the annotation channel carries a green job's numbers and refuses a running one's,
-which is the position *between* "everything is reachable" and the pessimism Entry 98 corrected. The row for the
-push leg also records the filing that happened anyway: `8e181a39c` committed `docs/evidence/real-guest/91fae4494/`
-as the 54th bundle while its own host suite was mid-walk.
+**`build and verify` concluded `failure` at `91fae4494`, on both twins, and the cause is a case in this
+repository.** `Host tool tests` is the step that died — `FAIL:
+test_a_class_level_skip_is_counted_by_the_loader_and_not_by_the_runner
+(test_ci_triage.SuiteTotalProvenance…)`, with the walk's own note `ran 57 of 57 files in 590s; 1 did not return
+0; interpreter python3` and the per-file tail `Ran 16 tests in 17.254s / FAILED (failures=1, skipped=1)`. The case
+was written against this sandbox, where `unicorn` is absent, and asserted the loader-to-`Ran` shortfall is 22
+outright; the runner installs `unicorn` on purpose, ran those 22 methods, and the shortfall was 0. §120's
+instrument for saying "a total is a claim about an invocation" was itself the invocation-blind claim, and it has
+been fixed to assert the mechanism instead — 22 without the dependency, 0 with it — verified in a venv with
+`unicorn==2.1.4` installed, where the old assertion reproduces the hosted `22 != 0`. The rest of the run is
+green: `Real emulator guest integration` and `UEFI boot under genuine OVMF` both `success`, the filing job
+committed `docs/evidence/real-guest/91fae4494/` as the 54th directory in the same run (`8e181a39c`), and on the
+PR twin the filing job and `publish release assets` are `skipped`, which is the trigger saying so and not a
+verdict.
 
-**The application side read whole, and 214 staying 214.** `PC5.exe builds and packages on Windows`
-(143119678399, `success`) carries `evidence record: … status passed (214 of 214 tests passed (0 skipped)) …
-ceiling: application-builds (E1); no guest of any kind ran here`, `launch record: verified: … control
-frame-lines=1 …`, `marker: pc5.selfcheck.result ok`, `process created=True pid=6804 exit=0 timedOut=False`.
-Nothing in `app/` changed this cycle, so the unchanged count is the consistent reading rather than an absent
-one. `control frame-lines=1` where `3c677c077` printed `3` is filed as a reading, with the note that no case
-outside the notice text asserts a frame count.
+**The tally a red run did not file, which is the production change this entry carries.** The job's four
+annotations name a case and never print a `Ran N` — not because the channel failed, but because `Host tool tests`
+ran its discovery pipe under `set -eu` with `pipefail` unguarded, so a red suite aborts the step *before* the
+`tail -n 3 … ::notice title=Host suite ::` line and the `### Host suite` summary block that follow it. The
+numbers that let a reader tell "which test" from "which environment" were therefore emitted only on runs that
+did not need them. `build.yml` now captures `status=$?`, emits the notice, writes the summary, and re-raises
+`exit $status`; `WorkflowStructureTests.test_a_red_host_suite_still_files_its_own_tally` pins that order, and both
+mutations that undo it (exit moved above the summary, capture removed) were run and reddened.
 
-**The defect this entry exists for.** Both green jobs at this head — the portable core and the Windows packaging
-step — filed `::notice::the result file holds no Failed case, so the red is not a test assertion (a build or a
-runner failure is)`. There was no red on either. `tools/app_evidence.py`'s empty-result branch is unconditional,
-and the two naming steps are `if: always()`, so the sentence about a red prints on every green run of
-`windows-app.yml`; the comment above the Windows twin also promised that "a green is silent", which the code had
-never done. `format_failures` now states only what the file holds and hands the interpretation to the reader's own
-job status, the comment says what the step is silent about (the verdict), and three gates hold the pair: the
-behavioural case in `tests/test_app_evidence.py`, the source-and-workflow case in
-`tests/test_pc5_app_structure.py::LaunchEvidenceTests` (now 43), and the suite-total case §120 added.
+**The application half of the same head is five of five green.** `windows app` `46781234671` concluded with
+`which app milestones this touches`, `PC5.Core builds and tests cross-platform`, `Application structure gates (no
+.NET required)`, `PC5.exe builds and packages on Windows` and `PC5.exe starts, holds and stops a real guest` all
+`success`. Its annotations carry `evidence record: subsystem app-windows, status passed (214 of 214 tests passed
+(0 skipped)) … 214/214 passed, 0 failed, ceiling: application-builds (E1); no guest of any kind ran here`,
+`launch record: verified: managed stacks: control frame-lines=1, parked child status=not taken frame-lines=not
+taken, parked route status=not taken frame-lines=not taken; … no dialog was opened`, `marker:
+pc5.selfcheck.result ok`, `process created=True pid=6804 exit=0 timedOut=False` and `PC5.exe: 280576 bytes,
+sha256 CBE2C82D…`. 214 unchanged from `3c677c077` is the consistent reading, not a missing one: this cycle
+touched `tools/`, `tests/` and a workflow comment, none of which has a C# counterparty. `control frame-lines=1`
+where `3c677c077` printed `3` is filed as a reading and not a regression — no case in the tree asserts a frame
+count beyond the text of the notice that reports it, which is exactly why it can move.
 
-**Ceiling.** `application-builds (E1)`. Four of five `windows app` jobs green, two host walks in flight, 214
-application cases and 54 bundles: what PC5 has demonstrated is that it reads its inputs strictly and prints
-sentences it can defend. The genuine original PlayStation 5 operating system has not executed; no firmware was
-retrieved or decrypted; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+| Gate | Cases | Host | Verdict |
+|---|---|---|---|
+| `tests/test_completion.py::WorkflowStructureTests` | 6 | `python3`, no .NET | passed; the new case holds `Host tool tests`' four lines in the order run → notice → summary → exit, and both mutations that undo it were run |
 
+**The notice this entry exists for.** Both green app jobs at this head filed `::notice::the result file holds no
+Failed case, so the red is not a test assertion (a build or a runner failure is)` on jobs with no red, and the
+comment above the Windows step said the step is silent on green when the code had never been silent. `format_failures`
+now states the file's fact and makes the reading conditional on the reader's own job status; the comment says what
+is silent about the verdict; and three cases hold it — the behavioural one in `tests/test_app_evidence.py`, the
+source-and-workflow one in `tests/test_pc5_app_structure.py::LaunchEvidenceTests` (42 cases to 43), and the
+suite-total class §120 added. A mutation in which the printed notice was reworded while the *comment* kept the
+phrase slipped past the source gate for one run, which is why it matches `::notice::the result file holds no
+Failed case` and not a phrase.
+
+**Ceiling.** `application-builds (E1)`. Five green app jobs, a red host suite caused by a gate of our own, a
+reporting step that could not report, and 54 bundles: the original PlayStation 5 operating system has not
+executed; no firmware was retrieved or decrypted; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes
+naming 1,423,697,408.
 
 139 PR runs, 86 push twins and 2 dispatched runs, 227 entries in `record.json`, 20 of them quoting `pc5.selfcheck.result ok` (17 distinct heads) and 28 recording `process created=True` (26 distinct heads)
