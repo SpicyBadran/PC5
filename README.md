@@ -45,8 +45,8 @@ repository contains or has executed Sony's system software.
 | **Release-gating milestones** | 10 of 23 complete; outstanding: `M1`, `M2`, `M2a`, `M2b`, `M2c`, `M2d`, `M3`, `M7`, `M8`, `M23`, `M24`, `M28`, `M29` |
 | **Partial credit** | excluded — no milestone declares `criteria_met`, so in-progress work counts 0 |
 | **Windows application** | dated record `docs/evidence/2026-11-29-app-launch/record.json` **VERIFIED HEADLESSLY**; claim ceiling: application-builds (E1) — filed by hand from run annotations, because the job has written nothing into `docs/evidence/app/`; a hand-filed record is a reading of what the job said, never a job result of its own |
-| **Hosted CI** | run `46819725572` **SUCCESS** at `8c70743` on `arena/5e36f38b-pc5`, 1857 host tests OK (13 skipped) · a `windows app` run finished later (`bfc728c`, success) |
-| **Release readiness** | `M1b` **BLOCKED** — 2 acceptance criteria outstanding (nothing published: the `publish release assets` job in run `46819725572` was `skipped`) |
+| **Hosted CI** | run `46823317422` **SUCCESS** at `bfc728c` on `arena/5e36f38b-pc5`, 1862 host tests OK (13 skipped) |
+| **Release readiness** | `M1b` **BLOCKED** — 2 acceptance criteria outstanding (nothing published: the `publish release assets` job in run `46823317422` was `skipped`) |
 | **Last verified** | 2026-11-23 — `verify` recorded **passed** at `86b862f` (10/11 committed gate records passed) |
 
 One number, one formula, one source: `python3 tools/completion.py model` reprints this calculation from `docs/architecture/roadmap.json` and the records under `docs/evidence/validation/`, and `python3 tools/completion.py check` fails if a milestone id is duplicated, a weight is undefined, an in-progress fraction is invented, or a percentage is typed into prose instead of generated here.

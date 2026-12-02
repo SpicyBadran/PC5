@@ -10838,12 +10838,41 @@ newest one that *has* a publish job and counts how many it read when none does. 
 **Scored since §131.** `8c70743cd`'s push run `46819725572` — `success`, `build and verify`
 `Ran 1857 tests in 452.358s / OK (skipped=13)` — which is 1835 local plus the 22 artifact-gated cases, so the
 loader arithmetic holds on a fourth head. `bfc728c7d`'s application run `46823323216` — `success`, five jobs,
-06:16:09Z→06:27:24Z. Its two build runs, `46823317422` and `46823323256`, were **still `in_progress`** when this
-section was written (`build and verify` and OVMF legs open; the guest leg and the filing job — job
-`143263046520`, 06:18:16Z→06:18:23Z, commit `01f4305` — already `success`), so §131's `Ran 1862` expectation
-for that head stays a **prediction**, filed as such and not scored here. The head carrying this section is
-`fc10ced`, pushed onto a quiet branch: **no rejection, no rebase, no retry**, which is the third consecutive
-hosted filing that did not need the recovery path, and the retry branch therefore remains
+06:16:09Z→06:27:24Z. Its two build runs were `in_progress` while this section was being written and are
+**scored now, from the API, with the section**: push `46823317422` `success` (06:16:06Z→06:49:30Z) and pull
+`46823323256` `success` (06:16:09Z→06:40:57Z), each with five jobs — `build and verify` `success` with two
+skipped steps, `Real emulator guest integration` `success`, `UEFI boot under genuine OVMF` `success`,
+`publish release assets` **skipped** (`143276656643` push, `143272932589` PR), and the filing job `success` on
+the push side only (`143263046520`, 06:18:16Z→06:18:23Z, writing `01f4305`) and `skipped` on the pull side
+(`143265999645`) — which is the `if: github.event_name == 'push'` condition being honest, not a red light. Both
+published the same tally annotation, `Ran 1862 tests in 755.329s` (push) and `Ran 1862 tests in 500.550s` (PR),
+each `OK (skipped=13)` at `.github:2668`.
+
+**§131's prediction matched exactly**, in both halves: `Ran 1862` with `OK (skipped=13)`. The law behind it was
+re-measured this pass on isolated checkouts of both heads, because a prediction that hits is evidence only if
+the arithmetic is shown:
+
+| head | local, clean tree (`python3 -m unittest discover -s tests -p 'test_*.py'`) | hosted annotation | delta |
+| --- | --- | --- | --- |
+| `8c70743cd` | `Ran 1835 tests`, `skipped=148` | `Ran 1857 tests`, `OK (skipped=13)` | **+22** |
+| `bfc728c7d` | `Ran 1840 tests`, `OK (skipped=148)` | `Ran 1862 tests`, `OK (skipped=13)` | **+22** |
+
+Twenty-two cases are collected-and-run on the runner and skipped locally, because the runner's checkout contains
+the real-guest evidence bundle for its own head and a working tree does not until that filing lands — which is
+why the census of `docs/evidence/real-guest/` is **63 directories** here (the `fc10cedb4` bundle arrived as
+`4752ebf`, filed by run `46826043533`'s own job) and why the head you are reading cannot have its own. The skip
+*counts* move for a second, unrelated reason and must not be conflated with the first: 148 locally in a clean
+tree against 141 in this checkout (seven more cases exist at all when `build/` artifacts are present, and
+`Ran 1840` for `bfc728c` against `Ran 1835` for `8c70743` is that same five-case effect, which is what §131's
+"1840 discovered, 1848 executed" sentence was reaching for), against 13 on the runner, which installs the
+toolchains and holds the bundles. A total quoted across two environments without its skip count is a wrong
+total, and a delta explained by one cause when two are operating is a wrong explanation — both of those
+sentences are in this section because this pass nearly wrote them wrong. `fc10ced`'s push and pull runs are
+**still running** as this lands; their expectation is the same law (`Ran 1888` from the clean-tree total of
+1866, `OK (skipped=13)`) and it will be scored from the annotation, not from this sentence. The head carrying this section, `e2a200f`, was pushed onto a
+branch the bot had just advanced (`4752ebf`, the `fc10cedb4` bundle filing): **rebase required, no rejection,
+no retry** — the recovery path was *not* exercised, because the normal path handled it, which is the fourth
+consecutive filing where the retry branch was not needed and therefore remains
 **unobserved in production**. The brief's condition is met in the negative form and stated plainly: local
 bare-remote integration evidence proves the algorithm under controlled concurrent advancement (ten cases, two
 clones, one bare origin, real rejects); hosted *normal* filing is verified; hosted *retry* execution has not
