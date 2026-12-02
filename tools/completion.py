@@ -217,7 +217,7 @@ def hosted_summary(root: Path | None = None) -> dict:
     """One honest line about hosted CI, or the explicit statement that none is filed."""
     runs = hosted_runs(root)
     if not runs:
-        return {"available": False, "text": "**no hosted record filed**", "light": "grey",
+        return {"available": False, "text": "**no hosted record filed**", "light": "grey", "ref": "",
                 "conclusion": "unknown", "attempts": 0}
     newest = runs[0]
     conclusion = str(newest.get("conclusion") or "unknown")
@@ -227,13 +227,19 @@ def hosted_summary(root: Path | None = None) -> dict:
         tally = f", {tests['ran']} host tests {tests.get('result', '?')}"
         if tests.get("skipped") is not None:
             tally += f" ({tests['skipped']} skipped)"
+    # The ref is part of the figure, not a footnote to it.  `run 46102447128 SUCCESS at a79df48`
+    # read as a statement about `main` at a moment when main's tip had no run at all, and the row was
+    # not lying — it was silent about which history it described (docs/TEST_RESULTS.md §125).  A row
+    # that names its ref can be stale and legible; a row that does not can be stale and believed.
+    ref = str(newest.get("branch") or "no branch recorded")
     light = {"success": "green", "failure": "red", "cancelled": "amber"}.get(conclusion, "grey")
     return {"available": True, "run_id": newest.get("run_id"), "light": light,
             "conclusion": conclusion, "attempts": len(runs),
             "head": str(newest.get("head_sha") or ""), "file": newest["_file"],
             "completed_at": newest.get("completed_at"),
             "text": f"run `{newest.get('run_id')}` **{conclusion.upper()}** at "
-                    f"`{str(newest.get('head_sha') or '')[:7]}`" + tally,
+                    f"`{str(newest.get('head_sha') or '')[:7]}` on `{ref}`" + tally,
+            "ref": ref, "event": str(newest.get("event") or ""),
             "skipped_note": str(newest.get("notes") or "")}
 
 
@@ -567,6 +573,31 @@ def publication_facts(root: Path | None = None) -> dict:
                       f"publication was never observed by this tool"}
 
 
+def release_tags_line(tags: dict) -> str:
+    """The ambient tag census, as one sentence — for the live report, never for a generated row.
+
+    Kept as a function of its own because the *content* is worth having: a recovery anchor beside a
+    release tag in the same `git tag --list` output is the confusion that made this sentence
+    necessary, and a row that silently drops a tag is a row that can also hide one.  What changed in
+    §127 is only where the sentence is allowed to appear.
+    """
+    if not tags["available"]:
+        return f"tags {tags['reason'].lower()}"
+    if not tags["names"]:
+        return "no tag in this checkout"
+    on_list = tags.get("release_on_history", tags["on_history"])
+    off_list = tags.get("release_off_history", tags["off_history"])
+    other = tags.get("other") or []
+    line = f"{len(tags['names'])} tag(s) here, " + (
+        f"{len(on_list) + len(off_list)} release-shaped: " if tags.get("classified") else
+        "release shapes not classified (`build.yml` unreadable here), so all are listed: ") + (
+        ", ".join(on_list) if on_list else
+        "none on this history" + (f" ({', '.join(off_list)})" if off_list else ""))
+    if other:
+        line += f"; {len(other)} tag(s) outside the publish globs are not release evidence"
+    return line
+
+
 def release_state(data: dict, root: Path | None = None) -> dict:
     """Publication and readiness as three derived facts, never one assumed flag.
 
@@ -588,23 +619,18 @@ def release_state(data: dict, root: Path | None = None) -> dict:
         note = f"nothing published: {published['reason']}"
     else:
         note = f"publication unknown: {published['reason']}"
-    if not tags["available"]:
-        note += f"; tags {tags['reason'].lower()}"
-    elif not tags["names"]:
-        note += "; no tag in this checkout"
-    else:
-        # The release-shaped tags are the ones this line is about; the rest are counted and called
-        # what they are, because a row that silently drops a tag is a row that can also hide one.
-        on_list = tags.get("release_on_history", tags["on_history"])
-        off_list = tags.get("release_off_history", tags["off_history"])
-        other = tags.get("other") or []
-        note += f"; {len(tags['names'])} tag(s) here, " + (
-            f"{len(on_list) + len(off_list)} release-shaped: " if tags.get("classified") else
-            "release shapes not classified (`build.yml` unreadable here), so all are listed: ") + (
-            ", ".join(on_list) if on_list else
-            "none on this history" + (f" ({', '.join(off_list)})" if off_list else ""))
-        if other:
-            note += f"; {len(other)} tag(s) outside the publish globs are not release evidence"
+    # The tag census is deliberately NOT part of `note`, and therefore not part of any generated
+    # row.  It was, and that made a committed document a function of the clone that rendered it:
+    # `git tag --list` reads refs, and refs are not tree content.  Measured at `82e64bfa3`, the
+    # clause read "4 tag(s) here, 3 tag(s) outside the publish globs"; a recovery anchor was
+    # created 20 seconds after that head's run checked out; the run's `Host tool tests` leg stayed
+    # green and its later `make check` legs went red on `test_the_shipped_repository_is_clean` and
+    # `test_the_shipped_page_is_current` — two verdicts for one commit, inside one job, because a
+    # gate was reading the environment.  The same 3 failures reproduce in this sandbox with no tree
+    # change at all, by `git tag` alone (docs/TEST_RESULTS.md §127).  The census is not hidden: it
+    # moved to `tools/completion.py tags`, where it is labelled as a statement about a clone and
+    # cannot be pasted into a document that claims to describe a commit.
+    ambient = release_tags_line(tags)
     return {"milestone": "M1b",
             "state": state,
             "ready": state == COMPLETE,
@@ -613,7 +639,11 @@ def release_state(data: dict, root: Path | None = None) -> dict:
             "published": {"published": True, "not published": False}.get(published["state"]),
             "publication": published["state"],
             "tags": tags,
-            "note": note}
+            # `note` is what a generated row prints, so it is a function of the tree; `ambient` is the
+            # same clone's ref census, printed by `tools/completion.py tags` and by nothing that gets
+            # committed. Two fields, two contracts, one line of code each — see §127.
+            "note": note,
+            "ambient": ambient}
 
 
 # ---------------------------------------------------------------- rendering
@@ -767,7 +797,8 @@ def _product_version(root: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("model", "check", "markdown", "summary", "triage"))
+    parser.add_argument("command", choices=("model", "check", "markdown", "summary", "triage",
+                                    "tags"))
     parser.add_argument("--root", default=None, help="read a different repository (tests)")
     parser.add_argument("--roadmap", default=None, help="explicit roadmap.json path")
     parser.add_argument("--records", default=None, help="explicit validation record directory")
@@ -777,6 +808,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else ROOT
+
+    if args.command == "tags":
+        # Live output only. The framing is the point of the subcommand: without it, this is a list of
+        # tag names in a terminal, and with it a reader knows they are looking at *their* clone.
+        facts = tag_facts(root)
+        globs = ", ".join(f"`{g}`" for g in (facts.get("globs") or [])) or "none readable"
+        on = len(facts.get("release_on_history") or [])
+        off = len(facts.get("release_off_history") or [])
+        print("RELEASE TAGS — ambient refs in this clone, not tree content, and never part of a "
+              "generated row (docs/TEST_RESULTS.md §127)")
+        print(f"  {release_tags_line(facts)}")
+        print(f"  publish globs: {globs}")
+        print(f"  therefore release-shaped here: {on} on this history, {off} off it")
+        return 0 if facts["available"] else 1
+
     roadmap = Path(args.roadmap) if args.roadmap else root / "docs/architecture/roadmap.json"
     records_dir = Path(args.records) if args.records else root / "docs/evidence/validation"
     try:

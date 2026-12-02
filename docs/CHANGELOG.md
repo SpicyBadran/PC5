@@ -32,6 +32,30 @@ entry that no run answered says so instead of being silent, which is why no comm
 ones: the commit that files them is the first thing they describe.
 
 ### Added
+- **`tools/host_tally.py`, a suite-tally reader that cannot mispair** (§127). `build.yml`'s `Host tool tests` step
+  published its annotations with `tail -n 3 build/logs/host.log` and its job summary with
+  `grep -E "^(Ran |OK|FAILED)"` over the whole log. Measured against this repository's real log: the last three
+  lines are the destructive-scope guard's own stdout (`refusing to overwrite /dev/sda2: …`, `nothing was written`),
+  because `unittest` writes its summary to stderr while a test's `print` goes to stdout and the streams interleave
+  by buffering; and an independent grep pairs any count with any verdict, which is how `OK (skipped=13)` came to be
+  quoted on a job whose later leg was red. The new tool takes the last `Ran N` line and the status line *adjacent to
+  it* (one blank tolerated), says so when no verdict belongs to the count, flags `Ran 0 tests` as §121's
+  class-level-skip shape, appends to `$GITHUB_STEP_SUMMARY` instead of replacing it, and exits 0 whatever it finds —
+  §122's rule, applied to the reporter that rule produced. Fifteen cases; five mutations, reddening 1, 1, 2, 2 and 3.
+- **A generated row that reads the clone can be reddened by a fetch, so `Release readiness` no longer reads it**
+  (§127). `tools/completion.py`'s `release_state` used to interpolate `git tag --list` into the `note` that the
+  README and About tables print; it now returns `note` (tree-only) and `ambient` (this clone's census) apart, and
+  `tools/completion.py tags` prints the census under a heading that says what it describes. The census is not a
+  rumour: `git clone --shared` of this repository at `82e64bfa3` reported `CLEAN`, `make citation-refs` (a
+  `git fetch` of PR heads) raised the tag count 4 → 5, and `presentation.check()` returned
+  `README.md: the generated completion block does not match the data — run make presentation` — the hosted failure,
+  reproduced with no tree change. `AmbientRefIndependenceTests` (3 cases) pins the row byte-identical across a
+  tagless, a one-tag and a 19-tag fixture, keeps §31's classification tested in `ambient`, and forbids the census
+  clause in both committed documents; re-interpolating it reddens 4 cases.
+- **`Hosted CI` names the ref it measured** (§125, §127). `hosted_summary()` now prints
+  `run <id> **SUCCESS** at <sha> on \`arena/5e36f38b-pc5\`` and `docs/evidence/ci/46788679989.json` is filed from the
+  Actions API, so the row can be stale and remain legible; `docs/PROGRESS.md` rows 9 and 10 say outright that run
+  `46102447128` at `a79df48` verified those milestones and is not a statement about main's tip, which has no run.
 - **Four readers of the pointer grammar, reduced to one answer the README can be generated from** (§123).
   `tools/pup_format.py` owns `pointer_state`, `LFS_POINTER_MARKER` and the three states a pointer-shaped file
   can be in (`pointer`, `pointer-marker-refused`, `not-a-pointer`); `tools/firmware.py`'s `identify` and
@@ -1212,6 +1236,13 @@ ones: the commit that files them is the first thing they describe.
   step that reads `needs.app-windows.result` and refuses on it. Any other consumer is still an error.
 
 ### Fixed
+- **The host suite's verdict can no longer be paired with the wrong count, and a ref census can no longer enter a
+  committed document** (§127). Both workflow legs at `82e64bfa3` went red in step 16 while step 9 was green on the
+  same commit; the annotations' own message named the cause, and the three shipped-block tests are green again in a
+  clone with 5 tags, with 4, and with none. `tools/host_tally.py` replaces the `tail -n 3` and whole-log `grep`
+  readers, `WorkflowStructureTests` forbids both by name, and `make check` is `Ran 1810 tests`,
+  `OK (skipped=141)` with `DOCS OK: 108 Markdown files, 50 make targets`, `CITATIONS OK: 263`,
+  `PRESENTATION OK`, `BRAND OK` and `audit: OK`.
 - **§123's number read off a wholly successful `build` run, and main's red attributed to this branch** (§125, §126).
   `build` push `46788673493` and PR `46788679989` at `2c4141b98` concluded `success` with `Ran 1813 tests in
   651.519s` / `Ran 1813 tests in 504.037s`, both `OK (skipped=13)` — the fourth consecutive hit of the

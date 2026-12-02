@@ -10251,3 +10251,94 @@ C# backend on a Windows runner, and the ceiling's own condition — a genuine or
 system running as a guest, with the payload's chain of custody closed — is untouched: no PS5 firmware has been
 retrieved, decrypted or executed, no CPUID value has been read, and `PS5UPDATE.PUP` remains 135 bytes naming
 1,423,697,408.
+
+## 127. A `git fetch` inside the same job reddened the next leg: the generated README was reading ambient refs
+
+**Measured on run `46794149697` at `82e64bfa3`, reproduced in a scratch clone at the same commit, on 2026-12-02.**
+
+**The hosted shape.** Both `build` twins at `82e64bfa3` concluded **`failure`**, and neither was cancelled. The
+step list says the interesting part: `Host tool tests` (step 9) concluded **`success`** with `Ran 1814 tests in
+465.809s` and `OK (skipped=13)` — §123's prediction (`1792 + 22 = 1813`-family arithmetic, filed before the
+reading) landed to the unit — while `Verify, test and stage the release assets` (step 16) concluded **`failure`**
+on the *same tree*, its annotations carrying `exit 1 | Ran 110 tests … FAILED (failures=1)`
+(`test_completion.CheckTest.test_the_shipped_repository_is_clean`) and `exit 1 | Ran 82 tests … FAILED
+(failures=2)` (the two `test_presentation` shipped/real-repository cases), all three with one message:
+
+> `README.md: the generated completion block does not match the data — run make presentation`
+
+A green leg and a red leg that re-runs the same suite, in one job, on one commit. Steps 10–15 (roadmap, brand,
+docs and evidence gates, the stub-firmware UEFI run, the emulator boot, the reproducibility proof) are
+`success`; `Real emulator guest integration` and `UEFI boot under genuine OVMF` are `success`; `publish release
+assets` is `skipped`. The PR twin reached the same verdict in 511.033 s against the push twin's 465.809 s, and the
+head's only application run — `windows app` PR `46794156356` — is `success` with five of five jobs, `214 of 214
+tests passed (0 skipped)` and the guest leg green again with `serial-frames=309` and `pc5.guestboot.result ok`. `control frame-lines` read
+**15** on that job against 4 at the previous head — the fourth distinct value in four heads, which is why §123
+refused to assert one — and `PC5.exe` is 280576 bytes again with yet another digest (`001D9DF71D2977CD`).
+
+**The reproduction, and the line that caused it.** `git clone --shared`, `checkout --detach 82e64bfa3`, and ask
+the same question the failing tests ask: `presentation.check()` → `CLEAN`, with **4** tags in the clone. Then run
+the one command that sits between the two legs — `make citation-refs`, whose script does `git fetch <remote>
+'+refs/pull/*/head:refs/remotes/origin/pr/*'` — and the answer changes without the tree changing at all: the tag
+count is now **5**, `git tag --list` gained `recovery-campaign33-82e64bf`, and `presentation.check()` returns the
+hosted message verbatim. That is the whole mechanism: git follows tags during a fetch, `tools/completion.py`'s
+`tag_facts` counts what `git tag --list` prints, that count is interpolated into the **`Release readiness`** row,
+the row is compared against a **committed** file, and a fetch in step 12 therefore invalidates the committed file
+before step 16 reads it. Step 9 was green because it ran first.
+
+**Why the row had that clause at all, and why removing it is not a weakening.** §31 added it because pushed
+`recovery-*` anchors were being listed where a reader expected releases, and the fix then chosen — count every
+tag, classify by `build.yml`'s `on.push.tags`, say plainly that 3 of the 4 are "not release evidence" — was
+right about the words and wrong about the *place*: it moved a live question ("what refs does this clone have?")
+into a document that claims to describe a commit. The census survives, in `tools/completion.py tags`, labelled at
+its head as "ambient refs in this clone, not tree content, and never part of a generated row"; `release_state`
+now returns `note` (committed, deterministic) and `ambient` (live) as separate fields. `docs/PROGRESS.md`'s
+rows 9 and 10 were corrected against the same finding — they cited run `46102447128` at `a79df48`, which is two
+heads behind main and says nothing about main's own tip (§125) — and they now say so where they cite it.
+
+**The second defect this section found, and its own fix: `tail -n 3` is not a tally reader.** The step-9 notice
+that produced those two annotations was `tail -n 3 build/logs/host.log`, and the job summary was built by
+`grep -E "^(Ran |OK|FAILED)"` over the whole log. Both were measured against this repository's real log in this
+sandbox and both are wrong, in opposite directions: the log's last three lines are the *destructive-scope
+guard's* stdout (`sha256 6dc87bf3…`, `refusing to overwrite /dev/sda2: …`, `nothing was written`), because
+`unittest` writes its summary to stderr while a test's `print` goes to stdout and the two interleave by buffering
+rather than by program order; and the independent grep pairs *any* count with *any* verdict, which is how
+`OK (skipped=13)` and `Ran 1814` could be quoted for a job whose later leg was red. `tools/host_tally.py` now
+owns the reading: the last `Ran N` line, and the status line adjacent to it (one blank tolerated, since that is
+what `unittest` prints), a note when no verdict belongs to the count, `Ran 0 tests` flagged as the
+class-level-skip shape §121 recorded, and exit status 0 always — a reporter that can fail is a reporter that gets
+wrapped in `|| true`, and then nothing it prints can be trusted to have run (§122's rule, applied to itself).
+
+**Three gates, and what each mutation cost.**
+
+| Gate | Cases | Verdict, and the mutation that proves it |
+|---|---|---|
+| `tests/test_host_tally.py` | 15 (8 in `TallyPairTests`, 7 in `CommandLineTests`) | passed; `Ran`-without-pair, `Ran 0`, cross-leg borrowing, blank-line tolerance and the append-only summary each have their own case — restoring the old independent status scan `FAILED (failures=1)`, deleting the `Ran 0` flag `failures=1`, making an unpaired tally exit 1 `failures=2`, letting it fall back to an earlier leg `failures=2`, and refusing to tolerate the blank line `failures=3` |
+| `tests/test_completion.py::AmbientRefIndependenceTests` | 3 | passed; the row is asserted byte-identical across a tagless fixture, a one-tag fixture and a **19**-tag one, the census is asserted present *and* classified in `completion.py tags`' stdout, and the committed README/ABOUT are asserted to contain no `tag(s) here` at all. Putting the clause back into `note` reddens **4** cases |
+| `tests/test_completion.py::WorkflowStructureTests` | 7 | passed, with no new case and a changed one: the ordering case now pins `unittest discover → host_tally → summary → exit $status` and bans `tail -n 3 build/logs/host.log` and the whole-log grep by name; restoring the `tail` line reddens it |
+
+`ReleaseDerivationTests`' three census assertions were re-pointed at `ambient` rather than deleted, so the
+discrimination §31 bought — a `pc5-*` tag is release-shaped, a `recovery-*` tag is not, an unreadable
+`build.yml` says "not classified" — is still tested, and one assertion was *added* there: the committed row must
+not contain the word `tag` at all. The full path is `make check` → **`Ran 1810 tests`, `OK (skipped=141)`**, with
+`DOCS OK: 108 Markdown files, 50 make targets`, `CITATIONS OK: 263`, `PRESENTATION OK`, `BRAND OK`, `audit: OK`.
+
+**One consequence worth naming.** The concurrency switch from §124 was *observed working* at this head, though not
+in the form the comment predicted: `46794149697` and `46794156256` were both in flight when the bot's filing
+commit `86583ac5f` was pushed at 02:21:39 — two minutes into their walks — and under `cancel-in-progress: true`
+that push would have killed them, as it killed `46785533655` at `a53785762`. Both ran to completion instead and
+concluded `failure` on their own merits. The queueing side of the pair is *not* demonstrated: the two runs the
+bot's head produced (`46794432103`, `46794432302`) are `action_required` with zero jobs, because the commit is
+bot-authored, so no run was seen waiting. `Ran 1814` for a head carrying §123's four cases and §124's one is
+also the second hosted confirmation of the +22 rule; the sandbox total at this head is 1810 after §127's 18 new
+cases, so the expectation at the head these documents are pushed at is `1810 + 22 = 1832`, `skipped=13`.
+
+**What this does not establish.** Not a PS5 result of any kind, and not a claim that main is red *for this
+reason*: main's two failures at `9b20228ed` are the `ci_report` traceback sentence (§125), a different file and a
+different cause, and this branch's `ci_report` is what makes them pass. Nor is the *first* fetch's timing
+settled beyond the reproduction: what is measured is that a fetch of PR heads in the same clone moves the tag
+count from 4 to 5 and reddens the check, and that the hosted legs split at exactly the step that does the fetch.
+
+**Ceiling.** `application-builds (E1)`. A committed document that could not be current was made current by
+construction, the workflow can no longer misreport its own suite, and 57 guest bundles still describe a generic
+Linux guest: the genuine original PlayStation 5 operating system has not executed; no firmware was retrieved,
+decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.

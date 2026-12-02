@@ -677,8 +677,10 @@ class ReleaseDerivationTests(unittest.TestCase):
             self.assertTrue(facts["off_history"][0].startswith("pc5-0.0.9 at `"))
 
             release = C.release_state(self.data, repo)
-            self.assertIn("none on this history", release["note"])
-            self.assertNotIn("no tag exists", release["note"])
+            self.assertIn("none on this history", release["ambient"])
+            self.assertNotIn("no tag exists", release["ambient"])
+            self.assertNotIn("tag", release["note"].lower(),
+                             "the committed row read a ref again (§127's whole point)")
         finally:
             shutil.rmtree(repo, ignore_errors=True)
 
@@ -738,16 +740,28 @@ class ReleaseDerivationTests(unittest.TestCase):
                              "every tag on this history is still counted — the row's filter is about "
                              "which one it *names as a release*, not about what exists")
 
-            note = C.release_state(self.data, repo)["note"]
-            self.assertIn("1 release-shaped: pc5-0.0.9", note)
-            self.assertIn("1 tag(s) outside the publish globs are not release evidence", note)
-            self.assertNotIn("recovery-campaign31e-abc1234 at `", note,
+            # §127 moved the census out of the generated row, so the derivation is asserted where the
+            # census now lives — `ambient`, the live report's text — and `note` is asserted *not* to
+            # carry it. Same facts, same discrimination, different field: the test that "a restore
+            # point is not offered as a release" is only worth keeping if it keeps checking it.
+            release = C.release_state(self.data, repo)
+            self.assertIn("1 release-shaped: pc5-0.0.9", release["ambient"])
+            self.assertIn("1 tag(s) outside the publish globs are not release evidence",
+                          release["ambient"])
+            self.assertNotIn("recovery-campaign31e-abc1234 at `", release["ambient"],
                              "a restore point is being offered where a release is expected")
+            self.assertNotIn("tag", release["note"].lower(),
+                            "the committed row is reading the clone again; §127 is the measurement")
+            self.assertTrue(release["note"].startswith(("nothing published", "published:",
+                                                        "publication unknown")),
+                            f"the row no longer speaks about publication at all: {release['note']}")
 
             # A `v*` tag is release-shaped too, and a repo with no workflow to read says so.
             v = self._repo_with_tags(["v9.9.0"])
             try:
-                self.assertIn("1 release-shaped: v9.9.0", C.release_state(self.data, v)["note"])
+                self.assertIn("1 release-shaped: v9.9.0",
+                              C.release_state(self.data, v)["ambient"])
+                self.assertNotIn("v9.9.0", C.release_state(self.data, v)["note"])
             finally:
                 shutil.rmtree(v, ignore_errors=True)
             # And the file, not a copy inside this tool, decides: widen the trigger's pattern in the
@@ -767,7 +781,8 @@ class ReleaseDerivationTests(unittest.TestCase):
             try:
                 blind_facts = C.tag_facts(blind)
                 self.assertFalse(blind_facts["classified"])
-                self.assertIn("release shapes not classified", C.release_state(self.data, blind)["note"],
+                self.assertIn("release shapes not classified",
+                              C.release_state(self.data, blind)["ambient"],
                               "an unreadable workflow must be admitted, not treated as `no release tags`")
                 self.assertEqual(2, len(blind_facts["release_on_history"]),
                                  "the degradation is `list everything as today did`, not `hide some`")
@@ -1070,6 +1085,86 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("workflow_dispatch: {}", self.body)
 
 
+class AmbientRefIndependenceTests(unittest.TestCase):
+    """A generated document must be a function of the tree, not of the clone that rendered it (§127).
+
+    Three claims, and they are separable enough that each has its own case. (1) The census the row
+    used to print is reproduced on a fixture repository with two tags and then with twenty, and the
+    row's text does not move. (2) The real repository's committed row contains no census clause at
+    all, which is what makes `test_the_shipped_repository_is_clean` a check of the tree rather than
+    of the tags a machine happens to have fetched. (3) The census still exists and is still
+    classified — it is printed by `tools/completion.py tags`, with a sentence saying it describes
+    this clone. Deleting the information would have been the wrong fix: a recovery anchor beside a
+    release tag in one list is precisely the confusion §31's campaign had to be told apart.
+    """
+
+    def setUp(self):
+        self.data = C.load_roadmap(REPO / "docs/architecture/roadmap.json")
+
+    def _repo_with_tags(self, names):
+        repo = Path(tempfile.mkdtemp())
+        try:
+            C._run_git(repo, "init", "-q", "-b", "main") if hasattr(C, "_run_git") else None
+            subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True,
+                           capture_output=True)
+            (repo / ".github/workflows").mkdir(parents=True)
+            (repo / ".github/workflows/build.yml").write_text(
+                'on:\n  push:\n    tags: ["v*", "pc5-*"]\n', encoding="utf-8")
+            (repo / "a.txt").write_text("one\n", encoding="utf-8")
+            for cmd in (["add", "a.txt"], ["-c", "user.email=t@t", "-c", "user.name=t",
+                                            "commit", "-qm", "one"]):
+                subprocess.run(["git", "-C", str(repo)] + cmd, check=True, capture_output=True)
+            for name in names:
+                subprocess.run(["git", "-C", str(repo), "tag", name], check=True, capture_output=True)
+        except Exception:
+            shutil.rmtree(repo, ignore_errors=True)
+            raise
+        self.addCleanup(shutil.rmtree, repo, True)
+        return repo
+
+    def test_the_release_row_does_not_move_when_ambient_refs_do(self):
+        bare = C.release_state(self.data, self._repo_with_tags([]))["note"]
+        some = C.release_state(self.data, self._repo_with_tags(["pc5-9.9.9"]))["note"]
+        many = C.release_state(self.data,
+                               self._repo_with_tags(["pc5-9.9.9", "v8.8.8"]
+                                                    + [f"recovery-campaign33-{i}" for i in range(18)]))["note"]
+        self.assertEqual(bare, some, "one ambient tag changed a committed row")
+        self.assertEqual(some, many, "nineteen ambient tags changed a committed row")
+        self.assertNotIn("tag", bare.lower(), "the word should not appear in the row at all")
+
+    def test_the_census_is_still_reported_and_still_classified(self):
+        repo = self._repo_with_tags(["pc5-9.9.9"] + [f"recovery-campaign33-{i}" for i in range(3)])
+        out = subprocess.run([sys.executable, "-B", str(REPO / "tools/completion.py"), "tags",
+                              "--root", str(repo)], capture_output=True, text=True, check=True)
+        self.assertIn("4 tag(s) here", out.stdout)
+        self.assertIn("1 release-shaped: pc5-9.9.9", out.stdout)
+        self.assertIn("3 tag(s) outside the publish globs are not release evidence", out.stdout)
+        self.assertIn("ambient refs in this clone", out.stdout,
+                      "the report has to say what it is a report of")
+
+    def test_the_committed_row_carries_no_census_clause(self):
+        """Both generated pages, not just the one with the longer label.
+
+        `README.md` calls the row `Release readiness` and `docs/ABOUT.md` calls it `Release`, and the
+        invariant is the same for each: a committed table must not contain a sentence that only a
+        particular clone can reproduce. So the census string is banned from both documents outright,
+        and the release row is separately required to still say what publication actually did.
+        """
+        found = 0
+        for document in ("README.md", "docs/ABOUT.md"):
+            text = (REPO / document).read_text(encoding="utf-8")
+            self.assertNotIn("tag(s) here", text,
+                             f"{document} is quoting a clone's refs into a committed table")
+            rows = [line for line in text.splitlines() if "Release readiness" in line or
+                    "| **Release** |" in line]
+            self.assertTrue(rows, f"{document} lost its release row entirely")
+            for row in rows:
+                self.assertIn("publish", row, "the row stopped naming the mechanism it is about")
+                found += 1
+        self.assertEqual(found, len([1 for d in ("README.md", "docs/ABOUT.md")
+                                     for line in (REPO / d).read_text(encoding="utf-8").splitlines()
+                                     if "Release readiness" in line or "| **Release** |" in line]))
+
 class WorkflowStructureTests(unittest.TestCase):
     """A workflow that does not parse is a red run with no jobs, no log, and no clue.
 
@@ -1240,8 +1335,17 @@ class WorkflowStructureTests(unittest.TestCase):
         step = step[:step.index("\n      - name:")]
         # The last one is quoted in the step's own comment, so the anchors are the lines as code: a mark that
         # matches prose would order the step by what it explains rather than what it runs.
-        marks = ("\n          python3 -m unittest discover", "\n          tail -n 3 build/logs/host.log",
+        marks = ("\n          python3 -m unittest discover",
+                 "\n          python3 tools/host_tally.py",
                  '>> "$GITHUB_STEP_SUMMARY"', "\n          exit $status")
+        # The reporter is a tool with tests, so the step is only allowed to *call* it. `tail -n 3`
+        # published the last three lines of a log that ends in test stdout, and a whole-log
+        # `grep -E "^(Ran |OK|FAILED)"` paired one leg's count with another leg's verdict; both are
+        # banned by name because both are one keystroke away and both were live in this file (§127).
+        self.assertNotIn("tail -n 3 build/logs/host.log", step,
+                         "the tally is being read from the end of a log again")
+        self.assertNotIn('grep -E "^(Ran |OK|FAILED)" build/logs/host.log', step,
+                         "the summary is pairing counts and verdicts independently again")
         where = [step.index(m) for m in marks]
         self.assertEqual(sorted(where), where,
                          "the tally or the summary has moved in front of the suite, or the exit code is re-raised "

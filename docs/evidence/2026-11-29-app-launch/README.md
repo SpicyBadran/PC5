@@ -4632,4 +4632,56 @@ agreement, 56 guest bundles on disk — and the ceiling's condition untouched: t
 operating system has not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read;
 `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
 
-144 PR runs, 89 push twins and 2 dispatched runs, 235 entries in `record.json`, 22 of them quoting `pc5.selfcheck.result ok` (19 distinct heads) and 30 recording `process created=True` (28 distinct heads)
+## Entry 105 — the generated README was reading the clone: one fetch, one extra tag, and a job that disagreed with itself
+
+**Filed at `82e64bfa3` (the branch also carries the bot's filing commit `86583ac5f`), on 2026-12-02.** Three rows:
+`build` push `46794149697` (`failure`), `build` PR `46794156256` (`failure`), `windows app` PR `46794156356`
+(`success`, five of five). §127 is the section; this entry is what it means for the application's record.
+
+**The headline number is the good one.** `Host tool tests` at `82e64bfa3` concluded **`success`** with
+`Ran 1814 tests in 465.809s` and `OK (skipped=13)` on the push twin, and `Ran 1814 tests in 511.033s` on the PR
+twin — §123's expectation (`1792 + 22 = 1814`, `skipped=13`), filed in Entry 103 before any reading existed,
+confirmed on both triggers. That makes five consecutive heads on which the sandbox total plus the dependency's
+cases equals the hosted total: `1748 → 1763 → 1785 → 1787 → 1809 → 1813 → 1814`.
+
+**The red is inside the same job, and it is not a verdict about the application.** Step 16, `Verify, test and stage
+the release assets`, re-ran the same suite on the same tree and lost three cases — `test_the_shipped_repository_is_clean`,
+`test_the_shipped_page_is_current`, `test_the_real_repository_passes` — all with
+`README.md: the generated completion block does not match the data — run make presentation`. The cause, reproduced
+at this commit in a scratch clone: the committed `Release readiness` row interpolated `git tag --list`;
+`make citation-refs` runs a real `git fetch` in step 12; git follows tags on a fetch; the count went 4 → 5; every
+later leg that compares a committed document against a live census went red. `presentation.check()` answered
+`CLEAN` before that command and the hosted message after it, with no tree change at all. The row now carries no
+census — `tools/completion.py tags` prints it under a heading saying it describes *this clone* — and `Hosted CI`
+gained the ref it measured (`run 46788679989 **SUCCESS** at 2c4141b on `arena/5e36f38b-pc5``), which is §125's
+stale-two-behind hazard closed at the source rather than re-worded in prose.
+
+| Gate | Cases | Verdict, and the mutation that proves it |
+|---|---|---|
+| `tests/test_host_tally.py::TallyPairTests` | 8 | passed; the pairing law, the `Ran 0` flag, and the refusal to borrow a verdict across legs — mutations redden 1, 1, 2 and 3 cases |
+| `tests/test_host_tally.py::CommandLineTests` | 7 | passed; `--github` notice/warning levels, `--summary` append-not-replace, unreadable-log honesty, and exit 0 in every branch (making an unpaired tally exit 1 reddens 2) |
+| `tests/test_completion.py::AmbientRefIndependenceTests` | 3 | passed; re-interpolating the census into the committed row reddens 4 cases here and in the shipped-block checks |
+| `tests/test_completion.py::WorkflowStructureTests` | 7 | passed, one case rewritten to pin `discover → tools/host_tally.py → summary → exit $status` and to forbid `tail -n 3 build/logs/host.log` by name; restoring the `tail` line reddens it |
+
+**The application's own numbers, at the head whose host walk was red.** `214 of 214 tests passed (0 skipped)`,
+`process created=True pid=10220 exit=0`, `marker: … pc5.selfcheck.result ok` at 02:22:45Z, the guest leg
+`serial-frames=309` with `pc5.guestboot.result ok` at 02:28:29Z and both refusal legs at `serial-frames=0`,
+`PC5.exe: 280576 bytes, sha256 001D9DF71D2977CD`. Two of those are findings in themselves:
+`control frame-lines` reads **15** where the previous head read 4, the one before 1 and the first 3 — a fourth
+distinct value in four heads for a number that counts managed stack frames in a parked thread, and the record
+quotes it without asserting it, exactly as §123 decided — and the digest has now changed at every head in this
+campaign while the size has not, which is why "the same binary" is never a claim made here.
+
+**§124's switch, observed.** The bot pushed `86583ac5f` at 02:21:39, about two minutes into both walks at
+`82e64bfa3`, and **neither was cancelled**: both ran to their own conclusions, where the same collision killed
+`46785533655` at `a53785762` under `cancel-in-progress: true`. The queueing half is still unobserved, because the
+runs the bot's head produced (`46794432103`, `46794432302`) are `action_required` with zero jobs — a bot-authored
+commit cannot start a run — so what is demonstrated is survival, not waiting. 57 guest bundles are on disk,
+including `82e64bfa3`'s, filed by the bot as the 57th.
+
+**Ceiling.** `application-builds (E1)`. A committed document that could not be current is current by
+construction, the workflow can no longer misreport its own suite, and the generic guest still boots on a Windows
+runner: the genuine original PlayStation 5 operating system has not executed; no firmware was retrieved, decrypted
+or executed; no CPUID value has been read; `PS5UPDATE.PUP` is 135 bytes naming 1,423,697,408.
+
+146 PR runs, 90 push twins and 2 dispatched runs, 238 entries in `record.json`, 23 of them quoting `pc5.selfcheck.result ok` (20 distinct heads) and 31 recording `process created=True` (29 distinct heads)

@@ -3050,6 +3050,33 @@
       "outcome": "**`success`** — five of five jobs: `which app milestones this touches` 143145198459, `PC5.exe builds and packages on Windows` 143145198820, `PC5.Core builds and tests cross-platform` 143145199014, `Application structure gates (no .NET required)` 143145199137, and `PC5.exe starts, holds and stops a real guest` 143147017861. `214 of 214 tests passed (0 skipped)`, `control frame-lines=4`, `marker: … pc5.selfcheck.result ok`, `process created=True pid=5828 exit=0 timedOut=False`, `PC5.exe: 280576 bytes, sha256 857888E4C6667E5C…`, and the guest leg's `verdict-line=… INFO [guestboot] pc5.guestboot.result ok` with `serial-frames=307`.",
       "what_it_established": "That the head which refactored four PUP readers left the application exactly where it was, measured rather than assumed: `214` again (the consistent reading, since the Python refactor has no C# counterpart), `control frame-lines=4` a second head running, and a real Linux guest booted, printed its completion line and was stopped, with the kernel and QEMU both typed by digest before use. §122's conditional notice is printed on both naming jobs, so the wording fix is now verified at two heads and four jobs. `PC5.exe` keeps its size and changes its digest for the third head running, which is why size is never identity in this record.",
       "what_it_does_not_prove": "Not a PS5 guest: the emulator answer, the Alpine kernel and the nonce are the same generic boot the ceiling has always described. And no `windows app` push row for this head exists to compare against — the path filter, not an omission."
+    },
+    {
+      "id": 46794149697,
+      "kind": "push",
+      "job": "build",
+      "at": "82e64bfa3",
+      "outcome": "**`failure`** — `build and verify` 143163914011 failed in its sixteenth step, not its ninth: `Host tool tests` concluded **`success`** with `Ran 1814 tests in 465.809s` and `OK (skipped=13)`; steps 10–15 (`Architecture and roadmap gate`, `Platform-contract and brand gates`, `Documentation and evidence gates`, the stub-firmware UEFI run, the emulator boot, `Prove the build is reproducible`) `success`; `Verify, test and stage the release assets` **`failure`**, its annotations carrying `exit 1 | Ran 110 tests … FAILED (failures=1)` and `exit 1 | Ran 82 tests … FAILED (failures=2)` with the single message `README.md: the generated completion block does not match the data — run make presentation`. `Real emulator guest integration` 143163913747 and `UEFI boot under genuine OVMF` 143163914317 `success`; the filing job 143164703547 committed `docs/evidence/real-guest/82e64bfa3/` as `86583ac5f`; `publish release assets` 143175493543 `skipped`.",
+      "what_it_established": "Three things. (1) §123's expectation, filed before the reading existed, is confirmed: `Ran 1814 tests … OK (skipped=13)`, the fifth head on which the sandbox total plus the dependency's cases equals the hosted number. (2) The red is a *split verdict inside one job on one tree* — a green suite leg and a red re-run of the same suite — and §127 root-causes it: the generated `Release readiness` row interpolated `git tag --list`, `make citation-refs` in step 12 fetches refs, git follows tags on a fetch, the count moved 4 → 5, and every later leg that compares a committed document with that live census went red. Reproduced at this very commit in a scratch clone: `presentation.check()` returns `CLEAN`, then the fetch runs, the tag count becomes 5, and it returns the hosted message verbatim — no tree change. (3) §124's switch was exercised for real: the bot pushed `86583ac5f` two minutes into both walks and neither was cancelled, where the same collision killed `46785533655` at `a53785762`.",
+      "what_it_does_not_prove": "It is not a green run and not a staged release: step 16 owns staging, so nothing was published, and no payload claim moves. The *queueing* half of the concurrency change is still unobserved — the runs at `86583ac5f` (46794432103, 46794432302) are `action_required` with zero jobs because the commit is bot-authored, so what is demonstrated is survival of the older walk, not a wait by the newer one. And `Ran 1814` on a step-9 success is a fact about `Host tool tests`; the job's own conclusion is `failure`."
+    },
+    {
+      "id": 46794156256,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "82e64bfa3",
+      "outcome": "**`failure`** — the PR twin, same shape: `Host tool tests` 143163935481 `Ran 1814 tests in 511.033s`, `OK (skipped=13)`; the later legs red on the same three shipped-block cases; `UEFI boot under genuine OVMF` 143163935060 and `Real emulator guest integration` 143163935520 `success`; filing job 143168954542 `skipped` by its `github.event_name == 'push'` guard; `publish release assets` 143176307536 `skipped`.",
+      "what_it_established": "That the split is not a two-machine race: the same tally (`Ran 1814`), the same green `Host tool tests`, the same three shipped-block failures, 511.033 s against 465.809 s of wall clock. §127's fix removes the dependence for both triggers at once.",
+      "what_it_does_not_prove": "Nothing about main — this is a pull-request head — and nothing about publication."
+    },
+    {
+      "id": 46794156356,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "82e64bfa3",
+      "outcome": "**`success`** — five of five jobs: `which app milestones this touches` 143163936093, `PC5.exe builds and packages on Windows` 143163936086, `PC5.Core builds and tests cross-platform` 143163935586, `Application structure gates (no .NET required)` 143163935986, `PC5.exe starts, holds and stops a real guest` 143165422890. `214 of 214 tests passed (0 skipped)`, `marker: 2026-12-02T02:22:45.8994677+00:00 INFO  [selfcheck] pc5.selfcheck.result ok`, `process created=True pid=10220 exit=0`, `PC5.exe: 280576 bytes, sha256 001D9DF71D2977CD`, `launch record: verified: managed stacks: control frame-lines=15`, and the guest leg green with `serial-frames=309` and `verdict-line=… INFO [guestboot] pc5.guestboot.result ok` at 02:28:29Z while the two refusal legs printed `serial-frames=0` and `pc5.guestboot.result failed:` as designed.",
+      "what_it_established": "That the head's failure is confined to the host walk's document gate: at the commit whose `build` runs were red, the application still built, packaged, launched, booted a generic Linux guest and stopped it — a red presentation check is not a red application, which is the separation this record exists to keep. Two numbers in the reading are themselves findings. `control frame-lines` is **15** where the previous head reported 4, the head before that 1 and the first 3: the count of managed stack frames in the self-check's parked thread is a runner-side JIT-and-timing artefact, and this is a fourth distinct value in four heads, which is exactly why the record quotes it and asserts nothing with it (§123 established that no case outside the notice claims a number). And `PC5.exe` is again 280576 bytes with a fourth new digest — `001D9DF71D2977CD`, after `857888E4C6667E5C`, `961207EC0440E9D4` and `CBE2C82D3D8037A9` — restating the rule the record has been learning from the start: a stable size is not a stable artifact, and \"the same binary\" is never a claim here.",
+      "what_it_does_not_prove": "Nothing about a PS5 guest: `serial-frames=309`, the Alpine `6.6.134-0-virt` kernel and the completion nonce describe the same generic boot the ceiling has always named, and the packaging job's own line still reads `no guest of any kind ran here`."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -3989,7 +4016,7 @@
         "test_the_evidence_step_authenticates_the_gh_calls_it_makes"
       ],
       "host": "python3, no .NET",
-      "verdict": "Six cases on the shape of the two workflows, one of them new and filed by a red run: `test_a_red_host_suite_still_files_its_own_tally` pins the order of the four lines of `Host tool tests` — run the suite with `|| status=$?`, emit the `::notice title=Host suite ::` tail, write the `### Host suite` summary block, `exit $status` — because the step runs under `set -eu` with pipefail and an unguarded discovery pipe ends the step where a red suite is exactly the run a reader needs the tally from. Measured at `91fae4494`: the job failed on a case of ours, filed four annotations, and printed no `Ran N` at all. Both mutations (the exit moved above the summary, the capture deleted) redden the case; the assertion anchors are matched as code lines so the step's own prose cannot satisfy them. `test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict` was added by §124: it reads the concurrency settings of all three workflows as settings and not as comments, because `build.yml` must queue rather than cancel a host walk (three lost verdicts, one of them a green suite cancelled mid-report by this campaign's own push), `progress.yml` already chose `false`, and `windows-app.yml` must keep having no switch at all. Flipping `build.yml` back to `true` and adding a `cancel-in-progress: true` block to the app workflow each redden it."
+      "verdict": "Six cases on the shape of the two workflows, one of them new and filed by a red run: `test_a_red_host_suite_still_files_its_own_tally` pins the order of the four lines of `Host tool tests` — run the suite with `|| status=$?`, emit the `::notice title=Host suite ::` tail, write the `### Host suite` summary block, `exit $status` — because the step runs under `set -eu` with pipefail and an unguarded discovery pipe ends the step where a red suite is exactly the run a reader needs the tally from. Measured at `91fae4494`: the job failed on a case of ours, filed four annotations, and printed no `Ran N` at all. Both mutations (the exit moved above the summary, the capture deleted) redden the case; the assertion anchors are matched as code lines so the step's own prose cannot satisfy them. `test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict` was added by §124: it reads the concurrency settings of all three workflows as settings and not as comments, because `build.yml` must queue rather than cancel a host walk (three lost verdicts, one of them a green suite cancelled mid-report by this campaign's own push), `progress.yml` already chose `false`, and `windows-app.yml` must keep having no switch at all. Flipping `build.yml` back to `true` and adding a `cancel-in-progress: true` block to the app workflow each redden it. §127 changed no case count and one case's content: `test_a_red_host_suite_still_files_its_own_tally` now pins `unittest discover → tools/host_tally.py → summary → exit $status` and names two forbidden readers (`tail -n 3 build/logs/host.log`, and the whole-log `grep -E \"^(Ran |OK|FAILED)\"`), because §127 measured both of them misreporting the suite in opposite directions."
     },
     {
       "gate": "tests/test_pup_format.py::PointerReaderAgreementTests",
@@ -4002,6 +4029,48 @@
       ],
       "host": "python3, no .NET",
       "verdict": "Four cases that keep one pointer grammar owned by one module: the 15-blob battery run through `pup_format.pointer_state`, `firmware.identify`, `presentation.pup_facts` and (behaviourally, through `pointer_state`) `pup_identity.git_facts`; the generated README row printed for a pointer-shaped file the grammar refuses; the rule that a refusal describes shape and never echoes the rejected bytes; and a source-level ban on any reader writing the version line or a second grammar of its own. Mutation-checked with the old readers restored one at a time: presentation's `startswith` prefix reddened 11 subtests, firmware's prefix test 8, a marker literal back in `pup_identity` reddened the ownership case, and re-adding the byte echo to the refusal message reddened the no-echo case."
+    },
+    {
+      "gate": "tests/test_host_tally.py::TallyPairTests",
+      "cases": 8,
+      "case_names": [
+        "test_a_blank_line_between_the_count_and_the_verdict_is_normal",
+        "test_a_green_suite_is_reported_as_one_paired_line",
+        "test_a_later_legs_verdict_is_not_borrowed_by_an_earlier_count",
+        "test_a_ran_line_with_no_status_line_says_the_verdict_is_not_recorded",
+        "test_a_red_suite_reports_its_failures_and_not_a_nearby_ok",
+        "test_a_run_that_collected_nothing_is_flagged_as_such",
+        "test_a_test_that_prints_ok_after_the_summary_does_not_become_the_verdict",
+        "test_test_output_after_the_summary_is_not_the_tally"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "Nine cases on the pairing rule §127 measured against this repository's own log: the tally is the last `Ran N` line with the status line adjacent to it (one blank tolerated, because that is what `unittest` prints), never the last status line in the file; a test that prints `OK` after the summary is not the verdict; a count with no verdict of its own is reported as a gap rather than repaired from an earlier leg; `Ran 0 tests` carries the class-level-skip flag §121 established. Mutations: the old independent status scan (1 case), deleting the `Ran 0` flag (1), falling back to an earlier leg (2), refusing the blank line (3)."
+    },
+    {
+      "gate": "tests/test_host_tally.py::CommandLineTests",
+      "cases": 7,
+      "case_names": [
+        "test_a_missing_pair_still_writes_a_line_the_reader_can_trust",
+        "test_a_missing_tally_is_a_warning_and_still_exit_zero",
+        "test_a_summary_file_that_does_not_exist_yet_gets_the_heading",
+        "test_an_unreadable_log_is_said_to_be_unreadable",
+        "test_github_mode_emits_notices_for_a_clean_pair",
+        "test_plain_mode_prints_the_pair_and_nothing_else",
+        "test_the_summary_file_gets_bullets_and_keeps_what_was_there"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "Seven cases on the reporter's contract with the workflow: `--github` emits `::notice` per line and `::warning` when the pair is missing; an unreadable log is said to be unreadable; `--summary` appends bullets, writes a heading only when the file is fresh, and never replaces what an earlier step put there; exit status is 0 in all of it, because §122's rule — a reporter that can fail gets wrapped in `|| true` and then nothing it prints can be trusted — applies to the tool that rule produced. Making an unpaired tally exit 1 reddens 2 cases."
+    },
+    {
+      "gate": "tests/test_completion.py::AmbientRefIndependenceTests",
+      "cases": 3,
+      "case_names": [
+        "test_the_census_is_still_reported_and_still_classified",
+        "test_the_committed_row_carries_no_census_clause",
+        "test_the_release_row_does_not_move_when_ambient_refs_do"
+      ],
+      "host": "python3, no .NET",
+      "verdict": "Three cases holding the boundary §127 measured: the `Release readiness` row is byte-identical across a tagless fixture, a one-tag fixture and a 19-tag one; the census is still computed, still classified from `build.yml`'s `on.push.tags`, and still printed by `tools/completion.py tags` under a heading saying it describes *this clone*; and neither committed generated document may contain the census clause at all. Re-interpolating it into `note` reddens four cases, including the real-repository shipped-block check that was red on the runner."
     }
   ],
   "not_proven": [
