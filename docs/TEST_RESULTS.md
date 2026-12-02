@@ -10542,7 +10542,7 @@ further rules came out of writing the cases rather than out of the design:
   `already_upstream: true` and `nothing was pushed`, because that run *did* achieve its purpose and reporting a
   push it never performed would be a small lie with a long tail.
 
-Five cases in `tests/test_completion.py::FilingPushRetryTests` (117 in the file, `OK`), against a real bare
+Five cases in `tests/test_completion.py::FilingPushRetryTests` (118 in the file, `OK`), against a real bare
 `origin` and two real clones — mocking `git push` here would test my belief about what a rejection looks like
 instead of what it is. Twelve mutations, all caught: never rebase (2 cases), rebase without fetching the tip
 (2), three attempts instead of two (1), treat every failure as a rejection (3), narrow the rejection pattern to
