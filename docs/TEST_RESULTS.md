@@ -9437,7 +9437,7 @@ resolves under `discover -s tests` (which prepends the start directory) and rais
 `python3 -m unittest tests.test_tools`, which is precisely the form `tools/ci_triage.py` uses when it walks the
 files to attribute a red. On the runner that showed up as the third line of every red `build and verify`
 (`Ran 1 test in 0.000s / FAILED (errors=1)`), and ~30 cases were silently absent from the pass that exists to
-say *which* file is red. One line fixes it and the two invocations now agree by construction. *Across
+say *which* file is red. One line fixes the import; §120 is what became of the idea that the two invocations can be assumed to agree. *Across
 environments:* the record quotes `Ran 1773 tests … OK (skipped=13)` for head `6bfbcb218`, and the same head
 checked out into a clean worktree in this sandbox discovers `Ran 1751 … FAILED (failures=3, skipped=148)`. The
 22 cases are not invocation style (measured above), and they are not conditionally-defined classes — an AST
@@ -9618,3 +9618,83 @@ gates are real. A count that nothing compares is a claim, and this one was three
 a change to how PC5 *describes* the package; the payload is still 1,423,697,408 bytes that this checkout holds
 as 135 bytes of pointer text, no firmware was retrieved or decrypted, no CPUID value has been read, and
 nothing about a PlayStation 5 has been demonstrated.
+
+## 120. Two heads that could be compiled and one that was cancelled by its own successor
+
+**Measured at `1faa85421` and `3c677c077`, on 2026-12-02.**
+
+**The C# verdict this campaign existed to get.** Both `windows app` triggers at `1faa85421` concluded
+**`success`, five of five jobs** — including `PC5.exe starts, holds and stops a real guest`, so the guest leg is
+green *beside* the new `LfsPointer` refusal rather than in spite of it. That is the first time the pointer
+contradiction fix, the `RepeatedFields` member, and their two xUnit cases (`APointerThatContradictsItselfIsRefusedRatherThanReadLast`,
+`AnExactRepetitionParsesAndReportsItself`) were compiled by anything: this sandbox has no .NET SDK, and the
+Dockerfile that installs one is not built here. `Application structure gates (no .NET required)` green on the
+same runs is the Python half — `PupContainerGateTests.test_a_pointer_that_disagrees_with_itself_is_refused_in_both_readers`
+and the display-adapter case, which are text-over-source checks and therefore could have been green while the
+C# they describe failed to build. Now they describe something that builds. **What a green run still does not
+buy**: no `Passed: N, Failed: 0` figure is quoted for either run, because a green job's per-case summary lives in
+a log on `productionresultssa*.blob.core.windows.net`, outside this sandbox's egress, and only failing runs copy
+it into annotations. `Total: 212` at `0488525f8` was printed by a *red* run and is not this run's number.
+
+**The cancellation, named as ours.** `46767590330`/`46767601144` (the `build` workflow at `1faa85421`, both
+triggers) concluded **`cancelled`** with `Real emulator guest integration`, `UEFI boot under genuine OVMF` and
+`File the guest evidence bundle in the repository` all `success` inside them, and `build and verify` never
+having printed a tally. The thing that cancelled them was this campaign: pushing `3c677c0` moved the ref while
+the walk was mid-file, and `build.yml`'s concurrency group cancelled the older run. Two consequences, both
+already rules and now illustrated again: a head's *bundle* can exist while its host suite has no verdict (the
+51st directory, `docs/evidence/real-guest/1faa85421/bundle.json`, is filed from a run whose `build and verify`
+was cancelled — which is exactly why a bundle is a bundle and a suite is a suite); and a row filed while a run
+is in flight has to be written so it can be *corrected*, not so it can be admired, which is why those two rows
+say `unfinished` and `was still running` in the record's own vocabulary, with a gate
+(`LaunchEvidenceTests.test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished`) that reddens a row
+reporting `in_progress` without admitting it is not a conclusion.
+
+**How many tests are in this repository, asked three ways, with the 22 the record calls unexplained.**
+
+| Question | Answer |
+|---|---|
+| `TestLoader().discover("tests", "test_*.py", "tests")`, counting the loaded suite | **1805** |
+| `python3 -B -m unittest discover -s tests -p \'test_*.py\'`, the `Ran` line | **1783** |
+| the 57-file per-file walk, `python3 -B -m unittest tests.test_<name>`, summed | **1783** |
+
+The walk and the runner's discovery agree exactly — that agreement is what the `tests/test_tools.py` import fix
+bought, and it is worth having, because the walk is the form `tools/ci_triage.py` uses to say *which file* is
+red. The 22 between the loader and the runner are not drift: `tests/test_madt64.py` holds **16** methods and
+`tests/test_apic64_kernel.py` **6**, both inside classes whose `setUpClass` raises `unittest.SkipTest` with
+`"unicorn is not installed: No module named \'unicorn\'"`, and a class that skips at the class level is *counted
+by the loader and not counted by the runner* (`Ran 0 tests … OK (skipped=1)` for each file standalone). 16 + 6 =
+22, and `1805 − 22 = 1783` exactly. `.github/workflows/build.yml:104-122` installs `unicorn==2.1.4` into a venv
+for one stated reason — *"tests/test_kernel64.py and its siblings **skip** when `unicorn` is missing"* — and
+asserts `import unicorn` twice before the suite runs, so the hosted tally and this sandbox's are computed over
+*different sets of classes*: the hosted line the record has been unable to place, `Ran 1773 … OK (skipped=13)`
+against a clean worktree's `Ran 1751 … OK (skipped=141)`, is 22 wide with 128 fewer skips, which is the signature
+of dependency-gated class skips being un-skipped, not of missing files. That is a mechanism with a name and an
+arithmetic that closes at this head; it is not offered as a reconciliation of two different heads, and no total
+from this repository will again be written down as "the" count without saying whether the loader or the runner
+produced it — the two differ by a multiple of "a class that skipped", and every gate in `Makefile` reads
+whichever number it was handed.
+
+One measurement here is recorded as **unstable rather than as a fact**: an earlier run of the same 57-file walk
+at the same head summed to **1761** — 22 below the walk's own repeat, which now prints 1783. Nothing about the
+tree changed in between (docs edits only), so the aggregate over per-file subprocesses is not reproducible
+enough to quote, and the one that is quoted above is the repeat, not the outlier. What the walk is for — naming
+the file that is red — is unaffected; it is the *sum* that must not be trusted across runs.
+
+And a belief this section used to carry is withdrawn outright, because it was load-bearing for the "1773 vs
+1751" question and it is false: **no test module generates cases from the checkout.**
+`tests/test_evidence_bundle.py:320-331` iterates `docs/evidence/real-guest/*/bundle.json` inside **one** case
+using `subTest`, so it counts 13 cases with 51 bundles and 13 with 52 — measured across the bot's two filing
+commits, which is exactly the change that was supposed to move a total; `tests/test_completion.py:83` walks
+`docs/` only to build a symlinked fixture tree in a temp dir; and dropping an extra `.cs` file into
+`app/src/PC5.Core/` left `test_app_guest_lifecycle` at 26, `test_ci_annotations` at 36 and
+`test_pc5_app_structure` at 147, unchanged, because those `rglob` loops assert *over* a list inside one method
+rather than generating a method per file.
+
+**Suite, quoted from the runner that ran it:** `Ran 1783 tests in 155.456s`, `OK (skipped=141)` under discovery,
+and `make check: suite and all gates passed`. Thirteen cases over `Ran 1770` at the start of this cycle — eight
+from §118 and five from §119 — every one traceable to a defect filed in this cycle, none added to move a number.
+
+**Ceiling.** `application-builds (E1)`, 52 earned bundles on disk at the head this is filed at. Compiled, green
+and cancelled in equal measure: what the runners have verified is that PC5 reads its inputs strictly. The
+genuine original PlayStation 5 operating system has not run; no firmware was retrieved or decrypted; no CPUID
+value has been read; and the file all of this is about remains 135 bytes naming 1,423,697,408.

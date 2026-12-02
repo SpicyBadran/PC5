@@ -2840,36 +2840,99 @@
       "kind": "push",
       "job": "windows app",
       "at": "1faa85421",
-      "outcome": "**success** \u2014 `completed success`, every job green: `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`, `Application structure gates (no .NET required)` and `which app milestones this touches`. This is the first hosted compile of Campaign 32's C#: the `LfsPointer` contradiction refusal and `LfsPointer.RepeatedFields` are new code that only a runner can judge, and the two cases that exercise them (`APointerThatContradictsItselfIsRefusedRatherThanReadLast`, `AnExactRepetitionParsesAndReportsItself`) are inside the assembly that went green; `Application structure gates` is the Python half, which covers the new `PupContainerGateTests` case and the display-adapter gate. `PC5.exe starts, holds and stops a real guest` was still running when this row was written and is not claimed either way.",
-      "what_it_established": "anything about the payload: `PS5UPDATE.PUP` still answers `pointer-only` on this runner",
-      "what_it_does_not_prove": "that a green application workflow is a green host suite: `build and verify` is a different job, in the row below"
+      "outcome": "**success** \u2014 `completed success` with **five of five jobs** green: `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`, `Application structure gates (no .NET required)`, `which app milestones this touches` and `PC5.exe starts, holds and stops a real guest`. This is the first hosted compile of Campaign 32's C#: the `LfsPointer` contradiction refusal and the `RepeatedFields` member are new code that only a runner can judge, and the two cases that exercise them (`APointerThatContradictsItselfIsRefusedRatherThanReadLast`, `AnExactRepetitionParsesAndReportsItself`) are inside the assembly that went green. No per-case count is quoted: a green run's `Passed: N, Failed: 0` line lives in a job log this sandbox cannot fetch, so the claim is the job's own conclusion and nothing more.",
+      "what_it_established": "that the C# settings boundary, the pointer reader's new refusal and the rewritten README row all hold on the compiler and runner that can say so, on a real guest leg included",
+      "what_it_does_not_prove": "anything about the payload: `PS5UPDATE.PUP` still answers `pointer-only` in the same job family, and the guest is a generic kernel under QEMU"
     },
     {
       "id": 46767600874,
       "kind": "pull_request",
       "job": "windows app",
       "at": "1faa85421",
-      "outcome": "**success** \u2014 the same four jobs green on the PR trigger, so the C# verdict does not depend on which event started the run. No per-case count is quoted: a green run's `Passed: N, Failed: 0` summary lives in a job log this sandbox cannot fetch, and only failing runs copy it into annotations.",
-      "what_it_established": "that two triggers are two measurements of anything",
-      "what_it_does_not_prove": "that the app workflow's green covers the guest ladder: the legs that boot something are in the `build` workflow's rows"
+      "outcome": "**success** \u2014 `completed success` with **five of five jobs** green: `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`, `Application structure gates (no .NET required)`, `which app milestones this touches` and `PC5.exe starts, holds and stops a real guest`. The PR twin of `46767590169`, five of five here as well, so the verdict does not depend on which event started the run.  of Campaign 32's C#: the `LfsPointer` contradiction refusal and the `RepeatedFields` member are new code that only a runner can judge, and the two cases that exercise them (`APointerThatContradictsItselfIsRefusedRatherThanReadLast`, `AnExactRepetitionParsesAndReportsItself`) are inside the assembly that went green. No per-case count is quoted: a green run's `Passed: N, Failed: 0` line lives in a job log this sandbox cannot fetch, so the claim is the job's own conclusion and nothing more.",
+      "what_it_established": "that the C# settings boundary, the pointer reader's new refusal and the rewritten README row all hold on the compiler and runner that can say so, on a real guest leg included",
+      "what_it_does_not_prove": "anything about the payload: `PS5UPDATE.PUP` still answers `pointer-only` in the same job family, and the guest is a generic kernel under QEMU"
     },
     {
       "id": 46767590330,
       "kind": "push",
       "job": "build",
       "at": "1faa85421",
-      "outcome": "**partial at filing time** \u2014 `Real emulator guest integration` **success** and `File the guest evidence bundle in the repository` **success**, which is how `docs/evidence/real-guest/1faa85421/bundle.json` exists as the 51st directory under `docs/evidence/real-guest/`. `build and verify` and `UEFI boot under genuine OVMF` were still `in_progress` when this was read \u2014 an **unfinished** row, filed for its run id and its two concluded jobs, and not a conclusion about the host suite. Filed as partial rather than held back: the alternative is a head with no record, and the run id is the part a reader needs in order to check.",
-      "what_it_established": "that this head earned a guest-verified bundle, with the QEMU leg green and the filing job green on the same run",
-      "what_it_does_not_prove": "that the host suite passed here \u2014 that is `build and verify`'s sentence, and it had not concluded"
+      "outcome": "**cancelled, with two jobs green inside it** \u2014 `Real emulator guest integration` `success`, `UEFI boot under genuine OVMF` `success`, `File the guest evidence bundle in the repository` `success` (which is how `docs/evidence/real-guest/1faa85421/bundle.json` became the 51st directory under `docs/evidence/real-guest/`), while `build and verify` and `publish release assets` concluded `cancelled`. The cancellation was **this campaign's own push**: `3c677c0` superseded the head while the walk was mid-file, and the workflow's concurrency group did its job. `build and verify` therefore never printed a tally for this head, and none is claimed.",
+      "what_it_established": "that the guest ladder still works at a head whose only product change is prose, tests and a generator fix \u2014 the two legs that boot something went green in 5m23s and 10m44s",
+      "what_it_does_not_prove": "that a cancelled `build and verify` is an unverified host suite: it says the walk was stopped, not that it found something"
     },
     {
       "id": 46767601144,
       "kind": "pull_request",
       "job": "build",
       "at": "1faa85421",
-      "outcome": "**partial at filing time** \u2014 `Real emulator guest integration` **success**, `File the guest evidence bundle in the repository` **skipped** because the push leg had filed it first, `build and verify` and `UEFI boot under genuine OVMF` still running when this was read \u2014 **unfinished**, filed so the head has a row, not as a verdict.",
-      "what_it_established": "that the guest leg is reproducible across triggers at this head",
-      "what_it_does_not_prove": "that a skipped filing job is a suppressed result: the head's bundle exists and is named above"
+      "outcome": "**cancelled** \u2014 same shape on the PR trigger: `Real emulator guest integration` and `UEFI boot under genuine OVMF` green, `File the guest evidence bundle in the repository` `skipped` because the push leg had filed it, `build and verify` and `publish release assets` cancelled with the head advance.",
+      "what_it_established": "that the guest legs' green was reproducible across triggers at that head",
+      "what_it_does_not_prove": "anything about the host suite, which was cancelled rather than concluded"
+    },
+    {
+      "id": 46771400658,
+      "kind": "push",
+      "job": "build",
+      "at": "3c677c077",
+      "outcome": "**in progress when filed** \u2014 `Real emulator guest integration` `success` and `File the guest evidence bundle in the repository` `success`, which is the 52nd bundle (`docs/evidence/real-guest/3c677c077/bundle.json`), filed by the bot as `a68ed16`; `build and verify` and `UEFI boot under genuine OVMF` were still `in_progress` when this was written, so the aggregate tally is recorded unfinished rather than guessed from the local `Ran 1783`.",
+      "what_it_established": "that the presentation and record fixes in `3c677c0` did not disturb the guest ladder, and that the bundle for this head exists",
+      "what_it_does_not_prove": "that the host suite passed at this head \u2014 `build and verify` had not concluded, and this row will be corrected by the head after it, as the record's rule says"
+    },
+    {
+      "id": 46771407839,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "3c677c077",
+      "outcome": "**in progress when filed** \u2014 `Real emulator guest integration` `success` and the filing job `skipped` (already filed by the push leg); `build and verify` and `UEFI boot under genuine OVMF` still running.",
+      "what_it_established": "the PR-side guest leg, green",
+      "what_it_does_not_prove": "that the aggregate had a verdict"
+    },
+    {
+      "id": 46771407793,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "3c677c077",
+      "outcome": "**unfinished** \u2014 `in_progress` when this was read, with four jobs already `success`: `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`, `Application structure gates (no .NET required)` and `which app milestones this touches`; `PC5.exe starts, holds and stops a real guest` had not concluded. Filed because the head should have a row the moment it exists, and not a conclusion: this row will be corrected by the head after it, as the record's rule requires.",
+      "what_it_established": "nothing yet",
+      "what_it_does_not_prove": "that a green twin at the previous head transfers to this one"
+    },
+    {
+      "id": 46769783939,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "8117c7c09",
+      "outcome": "**`action_required`** \u2014 `completed action_required`, **zero jobs**, on the bot's own bundle-filing commit. Third occurrence of the pattern in this campaign (`dd7579cd5`, `4e150d96f`, here): a PR run whose head was pushed by `github-actions[bot]` waits for a maintainer, and files nothing.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the absence of a bundle at that head is a suppressed result \u2014 the head is a bundle filing, and the bundle it filed is cited by the head below"
+    },
+    {
+      "id": 46769783773,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "8117c7c09",
+      "outcome": "**`action_required`** \u2014 `completed action_required`, zero jobs, the pair above.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the app workflow was asked to run for that commit"
+    },
+    {
+      "id": 46771814356,
+      "kind": "pull_request",
+      "job": "build",
+      "at": "a68ed1609",
+      "outcome": "**`action_required`** \u2014 `completed action_required`, zero jobs. The same pattern, fourth time: the filing commit's own head can never be reviewed by the PR runs it would trigger.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the filing is broken: the bundle it carries is real and was filed by a green push leg"
+    },
+    {
+      "id": 46771814508,
+      "kind": "pull_request",
+      "job": "windows app",
+      "at": "a68ed1609",
+      "outcome": "**`action_required`** \u2014 `completed action_required`, zero jobs, its pair.",
+      "what_it_established": "nothing about the code",
+      "what_it_does_not_prove": "that the app workflow ran for that commit"
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not \u2014 which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` \u2014 so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",

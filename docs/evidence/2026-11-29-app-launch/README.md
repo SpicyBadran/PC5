@@ -4282,20 +4282,26 @@ a shipped C# backend, and the file PC5.exe would have to read is 135 bytes namin
 
 ## Entry 97 — the first hosted compile of Campaign 32's C#, and a bundle filed before the host suite finished
 
-**Filed at `1faa85421` (with the bot's `8117c7c` on top of it), on 2026-12-02.** Four runs. Both `windows app`
-triggers concluded **`success`** — `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on
+**Filed at `1faa85421`, corrected at `3c677c077`, on 2026-12-02.** Both `windows app`
+triggers concluded **`success`, five of five jobs** — `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on
 Windows`, `Application structure gates (no .NET required)`, `which app milestones this touches` — which is the
 verdict that mattered: the pointer-contradiction refusal in `LfsPointer.TryParse`, the
 `RepeatedFields` member, and their two xUnit cases had never been compiled by anything until this run, and the
-runner says they compile and pass. The guest legs went green on both triggers too, and the push leg's filing job
-filed `docs/evidence/real-guest/1faa85421/bundle.json` — **the 51st directory** under
-`docs/evidence/real-guest/`, which is also why §118's "50 bundles" is left exactly as it was written: it was
-the count at the head it was filed at, and a log that quietly updates its own measurements is a log you cannot
-date.
+runner says they compile and pass — including `PC5.exe starts, holds and stops a real guest`, so the fifth job is
+green beside the new C# rather than in spite of it. The push leg's filing job filed
+`docs/evidence/real-guest/1faa85421/bundle.json` as **the 51st directory** under `docs/evidence/real-guest/`;
+`3c677c077`'s push leg filed the 52nd as `a68ed16`. §118's "50 bundles" is left exactly as it was written,
+because it was the count at the head it was filed at and a log that quietly updates its own measurements is a
+log you cannot date.
 
-**`build and verify` had not concluded when this was filed**, and both `build` rows say so rather than waiting
-for a number that a push would cancel. That is the shape this record keeps choosing: a partial row naming the
-unfinished job, instead of either a held-back head or an inferred tick.
+**`build and verify` never concluded at `1faa85421`: it was cancelled, by this campaign's own push of
+`3c677c0`.** Both `build` rows now say `cancelled` with the two green legs inside them, which is the shape a
+mid-flight filing has to be able to become — the rows were written as `unfinished`, and the record's rule is
+that a pending run is corrected when the flight lands rather than left asserting a status that has since
+changed. No hosted tally is claimed for that head, and the local `Ran 1783` is not offered in its place. The
+filing commit `8117c7c09` and `a68ed1609` each hold two `action_required` runs with zero jobs — the fourth and
+fifth times this campaign's heads have been unreviewable on the PR side because a bot-pushed head awaits a
+maintainer.
 
 **What this cycle changed, in one line each.** `presentation.pup_facts` re-read the tracked pointer with
 `startswith`/`split` instead of calling `tools/pup_format.parse_pointer`, so a non-numeric `size` reached
@@ -4312,7 +4318,50 @@ bytes naming 1,423,697,408 of them. No PlayStation 5 firmware ran, nothing was r
 CPUID value has been read.
 
 
-130 PR runs, 83 push twins and 2 dispatched runs, 215 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+## Entry 98 — the pointer refusal compiled, the guest leg went green beside it, and the host suite was cancelled by its own successor
+
+**Filed at `3c677c077`, on 2026-12-02.** Eleven rows: the four runs at `1faa85421`, the three at `3c677c077`
+that had jobs concluding while this was written, and the four `action_required` pairs the filing commits
+`8117c7c09` and `a68ed1609` each carry with **zero jobs**.
+
+**The one that matters:** `windows app` concluded `success` with **five of five jobs** on both triggers at
+`1faa85421` — `PC5.Core builds and tests cross-platform`, `PC5.exe builds and packages on Windows`,
+`Application structure gates (no .NET required)`, `which app milestones this touches`, `PC5.exe starts, holds and
+stops a real guest`. That is the first compile of the `LfsPointer` contradiction refusal and
+`LfsPointer.RepeatedFields`, and the two xUnit cases that exercise them passed in the same assembly; the fifth
+job being green in the same run is why the sentence is "beside the guest leg", not "despite it". No `Passed: N`
+line is quoted for a green run — the figure lives in an unreachable job log, and the record's rule is that only
+a run's own printed words count.
+
+**`build and verify` never answered for `1faa85421`: it was cancelled by this campaign pushing `3c677c0`.**
+Both `build` rows are filed as `cancelled`, with the guest integration, OVMF and bundle-filing jobs `success`
+inside them — `docs/evidence/real-guest/1faa85421/bundle.json` is the 51st directory, filed by a run whose host
+suite has no verdict, which is precisely the separation this record keeps insisting on. The rows were first
+written as `unfinished` (a pending row must be admissible, and `LaunchEvidenceTests
+.test_an_unfinished_run_may_be_filed_only_saying_that_it_is_unfinished` is what makes that word load-bearing);
+they were rewritten when the flights landed. `3c677c077`'s push leg filed the 52nd bundle as `a68ed16` and its
+`build and verify` was still running at filing time; those three rows are filed as unfinished on purpose, and the
+head after them owes their conclusions.
+
+**The hosted-vs-local total: a 22 that has a source now.** At `3c677c077`, discovery prints `Ran 1783 …
+OK (skipped=141)` and the 57-file per-file walk sums to `Ran 1761` — the `tests/test_tools.py` import fix means
+no file fails to load any more, and the entire remaining 22 is `test_madt64`'s 16 methods plus
+`test_apic64_kernel`'s 6, which print `Ran 0 … OK (skipped=1)` standalone because their `setUpClass` skips
+without `unicorn`, and are counted as methods under discovery. `1761 + 22 = 1783`, measured. The hosted figure
+the record could not place (`Ran 1773` against a local `Ran 1751` at `6bfbcb218`) is larger by that same 22, and
+`build.yml:104-122` installs `unicorn==2.1.4` on the runner for exactly that skip — so the two numbers are not
+the same measurement, which is the honest finding. The "checkout-driven generators" story is half withdrawn:
+dropping an extra `.cs` into `app/src/PC5.Core/` left `test_app_guest_lifecycle` at 26, `test_ci_annotations` at
+36 and `test_pc5_app_structure` at 147, unchanged, because those `rglob` loops assert inside one method instead of
+generating a case per file. §120 carries all of it.
+
+**Ceiling.** `application-builds (E1)`. Green compiles, a green guest leg, a cancelled walk and 52 bundles: the
+payload remains 1,423,697,408 bytes held here as 135 bytes of pointer text, nothing was retrieved or decrypted,
+no CPUID value has been read, and no PlayStation 5 software has executed anywhere in this campaign.
+
+
+136 PR runs, 84 push twins and 2 dispatched runs, 222 entries in `record.json`, 16 of them quoting `pc5.selfcheck.result ok` (14 distinct heads) and 27 recording `process created=True` (25 distinct heads)
+
 
 
 
