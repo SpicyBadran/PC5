@@ -26,7 +26,7 @@ a regression in its own logic.
 | 7 | `tools/ci_report.py` | the published one-line verdict, `suite_verdict()` | `tools/progress_record.py`, the workflow summary step | `test_ci_report` (41) | count with no verdict, joined form, annotation absent | §132 N-series | satisfied; the pair test is behavioural (round-trip), not a text match |
 | 8 | `tools/ci_triage.py` | mapping failed paths to the gate vocabulary | `tools/ci_report.py`, `make check` reporting | `test_ci_triage` (16), `test_ci_report` (41) | empty changed-set, unknown path, contradictory conclusions | §132 N-series | satisfied |
 | 9 | `tools/host_tally.py` | the one tally parser; `published_pair()` undoes the published join | `tools/ci_report.py`, `tools/validation.py`, `tools/progress_record.py`, `tools/buildmeta.py` | `test_host_tally` (16) | a count with no status line, caveat lines, the joined form | **R3** this pass: stop undoing the join → `TallyPairTests::test_the_published_form_round_trips_into_the_pair` red | satisfied; the first attempt at R3 was a whitespace-only no-op and is recorded as such in §138 |
-| 10 | `tools/progress_record.py` | filing hosted runs, and `push_head()`'s rejection recovery | the maintenance workflow, `tools/evidence_bundle.py` callers | `test_completion` (147), `test_evidence_bundle` (21), `test_tools` (30), `test_validation` (16) | zero-job cancellations, unfinished runs, `action_required`, a mid-flight stamp | **M18** (completion invented from `updated_at`); **R4** (a `--force-with-lease` added to `push_head`) **survived** | satisfied for M18. R4 is reported as a surviving mutation: nothing in `FilingPushRetryTests` reddened when a force flag was added, and the only red in that run (`test_the_shipped_repository_is_clean`) was pre-existing staleness of the generated row, not a catch. See §138 for why the gap is real, what would close it, and what independently protects the property today |
+| 10 | `tools/progress_record.py` | filing hosted runs, and `push_head()`'s rejection recovery | the maintenance workflow, `tools/evidence_bundle.py` callers | `test_completion` (147), `test_evidence_bundle` (21), `test_tools` (30), `test_validation` (16) | zero-job cancellations, unfinished runs, `action_required`, a mid-flight stamp | **M18** (completion invented from `updated_at`); **R4** (a `--force-with-lease` added to `push_head`) **survived** | satisfied for M18. R4 is reported as a surviving mutation: nothing in `FilingPushRetryTests` reddened when a force flag was added, and the only red in that run (`test_the_shipped_repository_is_clean`) was pre-existing staleness of the generated row, not a catch. See §138 for why the gap is real, what would close it, and what independently protects the property today. **Closed later, at §139 by two rewritten-origin fixtures; see this file's addendum** |
 | 11 | `tools/completion.py` | the dashboard rows, the newest-tallied rule, `_when()` | `tools/presentation.py`, `make presentation` | `test_completion` (147) | untallied later records, plural later runs, null completions, reversed stamps | **M19**, **M20** this pass (both caught by the symmetry case), plus §134's N14–N17 | satisfied |
 | 12 | `tools/evidence_bundle.py` | bundle collection, publication and verification, the census rule | the filing job in `build.yml`, `tests/test_evidence_bundle.py` | `test_evidence_bundle` (21) | coordinated deletion, a member outside the census, pre-rule manifests, empty witnesses | **R1** (`KEEP_IF_EMPTY` ignored → 2 cases red) and **R2** (undeclared-member sweep removed → `test_a_member_no_census_entry_asked_for_is_refused` red), on top of §133's P1–P7 | satisfied |
 | 13 | `tools/app_evidence.py` | what the application's own runs prove and refuse to claim | `windows-app.yml` steps, `test_pc5_app_structure` | `test_app_evidence` (49), `test_ci_annotations` (36), `test_pc5_app_structure` (148) | missing annotations, over-claimed steps, the 40-minute ceiling shape | none this pass | satisfied at test level; **the app-guest job itself has produced no evidence for the last two heads**, which is a runtime gap no test can close |
@@ -73,3 +73,35 @@ that path is `remote_branch_state()` plus the `base` comparison, and which of th
 legitimate fast-forward after the rebase) was not established from the fixtures in the time this pass had. A test
 written without knowing that would assert whichever behaviour the author happened to observe, which is how a green
 suite comes to certify the wrong law.
+
+---
+
+## Addendum — measured at Campaign 34 §139 (`49ef2f3a6`), not a restatement of the pass above
+
+Everything above records what Campaign 33 measured, and it stays as measured. Two things it left open are now closed,
+and they are written here because this file is the one a reader consults for the battery's status.
+
+**R4 is closed, and the question this file left unanswered has a code answer.** On a rewritten `origin`, the guard that
+fires is the `base` comparison inside `push_head()` — `remote_branch_state()` never sees the rewrite at all, since its
+only job is `present` / `absent` / `unreadable` for `refs/heads/<branch>` and a rewritten branch is `present`. The
+sequence, read from `tools/progress_record.py`: an unflagged push is attempted, git rejects it `non-fast-forward`,
+`REJECTION` (`:56`) matches, the branch is fetched, and only then `_descends(base, origin/<branch>)` refuses with
+`origin/<branch> does not contain <sha>, the commit this filing was made on top of … Nothing was pushed` — so a rewrite
+is refused *before* any rebase is attempted, and there is no race between "refusal" and "a legitimate fast-forward
+after the rebase" to adjudicate. That is why the pair of fixtures is written the way it is: `test_a_rewritten_origin_is
+_refused_and_its_history_is_left_alone` catches `--force` (the push succeeds, so the guard is never reached and
+origin's `main` answers with the tool's history instead of the human's), and
+`test_a_rewritten_origin_is_refused_even_when_a_lease_would_have_performed` fetches first so the remote-tracking ref
+matches the remote exactly — the one condition `--force-with-lease` is built to satisfy, and the reason the mutation
+survived the fixtures this file was written about. Both assert on the repository, not on the message.
+
+**Row 10's counts, re-measured:** `test_completion` is 149 cases and `FilingPushRetryTests` is 12, up from 147 and 10
+by exactly the two fixtures above. The local suite at that head is `Ran 1891 tests … OK (skipped=141)`.
+
+**What the filing between the two commits did to the counts.** This addendum is rebased onto `29e7a46b9`, the bundle
+commit that `49ef2f3a6`'s push run (`47032698666`) filed after §139 was written, so the live inventory at this head is
+70 `docs/evidence/real-guest/` directories, 6 of them carrying a census of 22 candidates each (`ea9fd745a`,
+`e3357dd9d`, `3d52b44b2`, `70ebeeb3d`, `a06e6623d`, `49ef2f3a6`), and `verify` exits 0 on the newest with
+`e2_earned=True (11/11 criteria met)`. §139's 69 and 5 are that section's own head, `49ef2f3a6`, and are not stale —
+they are the count as of the commit the section was filed at, which is the only anchoring that keeps such a sentence
+checkable.

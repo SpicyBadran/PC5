@@ -11540,7 +11540,9 @@ hosted `PC5.Core builds and tests cross-platform` job is currently green on (15/
 and one more row saying a build failed, which subtracts evidence. The channel for a real intake advance is that job,
 and the next pass should use it with a change it can name the failure mode of.
 
-**Live counts as this lands:** 50 CI records, 289 ledger entries, 69 real-guest directories with 5 carrying a census,
+**Live counts as this lands:** 50 CI records, 289 ledger entries, 69 real-guest directories with 5 carrying a census
+(both grow by one on every push run that files, and the next such commit — `29e7a46b9`, filing `49ef2f3a6`'s bundle
+from run `47032698666` — makes them 70 and 6 the moment it is fetched),
 `Ran 1891 tests … OK (skipped=141)` locally, `test_completion.py` at 149 cases, `DOCS OK: 110 Markdown files, 50 make
 targets`, presentation figures and blocks current after `make presentation`, and the citation gate green over every
 reference this section adds.
