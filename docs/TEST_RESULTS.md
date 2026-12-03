@@ -11820,3 +11820,82 @@ decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is still a 
 published by this campaign, the pre-existing `pc5-0.1.0` release object carrying 0 assets; PR #55 is open and
 unmerged; and no tag or release was created in this pass, whose final commit is named in the closeout report rather
 than in the history.
+
+## 143. What was actually run at the final head: the local validation legs, the governance measurements, and the verdict
+
+**The validation legs, each one printed at `0a5acf9` in this sandbox and not quoted from an earlier section.**
+`make check` → `Ran 1892 tests in 176.388s`, `OK (skipped=141)`, then every gate: `unit`, `psm`, `docs-check`
+(`DOCS OK: 109 Markdown files, 50 make targets, links, anchors, commands, cited paths and the About contract
+resolve`), `citations-check`, `presentation-check` (`presentation: 7 figures and 9 generated blocks across 2 pages
+are current`), `brand-check`, ending `make check: suite and all gates passed`. `make validation` → `records: OK` over
+the 11 filed verification records. `make completion-check` → `COMPLETION OK: 23.4% from 43 milestones, 158
+acceptance criteria, 11 verification record(s)` — the roadmap statistic, printed with its own denominator, still not
+a project score (§141's fifth finding). `make pup-fixture-check` → `pup-fixture: current`. `make verify` →
+`VALID: build/pc5.iso sha256=e417e82c04595721f1bdf719ec85f2ed028e4d21903afe359c9b49e8e2a8e147`, then
+`MANIFEST VALID: build/pc5.iso matches build/pc5.iso.manifest.json` (`3 files, 4 boot entries`). `make boot-test` →
+`PASSED: boot evidence written to build/test/boot-evidence.json`, with the ISO9660 volume `PC5` mounted inside the
+kernel and the diagnostics, log and power pages rendering.
+
+**What those legs are, stated narrowly.** The image verified above is `build/pc5.iso`, and the boot leg ran
+locally under the sandbox's own QEMU against PC5's freestanding kernel: it is the **generic** boot path this
+repository keeps calling supporting infrastructure. The two artifacts it produced live in `build/`, which is not
+tracked, so the claim here is "reproducible at this head by `make verify` and `make boot-test`", not "filed" — the
+filed evidence in this tree remains `docs/evidence/real-guest/` (72 directories, 8 with a census) and
+`docs/evidence/ci/` (59 records). Nothing in this section is a hosted verdict: the hosted runs at `0a5acf9` were
+still running when it was written (§142's prediction is therefore still open, not confirmed).
+
+**Governance, measured rather than asserted.** `git status --porcelain` empty; `HEAD` ==
+`origin/arena/5e36f38b-pc5` == `0a5acf98de41cac1a113d9cfc113c4d4c12759b9`; `git ls-remote --tags origin` → **45**
+refs, with `recovery-campaign34-49ef2f3` still the newest, and **no tag or release created in this pass**;
+`gh pr view 55` → `OPEN`, `mergedAt: null`, head `0a5acf98de41…` — open, unmerged, untouched as to merge status;
+`gh api repos/SpicyBadran/pc5/releases` → exactly one release, `pc5-0.1.0` published 2026-11-12T11:39:33Z with **0
+assets**. `PS5UPDATE.PUP` is byte-for-byte what the campaign base left: `git rev-parse HEAD:PS5UPDATE.PUP` =
+`f76e9560542a1fee578f1f286fedb85e05dea0b5`, identical to
+`git rev-parse dbd7500edb1d7bc1aa2862fc1af42a6eeaa320fd:PS5UPDATE.PUP`, 135 bytes, sha256 of the pointer file
+`6e8f5a459551316397f1946cce4d540a56c0b790854c2c0d94c442ca86e73b42`, declaring `oid sha256:42ea0e5a…` at 1,423,697,408
+bytes that exist nowhere in this repository; the only commit that has ever touched the path is its own creation,
+`bff449e`. The single governance-adjacent path the campaign did change is `.gitattributes`, which is not the pointer.
+
+**One governance fact the audit turned up about the bot channel.** The filing commit `c266ec1` — written by
+`github-actions[bot]` — produced **two `pull_request` runs**, `47043323644` and `47043323591`, both
+`action_required`, and **no push run**. That is the same shape `2840e6f3f` had, and it refines §140's finding rather
+than contradicting it: the rule "bot filings trigger nothing" is true of the `on: push` trigger and false of the pull
+request, where a run is created and then never approved. Zero verdicts either way, which is what the ceiling counts.
+
+**An update, written before this section was committed.** `47046713275` did not conclude, but part of it did: its
+`Real emulator guest integration` job ran 06:00:15→06:02:20 (2m05s) to `success`, and its filing job committed
+`docs/evidence/real-guest/0a5acf98d/` at 06:02:22→06:02:35 as `6ea5ddd` — the **fourth consecutive** bundle in that
+directory that a run filed for its own head, after `29e7a46b9` (`49ef2f3a6`), `2840e6f3f` (`b6b8331c3`) and `c266ec1`
+(`7ee418247`). `python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/0a5acf98d` exits 0: `22
+member(s)`, `verdict e2_earned=True (11/11 criteria met)`, `census 22 candidate(s)`. The inventory that §141 measured at 71 directories
+and 7 censuses, and §142 at 72 and 8, now holds **73 with 9**, each figure true of the commit it names — which is the
+only form in which such a number can be written down twice. `build and verify` and `UEFI boot under genuine OVMF` were
+still running when this was queried, so the run has **no `Ran NNNN` annotation yet**: §142's `Ran 1914 … OK
+(skipped=13)` prediction stays open, nothing is scored from a job that has not concluded, and no CI record was filed
+for an in-progress run — the tool would have written `host_tests: null`, and a null written while work is still
+happening is not the same fact as a null written by a cancellation. The app-guest leg of `windows-app.yml` is
+untouched by any of this, so the application dimension is exactly where §141 left it.
+
+**Phase 4's addendum, because two production files moved in this pass.** `tools/docs_check.py` (the `SKIP_DIRS`
+entry) is guarded by `tests/test_docs_check.py`, now 56 cases, and by the new set-for-set comparison against
+`git ls-files`; `tools/boot_dependencies.py` (one cell's text) is guarded by `BootDependencyMapTests` (10 cases) and
+by the fact that `make docs-check` fails if the committed map and the generator disagree — which is exactly how the
+first attempt at §141's fourth correction went red and was fixed by editing the generator and re-running `--write`
+instead of editing the document. No C# and no workflow file changed in this pass, so no new mutation was owed; the
+seven mutants in `docs/architecture/CAMPAIGN33_CLOSEOUT_MATRICES.md` remain the battery, and the two refusals that
+Campaign 34 was built around (`push_head`'s `--force` and its ancestor guard) were re-run at `7ee418247` and are
+re-applicable from the record: the shell harness this pass used lived in `/tmp` and is **not** committed, so
+what ships is the addendum's table — file, line and edit for each of the seven — plus the red-counts taken from each
+run's own `FAILED (failures=N)` line, and the restores verified by `md5sum -c` at the time. A reviewer who wants the
+loop re-applies the seven edits from that table; nobody should read the absence of the script as the absence of the
+experiment, or the reverse.
+
+**Verdict.** The ten measurements are unchanged and still ten: `application-builds (E1)` is the ceiling; a generic
+guest ran under `qemu-ovmf` (`E2`, guest track, eight bundles with a census); `PC5.exe` starts headlessly on a
+Windows runner with `pc5.selfcheck.result ok` quoted at 22 distinct heads and a window observed at none; the ISO,
+manifest, El Torito and boot legs pass locally and on the hosted runner at `Ran 1913`; no firmware was retrieved,
+decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is a pointer to 1,423,697,408 bytes nobody
+holds; nothing was published by this campaign; the genuine original PS5 operating system has not executed under
+`PC5.exe`; and the hosted twins at the final head had not concluded. **Campaign 34 is NOT CLOSED** — not because a
+gate went red (none did) but because the objective it exists to reach is unmet, and the bar was not moved to make the
+pass look finished.
