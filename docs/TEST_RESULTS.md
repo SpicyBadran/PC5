@@ -11769,3 +11769,54 @@ genuine PS5 operating system has executed, no firmware was retrieved, decrypted 
 read, `PS5UPDATE.PUP` is still a 135-byte pointer (git blob `f76e9560542a…`) declaring `oid sha256:42ea0e5a…` and
 1,423,697,408 bytes of payload nobody has, nothing was published by this campaign — the pre-existing `pc5-0.1.0` release
 object still carries 0 assets — and PR #55 is open, unmerged, at ceiling `application-builds (E1)`.
+
+## 142. The filing that landed after the audit: a hosted guest verdict at `7ee418247`, the corpus at 109, and one prediction
+
+**What arrived while §141 was being written.** Pushing §140 (`7ee418247`) started a `build.yml` push run, and that
+run concluded after the audit had already produced its tables: `47042940335`, `success`, `Ran 1913 tests in
+512.269s / OK (skipped=13)` at `.github:2757`. It is filed as `docs/evidence/ci/47042940335.json` by
+`tools/progress_record.py record --run-id 47042940335` — **59** records on disk — and its row is appended to the
+launch ledger, which now holds **298** entries (186 PR, 110 push, 2 dispatched), the README's closing tally recomputed
+by the same command the gate runs. Nothing in §140 or §141 is edited to absorb it: those sections measured 71
+`docs/evidence/real-guest/` directories with 7 carrying a census, and that remains true of the tree as of
+`7ee418247`. This run's own filing job then committed the bundle for `7ee418247` (`c266ec1`, 05:32:19Z), so the
+directory holds **72** and eight carry a census. Two counts in one campaign that changed because the repository grew
+underneath them is the argument for the anchor column §141 added, not an argument against either figure.
+
+**What the new bundle says, and what it does not.** `python3 tools/evidence_bundle.py verify --bundle
+docs/evidence/real-guest/7ee418247` exits 0: `22 member(s)`, `verdict e2_earned=True (11/11 criteria met)`, `census
+22 candidate(s)`, `run 47042940335 at 7ee418247 on push`. The `Real emulator guest integration` job took 2m40s
+(05:29:27→05:32:07) and the filing job ran 17 seconds later for 13 — the mechanism §131–§133 built, seen working at a
+head this session authored. `git log --diff-filter=A` shows the last three bundles in that directory each arrived in a
+commit naming the run that made it — `29e7a46b9` for `49ef2f3a6` (run `47032698666`), `2840e6f3f` for `b6b8331c3`
+(`47033689382`), `c266ec1` for `7ee418247` (`47042940335`) — so this is the third consecutive run-filed bundle and the
+third in which no human hand refilled anything. The guest verdict is
+the generic one and the record's own sentence is the limit: image kind `GenericGuest`, `the sentence this earns is 'a
+generic guest ran under qemu-ovmf; this is not PS5 execution'`. The application dimension stays where §141 left it:
+the app-guest leg of `windows-app.yml` has concluded `cancelled` at five consecutive heads, and nothing in this run
+touches it, so **no app-guest verdict exists at `7ee418247` either**.
+
+**The twins that did not conclude, recorded as not concluded.** `47042949886` (`build`, pull request) and
+`47042949877` (`windows app`, pull request) were both still `in_progress` at 05:56Z — 27 minutes after creation, with
+the `build` run's last job-level update at 05:29:39 and no jobs listed. No verdict is filed for a run that has not
+concluded, no `host_tests` key is inferred for it from its push twin, and no cause is offered for the wait: §140's
+17m25s and 32m38s queue measurements, and the five cancelled Windows guest legs, are all this repository is
+permitted to say about hosted latency. If they conclude, the next section scores them.
+
+**One prediction, stated so it can be wrong.** Local `make check` at this head is `Ran 1892 tests … OK
+(skipped=141)` — 1891 as §141 measured it, plus the `test_the_document_inventory_is_the_tracked_one` case — and the
+`+22` observation held at `7ee418247` (1891 → 1913). So the push twin of the commit that lands this section should
+print **`Ran 1914 tests … OK (skipped=13)`**. Two halves of that sentence are load-bearing and independently
+falsifiable: if the hosted count comes back at 1913, the case added here was not collected by the hosted runner and
+the reason has to be found; if `skipped` moves off 13, something in this head changed the skip set and §141's audit of
+what the documents claim about `skipped=` will need re-running. And the observation is an observation: §136's
+`ea9fd745a` (1882 hosted, 1882 local, delta zero) is why nobody gets to say "the hosted tally *will* be local + 22".
+
+**Ceiling.** `application-builds (E1)`, unchanged, and unchanged by a guest verdict: `E2` on the guest track is a
+rung that run `47042940335` earned from `tools/real_guest_evidence.py` for a generic image, and the dimension this
+campaign is scored on is the application's. No genuine PS5 operating system has executed; no firmware was retrieved,
+decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is still a 135-byte pointer — git blob
+`f76e9560542a…`, declaring `oid sha256:42ea0e5a…` and 1,423,697,408 bytes no part of which is present; nothing was
+published by this campaign, the pre-existing `pc5-0.1.0` release object carrying 0 assets; PR #55 is open and
+unmerged; and no tag or release was created in this pass, whose final commit is named in the closeout report rather
+than in the history.
