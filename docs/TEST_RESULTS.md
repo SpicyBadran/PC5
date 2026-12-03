@@ -11454,7 +11454,8 @@ the way that matters: `check_suite_total` appears in **no** Markdown, Makefile o
 claims a current record, bundle or directory count outside a section that anchors the count to its own filing; no
 doc states that a PS5 or its operating system booted, executed or was executed (the only hits for that pattern are
 refusals); `application-builds (E1)` is the ceiling string in 209 places with no promotion anywhere; and the PUP
-facts in prose match the tracked object exactly — 135 bytes, `f76e9560542a…`, naming 1,423,697,408, described as a
+facts in prose match the tracked object exactly — 135 bytes, git blob `f76e9560542a…`, declaring
+`oid sha256:42ea0e5a…` and size 1,423,697,408, described as a
 pointer and never as a payload, with no integrity or version claim resting on the pointer bytes. The live counts as
 this lands: 47 CI records, 68 real-guest directories, 4 of them carrying a census, 286 ledger entries.
 
@@ -11549,7 +11550,9 @@ reference this section adds.
 
 **Ceiling.** `application-builds (E1)`. Nothing here moves it: the genuine, original PlayStation 5 operating system
 has not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP`
-remains the 135-byte LFS pointer naming 1,423,697,408 bytes at `f76e9560542a…`, untouched. PR #55 stays open at
+remains a 135-byte Git LFS pointer whose own git blob hash is `f76e9560542a…`, declaring
+`oid sha256:42ea0e5a…` and size 1,423,697,408 -- an object no part of which is in this repository -- untouched.
+PR #55 stays open at
 ceiling `application-builds (E1)`, and the release-like tag census is unchanged at one, `pc5-0.1.0`.
 
 ## 140. Eight runs scored at three heads, the 1913 prediction answered twice, and a ceiling that turned out not to be Windows-only
@@ -11607,11 +11610,162 @@ budget, raising `timeout-minutes` is a runner-minutes decision rather than a cor
 unverifiable edit from a sandbox with no `pwsh` and no `dotnet`. The measurement lives here and in the ledger rows,
 which is where a duration belongs.
 
+**A correction to §139, in its own terms.** Two sentences there need the measurements this pass took, and the file is
+read as a status, so they are corrected rather than left. (1) `--force` reddens **7 of 12** cases in
+`FilingPushRetryTests`, not the 5 quoted above — the earlier number was read off a truncated list, the same mistake
+shape §138 warned about. (2) The rewrite scenario was not introduced at §139: `test_a_tip_that_dropped_our_base_is_
+not_a_race_to_rebase_over` (`tests/test_completion.py:1919`) already replaced `origin` with an orphan, asserted the
+`does not contain` refusal and asserted `origin_log(1)` unchanged, which is why R4a reddens seven cases and not two.
+What §139 actually added is the merge-base assertion that the filing commit is not an ancestor of the tip, the route
+through `commit_update`'s staging rather than a hand-staged commit, and the fetched variant — and it is only the
+fetched variant that sees `--force-with-lease` (1 of 12), because a stale tracking ref makes a lease fail for the same
+reason clean code refuses. Disabling the `_descends` guard itself reddens 3 of 12, so those three cases are not
+flag-greps wearing another name.
+
 **Live counts as this lands:** 58 CI records, 297 ledger entries, 70 real-guest directories with 6 carrying a census
 of 22 candidates each, `verify` exit 0 on `49ef2f3a6` and `b6b8331c3` with `e2_earned=True (11/11 criteria met)`, and
 local `Ran 1891 tests … OK (skipped=141)` with `DOCS OK: 110 Markdown files, 50 make targets`.
 
 **Ceiling.** `application-builds (E1)`, unchanged by every row above. Eight more scored runs add host-suite and
 generic-guest evidence; they add no PS5 OS execution, no firmware retrieval, decryption or execution, and no CPUID
-observation. `PS5UPDATE.PUP` remains a 135-byte LFS pointer naming 1,423,697,408 bytes at `f76e9560542a…`, untouched;
+observation. `PS5UPDATE.PUP` remains a 135-byte Git LFS pointer whose own git blob hash is `f76e9560542a…`,
+declaring `oid sha256:42ea0e5a…` and size 1,423,697,408, untouched;
 nothing was published and PR #55 remains open and unmerged.
+
+## 141. Campaign 34 closeout: the claim audit over every tracked Markdown file, and the gate that was counting two files that are not documentation
+
+**The inventory, and the first thing it caught.** `git ls-files -z -- '*.md'` returned **108** files at `7ee418247`, the
+head the first walk ran at, and returns **109** as this section lands — the extra file being
+`docs/evidence/2026-12-03-docs-audit/README.md`, the audit's own housekeeping, which is a row of the shipped table and
+not of the first one. A count that moves because a file was added is exactly the thing the anchor column exists for,
+so both numbers are given with the head each was measured at. Every file in either set is a row of `docs/evidence/2026-12-03-docs-audit/inventory.tsv`: file, line count, live-count tokens, anchor
+state, the date of the commit that last touched it, and a column per risk pattern. `audit.py` in that directory is the
+scanner that writes the table, and `inventory-at-first-scan.tsv` is the same command run before the corrections below
+landed (sha256 prefixes `8b3c87ae0e59d7e1…` and `1c405a6881602b21…`), so the before/after pair is on disk instead of
+one file quietly rewritten. Nine categories were searched, per file and case-insensitively: live-count tokens (`Ran
+NNNN`, `NNNN tests|records|entries|directories|candidates|cases`, `skipped=N`, `NNNN host tests`); the word `law`;
+percentages; `E2`…`E6` beside earned/achieved/reached/promoted/cleared; PS5/PlayStation 5 beside
+boots/executes/ran; a causal connective beside `choco`/feed/mirror/download/quota/congestion; `check_suite_total`; `PR
+#55` beside merged; and published/released/shipped beside `release`. 31 files carry a signal under the first five
+categories, 34 under all nine (33 of them before the audit's own
+README joined the corpus), and **0 files hold a live count with no anchor** — the one that did, item (4) below, is
+the reason that column exists. The last four patterns (`ghost-gate`, `pr55-merge`, `published-release`, `file-count`)
+were added after the first walk, so they exist only in the shipped table; and where the two tables disagree about a
+count, the difference is this section quoting the pattern it reports, because the scanner reads a corpus that by then
+contained this section. Both totals are given below wherever they differ, and the classification is identical either
+way. Each hit was read in context rather than counted. The first finding was not in a
+document at all: **`tools/docs_check.py` reported `DOCS OK: 110 Markdown files` because `SKIP_DIRS` omitted `.arena`,
+so the gate was counting this agent's own `agent-memory.md` and `pr-body.md` as project documentation** — a figure
+§138–§140 had duly quoted as a fact about the repository. `.arena` now joins the skip set beside `.git`, for the reason
+`.git` is there; `tests/test_docs_check.py::RepositoryTest::test_the_document_inventory_is_the_tracked_one` compares
+the gate's inventory with `git ls-files` set-for-set and skips honestly when there is no index; the gate says `108`.
+That module is 55 → 56 cases, and the whole `RepositoryTest` class (8 cases) joins the launch record's `gates_added`
+register and its README table, because a claim this section corrected was itself guarded by a file count.
+
+**Five stale or wrong claims found, five corrected, no blind replacements.** (1)
+`docs/architecture/HOST_PS5_SUBSYSTEM_MAP.md:12` credited the generic-guest `E2` to "the hosted Windows job". The
+grantor is `tools/real_guest_evidence.py`, invoked at `.github/workflows/build.yml:769` inside `real-guest` —
+display name `Real emulator guest integration`, `runs-on: ubuntu-24.04`, `timeout-minutes: 45` — and `grep` finds it
+in no other workflow; `windows-app.yml` never calls it. The sentence now names the job that ran it and states the
+exclusion. (2) Two `docs/CHANGELOG.md` bullets under *Unreleased* called the `+22` hosted/local delta a "law" — "with
+no exception yet" and "confirmed on every one that concluded" — which §136 disproved with `ea9fd745a` (hosted 1882,
+local 1882, delta zero). The measured pairs are untouched; the word is now "observation", with "undefeated as far as
+it was tested at the time" where the exception-free claim had been. (3) Three sentences in `docs/TEST_RESULTS.md`
+(§138's and both of §139's and §140's ceiling paragraphs) wrote "the 135-byte LFS pointer naming 1,423,697,408 bytes
+at `f76e9560542a…`", which reads as though `f76e9560542a…` were the payload's hash. It is not: it is the **git blob
+hash of the pointer file itself**; the declared object is `oid sha256:42ea0e5a…`. All three now say which hash is
+which, and add that no part of the declared object is present. (4) `docs/architecture/PS5_BOOT_DEPENDENCIES.md:56`
+asserted "a walk with 65 cases" with no source; the number is right and now says how —
+`app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs` holds 34 `[Fact]` and 9 `[Theory]` attributes (43 methods) and 31
+`[InlineData]` rows, so 34 + 31 = 65 executed cases — with the executed total attributed to the hosted
+`PC5.Core builds and tests cross-platform` job, which is the only place it is *run*. (5) `tools/docs_check.py` itself, above — whose inventory now reads 109 and read 108 at the head the first walk ran at,
+because the audit added a Markdown file to the tree it was auditing. A reader who re-runs `audit.py --out` after this
+lands gets 109 rows and a few more hits in four columns, and that difference is this report being inside its own
+corpus, not a regression: which is precisely why the report quotes the frozen table's totals and not its own.
+
+**The negatives that were the point of the sweep.** `check_suite_total` appears once in the pre-corrections table and
+four times in the shipped one, all of them in `docs/TEST_RESULTS.md`: §138's sentence recording that it appears
+nowhere, and three sentences of this section. The path exists in no
+tree and in no commit (`git log -- tools/check_suite_total.py` prints nothing), so the gate several drafts were tempted
+to cite was never written. No document claims the interior cause of the provisioning delay: the `cause` column holds
+three hits, in one file, identically in both tables — two of them §77's account of run `46480709648`, where the
+accepted candidate came from the *search* and `choco install` was genuinely never reached, a different finding from a
+different step shape at a different head, and one `docs/TEST_RESULTS.md:6049`, which uses "mirrored" about a log block
+and has no network in it. `PR #55` beside "merged" returns one hit in the tree as it stood before this section was
+written (two in the shipped table, the second being this sentence) and it is a denial (`docs/evidence/2026-11-29-app-launch/README.md:3717`, "M27 is not moved, PR #55 is not
+merged"). The nine pre-existing published-release hits across seven files, none of them publishes anything — the
+column's shipped total is higher only because this section and the audit README quote these sentences back. Six are
+negations or quotations of one ("nothing published: the `publish release assets` job in run `47033696723` was
+`skipped`"), one is
+`ci/README.md:33` describing what the tag-triggered `release` job does — checked against `tools/publish_release.sh:52`,
+which names exactly `pc5.iso`, `pc5.iso.sha256` and `build-info.json`, so the description is right about the mechanism —
+one is `docs/architecture/MIGRATION_PLAN.md:55` saying where build outputs belong rather than that they went, and one
+is `docs/TRANSFORMATION_BASELINE.md:114` (D-6) recording that the hardcoded `published: False` was stale because
+release `pc5-0.1.0` exists with **0 assets**. D-6 was re-queried rather than copied: `gh api
+repos/SpicyBadran/pc5/releases/tags/pc5-0.1.0` still answers `published_at 2026-11-12T11:39:33Z, assets: 0`, and
+`git ls-remote --tags` still answers 45 refs. So "nothing published" in this repository is a sentence about assets and
+about this campaign, and the ceiling paragraph below says so instead of leaning on the reader to work it out.
+
+No document says a PS5 or its system software boots, executes or ran. The `ps5run` column holds 22 hits in 13 files
+before the corrections, and a few more in the shipped table because this section and the audit README quote those
+sentences back; every hit in either is in one of six shapes: a ladder rung (`AGENTS.md:36`, `docs/PRODUCT_VISION.md:59`, `docs/TEST_RESULTS.md:8064`); a level
+definition (`docs/HARDWARE_COMPATIBILITY.md:12`, `docs/TESTING_STRATEGY.md:21` with `NOT PROVEN` printed beside it,
+`docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md:161`); a goal or track statement, of which the closest thing to a claim
+is `docs/architecture/PC5_ARCHITECTURE_SPEC_v1.md:28` — "PS5 application compatibility — a runtime that executes PS5
+applications through independent implementations, not through Sony code" — which is item 3 of a three-item **Objectives** list labelled "Permanent, from the owner's directive", and is answered
+four lines later by the file's `### Non-goals` list, which refuses "Presenting PS5 binaries, PC games under Proton, or
+streamed video as "PS5 system software""; a banned-phrase list (`app/README.md:42`, `docs/PRESENTATION.md:145`, `docs/TEST_RESULTS.md:2471`); a
+milestone blocked with `(DESTINATION)` beside it (`docs/architecture/PC5_MILESTONE_GRAPH.md:160`); and a refusal, which
+is the majority — `app/README.md:25` ("Anything PS5 executes | **no.**"),
+`docs/playstation/BOOT_FEASIBILITY.md:114` (""genuine PS5 software is running" stays `NO` until a log proves
+otherwise"), `docs/evidence/2026-11-29-app-launch/README.md:4362` ("no PlayStation 5 software has executed anywhere in
+this campaign"), and the `never ran` / `not claimed` / `No PlayStation 5 firmware ran` rows at
+`docs/TEST_RESULTS.md:6763`, `:7963`, `:3507`, `:8476`, `:9099` and
+`docs/evidence/2026-11-29-app-launch/README.md:2207`, `:3067`, `:4319`; the thirteenth file is
+`docs/research/PS5_SYSTEM_SOFTWARE_MAP.md:202`, where the pattern fires on a sentence that withholds the claim — "`PS5
+execution` | a **`BackendId`** — a guest that ran". The line numbers in this paragraph are the
+ones at this head, and one of them is the number *after* this section's own edit to that README shifted it by a row:
+line-precise pointers are exactly the kind of live count a later reader can break, which is why they are given here as
+pointers to sentences that are quoted, not as evidence for them. No document presents the intake trace as acceptance of
+a genuine PS5 package — the pairing `intake … accept` returns nothing at all. And every `E2` "earned" sentence
+describes the *guest-track* rung granted by `tools/real_guest_evidence.py` on a runner, each standing beside a
+statement that the application dimension is `application-builds (E1)`; nothing promotes the app.
+
+**What the audit deliberately left alone.** §138–§140's `DOCS OK: 110 Markdown files` quotes stay as written: they are
+what the gate printed at those heads, and the correction belongs to the tool, not to the history — this section is
+where a reader learns the number changed. The `Overall completion 23.4%` figure in `README.md` and `docs/ABOUT.md`
+is not a combination of this project's ten separate measurements and was not touched: it is `tools/presentation.py`
+dividing earned acceptance-criteria weight by declared weight out of `docs/roadmap.json` (31 of 116 criteria at the
+figure's own line, `percent_by_count` alongside it, and `make check` reporting that the two agree), which is a
+roadmap-workflow statistic with a printed formula rather than a progress claim about the objective; no document turns
+it into one, and none quotes a local↔hosted percentage because no such figure is computed anywhere. The ten
+measurements remain ten.
+
+**Phase 2's re-measurement, in one line each.** Fourteen-file battery: `test_eltorito` 16, `test_hybrid` 37,
+`test_release_esp` 21, `test_uefi` 41, `test_iso_manifest` 26, `test_scratch_isolation` 59 collected (68
+`def test_`, nine of them fixture bodies inside `CleanupLifecycleTest` factories — the table now says both, because
+quoting only the larger one overstates what runs), `test_pup_format` 60, `test_ci_report` 41, `test_ci_triage` 16,
+`test_host_tally` 16, `test_completion` 149, `test_evidence_bundle` 21, `test_tools` 30, `test_app_evidence` 49,
+`test_validation` 16. Seven mutants re-run against the current code and restored hash-verified, with the red-counts in
+the matrices table: `--force` 7 of 12, `--force-with-lease` 1 of 12, ancestor guard disabled 3 of 12, `KEEP_IF_EMPTY`
+ignored 2 of 21, undeclared-member sweep removed 1 of 21, published join un-undone 1 of 16, `cancelled` counted as
+`failure` 1 of 15. The 165-cell invariant review keeps its four `I8 = U` cells and its six `I3 = U` cells — the
+`pup_identity`, `firmware`, `app_evidence`, `presentation`, `eltorito`, `verify_iso` and `iso_manifest` gaps are
+unresolved by choice, not by oversight — and gained runtime text in three cells where this pass produced runtime
+facts (`progress_record.py` on `action_required` and append-only at three heads, `completion.py`'s `_has_tally`
+against the null-tally cancellations, `app_evidence.py`'s null-tally refusals). **Limitations unchanged:** `M19`/`M20`
+were not re-run, so their cells rest on §134; and no mutation of `tools/app_evidence.py` has ever been run, so its
+I8 stays **U** whatever the row's other cells say.
+
+**Live counts as this lands:** 58 CI records, 297 ledger entries, 71 real-guest directories of which 7 carry a census of
+22 candidates each (the 70/6 that §140 printed was true at its own head; the seventh is `b6b8331c3`, filed by the run at
+`2840e6f3f`), 109 tracked Markdown files (108 at the head the first walk ran at), `docs/evidence/2026-12-03-docs-audit/`
+as its evidence — `audit.py`, the two tables, and a README that states what the scan cannot establish,
+and local `Ran 1892 … OK (skipped=141)` with `DOCS OK: 109 Markdown files, 50 make targets` — 1891 at `b6b8331c3` plus the
+one `test_docs_check.py` case this section added. `make check` prints both and passes.
+
+**Ceiling.** `application-builds (E1)`. An audit that found five sentences to fix found no basis to move a rung: no
+genuine PS5 operating system has executed, no firmware was retrieved, decrypted or executed, no CPUID value has been
+read, `PS5UPDATE.PUP` is still a 135-byte pointer (git blob `f76e9560542a…`) declaring `oid sha256:42ea0e5a…` and
+1,423,697,408 bytes of payload nobody has, nothing was published by this campaign — the pre-existing `pc5-0.1.0` release
+object still carries 0 assets — and PR #55 is open, unmerged, at ceiling `application-builds (E1)`.

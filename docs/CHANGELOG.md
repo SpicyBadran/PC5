@@ -1264,7 +1264,7 @@ ones: the commit that files them is the first thing they describe.
   "census undeclared" footing §133 promised them. §133's own "64 directories, 0 with a census" is left as
   measured and superseded in prose: three counts of that directory in one pass produced 63, 64 and 65, because the
   filing job adds a directory between a section being written and being read.
-- **Six scored runs, and the `+22` law with no exception yet**: `1835→1857`, `1840→1862`, `1866→1888` (push and
+- **Six scored runs, and the `+22` observation, undefeated as far as it was tested at the time**: `1835→1857`, `1840→1862`, `1866→1888` (push and
   pull), `1874→1896` (push and pull), every one `OK (skipped=13)`, every one read from the annotation by job id.
   Filing the last of them produced a small lesson of its own: the ledger entry was first written with `kind`
   `"pull_request→push twin"`, and `LaunchRecordTests.test_no_run_is_filed_twice` refuses a fourth `kind` exactly so
@@ -1283,7 +1283,7 @@ ones: the commit that files them is the first thing they describe.
   grammar is a unit under test, and three cases in `HostedRowOrderTests` (eleven in all) hold it; mutations N14
   (drop the tally requirement) → 4 cases, N15 (silence the clause) → 4, N16 (always singular) → 2, N17 (accept
   any `host_tests` object) → 1, caught by the shipped-page currency gate and recorded as the weak spot it is.
-- **Four more runs scored, and the `+22` law confirmed on every one that concluded**: `fc10cedb4`'s push
+- **Four more runs scored, and the `+22` observation confirmed on every one that concluded**: `fc10cedb4`'s push
   `46826043533` (`Ran 1888 tests in 510.397s`) and pull `46826052433` (`Ran 1888 tests in 525.185s`), both
   `OK (skipped=13)`, plus `e2a200f38`'s pull `46829355306` (`Ran 1896`, 1874 + 22) and the zero-job cancellation
   above — against `8c70743cd`'s `1857` (1835 + 22) and `bfc728c7d`'s `1862` (1840 + 22) from §132. The directory

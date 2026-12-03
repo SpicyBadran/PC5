@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -449,6 +450,28 @@ class RepositoryTest(unittest.TestCase):
                 if match.group(1) not in targets:
                     missing.append(f"{path.relative_to(REPO)}: make {match.group(1)}")
         self.assertEqual(missing, [])
+
+    def test_the_document_inventory_is_the_tracked_one(self) -> None:
+        """What the gate counts has to be what the repository tracks, or its figure is a fiction.
+
+        `DOCS OK: N Markdown files` is quoted in commit messages and in `docs/TEST_RESULTS.md` sections as a fact
+        about the project, and for as long as `.arena/` was not skipped it counted two harness documents that no
+        commit contains -- 110 where `git ls-files` said 108. A count a reader cannot reproduce from the checkout is
+        the same species of error as a tally read from the wrong timestamp, so the two sets are compared here rather
+        than each being asserted against a literal.
+        """
+        done = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], cwd=REPO,
+                              capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            self.skipTest("no git index to compare against")
+        tracked = {Path(name) for name in done.stdout.split("\0") if name}
+        counted = {path.resolve().relative_to(REPO.resolve()) for path in docs_check.markdown_files(REPO)}
+        self.assertEqual(counted, tracked,
+                         "the gate's Markdown inventory is not the repository's: "
+                         f"only-gate={sorted(str(p) for p in counted - tracked)} "
+                         f"only-git={sorted(str(p) for p in tracked - counted)}")
+        self.assertNotIn(".arena", {p.parts[0] for p in counted},
+                         "harness documents are not project documentation")
 
     def test_the_contributor_templates_reference_real_documents(self):
         templates = sorted((REPO / ".github").rglob("*.yml")) + \

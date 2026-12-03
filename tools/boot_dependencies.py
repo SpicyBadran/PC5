@@ -344,7 +344,9 @@ ROWS = [
                                  "described; its command interface to the kernel is not",
                                  ["docs/playstation/BOOT_FEASIBILITY.md"]),
         "implemented_in_pc5": ("implemented",
-                               "an ISO 9660 / El Torito writer, an independent reader, a walk with 65 cases, "
+                               "an ISO 9660 / El Torito writer, an independent reader, a 65-case walk "
+                               "(34 `[Fact]` + 31 `[InlineData]` rows in "
+                               "`app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs`, §141), "
                                "and an intake that refuses what it cannot verify",
                                ["app/src/PC5.Core/Storage/Iso9660ElTorito.cs", "tools/iso_manifest.py"]),
         "missing": ("named",

@@ -93,6 +93,7 @@ Two rules were added with it, both enforced by `tests/test_app_evidence.py::Buil
 | `tests/test_pc5_app_structure.py::LaunchRecordTests` (this file's twin) | 4 | `python3`, no .NET | passed; holds this record to its own bans, and its attribution rule was probed with three mutations, all caught |
 | `tests/test_app_evidence.py::LaunchRecordTests` | 32 | `python3`, no .NET | passed, including the refusal of a window claim at the tool boundary |
 | `tests/test_app_evidence.py::BuildLogTests` | 6 | `python3`, no .NET | passed; both wrap directions, mark hygiene, and the two demotion rules |
+| `tests/test_docs_check.py::RepositoryTest` | 8 | `python3`, no .NET | passed; appended at §141 of `docs/TEST_RESULTS.md`, when the gate's own document inventory was found to count two harness files that are not documentation — the class compares that inventory with `git ls-files` set-for-set |
 
 The harness and its residue are described in the section at the end of this file, with the three mutations it
 did not catch named rather than smoothed over. What the harness cannot do is say whether the self-check works:

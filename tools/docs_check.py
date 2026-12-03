@@ -40,7 +40,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import licensing  # noqa: E402 -- same-directory sibling; one reader for one fact
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".git", "node_modules", "__pycache__", "build", ".venv"}
+# `.arena` joins the list for the reason `.git` is in it: its files are not repository documentation. Two
+# harness documents (`agent-memory.md`, `pr-body.md`) used to be counted here, so the gate reported 110 Markdown
+# files where `git ls-files` reports 108 -- a number the sections then quoted as if it were the project's.
+SKIP_DIRS = {".git", "node_modules", "__pycache__", "build", ".venv", ".arena"}
 
 LINK = re.compile(r"!?\[[^\]]*\]\(\s*([^)\s]+?)(?:\s+\"[^\"]*\")?\s*\)")
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")

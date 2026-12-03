@@ -4749,6 +4749,21 @@
       ],
       "host": "python3, temp run directories, one copy of a filed bundle",
       "verdict": "a bundle that lost a member file *and* its manifest entry verified clean with `e2_earned=True`; the census written by `collect()` and required by `verify()` closes it, and these eight cases hold it. Measured mutations P1-P7 all redden a named case; P1 and P5 survived the first draft of the cases and are the reason two of the eight exist (4=§133)"
+    },
+    {
+      "gate": "tests/test_docs_check.py::RepositoryTest",
+      "cases": 8,
+      "case_names": [
+        "test_every_make_command_in_the_documents_exists",
+        "test_issue_forms_have_the_fields_github_requires",
+        "test_the_about_page_satisfies_its_own_contract",
+        "test_the_contributor_templates_reference_real_documents",
+        "test_the_document_inventory_is_the_tracked_one",
+        "test_the_pull_request_template_keeps_the_levels_apart",
+        "test_the_real_tree_passes",
+        "test_this_repository_has_the_about_page"
+      ],
+      "why": "added at §141: the gate's own file inventory is compared set-for-set with `git ls-files`, because `.arena` had been counted as documentation and three sections had quoted the inflated figure"
     }
   ],
   "not_proven": [

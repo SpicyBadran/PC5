@@ -434,7 +434,7 @@
             "app/src/PC5.Core/Storage/Iso9660ElTorito.cs",
             "tools/iso_manifest.py"
           ],
-          "note": "an ISO 9660 / El Torito writer, an independent reader, a walk with 65 cases, and an intake that refuses what it cannot verify",
+          "note": "an ISO 9660 / El Torito writer, an independent reader, a 65-case walk (34 `[Fact]` + 31 `[InlineData]` rows in `app/tests/PC5.Core.Tests/Iso9660ElToritoTests.cs`, \u00a7141), and an intake that refuses what it cannot verify",
           "state": "implemented"
         },
         "lawfully_reproducible": {

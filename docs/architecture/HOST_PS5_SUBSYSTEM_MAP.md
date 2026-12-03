@@ -9,7 +9,9 @@ compatibility, and a generic guest boot is not PS5 OS execution.*
 Ceiling for the whole map: `application-builds (E1)` — see [../PROGRESS.md](../PROGRESS.md). The ladder PC5
 grades itself on is `EvidenceLevel` in `app/src/PC5.Core/Execution/Contracts.cs`: `Research` (E0),
 `ApplicationBuilds` (E1), `GenericGuest` (E2), `IdentifiedComponent` (E3), then partial and full genuine
-execution. What is *earned* is E1, with E2 reached for a **generic** guest by the hosted Windows job — that
+execution. What is *earned* is E1, with E2 reached for a **generic** guest by the hosted `real-guest` job of
+`build.yml` on `ubuntu-24.04` (`tools/real_guest_evidence.py` is the grantor, and it is invoked there and
+nowhere else — `windows-app.yml` does not call it) — that
 distinction is the whole content of this document.
 
 | Class | Meaning |
