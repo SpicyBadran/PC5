@@ -305,8 +305,15 @@ def build_record(run: dict, jobs: list[dict]) -> dict:
         if steps:
             entry["steps_success"] = sum(1 for s in steps if s.get("conclusion") == "success")
             entry["steps_skipped"] = sum(1 for s in steps if s.get("conclusion") == "skipped")
-            entry["steps_failed"] = sum(
-                1 for s in steps if s.get("conclusion") in ("failure", "cancelled", "timed_out"))
+            # `failure` and `cancelled` are different findings and the record used to add them together, which on
+            # 2026-12-02 described two `windows app` guest jobs as having one failing step when nothing failed: the
+            # runner killed each at its 40-minute job ceiling mid-provisioning (`The job has exceeded the maximum
+            # execution time of 40m0s`), so the step was cancelled and every later step merely skipped. A reader
+            # told "1 step failed" goes looking for a broken test. So the two counts are kept apart, and neither is
+            # allowed to absorb the other (docs/TEST_RESULTS.md §138).
+            entry["steps_failed"] = sum(1 for s in steps if s.get("conclusion") == "failure")
+            entry["steps_cancelled"] = sum(
+                1 for s in steps if s.get("conclusion") in ("cancelled", "timed_out"))
         jobs_out.append(entry)
         tally = tally_from_annotations(job.get("annotations") or [])
         if tally:

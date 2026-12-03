@@ -11378,3 +11378,86 @@ mutation from a copy of the fixed file, never from the index, while the fix is u
 
 **Ceiling.** `application-builds (E1)`. A record filed from a run that has not ended measures nothing, and says so in
 three fields: `conclusion: "in_progress"`, `completed_at: null`, no `host_tests` key at all.
+
+## 138. The prediction settled at 1910, the app's guest job stopped answering, and a cancelled step stopped being called a failure
+
+*Every number in this section was read in the same pass that wrote it: the API for hosted facts, `make check` and
+`countTestCases()` for local ones, `ls` and `json.load` for directory and ledger counts. Where a claim from an earlier
+section is re-examined here, the earlier text is left exactly as it shipped.*
+
+**Phase 1, the outstanding runs.** The branch had moved under this section's feet while it was being drafted:
+`70ebeeb3d`'s push run filed `ca7abeabe`, so the local head was fast-forwarded onto it before anything was scored. Five
+runs were filed from the API, and the record directory went 42 → 47: `46850034749` (`build.yml`, push, `success`,
+`Ran 1910 tests in 509.208s / OK (skipped=13)` at `.github:2751`), `46850047482` (`build.yml`, pull request,
+`success`, the same 1910 with `OK (skipped=13)` from an independent runner), `46847538750` (`build.yml`, pull request,
+`success`, 1907), and two `windows-app.yml` pull-request runs — `46847538800` and `46850047505` — both **`cancelled`**.
+The three runs §137 recorded as unfinished at `3d52b44b2` concluded meanwhile: the two `build` runs `success`
+(1907 on the PR side, and 1907 in 610.984s for the push run `46847529692`, read from job 143343525746), and the
+`windows app` run `cancelled`.
+
+**The prediction, answered.** §137 left a falsifiable sentence: local `Ran 1888` at `70ebeeb3d` predicted hosted
+1910 under the recurring +22. Both twins reported **1910**, `OK (skipped=13)`. Counted across the campaign's
+records, thirteen hosted measurements on eight heads agree with local + 22 and one disagrees — `ea9fd745a`, whose
+single measurement came out equal to its local total and whose PR twin was cancelled with `jobs: []`, so there is no
+second reading of that head to reconcile it with. That is the state of the claim: an observation with a known
+exception, useful for reading a row and worthless as a law, and still without any established mechanism (§136 holds
+the test that rejected the easiest one).
+
+**The workflow-level verdict, which is not "green".** `build.yml` is `success` at `70ebeeb3d` on both events with
+every required job accounted for and `publish release assets` `skipped` by policy. `windows-app.yml` is **`cancelled`**
+at `70ebeeb3d` and at `3d52b44b2`, and in both cases the cause is the same and is named in the annotation channel
+rather than inferred: `The job has exceeded the maximum execution time of 40m0s`, fired inside
+`Provision QEMU (fail, never skip, when it cannot)`. Its step ledger is 12 ok, 0 failed, 1 cancelled, 5 skipped, and
+the four other jobs of that workflow all `success` — `PC5.exe builds and packages on Windows` among them. No
+superseding push is involved, because `windows-app.yml` carries no `concurrency` block. So the campaign's app-guest
+evidence stops at `bbf333bc9` — run `46836792434`, five jobs `success` — and reaches neither of the two heads
+since: an **evidence gap**, not an application failure, because the step that would have started a guest never ran,
+and the claim block the job still uploaded says exactly that (`no image was built by the PC5 builder and re-checked,
+so the guest half never began`).
+
+**The production fix this pass, and why it is not cosmetic.** `progress_record.build_record` counted a step as failed
+for `conclusion` in `("failure", "cancelled", "timed_out")`, so both cancelled `windows app` runs were filed with
+`steps_failed: 1` for a step nothing had broken — and the filed records were the first place a reader looks. Split in
+this commit: `steps_failed` counts `failure` alone, and `steps_cancelled` counts `cancelled` and `timed_out`.
+`RecordToolTests::test_a_runner_ceiling_is_not_recorded_as_a_failing_step` asserts both directions (a ceiling leaves
+`0 failed, 1 cancelled`; a real failure plus a `timed_out` leaves `1 failed, 1 cancelled`), which keeps the split from
+being a softening in either direction. The class went 14 → 15 cases and the launch README's gate table was updated
+from `countTestCases()`, not by hand. The five records were then re-filed with the fixed tool — legal, because all
+five were untracked additions and no committed record was touched.
+
+**One record deliberately left stale.** `docs/evidence/ci/46847529692.json` still says `conclusion: "in_progress"`,
+`completed_at: null`, `last_seen_at: 2026-12-02T09:10:20Z`, no `host_tests` key, and two jobs with a null conclusion,
+because that is what was true when it was written and it is committed evidence. The run has since concluded `success`.
+Re-filing it would have overwritten a committed record to make a document tidier, which is the one edit append-only
+evidence forbids, so the later reading lives here and in the ledger entry instead, with the API as its source. The
+ledger went 280 → 286 entries — 178 PR, 106 push, 2 dispatched — appended in place, and the only two deleted lines in
+that file are the `gates_added` case-count fields, which a gate requires to equal the collected counts.
+
+**The battery and the review, in one page each.** `docs/architecture/CAMPAIGN33_CLOSEOUT_MATRICES.md` carries the
+fourteen-file matrix (responsibility, callers, tests with their measured case counts, failure modes, mutations,
+remaining limitation) and the fifteen-by-eleven invariant matrix, with the invariants **restated** from the sections
+that established them rather than rescored against a softer list. Measured this pass, not inherited: `test_eltorito`
+16, `test_iso_manifest` 26, `test_pup_format` 60, `test_host_tally` 16, `test_ci_triage` 16, `test_ci_report` 41,
+`test_app_evidence` 49, `test_evidence_bundle` 21, `test_validation` 16, `test_presentation` 82, `test_completion`
+147. Four mutations were re-run against the current code, each restored from a copy and hash-verified: **R1**
+`KEEP_IF_EMPTY` ignored → `EvidenceBundleTests` and the self-test case red; **R2** the undeclared-member sweep removed →
+`test_a_member_no_census_entry_asked_for_is_refused` red; **R3** the published join left un-undone →
+`TallyPairTests::test_the_published_form_round_trips_into_the_pair` red; **R4** a `--force-with-lease` added to
+`push_head` → **survived**, and the matrix says what would close it and why a guess-test was the wrong way to spend
+the remaining budget. One of my own errors is in that page too: R3's first attempt edited a line the function does not
+contain, so it was a whitespace-only no-op that "passed" — an equivalent mutant of the boring, self-inflicted kind,
+caught only by going to read the function.
+
+**Staleness sweep over the architecture, firmware and PS5-target docs.** Mechanical, and the results are negative in
+the way that matters: `check_suite_total` appears in **no** Markdown, Makefile or workflow file anywhere in the tree
+(it has never existed in this repository's history — `git log --all --diff-filter=A` for that path is empty); no doc
+claims a current record, bundle or directory count outside a section that anchors the count to its own filing; no
+doc states that a PS5 or its operating system booted, executed or was executed (the only hits for that pattern are
+refusals); `application-builds (E1)` is the ceiling string in 209 places with no promotion anywhere; and the PUP
+facts in prose match the tracked object exactly — 135 bytes, `f76e9560542a…`, naming 1,423,697,408, described as a
+pointer and never as a payload, with no integrity or version claim resting on the pointer bytes. The live counts as
+this lands: 47 CI records, 68 real-guest directories, 4 of them carrying a census, 286 ledger entries.
+
+**Ceiling.** `application-builds (E1)`. Two hosted `windows app` runs did not answer this pass, and that subtracts
+evidence rather than adding a claim: the genuine, original PlayStation 5 operating system has not executed; no
+firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is untouched.

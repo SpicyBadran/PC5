@@ -2342,6 +2342,33 @@ class RecordToolTests(unittest.TestCase):
         self.assertEqual(record["conclusion"], "cancelled")
         self.assertEqual(record["jobs"][0]["steps_failed"], 0)  # steps were not run, not failed
 
+    def test_a_runner_ceiling_is_not_recorded_as_a_failing_step(self):
+        """A step the runner killed is counted where a reader will not mistake it for a broken test.
+
+        Two live `windows app` guest jobs on 2026-12-02 each ended with one step `cancelled` after the 40-minute
+        job ceiling, and the shipped counter lumped `cancelled` and `timed_out` into `steps_failed` -- so the filed
+        record said a step had failed when no step failed. Both counts are asserted here in both directions: the
+        ceiling case must not read as a failure, and a real failure must not be softened into a cancellation.
+        """
+        stalled = [dict(self.jobs[0], conclusion="cancelled",
+                        steps=[{"conclusion": "success"}] * 12 + [{"conclusion": "cancelled"}]
+                              + [{"conclusion": "skipped"}] * 5)]
+        record = R.build_record(dict(self.run, status="completed", conclusion="cancelled"), stalled)
+        self.assertEqual(record["jobs"][0]["steps_failed"], 0,
+                         "a job killed by the runner's ceiling has no failing step")
+        self.assertEqual(record["jobs"][0]["steps_cancelled"], 1)
+        self.assertEqual(record["jobs"][0]["steps_skipped"], 5)
+        self.assertEqual(record["jobs"][0]["steps_success"], 12)
+        self.assertEqual(record["conclusion"], "cancelled")
+        # and the mirror: a step that genuinely failed is still a failure, not a cancellation
+        broken = [dict(self.jobs[0], conclusion="failure",
+                       steps=[{"conclusion": "success"}] * 6 + [{"conclusion": "failure"},
+                                                                {"conclusion": "timed_out"}])]
+        record = R.build_record(dict(self.run, status="completed", conclusion="failure"), broken)
+        self.assertEqual(record["jobs"][0]["steps_failed"], 1)
+        self.assertEqual(record["jobs"][0]["steps_cancelled"], 1,
+                         "`timed_out` belongs with the ceiling, not with a test that returned non-zero")
+
     def test_the_record_is_written_once_and_stable(self):
         record = R.build_record(self.run, self.jobs)
         first = R.write_record(record, self.tmp)
