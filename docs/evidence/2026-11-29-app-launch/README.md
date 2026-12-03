@@ -4830,4 +4830,4 @@ Windows runner, which is supporting infrastructure and not the objective. Ceilin
 | `tests/test_validation.py::CountsTests` | 8 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 | `tests/test_validation.py::ReleaseMetadataTallyTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 
-180 PR runs, 107 push twins and 2 dispatched runs, 289 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)
+186 PR runs, 109 push twins and 2 dispatched runs, 297 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)

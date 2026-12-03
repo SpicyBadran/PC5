@@ -11551,3 +11551,67 @@ reference this section adds.
 has not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP`
 remains the 135-byte LFS pointer naming 1,423,697,408 bytes at `f76e9560542a…`, untouched. PR #55 stays open at
 ceiling `application-builds (E1)`, and the release-like tag census is unchanged at one, `pc5-0.1.0`.
+
+## 140. Eight runs scored at three heads, the 1913 prediction answered twice, and a ceiling that turned out not to be Windows-only
+
+**The measurement §139 registered in advance is answered, on the exact commits.** Local suite `Ran 1891` at both
+`49ef2f3a6` and `b6b8331c3`; the hosted annotation answered `Ran 1913 tests in 520.719s / OK (skipped=13)` on the
+push run at the first (`47032698666`) and `Ran 1913 tests in 505.368s` and `Ran 1913 tests in 763.820s` on the two
+twins at the second (`47033689382` push, `47033696723` pull request). The pull-request twin at `49ef2f3a6` produced no
+tally at all, and it is filed as cancelled rather than smoothed: `47032706736` ran 40m20s, which is the fourth twin of
+this `+22` series answering and the first head where only one side could answer. Eight runs, three heads, are now in
+`docs/evidence/ci/` (50 → 58 records) and the ledger carries them (289 → 297 = 186 PR + 109 push + 2 dispatched),
+each row generated from its own record by the same script so that no number in the prose is typed by hand.
+
+**A ceiling shape seen on Linux for the first time, and it is the Windows shape exactly.** `47032706736`'s
+`build and verify` job was cancelled with step counters `11 success, 0 failed, 1 cancelled, 12 skipped` and one step
+holding the budget: `Host tool tests`, `04:07:13→04:46:34`, 39m21s. On the *same commit* at the same minute the push
+twin ran the same step in 8m42s and finished. The ratio is about 4.5, and no test, tool or workflow differs between
+the two readings — so this is runner variance in the arithmetic, and the interior of it is not readable from here
+(hosted logs return no bytes; the artifact host is outside this sandbox), which is why the row records duration and
+step identity and stops. Concurrency is excluded by the workflow's own text: `build.yml` groups per ref with
+`cancel-in-progress: false`, so a newer run cannot cancel this one, and the attribution is to `timeout-minutes: 40`
+with the API's word `cancelled` kept rather than rewritten as `timed_out`.
+
+**What `cancel-in-progress: false` costs, measured.** The two runs at `b6b8331c3` were created at 04:14:02 and
+04:14:06 and their first jobs began at 04:31:27 and 04:46:44 — 17m25s and 32m38s of queue — because each was still
+behind the corresponding run at `49ef2f3a6`, whose push twin ended 04:31:25 and whose cancelled PR twin ended
+04:46:41. The workflow comment says queuing buys minutes rather than facts; these are those minutes, tied to the two
+stamp pairs that show them, and `Host tool tests` still took 8m26s and 12m45s inside the runs that waited.
+
+**Five samples of the Windows provisioning ceiling, read as arithmetic.** `Provision QEMU (fail, never skip, when it
+cannot)` spans 39m44s (`46847538800`), 39m43s (`46850047505`), 39m44s (`47007310147`), 39m43s (`47032706706`) and
+39m48s (`47033696715`) inside jobs of 40m11s / 40m07s / 40m08s / 40m08s / 40m07s — a 5-second spread across five
+heads that differ from each other only in documentation. A span that equals the ceiling minus the six preceding steps
+is what being killed looks like: it bounds the provisioning time from below and not from above, so the honest sentence
+is *had not finished*, never *took 39 minutes*. The healthy comparison keeps its own number: the same step finished in
+1m15s at `bbf333bc9` (`46836792434`). Steps 8–12 skipped, 13–16 green by design, four non-guest jobs green every
+time (packaging 19/19) — the app-guest half is unestablished at five consecutive heads and its last green run is
+older than this campaign's first.
+
+**Two facts about how this evidence reaches the branch.** A filing commit provokes no pipeline of its own: of the 72
+commits authored by `github-actions[bot]` on this branch, **zero** carry a `build.yml` push run (checked against all
+292 push runs listed for the branch), and `windows-app.yml` does not run on `docs/**` because its push trigger carries
+a `paths:` filter over `app/**` and the guest tooling — so the append-only chain has a floor instead of a recursion.
+The two runs that *were* created at the bot's `2840e6f3f` concluded `action_required` with `jobs: []` and
+`created_at == completed_at`; they are filed as approval requests nobody answered, which is neither a pass, a
+failure, nor a skip. Second: the annotation locator moved from `.github:2753` to `.github:2757` between `a06e6623d`
+and `49ef2f3a6` while `build.yml` was byte-identical, so the number in `host_tests.annotation_path` identifies a
+GitHub annotation of a particular run and must not be read as a source line.
+
+**Matrix addendum checked against the gate it could have tripped.** `build.yml:70-75` justifies the `build and
+verify` job's 40-minute budget as clearing "the slowest reading on record" by a margin, and `WorkflowStructureTests`
+holds the quoted durations against the budget line. The new 40m20s reading is longer than anything quoted there, so
+that sentence's basis has been overtaken. The workflow was left byte-identical: the gate couples the comment to the
+budget, raising `timeout-minutes` is a runner-minutes decision rather than a correction, and neither is worth an
+unverifiable edit from a sandbox with no `pwsh` and no `dotnet`. The measurement lives here and in the ledger rows,
+which is where a duration belongs.
+
+**Live counts as this lands:** 58 CI records, 297 ledger entries, 70 real-guest directories with 6 carrying a census
+of 22 candidates each, `verify` exit 0 on `49ef2f3a6` and `b6b8331c3` with `e2_earned=True (11/11 criteria met)`, and
+local `Ran 1891 tests … OK (skipped=141)` with `DOCS OK: 110 Markdown files, 50 make targets`.
+
+**Ceiling.** `application-builds (E1)`, unchanged by every row above. Eight more scored runs add host-suite and
+generic-guest evidence; they add no PS5 OS execution, no firmware retrieval, decryption or execution, and no CPUID
+observation. `PS5UPDATE.PUP` remains a 135-byte LFS pointer naming 1,423,697,408 bytes at `f76e9560542a…`, untouched;
+nothing was published and PR #55 remains open and unmerged.
