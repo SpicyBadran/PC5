@@ -28,8 +28,28 @@ package is the **target input of the mission**, not a curiosity.
 | declared object id | `42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb` | pointer content |
 | declared size | **1,423,697,408 bytes** (≈ 1.33 GiB) | pointer content |
 | object present in LFS storage | **yes, as measured on 2026-11-16**: HTTP 200 with a `download` action for that oid and size, without credentials | `POST /SpicyBadran/pc5.git/info/lfs/objects/batch` (read-only metadata query; no payload fetched) |
-| object present in LFS storage, **re-measured 2026-11-24** | **no — the pointer is dangling**: HTTP 200 carrying `"error": {"code": 404, "message": "Object does not exist on the server"}`, and no `actions` key, returned identically without credentials and with an authenticated token | `curl -s -X POST https://github.com/SpicyBadran/PC5.git/info/lfs/objects/batch -H "Accept: application/vnd.git-lfs+json" -H "Content-Type: application/vnd.git-lfs+json" -d '{"operation":"download","transfers":["basic"],"objects":[{"oid":"sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb","size":1423697408}]}'` |
-| payload present in this checkout | **no** | `tools/firmware.py analyze` → `size 135 bytes`, `kind unidentified`, entropy 4.924 |
+| object present in LFS storage, **re-measured 2026-11-24 and again 2026-11-30** | **no — the pointer is dangling**: HTTP 200 carrying `"error": {"code": 404, "message": "Object does not exist on the server"}`, and no `actions` key, returned identically without credentials and with an authenticated token | `curl -s -X POST https://github.com/SpicyBadran/PC5.git/info/lfs/objects/batch -H "Accept: application/vnd.git-lfs+json" -H "Content-Type: application/vnd.git-lfs+json" -d '{"operation":"download","transfers":["basic"],"objects":[{"oid":"sha256:42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb","size":1423697408}]}'` |
+**Re-measured 2026-12-01: the answer held, and it can now be distinguished from an echo.** The same
+unauthenticated batch POST returns `actions.download` for oid `42ea0e5a…063fb` at `1423697408` bytes, with
+`SpicyBadran/PC5.git` and `SpicyBadran/pc5.git` behaving identically; a request for the same oid at a size
+one byte larger returns `422 Object 42ea0e5a… is not 1 bytes`; and a request for an oid that cannot exist
+returns `404 Object does not exist on the server`. The middle response is the new fact: an endpoint that
+refuses a wrong size had to consult its own record, so the payload's **existence and size are attested by
+the store**, not merely restated from the pointer. What has not changed is the second half of the sentence —
+no byte of that object has been read here, the blob origin is outside this sandbox's egress, and `git-lfs`
+is not installed in it. Recorded by `tools/pup_identity.py --probe-store` as
+`docs/evidence/2026-12-01-pup-identity/record.json`, whose `size_attested_by_store` field is the machine
+version of this paragraph.
+
+**Re-measured 2026-11-30: the answer changed.** The same unauthenticated batch POST now returns
+`HTTP 200` with `objects[0].actions.download` and an `expires_at`, and no `error` member — the store holds the
+object. The row above is kept because it is what was measured on the date it names. What has not changed is this
+workspace's half of it: the blob host is outside this sandbox's egress (`curl -sI` → `http=000`), and no byte was
+fetched, because fetching proprietary firmware is a decision the firmware track takes with the authorization
+question answered rather than something a probe discovers by accident. See
+`docs/research/PS5_FIRMWARE_AND_PUP.md` §Third instrument.
+
+| payload present in this checkout | **no** | `tools/firmware.py analyze` → `size 135 bytes`, `kind git-lfs-pointer`, entropy 4.924 — re-measured at `a53785762`; the row read `kind unidentified` until §123, which is what this page said before `identify` had a pointer kind, and `size`/entropy were right the whole time |
 | consumed by any tool in the tree | **no** | no reference outside documentation |
 
 The two LFS rows above are not a contradiction and neither has been overwritten:
@@ -42,7 +62,9 @@ the repository — the declared input is now unreachable, so every content claim
 now unambiguously consistent with ADR-022 and with the roadmap's own exclusion of Sony
 firmware redistribution: what the repository asserts about the package is a pointer, an
 object id, a size, and nothing else. `tools/firmware.py analyze` still reports `size 135
-bytes`, `kind unidentified`, entropy 4.924 for the file in the tree, and
+bytes`, `kind git-lfs-pointer`, entropy 4.924 for the file in the tree (the kind word in this sentence was
+stale from before the pointer verdict existed and is corrected by §123, which also gave `identify` a second
+pointer state so a file that claims the marker and fails the grammar stops being called a pointer), and
 `tests/test_product_identity.py` keeps asserting that the file must be under 1 KiB, that
 its oid and size agree with this document, and that no `.pup`/`.self`/`.prx`/`.pkg`
 payload or oversized blob appears anywhere in the tracked trees. Re-run the batch query

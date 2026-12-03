@@ -1,0 +1,67 @@
+{
+  "schema": "pc5.ci/1",
+  "run_id": 46788679989,
+  "workflow": "build.yml",
+  "event": "pull_request",
+  "branch": "arena/5e36f38b-pc5",
+  "head_sha": "2c4141b989a01b34e7a4810417a7e9ec55d21b46",
+  "conclusion": "success",
+  "attempt": 1,
+  "started_at": "2026-12-02T01:37:20Z",
+  "completed_at": "2026-12-02T02:02:13Z",
+  "jobs": [
+    {
+      "name": "build and verify",
+      "conclusion": "success",
+      "started_at": "2026-12-02T01:37:34Z",
+      "completed_at": "2026-12-02T02:02:13Z",
+      "steps_success": 22,
+      "steps_skipped": 2,
+      "steps_failed": 0
+    },
+    {
+      "name": "UEFI boot under genuine OVMF",
+      "conclusion": "success",
+      "started_at": "2026-12-02T01:37:34Z",
+      "completed_at": "2026-12-02T01:51:33Z",
+      "steps_success": 8,
+      "steps_skipped": 2,
+      "steps_failed": 0
+    },
+    {
+      "name": "Real emulator guest integration",
+      "conclusion": "success",
+      "started_at": "2026-12-02T01:37:34Z",
+      "completed_at": "2026-12-02T01:39:31Z",
+      "steps_success": 13,
+      "steps_skipped": 1,
+      "steps_failed": 0
+    },
+    {
+      "name": "File the guest evidence bundle in the repository",
+      "conclusion": "skipped",
+      "started_at": "2026-12-02T01:39:32Z",
+      "completed_at": "2026-12-02T01:39:31Z",
+      "steps_executed": 0,
+      "reason": "the PR trigger does not file: `if: github.event_name == 'push'`"
+    },
+    {
+      "name": "publish release assets",
+      "conclusion": "skipped",
+      "started_at": "2026-12-02T02:02:13Z",
+      "completed_at": "2026-12-02T02:02:13Z",
+      "steps_executed": 0,
+      "reason": "not a tag push"
+    }
+  ],
+  "host_tests": {
+    "ran": 1813,
+    "result": "OK",
+    "skipped": 13,
+    "seconds": 504.037
+  },
+  "notes": "the 13 skips are the hosted environment's own: artifact-gated tests whose build/ tree differs from a full local build. This is a pull-request head, not main: main's tip `9b20228ed` has no `build` run at all (docs/TEST_RESULTS.md §125), so no row here vouches for main, and the 1382/1382-era record for `a79df48` is the newest one that does.",
+  "recorded_at": "2026-12-02",
+  "recorded_by": "Arena agent, from the Actions API",
+  "source": "gh api repos/SpicyBadran/pc5/actions/runs/46788679989/jobs, then /check-runs/143145282751/annotations"
+}

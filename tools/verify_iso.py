@@ -32,6 +32,10 @@ import struct
 import sys
 import zlib
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import eltorito  # noqa: E402  the boot-catalog law, shared with tools/iso_manifest.py
+
 SECTOR = 2048
 
 
@@ -497,70 +501,59 @@ def verify(path, info_path=None, expectations=None):
               f"LBA {catalog_lba}")
     catalog = image[catalog_lba * SECTOR : (catalog_lba + 1) * SECTOR]
 
-    rep.check("catalog validation header id", catalog[0] == 0x01, hex(catalog[0]))
-    rep.check("catalog validation signature 55AA", catalog[30:32] == b"\x55\xaa",
-              catalog[30:32].hex())
-    words = struct.unpack("<16H", catalog[0:32])
-    rep.check("catalog validation checksum sums to zero", sum(words) % 0x10000 == 0,
-              hex(sum(words) % 0x10000))
-
     # ---------------- catalog sections ----------------
-    # The catalog starts with the initial/default entry at offset 32, which
-    # is what a BIOS reads first.  Any further platform entries live in
-    # sections that start with a 0x90/0x91 header; the last section's header
-    # carries 0x91.  A section of n entries occupies 32 + 32*n bytes.
-    sections = [{
-        "offset": 32,
-        "header": None,
-        "first": True,
-        # the initial entry's platform comes from the validation entry
-        "platform": catalog[1],
-        "entries": 1,
-        "bootable": catalog[32],
-        "media_type": catalog[33],
-        "load_segment": u16le(catalog, 34),
-        "virtual_sectors": u16le(catalog, 38),
-        "image_lba": u32le(catalog, 40),
-    }]
-    offset = 64
-    while offset + 64 <= SECTOR and catalog[offset] in (0x90, 0x91):
-        header = catalog[offset]
-        platform = catalog[offset + 1]
-        entries = u16le(catalog, offset + 2)
-        if entries < 1:
-            break
-        entry = catalog[offset + 32 : offset + 64]
-        sections.append({
-            "offset": offset,
-            "header": header,
-            "first": False,
-            "platform": platform,
-            "entries": entries,
-            "bootable": entry[0],
-            "media_type": entry[1],
-            "load_segment": u16le(entry, 2),
-            "virtual_sectors": u16le(entry, 6),
-            "image_lba": u32le(entry, 8),
-        })
-        if header == 0x91:      # 0x91 means "this is the last section"
-            break
-        offset += 32 + 32 * entries
+    # The walk lives in tools/eltorito.py, shared with tools/iso_manifest.py. It used to be inline
+    # here, which is how one rule came to be read two ways (§128): `0x91` is the *last* section
+    # marker and `0x90` promises another one, and the inline loop encoded the second half of that
+    # only as a stopping condition. So a zero-entry section header, an unrecognised indicator byte,
+    # and non-zero bytes after the final marker all ended the walk *silently* — every check on
+    # `sections` then passed on a truncated read, and `every section advertises at least one entry`
+    # could not fire because the offending section had already been dropped. The walk now reports
+    # each of those as a problem and this loop files a check per problem code, which is what turns
+    # "the reader stopped" back into "the image was refused".
+    parsed = eltorito.walk(catalog)
+    sections = parsed["sections"]
+    problems = parsed["problems"]
     rep.data["sections"] = sections
-    rep.check("catalog has an initial entry", bool(sections))
+    rep.data["catalog_problems"] = problems
+    said = {p["code"]: p["detail"] for p in problems}
+    rep.check("catalog validation header id", "header-version" not in said,
+              (said.get("header-version") or hex(catalog[0])) if catalog else "the sector is empty")
+    rep.check("catalog validation signature 55AA", "validation-key" not in said,
+              said.get("validation-key") or catalog[30:32].hex())
+    rep.check("catalog validation checksum sums to zero", "validation-checksum" not in said,
+              said.get("validation-checksum") or hex(sum(struct.unpack("<16H", catalog[0:32])) % 0x10000))
+    for problem in problems:
+        if problem["code"] in ("header-version", "validation-key", "validation-checksum"):
+            continue
+        rep.check(f"catalog: {problem['code']}", False, problem["detail"])
+    # Four named checks whose whole purpose is the four catalog shapes a walk can stop at. Each is
+    # written so the problem list can veto it: `all(sec["entries"] >= 1)` is true of a list from which
+    # the offending section was already dropped, and that is precisely how the old inline walk turned
+    # a malformed header into a pass (§128). So `not in said` is the part of each check that used to
+    # be missing, and the detail carries the walk's own words rather than a restatement of the bytes.
+    # Named first, and unconditionally: a catalog that lost its initial entry has no sections either,
+    # so a check filed only `if sections:` would report nothing about the one thing that went missing.
+    rep.check("catalog has an initial entry", bool(sections) and "no-initial-entry" not in said,
+              said.get("no-initial-entry") or f"{len(sections)} record(s) parsed")
     if sections:
         rep.check("initial entry is the 80x86 BIOS default",
                   sections[0]["platform"] == 0x00, hex(sections[0]["platform"]))
         rep.check("every section advertises at least one entry",
-                  all(sec["entries"] >= 1 for sec in sections),
-                  ",".join(str(sec["entries"]) for sec in sections))
+                  "zero-entry-section" not in said
+                  and all(sec["entries"] >= 1 for sec in sections),
+                  said.get("zero-entry-section")
+                  or ",".join(str(sec["entries"]) for sec in sections))
         rep.check("the last section header is 0x91 (no further sections)",
-                  len(sections) == 1 or sections[-1]["header"] == 0x91,
-                  str(sections[-1]["header"]))
+                  "more-promised-none" not in said
+                  and (len(sections) == 1 or sections[-1]["header"] == 0x91),
+                  said.get("more-promised-none") or str(sections[-1]["header"]))
         duplicates = {}
         for sec in sections:
             duplicates[sec["platform"]] = duplicates.get(sec["platform"], 0) + 1
         rep.check("no duplicate platform sections",
-                  all(count == 1 for count in duplicates.values()), str(duplicates))
+                  "duplicate-platform" not in said and all(c == 1 for c in duplicates.values()),
+                  said.get("duplicate-platform") or str(duplicates))
 
     entry = catalog[32:64]
     bootable = entry[0]

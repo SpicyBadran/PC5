@@ -618,5 +618,123 @@ class PipelineWiringTests(unittest.TestCase):
                               % module)
 
 
+class GuestVerdictTests(unittest.TestCase):
+    """The `real-guest` job's log is a mirror of a *decision*, and the reporter has to read it.
+
+    `tools/real_guest_evidence.py` prints one `real-guest: [UNMET] <criterion>: <evidence>` line per criterion it
+    refused to believe and closes with `real-guest: E2 not earned; N of 11 criteria unmet, first: …`; the CI step
+    tees that block into `build/logs/real-guest.log`, the one file this reporter reads in that job. It was not a
+    recognised shape — `BLOCK_RE` wants a unittest `FAIL:` block, `TALLY_RE` wants `Ran N tests`, `[UNMET]` is not
+    in `MARK_PREFIXES` — so run `141641674685` annotated `No gate log held a verdict (real-guest.log=22302B)`
+    while the reason sat three lines above it in the same file. A reporter that calls a log holding a verdict
+    silent is worse than no reporter, because it retires the question.
+    """
+
+    VERDICT = (
+        "boot 1 serial head:\n"
+        "[    0.000000] Linux version 7.0.0-1018-aws (builder@buildhost)\n"
+        "[    3.100221] Run /init as init process\n"
+        "real-guest: [met  ] guest_boot_id_differs_from_the_runners_host: guest boot ids "
+        "['9a3b…'] vs host boot id ['7b0855bc']\n"
+        "real-guest: [UNMET] production_backend_observed_it: pid 5132, completion line quoted the running notice "
+        "('PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING'), which is ordinary output and not a completion event\n"
+        "real-guest: [UNMET] guest_userspace_reached_the_payload: log 1: notice at byte 1900, completion at "
+        "byte -1\n"
+        "real-guest: E2 not earned; 2 of 11 criteria unmet, first: the shipped `EmulatedGuestBackend` did not log "
+        "starting a process\n"
+        "real-guest: record written to build/guest/e2-record.json; the ceiling stays application-builds (E1)\n"
+    )
+
+    def test_the_unmet_criteria_are_the_annotation(self) -> None:
+        annotations = ci_report.annotations_for("build/logs/real-guest.log", self.VERDICT)
+        self.assertEqual(3, len(annotations), f"one line per unmet criterion plus the verdict sentence: "
+                                              f"{annotations}")
+        self.assertTrue(all(a.startswith("::error title=real-guest.log::") for a in annotations))
+        self.assertIn("production_backend_observed_it", annotations[0])
+        # the criterion's own words, not a paraphrase: the reader is being told *which* claim failed
+        self.assertIn("quoted the running notice", annotations[0])
+        self.assertIn("E2 not earned", annotations[-1])
+
+    def test_a_met_criterion_is_not_reported_as_a_failure(self) -> None:
+        # The reporter runs in a `if: failure()` step, so everything in the log it is handed is context and not
+        # every line is a fault. Reporting `every criterion met` as an `::error::` would send a reader hunting for
+        # a refusal the decider did not make — the same rule `extract()` applies to a green `Ran N tests / OK`.
+        met = ("real-guest: [met  ] production_backend_observed_it: pid 5132, completion line quoted nonce "
+               "9f2c4a1b\n"
+               "real-guest: every criterion met — generic-guest (E2) under qemu-ovmf\n")
+        self.assertEqual([], ci_report.annotations_for("build/logs/real-guest.log", met))
+        self.assertEqual("", ci_report.report_for("build/logs/real-guest.log", met))
+
+    def test_a_log_with_nothing_to_judge_says_so_instead_of_silence(self) -> None:
+        # exit 3: the artifacts never arrived, so no criterion ran. The decider's own line is the whole verdict,
+        # and it is more usable than the fallback note, which can only say that nothing was recognised.
+        text = "real-guest: build/guest/guest-evidence.json does not exist; there is nothing to judge\n"
+        annotations = ci_report.annotations_for("build/logs/real-guest.log", text)
+        self.assertEqual(1, len(annotations))
+        self.assertIn("nothing to judge", annotations[0])
+        self.assertIn("refused to believe", ci_report.report_for("build/logs/real-guest.log", text))
+
+    def test_the_serial_mirror_on_its_own_is_still_reported_as_silence(self) -> None:
+        # The fallback has to survive this change. A job that died in a step before the decider ran has a serial
+        # mirror and no verdict in it, and "no gate log held a verdict" is the true sentence about that log — a
+        # reporter that manufactured a reason from a kernel trace would be inventing the thing it exists to quote.
+        text = "boot 1 serial tail:\n[    1.784604]  mount_root+0x98/0x100\n[    1.783363] Call Trace:\n"
+        self.assertEqual([], ci_report.annotations_for("build/logs/real-guest.log", text))
+        self.assertEqual("", ci_report.report_for("build/logs/real-guest.log", text))
+
+
+class SuiteVerdictPairingTests(unittest.TestCase):
+    """Whether a log's own suite failed is answered by the pair, not by a scan.
+
+    `annotations_for` and `report_for` used to ask `any(line.startswith("FAILED") for line in tally)`, the
+    independent-status reader §127 retired for the *tally* and left standing here. Two false answers were
+    available: a test that prints `FAILED (failures=1)` at column 0 -- several in this repository, including
+    tests about reporters -- and an earlier leg's `FAILED` in a log whose last leg passed. Both put an
+    `::error::` on a gate that had nothing wrong with it, which is not a harmless noise: the annotation
+    stream is how a reader finds the cause, and a confident wrong pointer costs more than a silence.
+
+    `ci_report.suite_verdict` now asks `host_tally`, the one parser of this pair, so the reporter and the
+    published tally cannot disagree about which line is the verdict.
+    """
+
+    def test_a_line_a_test_printed_is_not_this_gates_verdict(self):
+        text = ("test_reports_a_failure ... ok\n"
+                "the fixture prints FAILED (failures=1) verbatim\n"
+                "Ran 3 tests in 1.0s\n\nOK\n")
+        found = ci_report.suite_verdict(text)
+        self.assertEqual(3, found["ran"])
+        self.assertEqual("OK", found["status"])
+        self.assertFalse(found["failed"], "a quoted line became this gate's verdict")
+        self.assertEqual([], ci_report.annotations_for("build/logs/unit.log", text),
+                         "a green gate was annotated as a failing one")
+        self.assertEqual("", ci_report.report_for("build/logs/unit.log", text))
+
+    def test_an_earlier_legs_failure_is_not_the_last_legs_verdict(self):
+        text = ("Ran 9 tests in 2.0s\nFAILED (failures=1)\n"
+                "Ran 12 tests in 3.0s\n\nOK (skipped=2)\n")
+        found = ci_report.suite_verdict(text)
+        self.assertEqual(12, found["ran"])
+        self.assertFalse(found["failed"], "the verdict was borrowed backwards across legs")
+        self.assertEqual([], ci_report.annotations_for("build/logs/check.log", text))
+
+    def test_a_paired_failure_is_still_reported(self):
+        text = "FAIL: test_x (tests.test_y.Case.test_x)\nAssertionError: nope\nRan 12 tests in 3.0s\nFAILED (failures=1)\n"
+        found = ci_report.suite_verdict(text)
+        self.assertEqual("FAILED", found["status"])
+        self.assertTrue(found["failed"], "the fix swallowed a real verdict")
+        self.assertNotEqual("", ci_report.report_for("build/logs/check.log", text))
+        self.assertTrue(any(a.startswith("::error")
+                            for a in ci_report.annotations_for("build/logs/check.log", text)),
+                        "a gate that really failed must still earn an annotation")
+
+    def test_a_run_that_collected_nothing_is_a_gap_and_not_a_failure(self):
+        """`Ran 0 tests` carries §121's flag, because an empty collection is not a pass either."""
+        text = "Ran 0 tests in 0.000s\nOK\n"
+        found = ci_report.suite_verdict(text)
+        self.assertEqual(0, found["ran"])
+        self.assertFalse(found["failed"])
+        self.assertTrue(any("Ran 0 tests" in note for note in found["notes"]), found["notes"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

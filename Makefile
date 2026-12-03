@@ -63,7 +63,7 @@ KERNEL_CFLAGS := -m32 -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter \
                  -DPC5_BUILD_ID='"$(BUILD_ID)"' \
                  -DPC5_BUILD_DATE='"$(BUILD_DATE)"'
 
-.PHONY: ovmf-setup ovmf-check emulator-probe all uefi kernel64 uefi64 stubtest64 check docs-check citations-check citation-refs presentation-check presentation validation record-validation test boot-test stubtest ovmf-test ovmf-test-both verify roadmap clean distclean info unit metadata release-assets psm psm-render manifest hw-record brand brand-check
+.PHONY: pup-fixture pup-fixture-check ovmf-setup ovmf-check emulator-probe all uefi kernel64 uefi64 stubtest64 check docs-check citations-check citation-refs presentation-check presentation validation record-validation test boot-test stubtest ovmf-test ovmf-test-both verify roadmap clean distclean info unit metadata release-assets psm psm-render manifest hw-record brand brand-check
 
 all: iso
 
@@ -627,6 +627,16 @@ record-validation:
 # Every Markdown file: relative links, heading anchors and `make <target>` mentions.
 # The README is also covered by the architecture tests; this covers the rest of the
 # tree, where a renamed heading or a removed target would otherwise go unnoticed.
+# Regenerate the cross-language PUP fixture, and check that it is current. The expectations in
+# app/tests/PC5.Core.Tests/PupCrossLanguageFixture.cs are produced by tools/pup_format.py from blobs
+# written by tools/mkpup.py, so that the C# reader and the Python reader cannot each agree with their
+# own author and disagree with each other. Run this after changing either reader, and commit both.
+pup-fixture:
+	@python3 tools/pup_fixture.py
+
+pup-fixture-check:
+	@python3 tools/pup_fixture.py --check
+
 docs-check:
 	python3 tools/docs_check.py
 
@@ -677,9 +687,11 @@ stubtest: $(ISO)
 # variables, so `make PC5_UEFI=64 ovmf-test` boots and grades the 64-bit release
 # artifact -- `$(ESP_IMAGE)` is the ESP that was embedded, not a lookalike.  Passing
 # the 32-bit `efi.img`/`kernel.bin` here while claiming to test the 64-bit path would
-# compare the ISO against the wrong build artifacts, and `tools/build_release.py`
-# hardcodes exactly that pair, which is why the release-side 64-bit gate is driven
-# through this target rather than through that script.
+# compare the ISO against the wrong build artifacts.  The pair the release embeds is
+# pinned in this file instead -- `ESP_IMAGE`/`ESP_KERNEL` above, and the
+# `ARTIFACTS["x64"]` table in `tests/ovmf_boot.py` -- because there is no separate
+# release script here: an earlier revision of this comment named
+# `tools/build_release.py`, which this repository has never contained (debt D-5).
 ovmf-test: $(ISO) $(ESP_IMAGE) $(ESP_KERNEL)
 	python3 tests/ovmf_boot.py --iso $(ISO) --efi-image $(ESP_IMAGE) \
 	  --kernel $(ESP_KERNEL) --json-out $(BUILD)/ovmf-report.json \

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- EXP-BG's gated suite, in its own assembly on purpose.
+
+       These cases boot a real `qemu-system-x86_64`, and they fail — not skip — when no emulator, no guest
+       image or no `PC5_REAL_GUEST=1` is present, because a test that quietly skips on the one host built to
+       execute it is how a pipeline goes green over an experiment that never happened. That discipline is
+       incompatible with living beside `PC5.Core.Tests`, which is run unfiltered by the Windows job to produce
+       the repository's headline `76 of 76`: a two-case suite that requires a provisioned emulator would turn
+       every ordinary run red, and the pressure to soften it into a skip would arrive immediately.
+
+       So: a separate project, referenced by nothing, built and run only by the `Real emulator guest
+       integration` job in `.github/workflows/build.yml`. It is not in `PC5.sln`, which is deliberate — the
+       solution is what the portable and Windows jobs compile, and this assembly's whole premise is that it
+       compiles and runs where an emulator was provisioned and nowhere else. The pinned package versions match
+       `PC5.Core.Tests`, because those are what a restore has been observed to resolve. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <AssemblyName>PC5.Core.RealGuest.Tests</AssemblyName>
+    <RootNamespace>Pc5.Core.RealGuest.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+    <PackageReference Include="xunit" Version="2.6.6" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.6">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PC5.Core\PC5.Core.csproj" />
+  </ItemGroup>
+
+</Project>

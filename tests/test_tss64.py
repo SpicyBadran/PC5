@@ -262,19 +262,47 @@ PROT_READ_WRITE = 0x1 | 0x2
 MAP_PRIVATE_ANONYMOUS_NOREPLACE = 0x2 | 0x20 | 0x100
 
 
-def _slab(address, size):
+class HostRamUnavailable(Exception):
+    """The host kernel refused the fixture window. A fact about the machine, never a repository failure."""
+
+
+# The bit this file demanded is `MAP_FIXED_NOREPLACE`, whose Linux value is `0x100000`; the `0x100` in
+# `MAP_PRIVATE_ANONYMOUS_NOREPLACE` above is not it, so the call below asked for an address the kernel was free
+# to ignore. Run `46283207224` is what that cost: on the hosted runner the kernel relocated the map, the
+# comparison failed, and it failed *at import time* — so `unittest` reported
+# `ImportError: Failed to import test module: test_tss64` and the whole `build and verify` job went red before a
+# single TSS assertion ran. Two changes follow, and neither is a quieting: ask for the address properly, and when
+# the host still refuses, skip the batteries that need it with the refusal quoted, because a test module may not
+# turn a machine's layout into a repository defect.
+MAP_FIXED_NOREPLACE = 0x100000
+
+
+def _slab(address, size, flags=None):
     libc = ctypes.CDLL(None, use_errno=True)
     libc.mmap.restype = ctypes.c_void_p
     libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int,
                           ctypes.c_int, ctypes.c_long]
-    got = libc.mmap(ctypes.c_void_p(address), size, PROT_READ_WRITE,
-                    MAP_PRIVATE_ANONYMOUS_NOREPLACE, -1, 0)
-    if got != address:
-        raise AssertionError(f"cannot place {size} bytes at {address:#x} for the host "
-                             f"test (mmap returned {got!r})")
+    attempts = [MAP_PRIVATE_ANONYMOUS_NOREPLACE | MAP_FIXED_NOREPLACE,
+                 MAP_PRIVATE_ANONYMOUS_NOREPLACE]
+    if flags is not None:
+        attempts.insert(0, flags)
+    last = None
+    for attempt in attempts:
+        got = libc.mmap(ctypes.c_void_p(address), size, PROT_READ_WRITE, attempt, -1, 0)
+        if got == address:
+            return
+        last = got
+    raise HostRamUnavailable(f"cannot place {size} bytes at {address:#x} on this host "
+                            f"(mmap returned {last!r}; attempted MAP_FIXED_NOREPLACE and the plain hint)")
 
 
-_slab(RAM_BASE, RAM_PAGES * PAGE)
+try:
+    _slab(RAM_BASE, RAM_PAGES * PAGE)
+    HOST_RAM_ERROR = ""
+except HostRamUnavailable as exc:                      # the skip reason the classes below quote
+    HOST_RAM_ERROR = str(exc)
+except OSError as exc:                                 # a refused map can surface as errno, not as a value
+    HOST_RAM_ERROR = f"the host refused the fixture RAM window at {RAM_BASE:#x}: {exc}"
 
 
 def ram_write(address, payload):
@@ -1066,3 +1094,72 @@ class Tss64MutationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+def _skip_without_host_ram(cls):
+    """Skip, with the host's own refusal in the reason — never fail at import for a machine fact.
+
+    The reason text is the evidence: `skipped` in CI has to say *what* the host would not do, in the same words a
+    reader would need to reproduce it, which is the rule `unicorn` and QEMU skips already follow here.
+    """
+    def setUpClass(inner):
+        if HOST_RAM_ERROR:
+            raise unittest.SkipTest("no fixture RAM window on this host, and this battery maps real pages at a "
+                                    "fixed address rather than mocking them: " + HOST_RAM_ERROR)
+    cls.setUpClass = classmethod(setUpClass)
+    return cls
+
+
+for _name in ('Tss64ActivationTests', 'Tss64HostTests', 'Tss64ProbeTests', 'Tss64ActivationMutationTests', 'Tss64MutationTests'):
+    globals()[_name] = _skip_without_host_ram(globals()[_name])
+del _name
+
+
+class Tss64HostContractTests(unittest.TestCase):
+    """The rule this file learned from run `46283207224`: a test module may not fail at import over a host fact.
+
+    The job printed `ImportError: Failed to import test module: test_tss64` and reddened `build and verify` with
+    52 files run and one never collected, because the fixture RAM window was *demanded* at module scope. A
+    refusal now reaches `unittest` as a skip carrying the host's own words, and the demand is a real one, so
+    success here means the kernel granted the address rather than happened to agree with a hint.
+    """
+
+    BATTERIES = ("Tss64ActivationTests", "Tss64HostTests", "Tss64ProbeTests",
+                 "Tss64ActivationMutationTests", "Tss64MutationTests")
+
+    def test_no_host_capability_is_asserted_at_import_time(self):
+        src = pathlib.Path(__file__).read_text(encoding="utf-8")
+        preamble = src.split("class Tss64ActivationTests")[0]
+        self.assertIn('HOST_RAM_ERROR = ""', preamble,
+                      "the module records the outcome of the placement instead of raising on it")
+        self.assertNotIn("\n_slab(RAM_BASE", preamble,
+                         "a bare module-level `_slab(...)` is exactly the import-time raise that reddened the job")
+        self.assertRegex(preamble, r"except HostRamUnavailable",
+                         "and a refusal is caught as a named condition, not swallowed as a pass")
+
+    def test_the_placement_is_demanded_and_not_hoped_for(self):
+        src = pathlib.Path(__file__).read_text(encoding="utf-8")
+        self.assertIn("MAP_FIXED_NOREPLACE = 0x100000", src,
+                      "the Linux bit for 'this address or fail'; the 0x100 this file used to pass let the kernel "
+                      "relocate the map and then called the relocation a repository defect")
+        self.assertIn("MAP_PRIVATE_ANONYMOUS_NOREPLACE | MAP_FIXED_NOREPLACE", src,
+                      "the strict demand is tried first, so a green run here means the address was granted")
+
+    def test_the_refusal_is_a_skip_that_names_what_was_refused(self):
+        module = sys.modules[__name__]
+        for name in self.BATTERIES:
+            cls = getattr(module, name)
+            self.assertTrue(hasattr(cls, "setUpClass"), f"{name} lost its host gate")
+        self.assertIn("no fixture RAM window on this host", pathlib.Path(__file__).read_text(encoding="utf-8"),
+                      "a skip in CI has to say what the host would not do, in words a reader can reproduce")
+        with unittest.TestCase.subTest(self, "live"):
+            original = module.HOST_RAM_ERROR
+            try:
+                module.HOST_RAM_ERROR = "forced: mmap returned 0x1"
+                with self.assertRaises(unittest.SkipTest) as caught:
+                    module.Tss64ProbeTests.setUpClass()
+                self.assertIn("forced: mmap returned 0x1", str(caught.exception),
+                              "the host's own refusal has to reach the reason, not be paraphrased away")
+            finally:
+                module.HOST_RAM_ERROR = original
+

@@ -1,0 +1,80 @@
+{
+  "actual_sha256": "6e8f5a459551316397f1946cce4d540a56c0b790854c2c0d94c442ca86e73b42",
+  "actual_size_bytes": 135,
+  "container_detail": "the file is a Git LFS pointer naming a 1423697408-byte object; the declared hash is the store's identifier for that object, and PC5 has not read a single byte of it",
+  "container_verdict": "pointer-only",
+  "file_signature": "76657273696f6e2068747470733a2f2f6769742d6c66732e6769746875622e636f6d2f737065632f76310a6f69642073",
+  "filename": "PS5UPDATE.PUP",
+  "firmware_version_claimed": null,
+  "firmware_version_status": "not determinable: the pointer carries no version field, and a size is not a version",
+  "firmware_version_verified": null,
+  "git": {
+    "commits_touching_path": 1,
+    "distinct_blobs_for_path": [
+      {
+        "bytes": 135,
+        "id": "f76e9560542a1fee578f1f286fedb85e05dea0b5"
+      }
+    ],
+    "index_blob": "f76e9560542a1fee578f1f286fedb85e05dea0b5",
+    "index_blob_bytes": 135,
+    "index_blob_is_pointer": true,
+    "index_mode": "100644",
+    "index_pointer_oid": "42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb",
+    "index_pointer_size": 1423697408,
+    "index_stage": "0",
+    "last_commit": "bff449e34a5de00fcfca25435e31b9725f01cd70 2026-11-16T02:17:16+02:00 Create PS5UPDATE.PUP",
+    "payload_ever_committed": false,
+    "repository": ".",
+    "tracked": true
+  },
+  "inspection_limitations": [
+    "structure and boundaries only: nothing here identifies an operating system, a kernel, a bootable volume or a firmware version",
+    "no decryption, no signature work and no key handling: this tool stops at the container",
+    "at most 65536 bytes are read, so a verdict is about the header and table region; the payload's own bytes were not examined",
+    "the pointer's own sha256 is reported separately from the declared object id: they are different numbers about different files and must never be recorded as if they were the same"
+  ],
+  "lfs": {
+    "declared_oid_sha256": "42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb",
+    "declared_size_bytes": 1423697408,
+    "declared_size_note": "declared by the pointer; no byte of it was read here, so this is not a measurement",
+    "pointer": true
+  },
+  "local_lfs_store": {
+    "directory": null,
+    "note": "no .git/lfs/objects directory exists, so this clone has no LFS payload",
+    "object_bytes": null,
+    "object_present": false
+  },
+  "package_classification": null,
+  "path": "PS5UPDATE.PUP",
+  "payload_availability": "in the repository's LFS store, unreachable from this host: the storage origin is outside the allowed egress set",
+  "payload_available_in_this_checkout": false,
+  "pointer_matches_index": true,
+  "recorded_utc": "2026-12-01T09:59:24+00:00",
+  "remote_store": {
+    "actions_offered": [
+      "download"
+    ],
+    "attempted": true,
+    "download_action_offered": true,
+    "endpoint": "github.com (LFS batch API)",
+    "http_status": 200,
+    "mismatch_probe_error_code": 422,
+    "mismatch_probe_http_status": 200,
+    "object_error": null,
+    "object_named_by_store": true,
+    "reachable": true,
+    "size_attested_by_store": true,
+    "store_declared_size_bytes": 1423697408
+  },
+  "retrieval_recipe": [
+    "git lfs install",
+    "git lfs pull --include PS5UPDATE.PUP",
+    "sha256sum PS5UPDATE.PUP   # must equal the declared oid below",
+    "42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb"
+  ],
+  "size_status": "attested by the store: the declared size was echoed for the declared oid and refused for a size one byte off, so the number is the store's record and not an echo of this request",
+  "tool": "pc5-pup-identity 0.1.0",
+  "what_the_hash_above_covers": "the bytes of the file at `path`, which for a pointer means the pointer text and nothing else"
+}

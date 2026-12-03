@@ -1,0 +1,13 @@
+real-guest: [met  ] emulator_executed: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+real-guest: [UNMET] emulator_ran_this_guest: serial logs; expected '7.0.0-1018-aws'
+real-guest: [UNMET] guest_emitted_its_marker: [{"nonce": "5cef129c77c57841", "marker_lines": []}, {"nonce": "03e815837dd03a5f", "marker_lines": []}]
+real-guest: [UNMET] marker_originated_in_the_guest: guest boot ids [] vs host boot id 9d316808-cb11-4e95-8255-91982d7959c4
+real-guest: [UNMET] guest_userspace_reached_the_payload: log 1: notice at byte -1, completion at byte -1; log 2: notice at byte -1, completion at byte -1
+real-guest: [UNMET] production_backend_observed_it: pid not logged, completion line no completion line was logged at all, claim line missing
+real-guest: [met  ] image_identity_holds: kernel boot 1: 37cc99127603acdb… 17004936 B matches its record; initramfs boot 1: d234e3c4ca61f045… 344257 B matches its record; kernel boot 2: 37cc99127603acdb… 17004936 B matches its record; initramfs boot 2: 16c640cf9544298a… 344255 B matches its record
+real-guest: [UNMET] shutdown_classified_and_clean: no shutdown clause; leftover processes: 0
+real-guest: [met  ] reproducible: 2 boot(s), markers carrying nonces []
+real-guest: [met  ] generic_guest_kind_recorded: image kind 'GenericGuest'; the sentence this earns is 'a generic guest ran under qemu-ovmf; this is not PS5 execution'
+real-guest: [met  ] no_overstatement_in_the_record: no forbidden claim present
+real-guest: E2 not earned; 6 of 11 criteria unmet, first: the serial output does not carry the version string recorded in the guest image, so the boot cannot be attributed to the image this run built
+real-guest: record written to build/guest/e2-record.json; the ceiling stays application-builds (E1)

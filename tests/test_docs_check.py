@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -259,6 +260,50 @@ class AboutFixture(Fixture):
                             for problem in self.about_problems()),
                         "the front page's licence line is the one most readers see")
 
+    def test_a_licence_stated_in_words_is_caught_even_without_an_spdx_id(self):
+        """Debt D-4, as a gate.
+
+        `README.md` on `main` once said "GNU General Public License version 2 only" while
+        `LICENSING.md` granted `GPL-3.0-only`. The id pattern could not see it: the sentence
+        spells the version out, and the fix that removed the sentence left the class of error
+        open. This test is the difference between those two states — a footer in prose is a
+        licence statement, and it has to agree with the grant.
+        """
+        self.write_page()
+        (self.root / "README.md").write_text(
+            "# PC5\n\nLicense\n-------\n\nPC5 is licensed under the GNU General Public "
+            "License version 2 only.\n", encoding="utf-8")
+        problems = [problem for problem in self.about_problems()
+                    if "README.md" in problem and "version 2" in problem]
+        self.assertTrue(problems, "a prose licence statement that contradicts the grant must fail")
+        self.assertIn("fix the sentence, not the grant", problems[0])
+
+    def test_a_quoted_or_coded_licence_mention_is_not_an_assertion(self):
+        """Recording a corrected mistake must stay writable, or the gate gets worked around.
+
+        A changelog line — the footer said "version 2 only"; fixed here — is a fact about a
+        past state, not a present grant. Quotations and inline code are therefore excluded,
+        and this test is what keeps that exemption from being quietly widened to whole files.
+        """
+        self.write_page()
+        (self.root / "README.md").write_text(
+            "# PC5\n\nThe footer once read \"GNU General Public License version 2 only\"; "
+            "it was corrected at `2e5d39f`.\n\n`GPL version 2` is not this project's licence.\n",
+            encoding="utf-8")
+        self.assertEqual([problem for problem in self.about_problems()
+                          if "in words as version" in problem], [])
+
+    def test_the_prose_rule_reads_the_documents_that_instruct_contributors(self):
+        """`AGENTS.md` tells every future agent what the licence is; it cannot be allowed to drift."""
+        self.write_page()
+        (self.root / "AGENTS.md").write_text(
+            "# Instructions\n\nPC5 is licensed under the GNU General Public License "
+            "version 2 only.\n", encoding="utf-8")
+        self.assertTrue(any("AGENTS.md" in problem and "version 2" in problem
+                            for problem in self.about_problems()),
+                        "AGENTS.md is inside the checked set precisely because it is copied "
+                        "forward into every future session")
+
     def test_a_notice_without_the_official_text_is_refused(self):
         """The grant needs the document it grants: a notice alone is an unverifiable claim."""
         self.write_page()
@@ -406,6 +451,28 @@ class RepositoryTest(unittest.TestCase):
                     missing.append(f"{path.relative_to(REPO)}: make {match.group(1)}")
         self.assertEqual(missing, [])
 
+    def test_the_document_inventory_is_the_tracked_one(self) -> None:
+        """What the gate counts has to be what the repository tracks, or its figure is a fiction.
+
+        `DOCS OK: N Markdown files` is quoted in commit messages and in `docs/TEST_RESULTS.md` sections as a fact
+        about the project, and for as long as `.arena/` was not skipped it counted two harness documents that no
+        commit contains -- 110 where `git ls-files` said 108. A count a reader cannot reproduce from the checkout is
+        the same species of error as a tally read from the wrong timestamp, so the two sets are compared here rather
+        than each being asserted against a literal.
+        """
+        done = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], cwd=REPO,
+                              capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            self.skipTest("no git index to compare against")
+        tracked = {Path(name) for name in done.stdout.split("\0") if name}
+        counted = {path.resolve().relative_to(REPO.resolve()) for path in docs_check.markdown_files(REPO)}
+        self.assertEqual(counted, tracked,
+                         "the gate's Markdown inventory is not the repository's: "
+                         f"only-gate={sorted(str(p) for p in counted - tracked)} "
+                         f"only-git={sorted(str(p) for p in tracked - counted)}")
+        self.assertNotIn(".arena", {p.parts[0] for p in counted},
+                         "harness documents are not project documentation")
+
     def test_the_contributor_templates_reference_real_documents(self):
         templates = sorted((REPO / ".github").rglob("*.yml")) + \
             sorted((REPO / ".github").rglob("*.md"))
@@ -436,3 +503,67 @@ class RepositoryTest(unittest.TestCase):
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
+
+
+class TableShapeTest(Fixture):
+    """The rule that found a table this repository had been rendering wrongly for six commits.
+
+    A missing pipe is the one documentation defect that no link check, heading check or cited-path
+    check can see, and a row spliced by a script loses it silently: the table still draws, one column
+    narrower, with the leftover text as a paragraph beneath it.
+    """
+
+    TABLE = ("| Field | Value | Note |\n|---|---|---|\n"
+             "| first | one | ok |\n")
+
+    def test_a_row_missing_a_delimiter_is_reported(self):
+        self.write("docs/t.md", self.TABLE + "| second | two and three merged |\n")
+        hits = [p for p in self.problems() if "table row" in p]
+        self.assertEqual(len(hits), 1, hits)
+        self.assertIn("2 cells", hits[0])
+        self.assertIn("3", hits[0])
+
+    def test_a_row_that_lost_its_closing_pipe_is_reported(self):
+        # The shape `docs/PROGRESS.md` reached: a sentence spliced into the last cell, which ate the
+        # `|` that ended the row. Everything below it becomes prose, and the row count never changes.
+        self.write("docs/t.md", self.TABLE + "| second | two | three and a spliced tail\n"
+                                             "that continues here |\n")
+        hits = [p for p in self.problems() if "does not end with a `|`" in p]
+        self.assertEqual(len(hits), 1, hits)
+
+    def test_a_complete_table_is_left_alone(self):
+        self.write("docs/t.md", self.TABLE + "| second | two | three |\n")
+        self.assertEqual([p for p in self.problems() if "table row" in p], [])
+
+    def test_a_pipe_inside_quoted_output_is_not_a_broken_row(self):
+        """The tolerance, and its reason.
+
+        `docs/ARCHITECTURE.md` and one adversarial review quote literal tool output shaped
+        `usability=ok|unsupported` inside a code span. GitHub splits cells on that pipe, so the row
+        has more raw pipes than its delimiter — but no cell was lost, and the fix is a formatting
+        choice about somebody else's quoted output (`\\|`, which a code span then prints, or a rewrite
+        that stops being verbatim). Counting the row with code spans removed sees the intended shape,
+        which is why both counts have to disagree before this says anything.
+        """
+        self.write("docs/t.md", "| Field | Value | Note |\n|---|---|---|\n"
+                                "| fb | reports `usability=ok|unsupported` | ok |\n")
+        self.assertEqual([p for p in self.problems() if "table row" in p], [])
+
+    def test_a_frozen_evidence_record_is_not_repaired_by_a_gate(self):
+        """`evidence/` is history; a shape rule over it would demand inventing a cell."""
+        self.write("evidence/2026-01-01-x/FINDINGS.md",
+                   "| ID | Severity | Note | Fix |\n|---|---|---|---|\n| F-1 | low | short |\n")
+        self.assertEqual([p for p in self.problems() if "table row" in p], [])
+
+    def test_a_generated_table_is_the_generator_owner_of_its_shape(self):
+        # `tools/presentation.py` validates those blocks against `roadmap.json`; two validators for
+        # one fact is how a prose check and a generated page once disagreed about the licence.
+        self.write("README.md", "<!-- pc5:status:begin -->\n"
+                                "| A | B | C |\n|---|---|---|\n| one | two |\n"
+                                "<!-- pc5:status:end -->\n")
+        self.assertEqual([p for p in self.problems() if "table row" in p], [])
+
+    def test_the_real_tree_is_free_of_the_defect_this_rule_found(self):
+        problems = docs_check.check(REPO)
+        self.assertEqual([p for p in problems if "table row" in p], [],
+                         "a spliced table row is a rendering bug, not a style preference")
