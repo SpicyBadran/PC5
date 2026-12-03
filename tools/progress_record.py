@@ -485,6 +485,17 @@ def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2,
     it is filing onto has moved — and the old behaviour was the worst of the three possible answers: the
     run went red, the evidence stayed in an artifact nobody reads, and nothing retried.
 
+    The safety invariant this function is built around, and the reason its checks sit where they do:
+    **no push may carry a flag that could publish over a rewritten branch, because the tool cannot know the
+    branch has been rewritten until it fetches, and the fetch is followed by a refusal rather than by a
+    second push.** The order is forced -- push (unflagged), fetch to learn the tip, `_descends(base, origin/B)`
+    to decide whether the tip still contains the commit the filing sits on, then rebase, then push -- and any
+    reordering that puts a force-capable push after the fetch turns a stale-lease test green and a real
+    overwrite possible. `tests/test_completion.py::FilingPushRetryTests` holds both halves against a real bare
+    origin: the plain rewrite (which `--force` fails) and the *fetched* rewrite, where the local remote-tracking
+    ref matches the remote exactly and `--force-with-lease` would therefore have performed (which that case
+    alone catches). Campaign 33 recorded that second mutant as surviving; it no longer can.
+
     So: a rejection is fetched over and rebased once, and re-pushed. A rebase that *conflicts* is aborted
     and refused, because a bundle whose paths collide with a human's edit is a decision for a person, not
     for a tool that has been guessing at collisions all day. And a failure that is not a rejection — no

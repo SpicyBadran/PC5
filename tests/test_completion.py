@@ -1803,6 +1803,87 @@ class FilingPushRetryTests(unittest.TestCase):
         self.assertIn("nothing was staged", str(caught.exception),
                       "a filing with no paths at all was reported as already carried by the branch")
 
+    def rewrite_origin_through(self, work, message):
+        """Replace `main` on the shared origin with an orphan commit from `work`, dropping the seed.
+
+        Only the test force-pushes, and only to a bare repository in a temporary directory: the point is to
+        hand `push_head` a branch whose tip no longer contains the commit the filing sits on top of, which is
+        the state a rebase cannot answer and a force flag could overwrite.
+        """
+        subprocess.run(["git", "-c", "user.name=Rewriter", "-c", "user.email=rewrite@example.invalid",
+                        "checkout", "-q", "--orphan", "rewrite"], cwd=work, check=True,
+                       capture_output=True, text=True)
+        (work / "README.md").write_text("rewritten\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=work, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=Rewriter", "-c", "user.email=rewrite@example.invalid",
+                        "commit", "-q", "-m", message], cwd=work, check=True,
+                       capture_output=True, text=True)
+        subprocess.run(["git", "push", "-q", "-f", "origin", "HEAD:refs/heads/main"], cwd=work, check=True,
+                       capture_output=True, text=True)
+
+    def commit_on(self, work, path, text, who):
+        """Commit a filing on `work` and push nothing: the push is the thing under test."""
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
+        (work / path).write_text(text, encoding="utf-8")
+        with self.no_config:
+            R.commit_update(f"evidence: file the bundle from {who}", root=work, dry_run=False, push=False,
+                            branch="main", author_name=who, author_email=f"{who}@example.invalid")
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=work, capture_output=True, text=True,
+                              check=True).stdout.strip()
+
+    def test_a_rewritten_origin_is_refused_and_its_history_is_left_alone(self) -> None:
+        """Campaign 33's R4 gap, closed at the level of the outcome: the remote keeps the rewrite.
+
+        The seed is replaced on origin by `b`, so `a`'s filing commit no longer descends from anything the
+        branch holds. `push_head` must refuse -- and, this being the safety property rather than a report,
+        origin must still be holding the rewritten commit afterwards, with our filing nowhere on it. Under the
+        R4 mutation that adds `--force` to the push, the very first push wins, the ancestor guard is never
+        consulted, and `git log main` on origin answers with our history instead of the human's: red here.
+        """
+        subprocess.run(["git", "pull", "-q", "origin", "main"], cwd=self.b, check=True,
+                       capture_output=True, text=True)
+        head = self.commit_on(self.a, "docs/evidence/ci/900.json", "from a\n", "BotA")
+        self.rewrite_origin_through(self.b, "rewritten by a human")
+        with self.assertRaises(R.ActionError) as caught:
+            R.push_head(self.a, "main", "BotA", "bot@example.invalid",
+                        paths=["docs/evidence/ci/900.json"])
+        self.assertIn("does not contain", str(caught.exception))
+        self.assertEqual(self.origin_log(1), ["rewritten by a human"],
+                         "the tool overwrote a rewritten branch instead of refusing it")
+        inside = subprocess.run(["git", "--git-dir", str(self.origin), "merge-base", "--is-ancestor",
+                                 head, "main"], capture_output=True, text=True, check=False)
+        self.assertNotEqual(0, inside.returncode,
+                            "the filing commit is on a branch that never asked for it")
+
+    def test_a_rewritten_origin_is_refused_even_when_a_lease_would_have_performed(self) -> None:
+        """The sharper half of the same scenario: knowledge is not permission.
+
+        Here `a` has fetched, so its remote-tracking ref *matches* origin exactly -- the one condition
+        `--force-with-lease` exists to satisfy, and the reason Campaign 33's R4 mutant survived: with a stale
+        tracking ref the lease fails on its own and no test can tell the flag's absence from its presence.
+        Fetched and lease-satisfiable, the tool must still refuse, because a branch that dropped our parent is
+        not a race to rebase over. Adding `--force-with-lease` to the push reddens this case and is the
+        evidence that the pair of them, not a grep for the flag, is what holds the property.
+        """
+        subprocess.run(["git", "pull", "-q", "origin", "main"], cwd=self.b, check=True,
+                       capture_output=True, text=True)
+        head = self.commit_on(self.a, "docs/evidence/ci/900.json", "from a\n", "BotA")
+        self.rewrite_origin_through(self.b, "rewritten while a watched")
+        subprocess.run(["git", "fetch", "-q", "--no-tags", "origin",
+                        "+refs/heads/main:refs/remotes/origin/main"], cwd=self.a, check=True,
+                       capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:
+            R.push_head(self.a, "main", "BotA", "bot@example.invalid",
+                        paths=["docs/evidence/ci/900.json"])
+        self.assertIn("does not contain", str(caught.exception))
+        self.assertEqual(self.origin_log(1), ["rewritten while a watched"])
+        self.assertEqual("refs/remotes/origin/main", subprocess.run(
+            ["git", "for-each-ref", "--format=%(refname)", "refs/remotes/origin/main"], cwd=self.a,
+            capture_output=True, text=True, check=True).stdout.strip())
+        inside = subprocess.run(["git", "--git-dir", str(self.origin), "merge-base", "--is-ancestor",
+                                 head, "main"], capture_output=True, text=True, check=False)
+        self.assertNotEqual(0, inside.returncode)
+
     def test_a_policy_refusal_is_not_mistaken_for_a_race(self) -> None:
         """`! [rejected]` is git's word for every refused update; a race is only one of them.
 

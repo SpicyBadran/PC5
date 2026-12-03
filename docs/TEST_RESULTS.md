@@ -11461,3 +11461,91 @@ this lands: 47 CI records, 68 real-guest directories, 4 of them carrying a censu
 **Ceiling.** `application-builds (E1)`. Two hosted `windows app` runs did not answer this pass, and that subtracts
 evidence rather than adding a claim: the genuine, original PlayStation 5 operating system has not executed; no
 firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP` is untouched.
+
+## 139. Campaign 34, first pass: the tail scored, R4 closed at the level of the outcome, and the guest job's forty minutes located
+
+**The three runs Campaign 33 left running are now scored, and the prediction they were made to answer is answered.**
+`docs/evidence/ci/` grows from 47 files to 50 and the ledger from 286 entries to 289 (180 pull-request runs, 107 push
+twins, 2 dispatched), every figure in the three new rows generated in one script from the filed records rather than
+transcribed: `47007301695` (`build.yml`, push) `success` with `Ran 1911 tests in 774.238s / OK (skipped=13)` at
+`.github:2753`, its twin `47007310029` (pull request) `success` with the same `Ran 1911 / OK (skipped=13)` read at the
+same annotation path and measured in 535.562s. §138 predicted 1911 from a local `Ran 1889`, and 1911 is what both
+twins filed, so the `+22` regularity holds again at this head — a regularity with a mechanism still unclaimed, and no
+local↔hosted percentage in this file or anywhere else. The third run, `47007310147` (`windows-app.yml`, pull request),
+is `cancelled`, and it is the first filed record whose guest job is counted with §138's split: `12 success, 0 failed,
+1 cancelled, 5 skipped`. The split's whole purpose was to stop calling a runner ceiling a failing step, and the record
+now reads as a cancellation, so the fix is confirmed by the thing it was fixed for. Origin also moved while this was
+being assembled: `a06e6623d`'s filing job pushed `5580e18a6`, the real-guest bundle for `a06e6623d` — the 69th
+`docs/evidence/real-guest/` directory and the 5th carrying a census, `verify` exit 0 with `e2_earned=True (11/11
+criteria met)`. The campaign's opening anchor is `recovery-campaign34-a06e662`, annotated with all three readings, and
+named `…34-…` rather than colliding with the `recovery-campaign34-e2e6dea` / `recovery-campaign34b-f2149ea` /
+`recovery-campaign35-ad7dc3e` refs that an earlier session put on origin under other numbers.
+
+**R4, the mutation Campaign 33 recorded as surviving, is closed — and closing it required deciding from the code,
+not from a guess.** `tools/progress_record.py:477` `push_head()` is ordered push → fetch → `_descends(base,
+origin/<branch>)` → rebase → push, and the order is what makes a force flag invisible to a test written only for
+rejection: with `--force` the first push *succeeds*, so the ancestor guard is never reached; with `--force-with-lease`
+and a stale remote-tracking ref the lease fails on its own (`stale info`, which `REJECTION` at `:56` already treats as
+a race) and the guard then refuses, so that mutant is indistinguishable from clean code unless the branch's rewritten
+state is fetched before the push. So the pair added to `tests/test_completion.py::FilingPushRetryTests` drives real
+bare origins: `test_a_rewritten_origin_is_refused_and_its_history_is_left_alone` (the seed replaced by an orphan
+commit, refusal asserted *and* origin's `main` re-read afterwards to prove the tool overwrote nothing — red under
+`--force`, which is 5 cases red there, including the race and already-upstream cases) and
+`test_a_rewritten_origin_is_refused_even_when_a_lease_would_have_performed` (same rewrite, but after an explicit
+`git fetch`, so the local tracking ref matches the remote exactly — the one condition `--force-with-lease` exists to
+satisfy, which is what makes this case the killer: red under that mutant, green under `--force`, and the only case
+that reddens the lease mutant alone). `FilingPushRetryTests` goes 10 → 12 and the `gates_added` field with it; the
+invariant the pair defends is now written above the function it governs, because a reordering that moved a
+force-capable push after the fetch would keep every existing green. Local suite: `Ran 1889` → `Ran 1891`, `OK
+(skipped=141)`, which makes the hosted prediction for the next head 1913 on both twins, falsifiable in the same
+sentence as the +22 note above.
+
+**Where the guest job's forty minutes go.** Three consecutive `windows-app.yml` runs at `3d52b44b2`, `70ebeeb3d` and
+`a06e6623d` cancelled at the job ceiling; the step table of `47007310147` puts the entire budget inside one step,
+`Provision QEMU (fail, never skip, when it cannot)`, which ran `00:59:55→01:39:39` — 39m44s of a 40m08s job — while
+every later step is `skipped` (8–12) or a by-design success (13–16: upload, claim, annotation, claim upload). The
+comparison is the last healthy guest run, `46836792434` at `bbf333bc9`, where the *same* step took 1m15s (08:00:53→
+08:02:08) inside a 5m41s job. Two candidate causes are removed by measurement rather than by argument: queue and
+startup (its `Set up job` step began 1s after the job's own stamp, and the step under discussion 16s after it) and image or binary build (`PC5.exe builds
+and packages on Windows` `success` 00:56:04→00:59:36, `PC5.Core builds and tests cross-platform` `success` with 15 of
+15 steps). What remains is inside that step, and reading `.github/workflows/windows-app.yml:1798`-on says what it can
+be: a bounded search (three `Get-Command` lookups, five named paths, one `Get-ChildItem -Recurse -Depth 5` under
+`ProgramData\chocolatey\lib`), one `--version` process spawn per candidate, then — only if nothing answered —
+`choco install qemu --no-progress -y` followed by `choco list --limit-output --exact qemu`, with no cache and no
+step-level timeout (Actions offers `timeout-minutes` at job scope only, and it is already 40). **The interior cause is
+still not established**, and this pass is the one that says why it cannot be: the step writes its own diagnosis to
+`build/guest-boot/refusals.txt` and `choco-install-qemu.log`, both uploaded as `pc5-app-guest-boot` (933 bytes, not
+expired, listed by the API), but the artifact bytes are served from `*.blob.core.windows.net` and `gh run download`
+dies at `Get "https://productionresultssa13.blob.core.windows.net/…": EOF` — the sandbox reaches `api.github.com` and
+not the storage host. So nothing in this repository was changed to chase it. That is deliberate: this sandbox has no
+`pwsh` and no `dotnet`, the only test bed for a workflow edit is hosted CI, and raising the ceiling is a budget
+decision rather than a fix. The two lawful options for the next pass are named in that paragraph's own terms — make
+the install route conditional on a cached toolchain so the step's span becomes the measurement, or keep the ceiling
+and let the step's refusal stand as the answer — and neither is worth a guessed flag, which §75 already refused for
+exactly this reason.
+
+**The PS5-side intake chain, measured before anything is touched.** 45 `.cs` files in `app/`, and the chain that
+would one day hold an image is: `app/src/PC5.Core/Configuration/Pc5Settings.cs` (221 lines, where a firmware path is
+configured at all) → `app/src/PC5.Core/Firmware/FirmwareArtifact.cs` (316), whose `FirmwareArtifactStatus` has six
+states (`Absent`, `PointerOnly`, `Unreadable`, `PresentUncompared`, `PresentHashDiffers`, `PresentHashMatches`) and
+whose `LfsPointer.TryParse` refuses a first line that is not the version line, two different `oid` values, two
+different sizes, and an oid that is not 64 hex digits — then `FirmwareArtifactProbe.Describe`, which for this
+repository's own `PS5UPDATE.PUP` reaches `PointerOnly`, and whose report can only ever print `DeclaresGenuineFirmware
+=> false` — plus `app/src/PC5.Core/Storage/SystemImageIntake.cs` (385), which parses a `schema pc5-system-image/1`
+descriptor, refuses identities listed in `RefusedIdentityMarkers`, and exposes `Verified` for exactly one status.
+`app/tests/PC5.Core.Tests/FirmwareArtifactTests.cs` (159 lines) and `SystemImageIntakeTests.cs` (260) hold those
+rules. The decision this section makes about that chain is a small one and it is recorded as made: **no C# was
+edited.** The reason is not caution in the abstract but the arithmetic above — an unverifiable change to a file the
+hosted `PC5.Core builds and tests cross-platform` job is currently green on (15/15 steps at this head) buys a red run
+and one more row saying a build failed, which subtracts evidence. The channel for a real intake advance is that job,
+and the next pass should use it with a change it can name the failure mode of.
+
+**Live counts as this lands:** 50 CI records, 289 ledger entries, 69 real-guest directories with 5 carrying a census,
+`Ran 1891 tests … OK (skipped=141)` locally, `test_completion.py` at 149 cases, `DOCS OK: 110 Markdown files, 50 make
+targets`, presentation figures and blocks current after `make presentation`, and the citation gate green over every
+reference this section adds.
+
+**Ceiling.** `application-builds (E1)`. Nothing here moves it: the genuine, original PlayStation 5 operating system
+has not executed; no firmware was retrieved, decrypted or executed; no CPUID value has been read; `PS5UPDATE.PUP`
+remains the 135-byte LFS pointer naming 1,423,697,408 bytes at `f76e9560542a…`, untouched. PR #55 stays open at
+ceiling `application-builds (E1)`, and the release-like tag census is unchanged at one, `pc5-0.1.0`.

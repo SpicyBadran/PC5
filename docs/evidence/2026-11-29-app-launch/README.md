@@ -4820,7 +4820,7 @@ Windows runner, which is supporting infrastructure and not the objective. Ceilin
 
 | Gate | Cases | Verdict, and the mutation that proves it |
 |---|---|---|
-| `tests/test_completion.py::FilingPushRetryTests` | 10 | passed, against a real bare `origin` and two clones; the four refusals §131 added (ref must exist, `already_upstream` must be compared, no-paths is not a filing, ancestry must hold) each redden a named case when deleted, and the one mutation that survives — deleting only the blob comparison — is recorded as defence in depth rather than as tested behaviour |
+| `tests/test_completion.py::FilingPushRetryTests` | 12 | passed, against a real bare `origin` and two clones; the four refusals §131 added (ref must exist, `already_upstream` must be compared, no-paths is not a filing, ancestry must hold) each redden a named case when deleted, and the one mutation that survives — deleting only the blob comparison — is recorded as defence in depth rather than as tested behaviour |
 | `tests/test_completion.py::RecordToolTests` | 15 | passed; three of them are the annotation channel the shipped tool could not read — the published one-line verdict, the count with no verdict recorded as a `gap`, and `FAILED (failures=2)` keeping its `details` — and every one of the four mutations applied to `build_record`/`published_pair` reddens at least one |
 | `tests/test_evidence_bundle.py::CensusTests` | 8 | passed at the head that added it; every mutation §133 lists for this gate reddens a named case here |
 | `tests/test_completion.py::TipCarriesFilingTests` | 6 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
@@ -4830,4 +4830,4 @@ Windows runner, which is supporting infrastructure and not the objective. Ceilin
 | `tests/test_validation.py::CountsTests` | 8 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 | `tests/test_validation.py::ReleaseMetadataTallyTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 
-178 PR runs, 106 push twins and 2 dispatched runs, 286 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)
+180 PR runs, 107 push twins and 2 dispatched runs, 289 entries in `record.json`, 25 of them quoting `pc5.selfcheck.result ok` (22 distinct heads) and 33 recording `process created=True` (31 distinct heads)

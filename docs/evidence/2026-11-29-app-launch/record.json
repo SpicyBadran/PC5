@@ -3509,6 +3509,33 @@
       "outcome": "**`success`** with `Ran 1907 tests in 770.618s / OK (skipped=13)` at `.github:2745`. 5 jobs: `UEFI boot under genuine OVMF` `success` 09:05:44→09:20:16 (8 success, 0 failed, 0 cancelled, 2 skipped); `Real emulator guest integration` `success` 09:05:44→09:07:39 (13 success, 0 failed, 0 cancelled, 1 skipped); `build and verify` `success` 09:05:44→09:39:30 (22 success, 0 failed, 0 cancelled, 2 skipped); `File the guest evidence bundle in the repository` `skipped` 09:07:40→09:07:40; `publish release assets` `skipped` 09:39:30→09:39:30.",
       "what_it_established": "the PR-side number at `3d52b44b2`: 1907 for a head whose local `make check` was 1885, the +22 regularity's seventh and eighth appearances counting this run and its twin, and the step counts here are the first filed records produced after §138 split failure from cancellation.",
       "what_it_does_not_prove": "no bundle and no publication (both skipped on `pull_request`). One green workflow here does not make `windows-app.yml` green at the same head, and it says nothing about the app."
+    },
+    {
+      "at": "a06e6623d",
+      "id": 47007301695,
+      "job": "build and verify",
+      "kind": "push",
+      "outcome": "**`success`** with `Ran 1911 tests in 774.238s / OK (skipped=13)` at `.github:2753`. 5 jobs: `build and verify` `success` 00:56:03→01:29:59 (22 success, 0 failed, 0 cancelled, 2 skipped); `Real emulator guest integration` `success` 00:55:59→00:57:39 (13 success, 0 failed, 0 cancelled, 1 skipped); `UEFI boot under genuine OVMF` `success` 00:55:59→01:09:42 (8 success, 0 failed, 0 cancelled, 2 skipped); `File the guest evidence bundle in the repository` `success` 00:57:42→00:58:00 (8 success, 0 failed, 0 cancelled, 0 skipped); `publish release assets` `skipped` 01:29:59→01:29:59.",
+      "what_it_established": "the push twin at `a06e6623d`, and the run that answers §138's prediction: local 1889 on this tree, hosted `Ran 1911 tests in 774.238s / OK (skipped=13)` read from the annotation at `.github:2753`, so the +22 regularity holds again — a measurement, not a mechanism. The run itself took 00:55:56→01:30:00. Its `File the guest evidence bundle in the repository` job ran 00:57:42→00:58:00 and pushed the commit that is this head's parent on origin, which is why this entry could be filed at all — and why a bundle on the branch attests its filing job, not the verdict of the run that made it.",
+      "what_it_does_not_prove": "the bundle commit's existence is not a green windows-app run at the same head (47007310147 is cancelled), and no PS5 OS is executed by 1911 host tests. `publish release assets` was skipped, so nothing was published."
+    },
+    {
+      "at": "a06e6623d",
+      "id": 47007310029,
+      "job": "build and verify",
+      "kind": "pull_request",
+      "outcome": "**`success`** with `Ran 1911 tests in 535.562s / OK (skipped=13)` at `.github:2753`. 5 jobs: `build and verify` `success` 00:56:03→01:21:37 (22 success, 0 failed, 0 cancelled, 2 skipped); `Real emulator guest integration` `success` 00:56:02→01:13:12 (13 success, 0 failed, 0 cancelled, 1 skipped); `UEFI boot under genuine OVMF` `success` 00:56:03→01:10:03 (8 success, 0 failed, 0 cancelled, 2 skipped); `File the guest evidence bundle in the repository` `skipped` 01:13:12→01:13:12; `publish release assets` `skipped` 01:21:37→01:21:37.",
+      "what_it_established": "the PR twin at `a06e6623d`, carrying the same `Ran 1911 tests / OK (skipped=13)` tally at `.github:2753`, measured in 535.562s on a run that took 00:56:00→01:21:38. Push and PR agree on the number while differing on duration by minutes, which is the shape these twins have always had: the tally is a property of the head, the wall clock a property of the runner.",
+      "what_it_does_not_prove": "skipped filing and publish jobs on the PR side say nothing about whether the head has a bundle — the bundle at a head is filed by its push run. No app claim, no publication, no genuine PS5 execution."
+    },
+    {
+      "at": "a06e6623d",
+      "id": 47007310147,
+      "job": "PC5.exe starts, holds and stops a real guest",
+      "kind": "pull_request",
+      "outcome": "**`cancelled`**. 5 jobs: `Application structure gates (no .NET required)` `success` 00:56:02→00:56:14 (5 success, 0 failed, 0 cancelled, 0 skipped); `PC5.Core builds and tests cross-platform` `success` 00:56:02→00:56:33 (15 success, 0 failed, 0 cancelled, 0 skipped); `which app milestones this touches` `success` 00:56:03→00:56:08 (5 success, 0 failed, 0 cancelled, 0 skipped); `PC5.exe builds and packages on Windows` `success` 00:56:04→00:59:36 (19 success, 0 failed, 0 cancelled, 0 skipped); `PC5.exe starts, holds and stops a real guest` `cancelled` 00:59:39→01:39:47 (12 success, 0 failed, 1 cancelled, 5 skipped).",
+      "what_it_established": "the third consecutive `windows-app.yml` cancellation at the 40-minute job ceiling, and the first filed record whose guest job is counted with §138's split: 12 success, 0 failed, 1 cancelled, 5 skipped. Under the old tally this was filed as a failing step; now the record says what the runner did — it reached its `timeout-minutes` and cancelled the step it was in, `Provision QEMU (fail, never skip, when it cannot)`, which held the job from 00:59:55→01:39:39, 39m44s of a 40m08s job. The four non-guest jobs all `success`, `PC5.exe builds and packages on Windows` included, so `host_tests` is `null` because the suite never started rather than because the binary failed to build.",
+      "what_it_does_not_prove": "the interior cause of the 39m44s is NOT established here: hosted logs are unobtainable from this sandbox (`gh run download` fails, `gh run view --log` returns no bytes), so what provisioning was doing — download, cache miss, retry — is unmeasured; only its span is. For contrast, the same step at `bbf333bc9` (run 46836792434, `success`) took 1m15s inside a 5m41s job, which is what makes the 39m44s the measurement worth recording. Steps 13–16 of the cancelled job read `success` by design (upload, claim, annotation) and are not evidence that a guest ran."
     }
   ],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
@@ -4507,7 +4534,7 @@
     },
     {
       "gate": "tests/test_completion.py::FilingPushRetryTests",
-      "cases": 10,
+      "cases": 12,
       "case_names": [
         "test_a_conflicting_move_is_aborted_and_refused",
         "test_a_failure_that_is_not_a_rejection_is_raised_as_it_arrived",
@@ -4518,7 +4545,9 @@
         "test_a_tip_that_dropped_our_base_is_not_a_race_to_rebase_over",
         "test_already_upstream_is_a_compared_claim_not_an_inference",
         "test_an_unreadable_remote_stays_the_remote_own_error",
-        "test_the_bound_is_two_attempts_and_then_a_named_refusal"
+        "test_the_bound_is_two_attempts_and_then_a_named_refusal",
+        "test_a_rewritten_origin_is_refused_and_its_history_is_left_alone",
+        "test_a_rewritten_origin_is_refused_even_when_a_lease_would_have_performed"
       ],
       "host": "python3, real `git` (2.43 in this sandbox), a bare `origin.git` and two clones in a temp dir",
       "verdict": "Ten cases, run against git rather than a mock of it, because the property is git's response to a branch that moved. Four predate this pass (rebase-and-land, conflict aborted and refused, non-rejection raised intact with git's own message, the two-attempt bound naming where the bundle still lives) and six were added by §131 after auditing the recovery as evidence-integrity machinery: the branch is checked for existence before a push that would *create* it; an unreadable remote stays the remote's own error instead of being reported as a missing branch; the `already_upstream` answer compares each filed path blob-for-blob against the new tip and refuses a path this commit never changed, so 'nothing was staged' can no longer be blessed as 'already filed'; a filing with no paths at all is refused rather than claimed; and a tip that no longer contains the commit this run was built on is refused, because rebasing onto a rewrite would publish evidence whose `run_id`/`commit` ancestry never existed; and a refusal that names a policy (`GH006`, `protected branch`, `remote error:`) raises the remote's own sentence after one attempt instead of spending the retry, verified by a counter file the fixture hook writes. Fifteen mutations of the earlier five (§130's ledger) and five more here — ref guard disabled, blob comparison deleted, staging guard deleted, empty-path refusal deleted, ancestry check deleted: all caught except the blob comparison alone, which is recorded as defence in depth because no fixture reaches it without tripping the staging guard first."
