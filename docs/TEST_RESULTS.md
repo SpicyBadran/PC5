@@ -11899,3 +11899,180 @@ holds; nothing was published by this campaign; the genuine original PS5 operatin
 `PC5.exe`; and the hosted twins at the final head had not concluded. **Campaign 34 is NOT CLOSED** — not because a
 gate went red (none did) but because the objective it exists to reach is unmet, and the bar was not moved to make the
 pass look finished.
+
+
+## 144. Campaign 35 — the three-run resolution, eight reversible mutants, and the intake boundary
+
+**Clock and record boundary.** Arena supplies `2026-11-16` as this session's date. The Actions API responses for the
+three runs below report timestamps on `2026-12-03`, later than that date. Their raw timestamp fields are kept in the
+machine records; this addendum does not re-date them or use them to infer chronology. The run conclusions, job names,
+step conclusions, annotations and artifact metadata are recorded as returned by Actions. Artifact *bytes* were not
+downloaded: an artifact name, expiration flag and size are metadata, not inspection of its contents.
+
+**Append-only filing.** Fourteen CI rows were added to `docs/evidence/ci/` (the fourteen run IDs named at the end of
+this paragraph) and fourteen run entries were appended to `docs/evidence/2026-11-29-app-launch/record.json`; the
+historical array prefix is byte-for-byte unchanged. The closing tally in that ledger's README is recomputed by its
+`GuestEvidenceTests.test_the_readmes_closing_count_line_is_recomputed_not_remembered` gate, which passed when run
+alone (`Ran 1 test`, `OK`). The 14 CI conclusions are 5 `success`, 3 `cancelled`, and 6 `action_required`; the last
+word is an approval-gated run conclusion, not a job result. The IDs are `47042949877`, `47042949886`, `47043323591`,
+`47043323644`, `47046713275`, `47046723329`, `47046723389`, `47047034368`, `47047034373`, `47048302236`,
+`47048308954`, `47048308989`, `47051335427`, and `47051335448`. The derived ledger line now says 198 PR runs, 112
+push runs, 2 dispatched runs, 312 total entries, 28 quoting the app's self-check marker on 25 distinct heads, and 36
+recording process creation on 34 distinct heads.
+
+### 144.1 The three runs at `045686910a954170d8da3ecff53f8b074610d5e5`
+
+**`47048302236` — `build`, push, `success`.** The API says the run started at `06:12:42Z` and completed at
+`07:01:59Z` on head `045686910a954170d8da3ecff53f8b074610d5e5`. Its jobs were:
+
+* `build and verify` (`144062455104`), `success`, `06:33:43Z–07:01:59Z`. `Build the ISO`, `Verify ISO structure and
+  checksums`, `Kernel unit tests`, `Host tool tests`, and `Boot the image in the emulator` all concluded `success`.
+  The check annotation is exact: `Ran 1914 tests in 608.957s / OK (skipped=13)`.
+* `Real emulator guest integration` (`144062455095`), `success`, `06:33:38Z–06:36:12Z`. `Provision the emulator`
+  concluded `success` (`06:33:51Z–06:34:46Z`); `Build and boot the guest, twice, and judge it from the artifacts`
+  concluded `success` (`06:34:58Z–06:36:04Z`). The filed bundle at
+  `docs/evidence/real-guest/045686910/` independently verifies as 22 members and E2 (11/11). Its kind is a generic
+  guest: this is not a PS5 operating-system boot and does not raise the application's E1 ceiling.
+* `UEFI boot under genuine OVMF` (`144062454728`), `success`, `06:33:44Z–06:47:27Z`. Provisioning QEMU and
+  TianoCore OVMF, building the image, and booting that image under OVMF including the Secure Boot policy check all
+  concluded `success`. This is PC5's own image under OVMF, not a PS5 firmware run.
+* `File the guest evidence bundle in the repository` (`144063600371`) concluded `success`; `publish release assets`
+  (`144074829907`) was `skipped`.
+
+All five artifacts were unexpired when metadata was queried: `pc5-logs-045686910a954170d8da3ecff53f8b074610d5e5`
+(545,485 bytes), `pc5-045686910a954170d8da3ecff53f8b074610d5e5` (94,051),
+`pc5-guest-evidence-045686910a954170d8da3ecff53f8b074610d5e5` (60,154),
+`pc5-ovmf-045686910a954170d8da3ecff53f8b074610d5e5` (7,897), and
+`pc5-real-guest-045686910a954170d8da3ecff53f8b074610d5e5` (69,128,674). These sizes do not verify any member's
+contents; only the repository bundle was read and verified.
+
+**`47048308989` — `build`, pull request, `success`.** The API says `06:12:45Z–06:57:33Z` on the same full head
+SHA. `build and verify` (`144058156614`) succeeded (`06:23:40Z–06:57:32Z`); its annotation is
+`Ran 1914 tests in 767.888s / OK (skipped=13)`. `Real emulator guest integration` (`144058156231`) succeeded
+(`06:23:40Z–06:41:40Z`): emulator provisioning and the two generic guest boots succeeded. `UEFI boot under genuine
+OVMF` (`144058156568`) succeeded (`06:23:41Z–06:37:52Z`), including provisioning, image build and OVMF boot.
+`File the guest evidence bundle in the repository` (`144065951269`) and `publish release assets`
+(`144072842051`) were `skipped` on the PR run. The five unexpired artifact metadata entries are
+`pc5-f623103f31cbc8a0006fcb4d1f8fc6f26cccc71e` (94,042 bytes),
+`pc5-guest-evidence-f623103f31cbc8a0006fcb4d1f8fc6f26cccc71e` (60,239),
+`pc5-logs-f623103f31cbc8a0006fcb4d1f8fc6f26cccc71e` (545,469),
+`pc5-real-guest-f623103f31cbc8a0006fcb4d1f8fc6f26cccc71e` (69,959,550), and
+`pc5-ovmf-f623103f31cbc8a0006fcb4d1f8fc6f26cccc71e` (7,894). The artifact label's `f623…` suffix differs from
+the run head `045686910…`; no content or source equivalence is inferred from either suffix. No artifact bytes were
+retrieved.
+
+**`47048308954` — `windows app`, pull request, `cancelled`.** The API says `06:12:45Z–06:56:32Z` at the same
+full head. `which app milestones this touches` (`144053514369`), `Application structure gates (no .NET required)`
+(`144053514644`), `PC5.Core builds and tests cross-platform` (`144053515060`), and `PC5.exe builds and packages on
+Windows` (`144053514713`) concluded `success`. The Windows packaging job's annotations say the `app-windows` record
+passed 214/214 tests with 0 skipped and ceiling `application-builds (E1)`; `PC5.exe` was 280,576 bytes with SHA-256
+`5AD038831CC4AB9A02590B5F28D9A95052BB17E13BD363455FC953E809FF59D3`. The headless launch step reported process
+creation, exit 0, and the application's own `pc5.selfcheck.result ok` marker. Its own annotation also says **no
+dialog was opened because the child exited instead of parking**; this is not direct visible-window evidence and does
+not set `window_shown` true. The self-check used the test backend, recorded `NotInitialized`, zero lifecycle
+transitions and “no guest of any kind ran here”; its 11 findings left five unknown, including CPU features, genuine
+PS5 system-software input, Windows virtualization state, container structure and container integrity. Its integrity
+line says `notrequested`, no expectation configured, no digest computed, and zero payload bytes hashed.
+
+The separate `PC5.exe starts, holds and stops a real guest` job (`144055043666`) was `cancelled`
+(`06:16:22Z–06:56:31Z`). Its `Provision QEMU` step was cancelled at the runner's 40-minute maximum
+(`06:16:41Z–06:56:23Z`); the subsequent kernel, compiler, image-build and PC5 guest start/hold/stop steps were
+`skipped`. The job's own claim annotation says no kernel was fetched, no compiler or image was produced, and the
+guest half never began. This cancellation is neither a guest boot nor evidence that the packaged application failed.
+No cause for the provisioning delay is inferred.
+
+Four artifact metadata entries were unexpired: `pc5-app-guest-boot` (1,002 bytes), `pc5-app-guest-claim`
+(1,177), `pc5-app-windows` (31,453,670), and `pc5-app-core-diagnostics` (51,792). These are metadata only; no
+artifact bytes were downloaded. The annotated executable size and digest above are step measurements, not an
+inspection of the 31 MB artifact.
+
+The preceding Windows-app PR attempts at `7ee418247` (`47042949877`) and `0a5acf98d` (`47046723389`) have the
+same recorded split: packaging succeeded; the real-guest leg ended during QEMU provisioning. Across those three
+heads this is a repeated runner/provisioning stop point, not a diagnosis of its cause. No workflow was changed on a
+guess.
+
+**§142's prediction is resolved.** It forecast the next push twin would print `Ran 1914 tests … OK (skipped=13)`.
+The push run `47048302236` printed exactly `Ran 1914 tests in 608.957s / OK (skipped=13)`; its PR twin independently
+printed `Ran 1914 tests in 767.888s / OK (skipped=13)`. The prediction is confirmed for these hosted runs; the two
+host durations are distinct observations, not an explanation of their difference.
+
+### 144.2 Actual detection of eight reversible mutants
+
+Each mutation below changed one decision branch in one production evidence tool, was run against exactly the named
+single test, then restored before the next mutant. Every red was exactly `Ran 1 test` / `FAILED (failures=1)`; the
+same single test immediately passed after restoration. The hashes below identify the mutant text used. Restoration
+was SHA-256 checked after **each** mutation: every APP mutation returned `tools/app_evidence.py` to
+`cfe0e092e14b62d673a113bb421159d2403e33cfed56791231175aa35345f65f`; every PUP mutation returned
+`tools/pup_identity.py` to `85cef9d3e7345be13fc1c16853f19ea08feabbedb965599f0d889bfb7b54d29e`.
+
+| Mutant | Named invariant weakened | Exact red test | Red assertion; count | Mutant SHA-256 |
+|---|---|---|---|---|
+| `APP-ZERO-PASS` | Caller-supplied `passed` requires at least one executed test; a green no-op is not evidence | `tests.test_app_evidence.AppEvidenceTests.test_a_supplied_status_is_checked_and_a_green_no_op_is_refused` | `AssertionError: 1 != 0`; 1 test, 1 failure | `b1cce98cbf2522d317ebac10fa4832e1e090898fa3748789735076071473780f` |
+| `APP-MARKER` | Exit 0 without PC5's own marker is not initialization | `tests.test_app_evidence.LaunchRecordTests.test_exit_zero_without_the_applications_own_marker_is_a_failure` | `AssertionError: 'failed' != 'verified'`; 1 test, 1 failure | `056a120f9c3ccf51f0ce7ab2f3e5e878410ec3f10b378588009c8ba86cb3fc42` |
+| `APP-WINDOW` | A headless record cannot assert a visible window; that claim requires human desktop evidence | `tests.test_app_evidence.LaunchRecordTests.test_the_window_claim_is_refused_at_the_tool_boundary` | `AssertionError: 0 == 0`; 1 test, 1 failure | `0dde2e129c4478424e26da33f74b495b7209b03591286f084894d9765949203f` |
+| `PUP-INDEX-IDENTITY` | Pointer identity is read from Git index plumbing, not guessed from prose | `tests.test_pup_format.IdentityRecord.test_record_reports_git_plumbing_not_adjectives` | `AssertionError: False is not true`; 1 test, 1 failure | `6d070dd01bcea2e541d178a6884f68d0f62e0c9ec7b2cc29f25e9d88b4b399b8` |
+| `PUP-LOCAL-PAYLOAD` | A 135-byte pointer is not a payload present in this checkout | `tests.test_pup_format.IdentityRecord.test_record_states_the_pointer_and_the_declared_payload` | `AssertionError: True is not false`; 1 test, 1 failure | `9fc5f3e1b2b3d5fda93156076a0faa6a23580064257d1da522ad9242f747e576` |
+| `PUP-SIZE-ATTESTATION` | Size attestation requires both the declared-size offer and a refusal of the mismatched-size probe | `tests.test_pup_format.IdentityRecord.test_size_attestation_needs_both_halves` | `AssertionError: True is not false : a store that never checks the size was echoing, not attesting`; 1 test, 1 failure | `79cec5e5fb36e64884004c3dafb18475d137b4aeee1bb6ce24ab97246bf3e4ce` |
+| `PUP-HISTORY-THRESHOLD` | A payload-sized historical Git blob is reported present; the pointer itself is not | `tests.test_pup_format.IdentityRecord.test_a_payload_sized_blob_would_be_reported_as_present` | `AssertionError: False is not true`; 1 test, 1 failure | `1ef8bdb96020e1b333378cc4a35bcf693a2a4b6e1ae51b07681510062db6b85a` |
+| `PUP-STORE-OBJECT` | A signed LFS download URL and its credentials never enter the evidence record | `tests.test_pup_format.IdentityRecord.test_record_never_carries_a_signed_store_url` | `AssertionError: 'SECRET' unexpectedly found`; 1 test, 1 failure (synthetic hostile fixture) | `0d1e25283ef97d4aa9bc5e92a99149f934ae5c72e0cc958c730c5a0c5cfba50f` |
+
+After the last restore, the suites were rerun sequentially: `python3 -B -m unittest tests.test_app_evidence` → `Ran 49
+tests in 3.300s`, `OK`; then `python3 -B -m unittest tests.test_pup_format` → `Ran 60 tests in 0.730s`, `OK`.
+This resolves the earlier parallel-output count ambiguity: the app-evidence suite is 49, and the PUP suite is 60. It
+is not a claim that every unmutated branch in either module has exhaustive mutation coverage; only the eight named
+invariants above were measured.
+
+### 144.3 Intake observability, separated by question
+
+Source inspection covered `Pc5Settings`, `SystemImageIntake`, `FirmwareArtifactProbe`, `WindowsHostProbe`,
+`LifecycleViewModel`, `App.xaml.cs` and the related C# tests. `SystemImageIntake` is configured as an optional
+absolute **descriptor path**, but `SystemImageIntake.Evaluate` has no production call in the app composition; its
+callers in this tree are tests and the ISO inspection helper. The app's firmware finding instead receives the
+separately configured `FirmwarePath`. It describes that path, and the Windows probe asks `PupContainer` about the
+same configured file. The reviewed application/core surface has no device or mounted-volume enumeration, mount
+operation or file picker for this input. A source search is not a runtime measurement of what a Windows host can
+see.
+
+| Question | What this pass establishes | Status and ceiling |
+|---|---|---|
+| Device visibility | No storage-device enumeration is present in the reviewed app/core source; no Windows host was queried here. | **U / not observed**; source absence is not proof a host cannot see a device. |
+| Mounted-volume visibility | No mounted-volume enumeration or mount call is present in the reviewed intake path; nothing was mounted. | **U / not observed**; no volume-visibility claim. |
+| Package availability | `PS5UPDATE.PUP` on disk is still a 135-byte Git LFS pointer; its blob is unchanged from the branch base, and this checkout has no `.git/lfs/objects` store. The pointer declares SHA-256 `42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb` and 1,423,697,408 bytes. The older research note records a 2026-11-30 LFS metadata response offering a download action, but this pass neither re-probed that store nor retrieved bytes. | **No payload bytes in this checkout; PS5-specific intake remains blocked.** Historical store metadata is not a local payload or a fresh availability measurement. |
+| Structure | No PUP bytes were supplied or read; `PupContainer` and the Python parser were not run on a payload. `SystemImageIntake` refuses PS5 identity/path markers before opening the named payload; for other inputs its `Verified` state is only descriptor digest/size agreement. | **U / blocked on the missing bytes and permitted format input**; synthetic format fixtures do not identify a retail PUP. |
+| Integrity | The hosted headless app annotation says no expected digest was configured, no digest was computed, and zero payload bytes were hashed. Hashing this repository file would hash pointer text, not the named object. | **not requested / not measured for a payload**; no integrity conclusion. |
+| Compatibility | No genuine package structure or contents were available to compare with host capabilities. The app finding lists `cpu-features` as unknown; no CPUID or compatibility result is added here. | **U / blocked**; no unsupported CPU, firmware-content or compatibility claim. |
+| Execution | The build workflow booted a generic guest at E2 (guest track); the Windows app's test-backend self-check is E1; the corresponding PC5 real-guest leg stopped in QEMU provisioning before any kernel/compiler/image or guest boot. | **No genuine PS5 OS execution** in `PC5.exe`; no visible-window observation. |
+
+**Smallest safe next step.** No firmware was fetched, mounted, copied, decrypted, authenticated, modified or executed.
+Without an explicitly lawful/authorized input and an approved read-only scope, PS5-specific availability beyond the
+pointer, structure, integrity, compatibility and execution all stay **blocked/U**. For instrumentation only, the
+smallest non-firmware test is a user-provided, PC5-authored benign fixture at an explicit file path on a Windows host;
+that can test path/descriptor/reporting without device enumeration or mounting. It cannot satisfy any PS5-content
+criterion. No speculative workflow change was made to explain the QEMU provisioning stop.
+
+### 144.4 Local gates and what they did not run
+
+The first `make check` found a concrete stale generated-document issue, not a product-code failure: at
+`Ran 1892 tests in 176.168s`, 3 tests failed and 141 were skipped because the generated completion block in
+`README.md` and `docs/ABOUT.md` still named the older hosted run and 1,913-test tally. `make presentation` refreshed
+the generated blocks from the filed records; `make presentation-check` then passed. The final `make check` rerun
+reported `Ran 1892 tests in 176.184s`, `OK (skipped=141)`, and `make check: suite and all gates passed`. Its remaining
+gates passed: `make unit` (`165 checks, 0 failures`); `make psm` (registry 38 claims, audit 64 operations/10
+interfaces, conformance 261/261); `docs-check` (109 Markdown files, 50 make targets); `citations-check` (263
+references across 11 documents); `presentation-check` (7 figures, 9 generated blocks); and `brand-check` (11 assets).
+
+The other read-only/current targets also passed: `make validation` → `records: OK` for the 11 pre-existing records;
+`make completion-check` → `COMPLETION OK: 23.4% from 43 milestones, 158 acceptance criteria, 11 verification
+record(s)` (a roadmap bookkeeping statistic, not a combined project score); `make pup-fixture-check` →
+`pup-fixture: current`; `make roadmap` → 43 milestones in 15 workstreams, M19 graph-reachable, document in sync;
+`make verify` built and independently checked PC5's own 1,601,536-byte ISO (`sha256
+b2157c47d1fb42a141c50c72ff04ccc5cd96968b8cd0339247cdec59d5bb357a`) and verified its manifest (3 files, 4 boot
+entries). This ISO validation is not a PS5 boot.
+
+Local `dotnet`, QEMU and Python `unicorn` are unavailable. Therefore no local C# build/test, `make boot-test`, or
+OVMF/Unicorn execution was claimed; the suite's 141 skips include the Unicorn-dependent cases. The hosted Windows
+packaging and tests above are separate runner evidence. The `make verify` compiler emitted two warnings in existing
+kernel test sources; the verification still passed, and no source change was made for them. One non-failing
+`ResourceWarning` from the existing `tools/buildmeta.py` test was also printed. No production source or workflow file
+changed in this addendum. The application ceiling remains `application-builds (E1)`; no tag, release or level
+promotion was performed.

@@ -3617,8 +3617,134 @@
       "outcome": "**`success`** with `Ran 1913 tests in 512.269s / OK (skipped=13)` at `.github:2757`. 5 jobs: `build and verify` `success` 05:29:27→05:54:44 (22 success, 0 failed, 0 cancelled, 2 skipped), `Real emulator guest integration` `success` 05:29:27→05:32:07 (13 success, 0 failed, 0 cancelled, 1 skipped), `UEFI boot under genuine OVMF` `success` 05:29:27→05:43:09 (8/0/0/2), `File the guest evidence bundle in the repository` `success` 05:32:11→05:32:24, `publish release assets` `skipped`. `Host tool tests` inside the first job ran 05:29:54→05:38:27, 8m33s.",
       "what_it_established": "two things this campaign had been waiting on, at the head §140 filed. The suite: local `Ran 1891` at `7ee418247` against hosted `Ran 1913 tests in 512.269s / OK (skipped=13)` — 1891 + 22 = 1913, recorded as an observation on another head and not as a law, because §136's `ea9fd745a` (1882 and 1882) is the exception that settled the word (§141 struck it from the CHANGELOG). And the guest leg, concluding on its own merits at a head this session authored: `Real emulator guest integration` succeeded in 2m40s and the run's own filing job committed `docs/evidence/real-guest/7ee418247/` seventeen seconds after the guest job finished, so `python3 tools/evidence_bundle.py verify --bundle docs/evidence/real-guest/7ee418247` answers `22 member(s)`, `verdict e2_earned=True (11/11 criteria met)`, `census 22 candidate(s)` — the eighth census in a directory of 72, and the reason the 71/7 re-count in `docs/architecture/CAMPAIGN33_CLOSEOUT_MATRICES.md` is itself already a dated figure.",
       "what_it_does_not_prove": "nothing about the application. The guest is image kind `GenericGuest` and the verdict log says so in its own words: \"a generic guest ran under qemu-ovmf; this is not PS5 execution\". Nothing about `windows-app.yml` at this head, whose app-guest leg has concluded `cancelled` at five consecutive heads and is neither extended nor broken by this row. And nothing about the two PR twins at `7ee418247`, `47042949886` and `47042949877`: both were still `in_progress` when this row was written at 05:56Z, 27 minutes after they were created, the `build` one with no job update since 05:29:39. No verdict is filed for a run that has not concluded and no cause is offered for the wait — queue pressure is what the record can say, and §140's 17m25s and 32m38s are the only other measurements of it."
+    },
+    {
+      "at": "7ee418247",
+      "id": 47042949877,
+      "job": "PC5.exe starts, holds and stops a real guest",
+      "kind": "pull_request",
+      "outcome": "**`cancelled`** — `windows app` / `pull_request` at `7ee418247`; 5 jobs: `PC5.exe builds and packages on Windows` `success` 05:29:32→05:33:30 (3m58s); `which app milestones this touches` `success` 05:29:31→05:29:38 (0m07s); `Application structure gates (no .NET required)` `success` 05:29:32→05:29:44 (0m12s); `PC5.Core builds and tests cross-platform` `success` 05:29:31→05:30:09 (0m38s); `PC5.exe starts, holds and stops a real guest` `cancelled` 05:33:32→06:13:44 (40m12s). No host-suite tally was carried in an annotation.",
+      "what_it_established": "Windows packaging job `success`; the annotation stream quotes `pc5.selfcheck.result ok` and records `process created=True`. These are headless process/self-check measurements only. The guest job's QEMU-provision step was `cancelled` 05:33:49→06:13:33 (39m44s).",
+      "what_it_does_not_prove": "No completed guest boot on this run because provisioning did not finish; no visible application window, no original PS5 operating-system execution, and no compatibility conclusion."
+    },
+    {
+      "at": "7ee418247",
+      "id": 47042949886,
+      "job": "build and verify",
+      "kind": "pull_request",
+      "outcome": "**`success`** — `build` / `pull_request` at `7ee418247`; 5 jobs: `build and verify` `success` 05:29:31→05:58:01 (28m30s); `UEFI boot under genuine OVMF` `success` 05:29:32→05:43:55 (14m23s); `Real emulator guest integration` `success` 05:29:31→05:31:23 (1m52s); `File the guest evidence bundle in the repository` `skipped` 05:31:23→05:31:23 (0m00s); `publish release assets` `skipped` 05:58:02→05:58:01 (0m00s). Test annotation: `Ran 1913 tests in 623.877s / OK (skipped=13)` at `.github:2757` on `build and verify`.",
+      "what_it_established": "Hosted suite annotation: `Ran 1913 tests in 623.877s / OK (skipped=13)` at `.github:2757`. The run and its independent job conclusions are recorded in the adjacent CI record. The generic emulator-guest job concluded `success`; that job's own ceiling is generic guest, not PS5 execution.",
+      "what_it_does_not_prove": "No inference across another run or head; no genuine PS5 operating-system execution, firmware intake, visible application window, or release publication is established by this CI row."
+    },
+    {
+      "at": "c266ec1da",
+      "id": 47043323591,
+      "job": null,
+      "kind": "pull_request",
+      "outcome": "**`action_required`** — `windows app` / `pull_request` at `c266ec1da`, created/updated `2026-12-03T05:32:27Z` / `2026-12-03T05:32:27Z`, `jobs: []`; no job began, no tally or step exists.",
+      "what_it_established": "The Actions API recorded a completed approval-gated PR run and an empty jobs array; this records the workflow request, not execution.",
+      "what_it_does_not_prove": "No tests, build, guest boot, app launch, or source verdict: no job started."
+    },
+    {
+      "at": "c266ec1da",
+      "id": 47043323644,
+      "job": null,
+      "kind": "pull_request",
+      "outcome": "**`action_required`** — `build` / `pull_request` at `c266ec1da`, created/updated `2026-12-03T05:32:27Z` / `2026-12-03T05:32:27Z`, `jobs: []`; no job began, no tally or step exists.",
+      "what_it_established": "The Actions API recorded a completed approval-gated PR run and an empty jobs array; this records the workflow request, not execution.",
+      "what_it_does_not_prove": "No tests, build, guest boot, app launch, or source verdict: no job started."
+    },
+    {
+      "at": "0a5acf98d",
+      "id": 47046713275,
+      "job": "build and verify",
+      "kind": "push",
+      "outcome": "**`success`** — `build` / `push` at `0a5acf98d`; 5 jobs: `Real emulator guest integration` `success` 06:00:15→06:02:20 (2m05s); `UEFI boot under genuine OVMF` `success` 06:00:15→06:13:58 (13m43s); `build and verify` `success` 06:00:15→06:33:35 (33m20s); `File the guest evidence bundle in the repository` `success` 06:02:22→06:02:35 (0m13s); `publish release assets` `skipped` 06:33:36→06:33:35 (0m00s). Test annotation: `Ran 1914 tests in 754.283s / OK (skipped=13)` at `.github:2759` on `build and verify`.",
+      "what_it_established": "Hosted suite annotation: `Ran 1914 tests in 754.283s / OK (skipped=13)` at `.github:2759`. The run and its independent job conclusions are recorded in the adjacent CI record. The generic emulator-guest job concluded `success`; that job's own ceiling is generic guest, not PS5 execution.",
+      "what_it_does_not_prove": "No inference across another run or head; no genuine PS5 operating-system execution, firmware intake, visible application window, or release publication is established by this CI row."
+    },
+    {
+      "at": "0a5acf98d",
+      "id": 47046723329,
+      "job": "build and verify",
+      "kind": "pull_request",
+      "outcome": "**`success`** — `build` / `pull_request` at `0a5acf98d`; 5 jobs: `UEFI boot under genuine OVMF` `success` 06:00:19→06:17:24 (17m05s); `build and verify` `success` 06:00:19→06:23:37 (23m18s); `Real emulator guest integration` `success` 06:00:19→06:02:17 (1m58s); `File the guest evidence bundle in the repository` `skipped` 06:02:18→06:02:17 (0m00s); `publish release assets` `skipped` 06:23:38→06:23:38 (0m00s). Test annotation: `Ran 1914 tests in 465.257s / OK (skipped=13)` at `.github:2759` on `build and verify`.",
+      "what_it_established": "Hosted suite annotation: `Ran 1914 tests in 465.257s / OK (skipped=13)` at `.github:2759`. The run and its independent job conclusions are recorded in the adjacent CI record. The generic emulator-guest job concluded `success`; that job's own ceiling is generic guest, not PS5 execution.",
+      "what_it_does_not_prove": "No inference across another run or head; no genuine PS5 operating-system execution, firmware intake, visible application window, or release publication is established by this CI row."
+    },
+    {
+      "at": "0a5acf98d",
+      "id": 47046723389,
+      "job": "PC5.exe starts, holds and stops a real guest",
+      "kind": "pull_request",
+      "outcome": "**`cancelled`** — `windows app` / `pull_request` at `0a5acf98d`; 5 jobs: `Application structure gates (no .NET required)` `success` 06:00:19→06:00:32 (0m13s); `which app milestones this touches` `success` 06:00:24→06:00:30 (0m06s); `PC5.Core builds and tests cross-platform` `success` 06:00:20→06:01:15 (0m55s); `PC5.exe builds and packages on Windows` `success` 06:00:19→06:05:10 (4m51s); `PC5.exe starts, holds and stops a real guest` `cancelled` 06:05:12→06:45:21 (40m09s). No host-suite tally was carried in an annotation.",
+      "what_it_established": "Windows packaging job `success`; the annotation stream quotes `pc5.selfcheck.result ok` and records `process created=True`. These are headless process/self-check measurements only. The guest job's QEMU-provision step was `cancelled` 06:05:27→06:45:12 (39m45s).",
+      "what_it_does_not_prove": "No completed guest boot on this run because provisioning did not finish; no visible application window, no original PS5 operating-system execution, and no compatibility conclusion."
+    },
+    {
+      "at": "6ea5ddd5d",
+      "id": 47047034368,
+      "job": null,
+      "kind": "pull_request",
+      "outcome": "**`action_required`** — `windows app` / `pull_request` at `6ea5ddd5d`, created/updated `2026-12-03T06:02:38Z` / `2026-12-03T06:02:38Z`, `jobs: []`; no job began, no tally or step exists.",
+      "what_it_established": "The Actions API recorded a completed approval-gated PR run and an empty jobs array; this records the workflow request, not execution.",
+      "what_it_does_not_prove": "No tests, build, guest boot, app launch, or source verdict: no job started."
+    },
+    {
+      "at": "6ea5ddd5d",
+      "id": 47047034373,
+      "job": null,
+      "kind": "pull_request",
+      "outcome": "**`action_required`** — `build` / `pull_request` at `6ea5ddd5d`, created/updated `2026-12-03T06:02:38Z` / `2026-12-03T06:02:38Z`, `jobs: []`; no job began, no tally or step exists.",
+      "what_it_established": "The Actions API recorded a completed approval-gated PR run and an empty jobs array; this records the workflow request, not execution.",
+      "what_it_does_not_prove": "No tests, build, guest boot, app launch, or source verdict: no job started."
+    },
+    {
+      "at": "045686910",
+      "id": 47048302236,
+      "job": "build and verify",
+      "kind": "push",
+      "outcome": "**`success`** — `build` / `push` at `045686910`; 5 jobs: `UEFI boot under genuine OVMF` `success` 06:33:44→06:47:27 (13m43s); `Real emulator guest integration` `success` 06:33:38→06:36:12 (2m34s); `build and verify` `success` 06:33:43→07:01:59 (28m16s); `File the guest evidence bundle in the repository` `success` 06:36:15→06:36:28 (0m13s); `publish release assets` `skipped` 07:01:59→07:01:59 (0m00s). Test annotation: `Ran 1914 tests in 608.957s / OK (skipped=13)` at `.github:2759` on `build and verify`.",
+      "what_it_established": "Hosted suite annotation: `Ran 1914 tests in 608.957s / OK (skipped=13)` at `.github:2759`. The run and its independent job conclusions are recorded in the adjacent CI record. The generic emulator-guest job concluded `success`; that job's own ceiling is generic guest, not PS5 execution.",
+      "what_it_does_not_prove": "No inference across another run or head; no genuine PS5 operating-system execution, firmware intake, visible application window, or release publication is established by this CI row."
+    },
+    {
+      "at": "045686910",
+      "id": 47048308954,
+      "job": "PC5.exe starts, holds and stops a real guest",
+      "kind": "pull_request",
+      "outcome": "**`cancelled`** — `windows app` / `pull_request` at `045686910`; 5 jobs: `which app milestones this touches` `success` 06:12:47→06:12:54 (0m07s); `Application structure gates (no .NET required)` `success` 06:12:48→06:12:59 (0m11s); `PC5.exe builds and packages on Windows` `success` 06:12:48→06:16:19 (3m31s); `PC5.Core builds and tests cross-platform` `success` 06:12:48→06:13:35 (0m47s); `PC5.exe starts, holds and stops a real guest` `cancelled` 06:16:22→06:56:31 (40m09s). No host-suite tally was carried in an annotation.",
+      "what_it_established": "Windows packaging job `success`; the annotation stream quotes `pc5.selfcheck.result ok` and records `process created=True`. These are headless process/self-check measurements only. The guest job's QEMU-provision step was `cancelled` 06:16:41→06:56:23 (39m42s).",
+      "what_it_does_not_prove": "No completed guest boot on this run because provisioning did not finish; no visible application window, no original PS5 operating-system execution, and no compatibility conclusion."
+    },
+    {
+      "at": "045686910",
+      "id": 47048308989,
+      "job": "build and verify",
+      "kind": "pull_request",
+      "outcome": "**`success`** — `build` / `pull_request` at `045686910`; 5 jobs: `Real emulator guest integration` `success` 06:23:40→06:41:40 (18m00s); `UEFI boot under genuine OVMF` `success` 06:23:41→06:37:52 (14m11s); `build and verify` `success` 06:23:40→06:57:32 (33m52s); `File the guest evidence bundle in the repository` `skipped` 06:41:41→06:41:40 (0m00s); `publish release assets` `skipped` 06:57:33→06:57:32 (0m00s). Test annotation: `Ran 1914 tests in 767.888s / OK (skipped=13)` at `.github:2759` on `build and verify`.",
+      "what_it_established": "Hosted suite annotation: `Ran 1914 tests in 767.888s / OK (skipped=13)` at `.github:2759`. The run and its independent job conclusions are recorded in the adjacent CI record. The generic emulator-guest job concluded `success`; that job's own ceiling is generic guest, not PS5 execution.",
+      "what_it_does_not_prove": "No inference across another run or head; no genuine PS5 operating-system execution, firmware intake, visible application window, or release publication is established by this CI row."
+    },
+    {
+      "at": "79d9c0970",
+      "id": 47051335427,
+      "job": null,
+      "kind": "pull_request",
+      "outcome": "**`action_required`** — `build` / `pull_request` at `79d9c0970`, created/updated `2026-12-03T06:36:31Z` / `2026-12-03T06:36:31Z`, `jobs: []`; no job began, no tally or step exists.",
+      "what_it_established": "The Actions API recorded a completed approval-gated PR run and an empty jobs array; this records the workflow request, not execution.",
+      "what_it_does_not_prove": "No tests, build, guest boot, app launch, or source verdict: no job started."
+    },
+    {
+      "at": "79d9c0970",
+      "id": 47051335448,
+      "job": null,
+      "kind": "pull_request",
+      "outcome": "**`action_required`** — `windows app` / `pull_request` at `79d9c0970`, created/updated `2026-12-03T06:36:31Z` / `2026-12-03T06:36:31Z`, `jobs: []`; no job began, no tally or step exists.",
+      "what_it_established": "The Actions API recorded a completed approval-gated PR run and an empty jobs array; this records the workflow request, not execution.",
+      "what_it_does_not_prove": "No tests, build, guest boot, app launch, or source verdict: no job started."
     }
-  ],
+],
   "runs_expected": "one `windows app` run per push and one per pull request; a twin is listed when its annotations were read and carried something the PR run did not — which is the case for 46246190538, 46248998558, 46251317924 and 46253062810, the four twins whose digests were reported and whose module snapshots reproduced the PR run's. The `build` workflow's PR run 46253068857 at this same commit was **cancelled** in its gate step while its twin push 46253062852 passed: a cancelled run is no answer either way, so the green suite this pair rests on is the twin's, and the cancellation is recorded rather than explained. A `workflow_dispatch` run is listed when it exists to answer for a head that neither trigger would run: `windows app` is path-gated on `app/**` and its `tools/` producers, so an evidence-only head gets no push run for it, and when that head is a PR tip its pull-request runs can sit `action_required` awaiting a maintainer's approval, which is not this workspace's to grant. A dispatch is counted in its own tally of the README's closing line and never inside the PR or push counts, and the gate requires the three tallies to sum to `runs` — so a re-run can supplement a head's evidence but cannot be dressed up as a trigger that did not fire. The cases the rule covers so far are `46570752266` at `267353907`, `46573770980` at `42af2ceb3` and `46575105397` at `c2053ae25`, each filed with `kind` set to `workflow_dispatch` so a re-run cannot be read as a trigger that fired",
   "question": "Can PC5.exe be launched, and can its initialization be checked, on a host that cannot show a window?",
   "mechanism": {
