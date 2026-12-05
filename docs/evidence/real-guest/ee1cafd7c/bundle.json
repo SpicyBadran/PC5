@@ -1,0 +1,448 @@
+{
+  "absent": [
+    "build_exit:boot-1 (boot-1/build.exit under guest)",
+    "build_exit:boot-2 (boot-2/build.exit under guest)"
+  ],
+  "census": [
+    {
+      "absent": false,
+      "filed": [
+        "e2-record.json"
+      ],
+      "key": "verdict",
+      "relative": "e2-record.json",
+      "under": "guest",
+      "why": "the decider's own record: every criterion, its evidence line, and exit state",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "verdict.log"
+      ],
+      "key": "verdict_log",
+      "relative": "verdict.log",
+      "under": "guest",
+      "why": "the same verdict as printed, one line per criterion, for a reader of a log",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "host-facts.txt"
+      ],
+      "key": "host_facts",
+      "relative": "host-facts.txt",
+      "under": "guest",
+      "why": "what the building host was, so the guest's boot id can be told apart from it",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "qemu-version.txt"
+      ],
+      "key": "emulator_version",
+      "relative": "qemu-version.txt",
+      "under": "guest",
+      "why": "the emulator's own --version output, recorded by the job",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "qemu-after.txt"
+      ],
+      "key": "emulator_after",
+      "relative": "qemu-after.txt",
+      "under": "guest",
+      "why": "the process list taken after the boots: the orphan check's input",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "gate_log/real-guest.log"
+      ],
+      "key": "gate_log",
+      "relative": "../logs/real-guest.log",
+      "under": "guest",
+      "why": "the gate log this job mirrors its verdict and serial tails into",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-1/guest-evidence.json"
+      ],
+      "key": "image_record:boot-1",
+      "relative": "boot-1/guest-evidence.json",
+      "under": "guest",
+      "why": "the image this boot ran: digests, nonce, expected marker line",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-1/serial-008c63f24825c8d7.log",
+        "boot-1/serial-wrong-008c63f24825c8d7.log"
+      ],
+      "key": "serial:boot-1",
+      "relative": "boot-1/serial-*.log",
+      "under": "guest",
+      "why": "the guest's own console transcript, marker line included",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-1/backend.log"
+      ],
+      "key": "backend_log:boot-1",
+      "relative": "boot-1/backend.log",
+      "under": "guest",
+      "why": "the production backend's log: exec.012, exec.014, exec.015",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-1/qemu-during.txt"
+      ],
+      "key": "process_during:boot-1",
+      "relative": "boot-1/qemu-during.txt",
+      "under": "guest",
+      "why": "the process list taken while the guest ran, with the backend's pid",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-1/kernel-source.txt"
+      ],
+      "key": "kernel_source:boot-1",
+      "relative": "boot-1/kernel-source.txt",
+      "under": "guest",
+      "why": "the source kernel file and its mode, from the privileged copy step",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-1/build.err"
+      ],
+      "key": "build_stderr:boot-1",
+      "relative": "boot-1/build.err",
+      "under": "guest",
+      "why": "the builder's refusal, when it refused; empty when it did not",
+      "withheld": []
+    },
+    {
+      "absent": true,
+      "filed": [],
+      "key": "build_exit:boot-1",
+      "relative": "boot-1/build.exit",
+      "under": "guest",
+      "why": "the builder's own status, so a refused build is visible beside the boot it made",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-1/run.log"
+      ],
+      "key": "run_log:boot-1",
+      "relative": "boot-1/run.log",
+      "under": "guest",
+      "why": "what the emulator and `dotnet test` printed for this boot, the annotator's source",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-2/guest-evidence.json"
+      ],
+      "key": "image_record:boot-2",
+      "relative": "boot-2/guest-evidence.json",
+      "under": "guest",
+      "why": "the image this boot ran: digests, nonce, expected marker line",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-2/serial-807d458962c47294.log",
+        "boot-2/serial-wrong-807d458962c47294.log"
+      ],
+      "key": "serial:boot-2",
+      "relative": "boot-2/serial-*.log",
+      "under": "guest",
+      "why": "the guest's own console transcript, marker line included",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-2/backend.log"
+      ],
+      "key": "backend_log:boot-2",
+      "relative": "boot-2/backend.log",
+      "under": "guest",
+      "why": "the production backend's log: exec.012, exec.014, exec.015",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-2/qemu-during.txt"
+      ],
+      "key": "process_during:boot-2",
+      "relative": "boot-2/qemu-during.txt",
+      "under": "guest",
+      "why": "the process list taken while the guest ran, with the backend's pid",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-2/kernel-source.txt"
+      ],
+      "key": "kernel_source:boot-2",
+      "relative": "boot-2/kernel-source.txt",
+      "under": "guest",
+      "why": "the source kernel file and its mode, from the privileged copy step",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-2/build.err"
+      ],
+      "key": "build_stderr:boot-2",
+      "relative": "boot-2/build.err",
+      "under": "guest",
+      "why": "the builder's refusal, when it refused; empty when it did not",
+      "withheld": []
+    },
+    {
+      "absent": true,
+      "filed": [],
+      "key": "build_exit:boot-2",
+      "relative": "boot-2/build.exit",
+      "under": "guest",
+      "why": "the builder's own status, so a refused build is visible beside the boot it made",
+      "withheld": []
+    },
+    {
+      "absent": false,
+      "filed": [
+        "boot-2/run.log"
+      ],
+      "key": "run_log:boot-2",
+      "relative": "boot-2/run.log",
+      "under": "guest",
+      "why": "what the emulator and `dotnet test` printed for this boot, the annotator's source",
+      "withheld": []
+    }
+  ],
+  "commit": "ee1cafd7cb66fdf922969d9a5303bbbe6ba2af98",
+  "event": "push",
+  "excluded": [],
+  "filed_at": "2026-12-05T22:11:33Z",
+  "job_id": "real-guest",
+  "kind": "pc5-real-guest-evidence-bundle",
+  "members": {
+    "boot-1/backend.log": {
+      "bytes": 1020,
+      "key": "backend_log:boot-1",
+      "path": "files/boot-1/backend.log",
+      "sha256": "3a66dd4bca32c216f81c26fd6973a9418f9473ab1a0208e540e28feb44ed8c23",
+      "source": "boot-1/backend.log",
+      "why": "the production backend's log: exec.012, exec.014, exec.015"
+    },
+    "boot-1/build.err": {
+      "bytes": 179,
+      "key": "build_stderr:boot-1",
+      "path": "files/boot-1/build.err",
+      "sha256": "2c47c84e6939f69b0c11f70b4a5ba444bf2884bfef164b58de695244df6ad324",
+      "source": "boot-1/build.err",
+      "why": "the builder's refusal, when it refused; empty when it did not"
+    },
+    "boot-1/guest-evidence.json": {
+      "bytes": 2835,
+      "key": "image_record:boot-1",
+      "path": "files/boot-1/guest-evidence.json",
+      "sha256": "38768068678f94365af37744d74cd80c3f9df0a32e2714facb34ac4903d9e596",
+      "source": "boot-1/guest-evidence.json",
+      "why": "the image this boot ran: digests, nonce, expected marker line"
+    },
+    "boot-1/kernel-source.txt": {
+      "bytes": 115,
+      "key": "kernel_source:boot-1",
+      "path": "files/boot-1/kernel-source.txt",
+      "sha256": "72ca5aa193116e16b5b80e1fc37025099fe405823e70b101b9e04b7a5977126d",
+      "source": "boot-1/kernel-source.txt",
+      "why": "the source kernel file and its mode, from the privileged copy step"
+    },
+    "boot-1/qemu-during.txt": {
+      "bytes": 18407,
+      "key": "process_during:boot-1",
+      "path": "files/boot-1/qemu-during.txt",
+      "sha256": "3c8965215a6e159e2419b8076a9c0e0c654fe1b92e88264d4b134cd6ca766562",
+      "source": "boot-1/qemu-during.txt",
+      "why": "the process list taken while the guest ran, with the backend's pid"
+    },
+    "boot-1/run.log": {
+      "bytes": 6968,
+      "key": "run_log:boot-1",
+      "path": "files/boot-1/run.log",
+      "sha256": "af4f3c180c30abe7a8544532215c6f0bbbbd6df0666a746fe615357bec7e1a29",
+      "source": "boot-1/run.log",
+      "why": "what the emulator and `dotnet test` printed for this boot, the annotator's source"
+    },
+    "boot-1/serial-008c63f24825c8d7.log": {
+      "bytes": 27050,
+      "key": "serial:boot-1",
+      "path": "files/boot-1/serial-008c63f24825c8d7.log",
+      "sha256": "55c00c353b5d3dd103ff582d861791e92be4b9562b4f27da10eed131e25409f8",
+      "source": "boot-1/serial-008c63f24825c8d7.log",
+      "why": "the guest's own console transcript, marker line included"
+    },
+    "boot-1/serial-wrong-008c63f24825c8d7.log": {
+      "bytes": 27293,
+      "key": "serial:boot-1",
+      "path": "files/boot-1/serial-wrong-008c63f24825c8d7.log",
+      "sha256": "1db7dfc8113bb1573d453f03ff63e26f4ebd38026acbaa3118bd86929a25b78d",
+      "source": "boot-1/serial-wrong-008c63f24825c8d7.log",
+      "why": "the guest's own console transcript, marker line included"
+    },
+    "boot-2/backend.log": {
+      "bytes": 1020,
+      "key": "backend_log:boot-2",
+      "path": "files/boot-2/backend.log",
+      "sha256": "9069f8157cddeaffd67a23689808d36d4a02dc024ff7be3158c3c154204dc154",
+      "source": "boot-2/backend.log",
+      "why": "the production backend's log: exec.012, exec.014, exec.015"
+    },
+    "boot-2/build.err": {
+      "bytes": 179,
+      "key": "build_stderr:boot-2",
+      "path": "files/boot-2/build.err",
+      "sha256": "2c47c84e6939f69b0c11f70b4a5ba444bf2884bfef164b58de695244df6ad324",
+      "source": "boot-2/build.err",
+      "why": "the builder's refusal, when it refused; empty when it did not"
+    },
+    "boot-2/guest-evidence.json": {
+      "bytes": 2835,
+      "key": "image_record:boot-2",
+      "path": "files/boot-2/guest-evidence.json",
+      "sha256": "98a35d975d3d6d7f5b906d804710406dfcc96e98a788ca772c09f27c7f38f635",
+      "source": "boot-2/guest-evidence.json",
+      "why": "the image this boot ran: digests, nonce, expected marker line"
+    },
+    "boot-2/kernel-source.txt": {
+      "bytes": 115,
+      "key": "kernel_source:boot-2",
+      "path": "files/boot-2/kernel-source.txt",
+      "sha256": "72ca5aa193116e16b5b80e1fc37025099fe405823e70b101b9e04b7a5977126d",
+      "source": "boot-2/kernel-source.txt",
+      "why": "the source kernel file and its mode, from the privileged copy step"
+    },
+    "boot-2/qemu-during.txt": {
+      "bytes": 18033,
+      "key": "process_during:boot-2",
+      "path": "files/boot-2/qemu-during.txt",
+      "sha256": "852ffc875ecdee476a164893a865a9cc07392fff233a371323f0b22f5c77c444",
+      "source": "boot-2/qemu-during.txt",
+      "why": "the process list taken while the guest ran, with the backend's pid"
+    },
+    "boot-2/run.log": {
+      "bytes": 876,
+      "key": "run_log:boot-2",
+      "path": "files/boot-2/run.log",
+      "sha256": "531b674206930540c176bc837cb7bd567ec83e4be4f34a703ca4d181e3bf1a52",
+      "source": "boot-2/run.log",
+      "why": "what the emulator and `dotnet test` printed for this boot, the annotator's source"
+    },
+    "boot-2/serial-807d458962c47294.log": {
+      "bytes": 27049,
+      "key": "serial:boot-2",
+      "path": "files/boot-2/serial-807d458962c47294.log",
+      "sha256": "b1a577a1f75d680c3125b4b6bc4928a0765712fcd68e79e243e714cd21c5ea17",
+      "source": "boot-2/serial-807d458962c47294.log",
+      "why": "the guest's own console transcript, marker line included"
+    },
+    "boot-2/serial-wrong-807d458962c47294.log": {
+      "bytes": 27293,
+      "key": "serial:boot-2",
+      "path": "files/boot-2/serial-wrong-807d458962c47294.log",
+      "sha256": "d7837b3410a7aa64b071c52a6bd072b9242cbefaeea2a99f4b0ab90b2ef989cf",
+      "source": "boot-2/serial-wrong-807d458962c47294.log",
+      "why": "the guest's own console transcript, marker line included"
+    },
+    "e2-record.json": {
+      "bytes": 11998,
+      "key": "verdict",
+      "path": "files/e2-record.json",
+      "sha256": "dd662cfb35232cc0ca1455efc804d45d4548ad261f23ce15e16ed6c398f57ef9",
+      "source": "e2-record.json",
+      "why": "the decider's own record: every criterion, its evidence line, and exit state"
+    },
+    "gate_log/real-guest.log": {
+      "bytes": 24298,
+      "key": "gate_log",
+      "path": "files/gate_log/real-guest.log",
+      "sha256": "a0cf91fc2dc15028941c54b6d147eb9b10c0794ddc541b6a6034504132d4da9b",
+      "source": "../logs/real-guest.log",
+      "why": "the gate log this job mirrors its verdict and serial tails into"
+    },
+    "host-facts.txt": {
+      "bytes": 194,
+      "key": "host_facts",
+      "path": "files/host-facts.txt",
+      "sha256": "ef00629661989e5bb49098ad2f7faacd28a4a41821303b126f7592a5d0fad7ee",
+      "source": "host-facts.txt",
+      "why": "what the building host was, so the guest's boot id can be told apart from it"
+    },
+    "qemu-after.txt": {
+      "bytes": 0,
+      "key": "emulator_after",
+      "path": "files/qemu-after.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": "qemu-after.txt",
+      "why": "the process list taken after the boots: the orphan check's input"
+    },
+    "qemu-version.txt": {
+      "bytes": 132,
+      "key": "emulator_version",
+      "path": "files/qemu-version.txt",
+      "sha256": "b7520758b5c20df13e28776f24190cd1ce83617bec7a41e2fd630c83bc9b2058",
+      "source": "qemu-version.txt",
+      "why": "the emulator's own --version output, recorded by the job"
+    },
+    "verdict.log": {
+      "bytes": 1852,
+      "key": "verdict_log",
+      "path": "files/verdict.log",
+      "sha256": "c9f5653b0465a7639ee58e7ae15a477358d4709509aabd858cd9016368589ca8",
+      "source": "verdict.log",
+      "why": "the same verdict as printed, one line per criterion, for a reader of a log"
+    }
+  },
+  "not_claimed": [
+    "this bundle is a copy of what one run wrote; it re-decides nothing",
+    "the binaries a run built (kernel image, initramfs) are deliberately not here \u2014 their digests are in the per-boot image record, and the run's own artifact still carries the files",
+    "the file list is complete only for the paths named above; a run that wrote something else is not contradicted, it is unfetched"
+  ],
+  "run_id": "47575278908",
+  "schema": 1,
+  "url": "https://github.com/SpicyBadran/PC5/actions/runs/47575278908",
+  "verdict": {
+    "criteria_met": 11,
+    "criteria_total": 11,
+    "e2_earned": true,
+    "record_sha256": "dd662cfb35232cc0ca1455efc804d45d4548ad261f23ce15e16ed6c398f57ef9",
+    "source": "build/guest/e2-record.json, read and copied, never rewritten",
+    "unmet": []
+  }
+}
