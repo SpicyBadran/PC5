@@ -45,10 +45,17 @@ KERNEL_VERSION = "6.8.0-1003-guest"
 HOST_BOOT_ID = "11111111-2222-3333-4444-555555555555"
 
 
-def serial_text(nonce: str, boot_id: str, *, with_kernel_version: bool = True) -> str:
+def serial_text(
+    nonce: str,
+    boot_id: str,
+    *,
+    with_kernel_version: bool = True,
+    printk_timestamp: bool = False,
+) -> str:
     lines = []
     if with_kernel_version:
-        lines.append(f"Linux version {KERNEL_VERSION} (builder@runner) #1 SMP")
+        banner = f"Linux version {KERNEL_VERSION} (builder@runner) #1 SMP"
+        lines.append(f"[    0.000000] {banner}" if printk_timestamp else banner)
     lines.append(NOTICE)
     lines.append(f"{MARKER} nonce={nonce} bootid={boot_id}")
     return "\r\n".join(lines) + "\r\n"
@@ -795,6 +802,22 @@ class RealGuestEvidenceTests(unittest.TestCase):
         code, record = fixture.verdict(fixture.argv())
         self.assertEqual(1, code)
         self.assertIn("emulator_ran_this_guest", [c["name"] for c in record["criteria"] if not c["met"]])
+
+    def test_kernel_printk_timestamp_prefix_does_not_hide_the_recorded_banner(self) -> None:
+        fixture = Fixture(self.root)
+        for index, path in enumerate(fixture.serials):
+            path.write_text(
+                serial_text(fixture.nonces[index], fixture.boot_ids[index], printk_timestamp=True),
+                encoding="utf-8",
+            )
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(0, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["emulator_ran_this_guest"]
+        self.assertTrue(criterion["met"], criterion["evidence"])
+        self.assertEqual("each boot's recorded kernel version appears in its own Linux version banner",
+                         criterion["evidence"])
 
     def test_an_image_that_never_named_its_build_says_that_instead_of_naming_a_placeholder(self) -> None:
         """The hosted message that described the tool instead of the boot, and what the next reader needs.

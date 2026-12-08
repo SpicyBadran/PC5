@@ -339,7 +339,9 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         kernel_version_named = re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", recorded_kernel_version) is not None
         kernel_banner_pattern = (
             re.compile(
-                rb"(?m)^Linux version " + re.escape(recorded_kernel_version.encode("utf-8")) + rb"(?=[\s(]|$)"
+                rb"(?m)^(?:\[\s*[0-9]+(?:\.[0-9]+)?\]\s*)?Linux version "
+                + re.escape(recorded_kernel_version.encode("utf-8"))
+                + rb"(?=[\s(]|$)"
             )
             if kernel_version_named else None
         )

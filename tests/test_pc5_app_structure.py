@@ -2846,6 +2846,10 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("return 23;", fixture)
         self.assertIn("$selectionDetail", body,
                       "a selector self-test failure must print rejected and absent candidates, not only an empty pick")
+        self.assertIn("$selfTestNote = 'Windows candidate self-test:", body)
+        self.assertIn("$selfTestNote | Add-Content -Path $notes", body,
+                      "the success note must be assigned before piping; a bare multiline string expression "
+                      "was parsed as command arguments and failed after the Windows fixtures had all passed")
 
     def test_no_pwsh_single_quoted_string_is_closed_by_a_possessive(self):
         """A step that cannot parse files nothing at all, so the workflow has to be readable as a script here.

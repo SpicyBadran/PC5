@@ -2312,8 +2312,8 @@ jobs:
               }
             }
             Mark-QemuPhase "adversarial Windows candidate-selection self-test passed: rejected stdout, stderr and nonzero candidates; reaped $($fixturePids.Count) parent/descendant pids; selected $($fixturePick.path)"
-            'Windows candidate self-test: stdout and stderr over-limit executables and a nonzero fake banner were refused; '
-              + 'both process trees were reaped; the later named-location QEMU control was selected.' | Add-Content -Path $notes
+            $selfTestNote = 'Windows candidate self-test: stdout and stderr over-limit executables and a nonzero fake banner were refused; both process trees were reaped; the later named-location QEMU control was selected.'
+            $selfTestNote | Add-Content -Path $notes
           } catch {
             $message = "adversarial Windows QEMU candidate-selection self-test failed: $($_.Exception.Message)"
             Mark-QemuPhase $message

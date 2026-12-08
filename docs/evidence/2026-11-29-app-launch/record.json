@@ -4413,7 +4413,7 @@
     },
     {
       "gate": "tests/test_real_guest_evidence.py::RealGuestEvidenceTests",
-      "cases": 58,
+      "cases": 59,
       "case_names": [
         "test_a_backend_log_without_a_logged_pid_is_refused",
         "test_a_boot_id_leaked_into_the_provisioning_log_is_refused",
@@ -4456,6 +4456,7 @@
         "test_guest_pid_must_match_a_process_id_field_not_a_substring",
         "test_host_boot_id_comparison_is_case_insensitive_for_uuid_text",
         "test_host_boot_id_must_agree_with_the_independent_host_facts_log",
+        "test_kernel_printk_timestamp_prefix_does_not_hide_the_recorded_banner",
         "test_malformed_json_objects_and_nested_types_refuse_without_a_traceback",
         "test_marker_nonce_must_have_the_builders_exact_16_character_width",
         "test_mismatched_serial_and_nonce_counts_is_a_usage_error",
