@@ -374,6 +374,7 @@ class BoundaryTests(unittest.TestCase):
             "--no-build",
             "--logger",
             "project-validation.json",
+            "Report-ProjectFailure",
             "expectedProjects",
             "discoveredProjects",
             "missingProjects",
@@ -393,6 +394,21 @@ class BoundaryTests(unittest.TestCase):
             self.assertIn(required, job, f"the Windows .NET project measurement lost {required!r}")
         for relative in sorted(expected):
             self.assertIn(relative, job, f"the Windows inventory does not fail closed on missing {relative}")
+
+    def test_windows_project_failures_file_a_bounded_actionable_annotation(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        begin = workflow.index("  csharp-projects-windows:")
+        end = workflow.index("  # --------------------------------------------------------------------------\n  # The portable half.", begin)
+        job = workflow[begin:end]
+        for phase in ("MSBuild metadata", "dotnet restore", "dotnet build", "dotnet test"):
+            self.assertIn(f"Report-ProjectFailure -phase '{phase}'", job,
+                          f"a {phase} failure must be named in a runner annotation, not only hidden in an artifact")
+        self.assertIn("::error::$phase failed for $projectPath (exit $exitCode): $flat", job)
+        self.assertIn("Get-Content -LiteralPath $restoreLog -Tail 12", job)
+        self.assertIn("Get-Content -LiteralPath $buildLog -Tail 12", job)
+        self.assertIn("Get-Content -LiteralPath $testLog -Tail 12", job)
+        self.assertIn("$flat.Substring($flat.Length - 2500)", job,
+                      "diagnostic annotations must stay bounded even when a compiler prints a large error")
 
         for relative, framework in (
             ("app/src/PC5.Core/PC5.Core.csproj", "net8.0"),
@@ -2761,6 +2777,13 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("$fixturePick = Find-Qemu", body,
                       "the Windows test must invoke the production candidate enumerator and selector")
         self.assertIn("$fixtureRejections.Count -lt 3", body)
+        self.assertIn(
+            "if ($fixtureRejections.Count -lt 3 -or $rejectionText -notmatch 'stdout-limit-exceeded' "
+            "-or $rejectionText -notmatch 'stderr-limit-exceeded' -or $rejectionText -notmatch 'nonzero-exit:23') {",
+            body,
+            "PowerShell's multiline if condition was rejected by the runner parser; keep this selector condition "
+            "on one line so the job reaches its Windows adversarial tests",
+        )
         self.assertIn("stdout-limit-exceeded", body)
         self.assertIn("stderr-limit-exceeded", body)
         self.assertIn("nonzero-exit:23", body)

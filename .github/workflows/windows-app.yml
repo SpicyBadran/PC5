@@ -123,6 +123,12 @@ jobs:
           $outDir = Join-Path $repo 'build/csharp-project-validation'
           $trxDir = Join-Path $outDir 'trx'
           New-Item -ItemType Directory -Force -Path $outDir, $trxDir | Out-Null
+          function Report-ProjectFailure([string]$phase, [string]$projectPath, [int]$exitCode, [string]$details) {
+            $flat = if ([string]::IsNullOrWhiteSpace($details)) { 'no diagnostic output captured' } else { $details }
+            $flat = $flat.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            if ($flat.Length -gt 2500) { $flat = '…' + $flat.Substring($flat.Length - 2500) }
+            "::error::$phase failed for $projectPath (exit $exitCode): $flat"
+          }
           Set-Location app
           $sha = $env:GITHUB_SHA
           $sdkLines = @(& dotnet --version 2>&1)
@@ -152,10 +158,14 @@ jobs:
           $inventoryMatches = $missingProjects.Count -eq 0 -and $unexpectedProjects.Count -eq 0
           $records = [Collections.Generic.List[object]]::new()
           $failed = $sdkExit -ne 0 -or -not $inventoryMatches
+          if ($sdkExit -ne 0) {
+            Report-ProjectFailure -phase 'dotnet --version' -projectPath 'app/global.json' -exitCode $sdkExit -details $sdkVersion
+          }
           if (-not $inventoryMatches) {
             Write-Host "Expected C# projects: $($expectedProjects -join ', ')"
             Write-Host "Discovered C# projects: $($discoveredProjects -join ', ')"
             Write-Host "Missing: $($missingProjects -join ', '); unexpected: $($unexpectedProjects -join ', ')"
+            Report-ProjectFailure -phase 'project inventory' -projectPath 'repository' -exitCode 1 -details "missing=$($missingProjects -join ', '); unexpected=$($unexpectedProjects -join ', ')"
           }
           $index = 0
           foreach ($project in $projects) {
@@ -192,7 +202,10 @@ jobs:
               test = $null
               commands = [Collections.Generic.List[object]]::new()
             }
-            if ($metadataExit -ne 0) { $failed = $true }
+            if ($metadataExit -ne 0) {
+              $failed = $true
+              Report-ProjectFailure -phase 'MSBuild metadata' -projectPath $relative -exitCode $metadataExit -details $metadataText
+            }
 
             $restoreLog = Join-Path $outDir "$safe-restore.log"
             $restoreArgs = @('restore', $project.FullName, '--verbosity', 'minimal', '--nologo')
@@ -204,7 +217,11 @@ jobs:
               exit_code = $restoreExit
               log = [IO.Path]::GetFileName($restoreLog)
             }) | Out-Null
-            if ($restoreExit -ne 0) { $failed = $true }
+            if ($restoreExit -ne 0) {
+              $failed = $true
+              $restoreTail = (Get-Content -LiteralPath $restoreLog -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "$_" }) -join ' | '
+              Report-ProjectFailure -phase 'dotnet restore' -projectPath $relative -exitCode $restoreExit -details $restoreTail
+            }
 
             $buildLog = Join-Path $outDir "$safe-build.log"
             $buildArgs = @('build', $project.FullName, '--configuration', 'Release', '--no-restore', '--nologo', '--verbosity', 'minimal')
@@ -216,7 +233,11 @@ jobs:
               exit_code = $buildExit
               log = [IO.Path]::GetFileName($buildLog)
             }) | Out-Null
-            if ($buildExit -ne 0) { $failed = $true }
+            if ($buildExit -ne 0) {
+              $failed = $true
+              $buildTail = (Get-Content -LiteralPath $buildLog -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "$_" }) -join ' | '
+              Report-ProjectFailure -phase 'dotnet build' -projectPath $relative -exitCode $buildExit -details $buildTail
+            }
 
             if (-not $isTest) {
               $record.test = [ordered]@{ disposition = 'not-a-test-project'; command = $null; exit_code = $null; counts = $null; trx = $null }
@@ -273,7 +294,11 @@ jobs:
                 log = [IO.Path]::GetFileName($testLog)
                 trx = if (Test-Path -LiteralPath $trxPath) { "trx/$trxName" } else { $null }
               }) | Out-Null
-              if ($testExit -ne 0 -or $null -eq $counts -or $counts.failed -gt 0 -or $counts.error -gt 0) { $failed = $true }
+              if ($testExit -ne 0 -or $null -eq $counts -or $counts.failed -gt 0 -or $counts.error -gt 0) {
+                $failed = $true
+                $testTail = (Get-Content -LiteralPath $testLog -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "$_" }) -join ' | '
+                Report-ProjectFailure -phase 'dotnet test' -projectPath $relative -exitCode $testExit -details "$($counts | ConvertTo-Json -Compress); $testTail"
+              }
             }
             $records.Add($record) | Out-Null
             Write-Host "[$index/$($projects.Count)] $relative ($framework) restore=$restoreExit build=$buildExit test=$($record.test.disposition)"
@@ -2241,10 +2266,7 @@ jobs:
               throw "the candidate selector chose '$($fixturePick.path)' instead of the only accepted fixture '$fixtureGood'"
             }
             $rejectionText = $fixtureRejections -join "`n"
-            if ($fixtureRejections.Count -lt 3
-                -or $rejectionText -notmatch 'stdout-limit-exceeded'
-                -or $rejectionText -notmatch 'stderr-limit-exceeded'
-                -or $rejectionText -notmatch 'nonzero-exit:23') {
+            if ($fixtureRejections.Count -lt 3 -or $rejectionText -notmatch 'stdout-limit-exceeded' -or $rejectionText -notmatch 'stderr-limit-exceeded' -or $rejectionText -notmatch 'nonzero-exit:23') {
               throw "the selector did not record stdout, stderr and nonzero hostile candidates with their reasons: $rejectionText"
             }
             if (-not (Test-Path -LiteralPath $fixturePidFile)) {
