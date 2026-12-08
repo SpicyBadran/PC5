@@ -2748,6 +2748,23 @@ class LaunchEvidenceTests(unittest.TestCase):
                       "without timestamped phase marks a step timeout says nothing about where provisioning stalled")
         self.assertIn("Mark-QemuPhase 'Chocolatey QEMU install started'", body,
                       "the recurring provisioning delay must be localized to the installer or another named phase")
+        self.assertIn("--force --no-progress -y", body,
+                      "the last runner reported Qemu installed but its executable did not answer; package presence "
+                      "must not let Chocolatey return success without rerunning the installer")
+        self.assertIn("$env:ImageOS", body,
+                      "the mutable windows-latest label is not the Windows image that actually ran")
+        self.assertIn("$env:ImageVersion", body,
+                      "the image revision must be captured alongside the guest boot attempt")
+        self.assertIn("windows-qemu-host.json", body,
+                      "runner facts must be retained with the QEMU and guest diagnostics")
+        upload = re.search(r"  - name: Upload the three runs[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(upload, "the failed QEMU job must always upload its guest-boot diagnostics")
+        self.assertIn("build/guest-boot", upload.group(1),
+                      "the host-facts JSON must be under the directory uploaded after a guest-launch refusal")
+        self.assertIn("$probe.elapsed_ms", body,
+                      "a timeout annotation must preserve the bounded helper's elapsed time")
+        self.assertIn("$probe.stdout_bytes", body,
+                      "a timeout annotation must say whether the candidate emitted bytes before it was killed")
         self.assertIn("function Test-QemuCandidate", body,
                       "the acceptance test has to be one function every candidate passes through, not a check "
                       "written at whichever call site was edited last")

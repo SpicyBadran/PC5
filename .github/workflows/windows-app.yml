@@ -2140,6 +2140,37 @@ jobs:
             Write-Host $line
           }
           Mark-QemuPhase 'QEMU provisioning step started; candidate discovery begins'
+          # Keep facts from the runner that actually performed the probe in the API-visible annotation as well as
+          # the artifact. The raw log/archive host is not always reachable to a reviewer, so don't make ImageOS,
+          # ImageVersion, the installed shells, or the package-manager path an inference from `windows-latest`.
+          $osFacts = Get-CimInstance Win32_OperatingSystem
+          $chocoCommand = Get-Command choco -ErrorAction SilentlyContinue
+          $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
+          $dotnetCommand = Get-Command dotnet -ErrorAction SilentlyContinue
+          $wingetCommand = Get-Command winget -ErrorAction SilentlyContinue
+          $pythonPath = if ($pythonCommand) { $pythonCommand.Source } else { 'missing' }
+          $dotnetPath = if ($dotnetCommand) { $dotnetCommand.Source } else { 'missing' }
+          $chocoPath = if ($chocoCommand) { $chocoCommand.Source } else { 'missing' }
+          $wingetPath = if ($wingetCommand) { $wingetCommand.Source } else { 'missing' }
+          $runnerFacts = [ordered]@{
+            runner_label = 'windows-latest'
+            image_os = $env:ImageOS
+            image_version = $env:ImageVersion
+            os_caption = $osFacts.Caption
+            os_version = $osFacts.Version
+            os_build = $osFacts.BuildNumber
+            architecture = $env:RUNNER_ARCH
+            powershell = $PSVersionTable.PSVersion.ToString()
+            python = $pythonPath
+            dotnet = $dotnetPath
+            chocolatey = $chocoPath
+            winget = $wingetPath
+          }
+          $runnerFactsJson = $runnerFacts | ConvertTo-Json -Compress
+          $runnerFactsPath = Join-Path $dir 'windows-qemu-host.json'
+          $runnerFactsJson | Set-Content -LiteralPath $runnerFactsPath -Encoding utf8
+          Mark-QemuPhase "runner facts: $runnerFactsJson"
+          "::notice title=windows-qemu-runner-facts::$runnerFactsJson"
           # Run `46480709648` is the first answer this job ever got from the runner, and it is a finding about a
           # filename. The step searched for `qemu-system-x86_64.exe`, found the copy inside the Android SDK's
           # emulator directory -- the image documents that emulator, and this is where it lives -- accepted it on
@@ -2159,7 +2190,12 @@ jobs:
           function Test-QemuCandidate([string]$candidate) {
             if (-not $candidate) { return $null }
             if (-not (Test-Path -LiteralPath $candidate)) { return $null }
-            Mark-QemuPhase "bounded version probe started: $candidate"
+            $binaryFacts = ''
+            try {
+              $binaryInfo = Get-Item -LiteralPath $candidate
+              $binaryFacts = "; bytes=$($binaryInfo.Length); file_version=$($binaryInfo.VersionInfo.FileVersion)"
+            } catch { $binaryFacts = "; file-metadata=$($_.Exception.GetType().Name)" }
+            Mark-QemuPhase "bounded version probe started: $candidate$binaryFacts"
             $probe = $null
             $probeExit = -1
             $probeError = ''
@@ -2178,7 +2214,8 @@ jobs:
               return [pscustomobject]@{ path = $candidate; banner = $first }
             }
             if ($probe -and -not $probe.accepted -and $probe.reason) {
-              $probeError = [string]$probe.reason
+              $probeError = "{0}; elapsed_ms={1}; exit_code={2}; stdout_bytes={3}; stderr_bytes={4}" -f `
+                [string]$probe.reason, $probe.elapsed_ms, $probe.exit_code, $probe.stdout_bytes, $probe.stderr_bytes
             } elseif ($probe -and $probe.accepted) {
               $probeError = 'accepted-banner-does-not-name-qemu'
             } elseif (-not $probeError) {
@@ -2340,11 +2377,12 @@ jobs:
           Mark-QemuPhase "initial candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
           if (-not $pick) {
             Mark-QemuPhase 'Chocolatey QEMU install started'
-            'nothing already on this host named itself as a QEMU emulator, so the install route the image ' +
-              'documents is asked next; its exit code is recorded whatever it says, so the sentence below is a ' +
-              'measurement and not a guess about whether Chocolatey can reach a feed from a hosted runner' |
-              Add-Content -Path $notes
-            choco install qemu --no-progress -y 2>&1 | Tee-Object -FilePath (Join-Path $dir 'choco-install-qemu.log') |
+            $installReason = 'nothing already on this host named itself as a QEMU emulator, so rerun the documented package ' +
+              'installer even if Chocolatey already records it as installed; the post-install executable still ' +
+              'has to pass the same bounded version-banner test, and the exit code is recorded whatever it says'
+            $installReason | Add-Content -Path $notes
+            Mark-QemuPhase 'Chocolatey install uses --force to repair a listed but unusable package'
+            choco install qemu --force --no-progress -y 2>&1 | Tee-Object -FilePath (Join-Path $dir 'choco-install-qemu.log') |
               ForEach-Object { "$_" }
             $chocoExit = "$LASTEXITCODE"
             Mark-QemuPhase "Chocolatey QEMU install finished: exit=$chocoExit"
