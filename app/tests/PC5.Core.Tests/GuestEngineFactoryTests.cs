@@ -34,8 +34,9 @@ public sealed class GuestEngineFactoryTests
             new Pc5Settings { Backend = "qemu-ovmf" },
             new ExecutionStateMachine());
 
-        Assert.IsType<UnsupportedBackend>(unrecognized);
-        Assert.Equal("qemu-ovmf", unrecognized.Id);
+        var unsupported = Assert.IsType<UnsupportedBackend>(unrecognized);
+        Assert.Equal("qemu-ovmf", unsupported.RequestedBackendId);
+        Assert.Equal("unsupported:qemu-ovmf", unsupported.Id);
         Assert.Null(unrecognizedPlan);
         Assert.Null(unrecognizedLoad);
     }

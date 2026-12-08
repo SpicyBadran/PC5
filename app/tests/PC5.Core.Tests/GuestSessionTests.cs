@@ -80,8 +80,10 @@ public sealed class GuestSessionTests : IDisposable
         var claim = await session.StartAsync();
         var initialRecordPath = Assert.Single(Directory.GetFiles(ReportsDirectory(), "guest-session-*.json"));
 
-        Assert.Contains("controlled lifecycle test double", claim, StringComparison.Ordinal);
-        Assert.Contains("ApplicationBuilds", session.ClaimLine, StringComparison.Ordinal);
+        Assert.Equal("the PC5 application exists; no guest has been started", claim);
+        Assert.Equal(
+            "ApplicationBuilds: the PC5 application exists; no guest has been started",
+            session.ClaimLine);
         Assert.True(engine.ProcessAlive);
         Assert.Equal(ExecutionState.Running, session.State);
         using (var record = ReadSingleRecord())
@@ -141,7 +143,7 @@ public sealed class GuestSessionTests : IDisposable
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var claim = await session.StartAsync();
-            Assert.Contains("controlled lifecycle test double", claim, StringComparison.Ordinal);
+            Assert.Equal("the PC5 application exists; no guest has been started", claim);
             await session.StopAsync();
             Assert.Equal(ExecutionState.Stopped, session.State);
         }
@@ -282,8 +284,10 @@ public sealed class GuestSessionTests : IDisposable
         var claim = await starting.WaitAsync(TimeSpan.FromSeconds(5));
         var childPid = engine.ProcessId;
         Assert.True(engine.ProcessAlive);
-        Assert.Contains("ApplicationBuilds", claim, StringComparison.Ordinal);
-        Assert.Contains("ApplicationBuilds", session.ClaimLine, StringComparison.Ordinal);
+        Assert.Equal("the PC5 application exists; no guest has been started", claim);
+        Assert.Equal(
+            "ApplicationBuilds: the PC5 application exists; no guest has been started",
+            session.ClaimLine);
 
         await session.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
