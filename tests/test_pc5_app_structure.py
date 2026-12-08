@@ -2751,6 +2751,18 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("--force --no-progress -y", body,
                       "the last runner reported Qemu installed but its executable did not answer; package presence "
                       "must not let Chocolatey return success without rerunning the installer")
+        self.assertIn("SoftwareFreedomConservancy.QEMU", body,
+                      "when the forced Chocolatey retry still leaves no executable, use the distinct WinGet QEMU package")
+        self.assertIn("--exact --version $qemuWingetVersion --source winget", body,
+                      "the alternate provider must request a pinned upstream version, not an unbounded latest")
+        self.assertIn("$qemuWingetVersion = '11.1.0'", body,
+                      "the fallback version is the one previously accepted by the hosted Windows guest run")
+        self.assertIn("winget-install-qemu.log", body,
+                      "the alternate provider's installer output must travel with the failed guest attempt")
+        self.assertIn("winget_exit=$wingetExit", body,
+                      "a failed WinGet route remains visible in step outputs and the refusal")
+        self.assertIn("winget_list=$wingetList", body,
+                      "the package manager's own post-install account is part of the refusal evidence")
         self.assertIn("$env:ImageOS", body,
                       "the mutable windows-latest label is not the Windows image that actually ran")
         self.assertIn("$env:ImageVersion", body,

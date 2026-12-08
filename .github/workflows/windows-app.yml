@@ -2370,8 +2370,12 @@ jobs:
           }
           $pick = $null
           $chocoExit = 'not-attempted'
+          $wingetExit = 'not-attempted'
+          $wingetList = 'not-attempted'
+          $qemuWingetId = 'SoftwareFreedomConservancy.QEMU'
+          $qemuWingetVersion = '11.1.0'
           $winget = Get-Command winget -ErrorAction SilentlyContinue
-          "winget on this host: $(if ($winget) { $winget.Source } else { 'not on PATH, which is what the image documents' })"
+          "winget on this host: $(if ($winget) { $winget.Source } else { 'not on PATH' })"
           Mark-QemuPhase 'initial candidate search invoked'
           $pick = Find-Qemu
           Mark-QemuPhase "initial candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
@@ -2381,7 +2385,7 @@ jobs:
               'installer even if Chocolatey already records it as installed; the post-install executable still ' +
               'has to pass the same bounded version-banner test, and the exit code is recorded whatever it says'
             $installReason | Add-Content -Path $notes
-            Mark-QemuPhase 'Chocolatey install uses --force to repair a listed but unusable package'
+            Mark-QemuPhase 'Chocolatey install uses --force to rerun a listed but unusable package installer'
             choco install qemu --force --no-progress -y 2>&1 | Tee-Object -FilePath (Join-Path $dir 'choco-install-qemu.log') |
               ForEach-Object { "$_" }
             $chocoExit = "$LASTEXITCODE"
@@ -2402,16 +2406,45 @@ jobs:
             Mark-QemuPhase "Chocolatey QEMU package query finished: $chocoList"
             if ($chocoList.Length -gt 160) { $chocoList = $chocoList.Substring(0, 160) }
             Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_list=$chocoList"
-            Mark-QemuPhase 'post-install candidate search invoked'
+            Mark-QemuPhase 'post-Chocolatey candidate search invoked'
             $pick = Find-Qemu
-            Mark-QemuPhase "post-install candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
+            Mark-QemuPhase "post-Chocolatey candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
+          }
+          if (-not $pick) {
+            if (-not $winget) {
+              $wingetExit = 'not-available'
+              $wingetList = 'winget executable is not on PATH'
+              Mark-QemuPhase 'WinGet QEMU install refused: winget executable is not on PATH'
+            } else {
+              Mark-QemuPhase "WinGet QEMU $qemuWingetVersion install started"
+              # Chocolatey reported success on the Windows Server 2025 image but left no candidate after its
+              # forced retry. Use the distinct WinGet source and pin the upstream version already accepted by
+              # the older hosted Windows guest run; the same bounded banner test below remains authoritative.
+              & $winget.Source install --id $qemuWingetId --exact --version $qemuWingetVersion --source winget `
+                --silent --accept-package-agreements --accept-source-agreements --force 2>&1 |
+                Tee-Object -FilePath (Join-Path $dir 'winget-install-qemu.log') | ForEach-Object { "$_" }
+              $wingetExit = "$LASTEXITCODE"
+              Mark-QemuPhase "WinGet QEMU install finished: exit=$wingetExit; requested=$qemuWingetId@$qemuWingetVersion"
+              try {
+                $wingetList = ((& $winget.Source list --id $qemuWingetId --exact --source winget 2>&1) | Out-String)
+                $wingetList = (((($wingetList -split "[`r`n]+") | Where-Object { $_.Trim() }) -join ' ').Trim())
+                if (-not $wingetList) { $wingetList = 'no output' }
+              } catch { $wingetList = "the listing itself failed: $($_.Exception.GetType().Name)" }
+              if ($wingetList.Length -gt 160) { $wingetList = $wingetList.Substring(0, 160) }
+              Add-Content -Path $env:GITHUB_OUTPUT -Value "winget_list=$wingetList"
+              Mark-QemuPhase "WinGet QEMU package query finished: $wingetList"
+              Mark-QemuPhase 'post-WinGet candidate search invoked'
+              $pick = Find-Qemu
+              Mark-QemuPhase "post-WinGet candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
+            }
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_exit=$chocoExit"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "winget_exit=$wingetExit"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "winget_list=$wingetList"
           if (-not $pick) {
-            Mark-QemuPhase "QEMU provisioning refused: no candidate accepted; choco exit=$chocoExit"
-            # Deduplicated, because the search runs twice (before and after the install) and the same rejected
-            # file was counted twice by the previous version of this line -- a refusal whose numbers double-count
-            # is a refusal a reader has to re-derive by hand.
+            Mark-QemuPhase "QEMU provisioning refused: no candidate accepted; choco exit=$chocoExit; winget exit=$wingetExit"
+            # Deduplicated across the initial, post-Chocolatey and (when needed) post-WinGet searches; a refusal
+            # whose numbers double-count is a refusal a reader has to re-derive by hand.
             $uniq = @($rejections | Select-Object -Unique)
             $uniqAbsent = @($absent | Select-Object -Unique)
             $seen = 'no qemu-system-x86_64.exe of any kind was found on this host, before or after the install'
@@ -2422,14 +2455,17 @@ jobs:
             if ($uniqAbsent.Count -gt 0) {
               $seen = "$seen || searched and absent: $($uniqAbsent -join '; ')"
             }
-            "::error::this runner offers no emulator that names itself as QEMU (choco exit code $chocoExit; " +
-              "what choco lists for the package: $chocoList). " +
+            "::error::this runner offers no emulator that names itself as QEMU (Chocolatey exit=$chocoExit; " +
+              "package listing: $chocoList; WinGet requested $qemuWingetId@$qemuWingetVersion, " +
+              "exit=$wingetExit; package listing: $wingetList). " +
               'Refused rather than skipped: a guest cannot start without an emulator, and a job that invented a ' +
               'banner would be making a claim about a binary nobody can name. What was tried and why it was ' +
               "rejected: $seen"
             'this runner holds no emulator that names itself as QEMU, before or after the install, so the job ' +
               'ended here rather than reporting a run that never happened' | Add-Content -Path $notes
-            "choco reported exit code $chocoExit and its own listing says: $chocoList" | Add-Content -Path $notes
+            "Chocolatey reported exit code $chocoExit and its own listing says: $chocoList" | Add-Content -Path $notes
+            "WinGet requested $qemuWingetId@$qemuWingetVersion and returned exit $wingetExit; its listing says: $wingetList" |
+              Add-Content -Path $notes
             foreach ($a in $uniqAbsent) { $a | Add-Content -Path $notes }
             exit 1
           }
@@ -2442,7 +2478,7 @@ jobs:
           "::notice::emulator: $($pick.banner) at $($pick.path) -- accepted for naming itself, the same test " +
             "PC5's probe applies; $(@($rejections | Select-Object -Unique).Count) distinct candidate(s) were " +
             "refused for failing it, $(@($absent | Select-Object -Unique).Count) location(s) were searched and " +
-            "absent, and choco returned $chocoExit"
+            "absent, and installer exits were Chocolatey=$chocoExit, WinGet=$wingetExit"
       - name: Provision a third-party Linux kernel (fail, never skip, when it cannot)
         id: kernel
         shell: pwsh
