@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace Pc5.Core.Execution;
@@ -8,8 +9,8 @@ namespace Pc5.Core.Execution;
 ///
 /// The rule this type exists to hold: <strong>the application does not invent an image's identity.</strong>
 /// <c>tools/guest_image.py</c> writes <c>guest-evidence.json</c> when it builds a guest, and that file is the only
-/// input this reader accepts, because it is the only place the digest, the guest kind and the completion line are
-/// recorded *before* anything runs. An application that hashed the file itself and then handed the hash to
+/// input this reader accepts, because it is the only place the kernel and initramfs digests, guest kind and exact
+/// nonce-bound completion line are recorded *before* anything runs. An application that hashed the file itself and then handed the hash to
 /// <see cref="EmulatedGuestBackend"/> would be verifying a value it had just produced: the check would always
 /// pass, and the backend's digest comparison — which is what caught a staged kernel that disagreed with its own
 /// record (§75 of <c>docs/TEST_RESULTS.md</c>) — would have been reduced to a tautology.
@@ -34,7 +35,11 @@ public sealed record GuestImageRecord
     /// <summary>The nonce compiled into the payload, so a boot can be attributed to one run of one image.</summary>
     public required string Nonce { get; init; }
 
-    public required string InitrdPath { get; init; }
+    /// <summary>The builder's exact completion prefix, including this nonce and the boot-id field name.</summary>
+    public required string ExpectedBootLine { get; init; }
+
+    /// <summary>The compressed initramfs the kernel loads, with the builder's size and digest.</summary>
+    public required GuestFileEvidence Initramfs { get; init; }
 
     public required string KernelCommandLine { get; init; }
 
@@ -74,7 +79,7 @@ public sealed record GuestImageRecord
         // argument so the file the emulator is told to load and the file whose digest was checked cannot be two
         // files, whatever directory either of them is started from.
         var kernelPath = Path.GetFullPath(Image.Path);
-        var initrdPath = Path.GetFullPath(InitrdPath);
+        var initrdPath = Path.GetFullPath(Initramfs.Path);
 
         var arguments = new List<string>
         {
@@ -129,6 +134,10 @@ public sealed record GuestImageLoadResult
 /// <summary>Reads a builder's <c>guest-evidence.json</c>.</summary>
 public static class GuestImageRecordReader
 {
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    private static readonly byte[] Utf8Bom = { 0xEF, 0xBB, 0xBF };
+
     /// <summary>The keys a builder record must carry, with what each one is for.</summary>
     private static readonly (string Path, string Why)[] Required =
     {
@@ -136,12 +145,16 @@ public static class GuestImageRecordReader
         ("built_at", "when it was built, so an old image cannot be passed off as this run's"),
         ("marker.prefix", "the completion token the guest writes"),
         ("marker.nonce", "the per-build nonce that makes a boot attributable to one image"),
+        ("marker.expected_line", "the exact completion prefix with this nonce and the guest boot-id field"),
+        ("kernel.path", "the file the builder hashed; it must agree with the QEMU load path"),
         ("kernel.bytes", "the size the backend compares before it hashes"),
         ("kernel.sha256", "the digest the backend recomputes and compares"),
         ("kernel.kind", "what is running: a workload, a generic guest, or nothing PC5 may claim"),
-        ("initramfs.sha256", "the initramfs that has to be present for the kernel to reach userspace"),
+        ("initramfs.path", "the initramfs file the builder hashed"),
+        ("initramfs.bytes", "the size the backend compares before it hashes the initramfs"),
+        ("initramfs.sha256", "the digest the backend recomputes and compares for the initramfs"),
         ("qemu.kernel", "the path the builder expects the emulator to load"),
-        ("qemu.initrd", "the initramfs path the builder expects"),
+        ("qemu.initrd", "the initramfs path the builder expects; it must name the hashed file"),
         ("qemu.append", "the kernel command line, including the console the serial log captures"),
         ("qemu.serial", "where the guest's own output was told to go"),
     };
@@ -173,7 +186,31 @@ public static class GuestImageRecordReader
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(File.ReadAllText(path));
+            var recordBytes = ReadBoundedRecordBytes(path);
+            if (recordBytes is null)
+            {
+                return Refused(path, new[]
+                {
+                    $"the record at {path} exceeds {ExecutionInputLimits.GuestRecordMaxBytes} bytes; "
+                    + "guest-evidence.json must remain a small metadata record, not an unbounded input",
+                });
+            }
+
+            var jsonBytes = recordBytes.AsSpan();
+            if (jsonBytes.StartsWith(Utf8Bom))
+            {
+                jsonBytes = jsonBytes[Utf8Bom.Length..];
+            }
+
+            document = JsonDocument.Parse(StrictUtf8.GetString(jsonBytes));
+        }
+        catch (DecoderFallbackException exception)
+        {
+            return Refused(path, new[]
+            {
+                $"the record at {path} is not valid UTF-8 at byte offset {exception.Index}; "
+                + "guest-evidence.json must use UTF-8 rather than replacement-decoded or legacy text",
+            });
         }
         catch (JsonException exception)
         {
@@ -209,6 +246,36 @@ public static class GuestImageRecordReader
                              + "cannot verify is an image that must not be started");
             }
 
+            var beforeInitramfs = problems.Count;
+            var initramfs = BuildInitramfsEvidence(root, problems);
+            if (initramfs is null && problems.Count == beforeInitramfs)
+            {
+                problems.Add("the initramfs path, size and digest do not describe one file: an initramfs the "
+                             + "backend cannot verify is an input it must not pass to QEMU");
+            }
+
+            var marker = Text(root, "marker.prefix");
+            var nonce = Text(root, "marker.nonce");
+            var expectedLine = Text(root, "marker.expected_line");
+            if (marker.Length > 0 && !IsProtocolToken(marker))
+            {
+                problems.Add("`marker.prefix` must be a single ASCII token before it can be matched on the serial "
+                             + "line");
+            }
+
+            if (nonce.Length > 0 && (nonce.Length != 16 || !IsLowerHex(nonce)))
+            {
+                problems.Add("`marker.nonce` must be the builder's 16-lowercase-hex launch nonce; a different "
+                             + "shape cannot be bound to the completion line");
+            }
+
+            if (marker.Length > 0 && nonce.Length > 0
+                && !string.Equals(expectedLine, $"{marker} nonce={nonce} bootid=", StringComparison.Ordinal))
+            {
+                problems.Add("`marker.expected_line` does not exactly bind `marker.prefix` and `marker.nonce` "
+                             + "through the `bootid=` field; a different or partial line is refused");
+            }
+
             var kind = KindOf(Text(root, "kernel.kind"));
             if (kind is GuestKind.Ps5Component or GuestKind.Ps5SystemSoftware)
             {
@@ -230,9 +297,10 @@ public static class GuestImageRecordReader
                 Record = new GuestImageRecord
                 {
                     Image = image!,
-                    BootMarker = Text(root, "marker.prefix"),
-                    Nonce = Text(root, "marker.nonce"),
-                    InitrdPath = Text(root, "qemu.initrd"),
+                    BootMarker = marker,
+                    Nonce = nonce,
+                    ExpectedBootLine = expectedLine,
+                    Initramfs = initramfs!,
                     KernelCommandLine = Text(root, "qemu.append"),
                     SerialLogPath = Text(root, "qemu.serial"),
                     BuiltAt = Text(root, "built_at"),
@@ -245,6 +313,38 @@ public static class GuestImageRecordReader
     private static GuestImageLoadResult Refused(string path, IReadOnlyList<string> problems) =>
         new() { Path = path, Problems = problems };
 
+    /// <summary>Read at most the record limit plus one byte, so a file that grows during the size check is bounded too.</summary>
+    private static byte[]? ReadBoundedRecordBytes(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        if (stream.Length > ExecutionInputLimits.GuestRecordMaxBytes)
+        {
+            return null;
+        }
+
+        using var content = new MemoryStream(
+            capacity: (int)Math.Min(stream.Length, ExecutionInputLimits.GuestRecordMaxBytes));
+        var buffer = new byte[32 * 1024];
+        while (content.Length <= ExecutionInputLimits.GuestRecordMaxBytes)
+        {
+            var remainingIncludingProbe = ExecutionInputLimits.GuestRecordMaxBytes + 1 - (int)content.Length;
+            var read = stream.Read(buffer, 0, Math.Min(buffer.Length, remainingIncludingProbe));
+            if (read == 0)
+            {
+                break;
+            }
+
+            if (content.Length + read > ExecutionInputLimits.GuestRecordMaxBytes)
+            {
+                return null;
+            }
+
+            content.Write(buffer, 0, read);
+        }
+
+        return content.ToArray();
+    }
+
     /// <summary>
     /// The image the backend will verify: the builder's kernel path, size and digest, with the kind it declared.
     /// A bad size or a digest that is not 64 hex is refused rather than repaired, because the backend's
@@ -252,6 +352,7 @@ public static class GuestImageRecordReader
     /// </summary>
     private static GuestImageEvidence? BuildEvidence(JsonElement root, string recordPath, List<string> problems)
     {
+        var artifactPath = Text(root, "kernel.path");
         var path = Text(root, "qemu.kernel");
         var sizeText = Text(root, "kernel.bytes");
         var digest = Text(root, "kernel.sha256");
@@ -271,10 +372,17 @@ public static class GuestImageRecordReader
             return null;
         }
 
-        if (path.Length == 0)
+        if (artifactPath.Length > 0 && path.Length > 0 && !SamePath(artifactPath, path))
         {
-            // `qemu.kernel` is a required key, so an absent one has already been said in the required pass's own
-            // words; this returns null without adding a second sentence about the same file.
+            problems.Add("`kernel.path` and `qemu.kernel` do not resolve to the same file, so the digest in the "
+                         + "record cannot be applied to the path the emulator will load");
+            return null;
+        }
+
+        if (artifactPath.Length == 0 || path.Length == 0)
+        {
+            // Both paths are required, and their relationship is load-bearing: the builder's identity and the
+            // emulator's argument must describe one file. The required pass already named any empty path.
             return null;
         }
 
@@ -292,6 +400,73 @@ public static class GuestImageRecordReader
             Origin = OriginOf(root, recordPath),
         };
     }
+
+    /// <summary>
+    /// The compressed initramfs the record says the kernel will load. Both the builder's artifact path and QEMU's
+    /// argument must resolve to the same file, and the record must carry a positive size and a full SHA-256; no
+    /// value is inferred from bytes the application is about to execute.
+    /// </summary>
+    private static GuestFileEvidence? BuildInitramfsEvidence(JsonElement root, List<string> problems)
+    {
+        var imagePath = Text(root, "initramfs.path");
+        var qemuPath = Text(root, "qemu.initrd");
+        var sizeText = Text(root, "initramfs.bytes");
+        var digest = Text(root, "initramfs.sha256");
+        var valid = true;
+
+        if (!long.TryParse(sizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var bytes) || bytes <= 0)
+        {
+            problems.Add($"`initramfs.bytes` is `{Clamp(sizeText)}`: the size has to be a positive integer before "
+                          + "the backend opens or passes the archive to QEMU");
+            valid = false;
+            bytes = 0;
+        }
+
+        if (digest.Length != 64 || !IsHex(digest))
+        {
+            problems.Add($"`initramfs.sha256` is `{Clamp(digest)}`: the initramfs digest must be 64 hexadecimal "
+                          + "characters; PC5 will not calculate an expected digest from the file it is meant to check");
+            valid = false;
+        }
+
+        if (imagePath.Length > 0 && qemuPath.Length > 0 && !SamePath(imagePath, qemuPath))
+        {
+            problems.Add("`initramfs.path` and `qemu.initrd` do not resolve to the same file, so the digest in "
+                         + "the record cannot be applied to the path the emulator will load");
+            valid = false;
+        }
+
+        if (!valid || imagePath.Length == 0 || qemuPath.Length == 0)
+        {
+            return null;
+        }
+
+        return new GuestFileEvidence
+        {
+            Path = qemuPath,
+            SizeBytes = bytes,
+            Sha256 = digest.ToLowerInvariant(),
+        };
+    }
+
+    private static bool SamePath(string first, string second)
+    {
+        try
+        {
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            return string.Equals(Path.GetFullPath(first), Path.GetFullPath(second), comparison);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsProtocolToken(string value) => value.Length > 0 && value.All(character =>
+        character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_');
 
     /// <summary>
     /// Where the bytes came from, in the builder's words, or a sentence about the record when it wrote none.
@@ -317,6 +492,9 @@ public static class GuestImageRecordReader
     /// </summary>
     private static bool IsHex(string value) =>
         value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F');
+
+    private static bool IsLowerHex(string value) =>
+        value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     private static GuestKind KindOf(string text) => text
         .Trim().ToLowerInvariant().Replace("_", string.Empty).Replace(" ", string.Empty) switch

@@ -129,6 +129,63 @@ public sealed class EmulatedGuestBackendTests : IDisposable
     // ---------------------------------------------------------------- identity and integrity of the image
 
     [Fact]
+    public async Task ABackendCannotRenameItsConcreteImplementationWithAnOptionsId()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options() with { BackendId = "qemu-ovmf" }, launcher);
+        var configuration = Config(image) with { BackendId = "qemu-ovmf" };
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () =>
+            await backend.InitializeAsync(configuration));
+
+        Assert.Equal(Pc5ErrorCategory.Configuration, failure.Category);
+        Assert.Contains(GuestEngineFactory.BackendId, failure.Message, StringComparison.Ordinal);
+        Assert.Equal(ExecutionState.Failed, (await backend.GetStatusAsync()).State);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task AConfigurationCannotNameADifferentBackendThanTheOneTheFactorySelected()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        var configuration = Config(image) with { BackendId = "qemu-ovmf" };
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () =>
+            await backend.InitializeAsync(configuration));
+
+        Assert.Equal(Pc5ErrorCategory.Configuration, failure.Category);
+        Assert.Contains("requested id `qemu-ovmf`", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task SerialPollingKeepsOnlyTheConfiguredTailAtAndAboveItsByteLimit()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var maximum = ExecutionInputLimits.SerialTailMaxBytes;
+        foreach (var extra in new[] { 0, 1 })
+        {
+            var launcher = new FakeLauncher
+            {
+                Prefill = new string('x', maximum - Marker.Length - 2 + extra),
+                GuestLine = Marker,
+            };
+            var backend = new EmulatedGuestBackend(Options(), launcher);
+            await backend.InitializeAsync(Config(image));
+            await backend.StartAsync();
+
+            Assert.Equal(Marker, backend.Completion!.ObservedLine);
+            var status = await backend.GetStatusAsync();
+            Assert.Equal(extra == 1,
+                status.Detail.Contains($"only the last {maximum} bytes were read", StringComparison.Ordinal));
+            await backend.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task ADigestThatDisagreesStopsTheRunBeforeTheEmulatorStarts()
     {
         var image = await WriteImageAsync(GuestKind.GenericGuest);
@@ -155,6 +212,288 @@ public sealed class EmulatedGuestBackendTests : IDisposable
 
         Assert.Contains("bytes", failure.Message, StringComparison.Ordinal);
         Assert.True(launcher.Started.Count == 0);
+    }
+
+    [Fact]
+    public async Task AnInitramfsDigestThatDisagreesStopsTheRunBeforeTheEmulatorStarts()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var tampered = initramfs with { Sha256 = new string('a', 64) };
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () =>
+            await backend.InitializeAsync(Config(image, guestInitramfs: tampered)));
+
+        Assert.Equal(Pc5ErrorCategory.Storage, failure.Category);
+        Assert.Contains("initramfs hashes to", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task ARecordedInitramfsThatIsMissingIsRefusedBeforeTheEmulatorStarts()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        File.Delete(initramfs.Path);
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () =>
+            await backend.InitializeAsync(Config(image, guestInitramfs: initramfs)));
+
+        Assert.Equal(Pc5ErrorCategory.BlockedOnInput, failure.Category);
+        Assert.Contains("recorded initramfs is not present", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task AnInitramfsSubstitutedAfterInitializationIsRefusedBeforeTheEmulatorStarts()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var launcher = new FakeLauncher();
+        var options = Options() with
+        {
+            ArgumentBuilder = _ => new[] { "-kernel", image.Path, "-initrd", initramfs.Path },
+        };
+        var backend = new EmulatedGuestBackend(options, launcher);
+        await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
+        var replacement = Encoding.UTF8.GetBytes(new string('X', checked((int)initramfs.SizeBytes)));
+        await File.WriteAllBytesAsync(initramfs.Path, replacement);
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Storage, failure.Category);
+        Assert.Contains("immediately before launch", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("hashes to", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task AnInitramfsChangedDuringArgumentCompositionIsRecheckedBeforeLaunch()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var launcher = new FakeLauncher();
+        var replacement = Encoding.UTF8.GetBytes(new string('X', checked((int)initramfs.SizeBytes)));
+        var options = Options() with
+        {
+            ArgumentBuilder = _ =>
+            {
+                File.WriteAllBytes(initramfs.Path, replacement);
+                return new[] { "-kernel", image.Path, "-initrd", initramfs.Path };
+            },
+        };
+        var backend = new EmulatedGuestBackend(options, launcher);
+        await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Storage, failure.Category);
+        Assert.Contains("immediately before launch", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task ARecordBackedLaunchRefusesArgumentsThatPointElsewhereThanTheVerifiedInitramfs()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var elsewhere = Path.Combine(directory, "other-initramfs.cpio.gz");
+        var launcher = new FakeLauncher();
+        var options = Options() with
+        {
+            ArgumentBuilder = _ => new[] { "-kernel", image.Path, "-initrd", elsewhere },
+        };
+        var backend = new EmulatedGuestBackend(options, launcher);
+        await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Configuration, failure.Category);
+        Assert.Contains("do not load the initramfs whose digest was verified", failure.Message,
+            StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task AGuestImageSubstitutedAfterInitializationIsRefusedBeforeTheEmulatorStarts()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher();
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        await backend.InitializeAsync(Config(image));
+        var replacement = Encoding.UTF8.GetBytes(new string('X', checked((int)image.SizeBytes)));
+        await File.WriteAllBytesAsync(image.Path, replacement);
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Storage, failure.Category);
+        Assert.Contains("immediately before launch", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("hashes to", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task AGuestImageChangedDuringArgumentCompositionIsRecheckedBeforeLaunch()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var launcher = new FakeLauncher();
+        var replacement = Encoding.UTF8.GetBytes(new string('X', checked((int)image.SizeBytes)));
+        var options = Options() with
+        {
+            ArgumentBuilder = _ =>
+            {
+                File.WriteAllBytes(image.Path, replacement);
+                return new[] { "-kernel", image.Path, "-initrd", initramfs.Path };
+            },
+        };
+        var backend = new EmulatedGuestBackend(options, launcher);
+        await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Storage, failure.Category);
+        Assert.Contains("immediately before launch", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("hashes to", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task ARecordBackedLaunchRefusesArgumentsThatPointElsewhereThanTheVerifiedKernel()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var elsewhere = Path.Combine(directory, "other-kernel");
+        var launcher = new FakeLauncher();
+        var options = Options() with
+        {
+            ArgumentBuilder = _ => new[] { "-kernel", elsewhere, "-initrd", initramfs.Path },
+        };
+        var backend = new EmulatedGuestBackend(options, launcher);
+        await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Configuration, failure.Category);
+        Assert.Contains("do not load the kernel whose digest was verified", failure.Message,
+            StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task ARecordBackedLaunchRefusesAlternateKernelAndInitramfsSwitchesAfterVerifiedPairs()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var elsewhere = Path.Combine(directory, "joined-option-substitution");
+        var argumentSets = new[]
+        {
+            new[] { "-kernel", image.Path, "-kernel=" + elsewhere, "-initrd", initramfs.Path },
+            new[] { "-kernel", image.Path, "-initrd", initramfs.Path, "-initrd=" + elsewhere },
+            new[] { "-kernel", image.Path, "--kernel=" + elsewhere, "-initrd", initramfs.Path },
+            new[] { "-kernel", image.Path, "-initrd", initramfs.Path, "--initrd=" + elsewhere },
+            new[] { "-kernel", image.Path, "--kernel", elsewhere, "-initrd", initramfs.Path },
+            new[] { "-kernel", image.Path, "-initrd", initramfs.Path, "--initrd", elsewhere },
+        };
+
+        foreach (var arguments in argumentSets)
+        {
+            var launcher = new FakeLauncher();
+            var backend = new EmulatedGuestBackend(Options() with
+            {
+                ArgumentBuilder = _ => arguments,
+            }, launcher);
+            await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
+
+            var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+            Assert.Equal(Pc5ErrorCategory.Configuration, failure.Category);
+            Assert.Contains("do not load the", failure.Message, StringComparison.Ordinal);
+            Assert.Empty(launcher.Started);
+        }
+    }
+
+    [Fact]
+    public async Task ARecordBackedLaunchRefusesDuplicateKernelSwitchesEvenWhenBothNameTheVerifiedFile()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var launcher = new FakeLauncher();
+        var options = Options() with
+        {
+            ArgumentBuilder = _ => new[]
+            {
+                "-kernel", image.Path,
+                "-kernel", image.Path,
+                "-initrd", initramfs.Path,
+            },
+        };
+        var backend = new EmulatedGuestBackend(options, launcher);
+        await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Configuration, failure.Category);
+        Assert.Contains("do not load the kernel whose digest was verified", failure.Message,
+            StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task ARecordBoundCompletionAcceptsOnlyItsExactNonceAndACanonicalBootId()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        const string nonce = "0123456789abcdef";
+        const string bootId = "11111111-2222-3333-4444-555555555555";
+        var expected = $"{Marker} nonce={nonce} bootid=";
+        var launcher = new FakeLauncher
+        {
+            GuestLine = expected + bootId,
+        };
+        var options = Options() with
+        {
+            ArgumentBuilder = _ => new[] { "-kernel", image.Path, "-initrd", initramfs.Path },
+        };
+        var backend = new EmulatedGuestBackend(options, launcher);
+        await backend.InitializeAsync(Config(image, guestInitramfs: initramfs, expectedBootLine: expected));
+
+        await backend.StartAsync();
+
+        Assert.Equal(expected + bootId, backend.Completion!.ObservedLine);
+        Assert.Equal(ExecutionState.Running, (await backend.GetStatusAsync()).State);
+    }
+
+    [Theory]
+    [InlineData("PC5-GUEST-BOOT-COMPLETE nonce=fedcba9876543210 bootid=11111111-2222-3333-4444-555555555555")]
+    [InlineData("PC5-GUEST-BOOT-COMPLETE bootid=11111111-2222-3333-4444-555555555555")]
+    [InlineData("PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING nonce=0123456789abcdef bootid=11111111-2222-3333-4444-555555555555")]
+    [InlineData("PC5-GUEST-BOOT-COMPLETE nonce=0123456789abcdef bootid=missing")]
+    [InlineData("PC5-GUEST-BOOT-COMPLETE nonce=0123456789abcdef bootid=11111111-2222-3333-4444-555555555555 extra")]
+    public async Task ARecordBoundCompletionRefusesAWrongNonceOrMalformedBootId(string guestLine)
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        const string expected = Marker + " nonce=0123456789abcdef bootid=";
+        var launcher = new FakeLauncher { GuestLine = guestLine };
+        var options = Options() with
+        {
+            ArgumentBuilder = _ => new[] { "-kernel", image.Path, "-initrd", initramfs.Path },
+        };
+        var backend = new EmulatedGuestBackend(options, launcher);
+        await backend.InitializeAsync(Config(image, TimeSpan.FromMilliseconds(35), initramfs, expected));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Capability, failure.Category);
+        Assert.Contains("no `" + Marker + "` from the guest", failure.Message, StringComparison.Ordinal);
+        Assert.Null(backend.Completion);
+        Assert.True(launcher.Started.Single().Killed);
+        Assert.Equal(ExecutionState.Failed, (await backend.GetStatusAsync()).State);
     }
 
     [Fact]
@@ -190,7 +529,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var noImage = new EmulatedGuestBackend(Options(), new FakeLauncher());
         var first = await Assert.ThrowsAsync<Pc5Exception>(async () => await noImage.InitializeAsync(new ExecutionConfiguration
         {
-            BackendId = "qemu-ovmf",
+            BackendId = GuestEngineFactory.BackendId,
             BootMarker = Marker,
         }));
         Assert.Equal(Pc5ErrorCategory.Configuration, first.Category);
@@ -198,7 +537,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var noMarker = new EmulatedGuestBackend(Options(), new FakeLauncher());
         var second = await Assert.ThrowsAsync<Pc5Exception>(async () => await noMarker.InitializeAsync(new ExecutionConfiguration
         {
-            BackendId = "qemu-ovmf",
+            BackendId = GuestEngineFactory.BackendId,
             GuestImage = image,
         }));
         Assert.Equal(Pc5ErrorCategory.Configuration, second.Category);
@@ -251,6 +590,66 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var process = launcher.Started.Single();
         Assert.True(process.Killed);
         Assert.False(backend.SuspectedOrphan);
+    }
+
+    [Fact]
+    public async Task ATailBoundaryCannotCreateAFalseWholeWordMarker()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var maximum = ExecutionInputLimits.SerialTailMaxBytes;
+        var launcher = new FakeLauncher
+        {
+            Prefill = "x",
+            PrefillTerminated = false,
+            GuestLine = Marker,
+            Postfill = new string('z', maximum - Marker.Length - 1),
+        };
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromMilliseconds(40)));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Contains($"no `{Marker}` from the guest", failure.Message, StringComparison.Ordinal);
+        Assert.Null(backend.Completion);
+        Assert.True(launcher.Started.Single().Killed);
+    }
+
+    [Fact]
+    public async Task AMarkerWithoutItsLineTerminatorIsNotACompletionEvent()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher { GuestLine = Marker, GuestLineTerminated = false };
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromMilliseconds(40)));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Contains($"no `{Marker}` from the guest", failure.Message, StringComparison.Ordinal);
+        Assert.Null(backend.Completion);
+        Assert.True(launcher.Started.Single().Killed);
+        Assert.Equal(ExecutionState.Failed, (await backend.GetStatusAsync()).State);
+    }
+
+    [Fact]
+    public async Task InvalidUtf8CannotCreateAMarkerWordBoundaryOrStartACompletion()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var markerBytes = Encoding.ASCII.GetBytes(Marker);
+        var serial = new byte[markerBytes.Length + 2];
+        serial[0] = 0xFF;
+        markerBytes.CopyTo(serial, 1);
+        serial[^1] = (byte)'\n';
+        var launcher = new FakeLauncher { RawSerialBytes = serial };
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        await backend.InitializeAsync(Config(image));
+
+        var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Storage, failure.Category);
+        Assert.Contains("invalid UTF-8", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("completed line", failure.Message, StringComparison.Ordinal);
+        Assert.Null(backend.Completion);
+        Assert.True(launcher.Started.Single().Killed);
     }
 
     [Fact]
@@ -320,24 +719,20 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromSeconds(30)));
 
         var started = backend.StartAsync(cancellation.Token);
+        var process = await launcher.StartedProcess.WaitAsync(TimeSpan.FromSeconds(5));
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await started);
 
-        Assert.True(launcher.Started.Single().Killed);
+        Assert.True(process.Killed);
     }
 
     [Fact]
     public async Task ACancellationAlreadyAskedForBeforeTheStartIsStillACancellation()
     {
-        // The cooperative half of the boot loop, on its own path. `ACancellationKillsTheEmulatorAndFailsTheLifecycle`
-        // above cancels *during* a wait, so it leaves through `Task.Delay`'s throw; a token that is already
-        // cancelled reaches the loop's own check instead, and that path used to move the shared state machine to
-        // `Failed` and then move it there a second time from the catch below it. A total transition table refuses
-        // an undeclared edge by throwing, so the caller's `OperationCanceledException` was replaced by an
-        // `InvalidOperationException` about lifecycle states: a person reading that would go looking for a bug in
-        // the state machine instead of finding the Stop they had themselves asked for. The application's window
-        // closes over a booting guest, which is this path, and the fix is that both halves record the failure
-        // once.
+        // A token already cancelled before the start is a separate path from cancelling a live process: argument
+        // composition must stop before process creation, while the lifecycle still records one terminal transition.
+        // If the caller's OperationCanceledException were replaced by an InvalidOperationException from a second
+        // state move, the window would report an internal lifecycle defect instead of the caller's cancellation.
         var image = await WriteImageAsync(GuestKind.GenericGuest);
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
@@ -346,26 +741,41 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var backend = new EmulatedGuestBackend(Options(), launcher, machine);
         await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromSeconds(30)));
 
-        // The assertion that does the work is this one: before `FailFromBoot` existed, the double move threw an
-        // `InvalidOperationException` out of the catch handler and the task faulted with that instead, which this
-        // `ThrowsAnyAsync` reports as a failure naming the type it got.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             async () => await backend.StartAsync(cancellation.Token));
-        Assert.True(launcher.Started.Single().Killed, "a cancelled boot has to leave no emulator behind");
-        // The explanation is a comment and not a third argument: this xunit's three-argument `Assert.Equal`
-        // takes a comparer, so `Assert.Equal(1, count, "…")` is `CS1503: Argument 3: cannot convert from
-        // 'string' to 'System.Func<int, int, bool>'` — which is exactly how hosted runs `46380934169` and
-        // `46380942342` found out, on both platforms, while `PC5.Core` itself built clean. What the assertion
-        // measures is that the failure is recorded once, by whichever half of the cancellation notices it first.
+        Assert.Empty(launcher.Started);
         Assert.Equal(1, machine.History.Count(change => change.To == ExecutionState.Failed));
+    }
+
+    [Fact]
+    public async Task StopDuringBootCancelsAndReapsTheProcessBeforeReturning()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var launcher = new FakeLauncher { PollUntilCancelled = true };
+        var machine = new ExecutionStateMachine();
+        var backend = new EmulatedGuestBackend(
+            Options() with { PollInterval = TimeSpan.FromMilliseconds(1) }, launcher, machine);
+        await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromSeconds(30)));
+
+        var starting = backend.StartAsync();
+        var process = await launcher.StartedProcess.WaitAsync(TimeSpan.FromSeconds(5));
+        await backend.StopAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await starting);
+
+        Assert.True(process.Killed);
+        Assert.False(process.Alive);
+        Assert.False(backend.SuspectedOrphan);
+        Assert.Equal(ExecutionState.Stopped, (await backend.GetStatusAsync()).State);
+        Assert.Equal(1, machine.History.Count(change => change.To == ExecutionState.Stopped));
     }
 
     [Fact]
     public async Task AStopRaceWithACompletedBootRefusesTheSecondMoveAndNotTheFirst()
     {
-        // Both cancellation halves arriving in the same attempt -- the loop's check, then the awaited delay
-        // throwing -- is the shape that produced the double move. It is driven here directly rather than by a
-        // thread, because a test that needs a race to fail is a test that does not know whether it ran.
+        // The process-start signal makes this a cancellation of a live, markerless boot, not a race that can pass
+        // merely because the token was already cancelled before the child existed. Scheduler timing may deliver
+        // cancellation at the cooperative check or at the poll delay; either route must preserve the original
+        // OperationCanceledException and record the terminal transition only once.
         var image = await WriteImageAsync(GuestKind.GenericGuest);
         using var cancellation = new CancellationTokenSource();
         var launcher = new FakeLauncher { PollUntilCancelled = true };
@@ -375,10 +785,11 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         await backend.InitializeAsync(Config(image, bootTimeout: TimeSpan.FromSeconds(30)));
 
         var starting = backend.StartAsync(cancellation.Token);
+        var process = await launcher.StartedProcess.WaitAsync(TimeSpan.FromSeconds(5));
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await starting);
         Assert.Equal(1, machine.History.Count(change => change.To == ExecutionState.Failed));
-        Assert.True(launcher.Started.Single().Killed);
+        Assert.True(process.Killed);
     }
 
     // ---------------------------------------------------------------- teardown, orphan and the refused pause
@@ -471,7 +882,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         // Quoted from `ProbeAsync` rather than paraphrased: the reason is that reading the banner
         // produced nothing. `did not answer` is the state-change wording, not this string's, and a test
         // that paraphrases its subject is how run 46309489963 came to fail on a word.
-        Assert.Contains("produced no version banner", support.Reason, StringComparison.Ordinal);
+        Assert.Contains("produced no bounded version banner", support.Reason, StringComparison.Ordinal);
         Assert.Null(backend.EmulatorVersion);
         var status = await backend.GetStatusAsync();
         Assert.Equal(ExecutionState.Unsupported, status.State);
@@ -489,6 +900,67 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         Assert.True(support.Supported);
         Assert.Equal("QEMU emulator version 11.0.2", backend.EmulatorVersion);
         Assert.Equal("QEMU emulator version 11.0.2", support.Reason);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not QEMU version 9.9")]
+    [InlineData("QEMU emulator version unknown")]
+    [InlineData("QEMU emulator version 9")]
+    public async Task BadOrEmptyVersionTextDoesNotEstablishThatTheHostCanRunQemu(string? banner)
+    {
+        var backend = new EmulatedGuestBackend(Options(), new FakeLauncher { VersionBanner = banner });
+
+        var support = await backend.ProbeAsync();
+
+        Assert.False(support.Supported);
+        Assert.Equal(EvidenceLevel.ApplicationBuilds, support.Ceiling);
+        Assert.Null(backend.EmulatorVersion);
+        Assert.Equal(ExecutionState.Unsupported, (await backend.GetStatusAsync()).State);
+    }
+
+    [Fact]
+    public async Task AVersionBannerAtTheLimitIsAcceptedAndOneCharacterOverIsRefused()
+    {
+        const string versionPrefix = "QEMU emulator version 9.";
+        var exactText = versionPrefix
+                        + new string('9', ExecutionInputLimits.EmulatorVersionBannerMaxCharacters - versionPrefix.Length);
+        var exact = new EmulatedGuestBackend(Options(), new FakeLauncher { VersionBanner = exactText });
+        var accepted = await exact.ProbeAsync();
+        Assert.True(accepted.Supported);
+        Assert.Equal(ExecutionInputLimits.EmulatorVersionBannerMaxCharacters, exact.EmulatorVersion!.Length);
+
+        var overText = exactText + "x";
+        var over = new EmulatedGuestBackend(Options(), new FakeLauncher { VersionBanner = overText });
+        var refused = await over.ProbeAsync();
+        Assert.False(refused.Supported);
+        Assert.Null(over.EmulatorVersion);
+        Assert.Equal(ExecutionState.Unsupported, (await over.GetStatusAsync()).State);
+    }
+
+    [Fact]
+    public async Task CancellingAnEmulatorVersionProbePropagatesWithoutClaimingHostSupport()
+    {
+        var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launcher = new FakeLauncher
+        {
+            VersionProbe = async cancellationToken =>
+            {
+                entered.TrySetResult(true);
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                return "unreachable";
+            },
+        };
+        var backend = new EmulatedGuestBackend(Options(), launcher);
+        using var cancellation = new CancellationTokenSource();
+
+        var probe = backend.ProbeAsync(cancellation.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await probe);
+        Assert.Null(backend.EmulatorVersion);
+        Assert.Equal(ExecutionState.NotInitialized, (await backend.GetStatusAsync()).State);
     }
 
     [Fact]
@@ -530,7 +1002,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
 
         var status = await backend.GetStatusAsync();
 
-        Assert.Equal("qemu-ovmf", status.BackendId);
+        Assert.Equal(GuestEngineFactory.BackendId, status.BackendId);
         Assert.Contains(image.Sha256[..16], status.Detail, StringComparison.Ordinal);
         Assert.Contains("GenericGuest", status.Detail, StringComparison.Ordinal);
         Assert.Contains(backend.EmulatorVersion!, status.Detail, StringComparison.Ordinal);
@@ -578,7 +1050,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
 
     private EmulatedGuestOptions Options() => new()
     {
-        BackendId = "qemu-ovmf",
+        BackendId = GuestEngineFactory.BackendId,
         DisplayName = "emulated guest backend (not PS5)",
         Executable = "qemu-system-x86_64",
         SerialLogPath = Path.Combine(directory, "serial-" + Guid.NewGuid().ToString("N") + ".log"),
@@ -616,16 +1088,33 @@ public sealed class EmulatedGuestBackendTests : IDisposable
 
     private ExecutionConfiguration Config(
         GuestImageEvidence image,
-        TimeSpan? bootTimeout = null) => new()
+        TimeSpan? bootTimeout = null,
+        GuestFileEvidence? guestInitramfs = null,
+        string? expectedBootLine = null) => new()
     {
-        BackendId = "qemu-ovmf",
+        BackendId = GuestEngineFactory.BackendId,
         GuestMemoryMiB = 128,
         GuestProcessors = 1,
         Label = "unit-test-guest",
         GuestImage = image,
+        GuestInitramfs = guestInitramfs,
         BootMarker = Marker,
+        ExpectedBootLine = expectedBootLine,
         BootTimeout = bootTimeout ?? TimeSpan.FromSeconds(5),
     };
+
+    private async Task<GuestFileEvidence> WriteInitramfsAsync()
+    {
+        var path = Path.Combine(directory, "guest-initramfs-" + Guid.NewGuid().ToString("N") + ".cpio.gz");
+        var bytes = Encoding.UTF8.GetBytes("PC5 unit-test initramfs; not a firmware package.\n");
+        await File.WriteAllBytesAsync(path, bytes);
+        return new GuestFileEvidence
+        {
+            Path = path,
+            Sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+            SizeBytes = bytes.LongLength,
+        };
+    }
 
     private async Task<GuestImageEvidence> WriteImageAsync(GuestKind kind)
     {
@@ -646,11 +1135,21 @@ public sealed class EmulatedGuestBackendTests : IDisposable
     {
         public string? VersionBanner { get; init; } = "QEMU emulator version 11.0.2 (fake)";
         public string? GuestLine { get; init; }
+        public bool GuestLineTerminated { get; init; } = true;
         public string? Prefill { get; init; }
+        public bool PrefillTerminated { get; init; } = true;
+        public string? Postfill { get; init; }
+        public byte[]? RawSerialBytes { get; init; }
         public bool ExitsBeforeMarker { get; init; }
         public int? ExitCode { get; init; }
         public string? ThrowOnStart { get; init; }
         public bool MonitorOnStdin { get; init; }
+        public Func<CancellationToken, Task<string?>>? VersionProbe { get; init; }
+
+        private readonly TaskCompletionSource<FakeGuestProcess> startedSignal =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<FakeGuestProcess> StartedProcess => startedSignal.Task;
 
         /// <summary>When set, the started process never writes a marker and never dies on its own, so the only
         /// way out of the boot loop is the caller's cancellation. It exists for the double-path case below it;
@@ -668,7 +1167,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
 
             if (Prefill is not null)
             {
-                File.AppendAllText(spec.SerialLogPath, Prefill + "\n");
+                File.AppendAllText(spec.SerialLogPath, Prefill + (PrefillTerminated ? "\n" : string.Empty));
             }
 
             var process = new FakeGuestProcess(spec.SerialLogPath, MonitorOnStdin || spec.MonitorOnStdin)
@@ -678,14 +1177,31 @@ public sealed class EmulatedGuestBackendTests : IDisposable
             };
             if (GuestLine is not null)
             {
-                File.AppendAllText(spec.SerialLogPath, GuestLine + "\n");
+                File.AppendAllText(spec.SerialLogPath, GuestLine + (GuestLineTerminated ? "\n" : string.Empty));
+            }
+
+            if (RawSerialBytes is { Length: > 0 } rawSerialBytes)
+            {
+                using var rawOutput = new FileStream(
+                    spec.SerialLogPath,
+                    FileMode.Append,
+                    FileAccess.Write,
+                    FileShare.ReadWrite);
+                rawOutput.Write(rawSerialBytes, 0, rawSerialBytes.Length);
+            }
+
+            if (Postfill is not null)
+            {
+                File.AppendAllText(spec.SerialLogPath, Postfill);
             }
 
             Started.Add(process);
+            startedSignal.TrySetResult(process);
             return process;
         }
 
-        public string? ReadVersion(string executable) => VersionBanner;
+        public Task<string?> ReadVersionAsync(string executable, CancellationToken cancellationToken = default) =>
+            VersionProbe?.Invoke(cancellationToken) ?? Task.FromResult(VersionBanner);
     }
 
     private sealed class FakeGuestProcess : IGuestProcess

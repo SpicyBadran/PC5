@@ -72,16 +72,13 @@ public sealed class RealGuestBootTests
         // The backend records the marker it was *looking for*, and the guest's line is what satisfied it; both
         // halves are in the evidence so a reader can see they are the same string and not a near miss.
         Assert.Equal(MarkerPrefix, completion!.Marker);
-        Assert.Contains(nonce, completion.ObservedLine, StringComparison.Ordinal);
-        // And the observed line *is* the completion, not merely a line that mentions the marker. The fifth hosted
-        // contact logged `completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING` — the payload's progress
-        // notice, which contained the awaited marker because it was built by appending to it — so the shape is
-        // asserted here as well as in the matcher: a level that can be earned by a substring is one the harness
-        // has no business refusing at one layer only.
-        Assert.StartsWith(MarkerPrefix + " nonce=", completion.ObservedLine, StringComparison.Ordinal);
+        var expectedLine = $"{MarkerPrefix} nonce={nonce} bootid=";
+        Assert.StartsWith(expectedLine, completion.ObservedLine, StringComparison.Ordinal);
         Assert.Equal("serial", completion.Source);
-        // The guest's own identifier, and not the runner's — the property that makes the line the guest's.
-        Assert.Matches(@"bootid=[0-9a-fA-F-]{8,}", completion.ObservedLine);
+        // The suffix is the exact canonical UUID the matcher requires, not a loose substring or an arbitrary
+        // token after the nonce-bound prefix.
+        var bootId = completion.ObservedLine[expectedLine.Length..];
+        Assert.True(Guid.TryParseExact(bootId, "D", out _), $"non-canonical guest boot id: {bootId}");
 
         // Two lines the decider reads, both written through the backend's own log so the file is one
         // continuous record of one run: the claim, and the shutdown classification as the backend phrased it.
@@ -128,9 +125,11 @@ public sealed class RealGuestBootTests
         // Twenty seconds, because the guest will boot and print its real marker; what it will never print is
         // this one. So the emulator is genuinely running, the guest genuinely executes, and the backend still
         // has to refuse: the marker string is load-bearing, not decorative.
+        var wrongMarker = MarkerPrefix + "-NEVER-PRINTED";
         var configuration = Configuration(nonce, TimeSpan.FromSeconds(20)) with
         {
-            BootMarker = MarkerPrefix + "-NEVER-PRINTED",
+            BootMarker = wrongMarker,
+            ExpectedBootLine = $"{wrongMarker} nonce={nonce} bootid=",
         };
         IExecutionEngine engine = backend;
         await engine.InitializeAsync(configuration);
@@ -208,6 +207,10 @@ public sealed class RealGuestBootTests
     {
         var options = new EmulatedGuestOptions
         {
+            // Use the application factory's fixed selection id, not a test-only string that could merely agree
+            // with the judge's command-line expectation. The backend log independently emits this factory id and
+            // its concrete implementation type at initialization.
+            BackendId = GuestEngineFactory.BackendId,
             Executable = Variable("PC5_GUEST_QEMU"),
             SerialLogPath = workspace.Serial,
             MonitorOnStdin = monitorOnStdin,
@@ -257,10 +260,9 @@ public sealed class RealGuestBootTests
     private static ExecutionConfiguration Configuration(string nonce, TimeSpan bootTimeout)
     {
         var kernel = Variable("PC5_GUEST_KERNEL");
-        var info = new FileInfo(kernel);
         return new ExecutionConfiguration
         {
-            BackendId = "qemu-ovmf",
+            BackendId = GuestEngineFactory.BackendId,
             // `Label` is the field the backend puts in its own state-change line — `initializing for '<label>'`
             // — so it carries the nonce: after two boots into one directory, the label is what says which one
             // a given history entry belongs to.
@@ -275,10 +277,19 @@ public sealed class RealGuestBootTests
                 // The digest the job recorded when it built the image; the backend recomputes it, and the two
                 // disagreeing is a failure — which is the point of carrying it here at all.
                 Sha256 = Variable("PC5_GUEST_SHA256"),
-                SizeBytes = info.Length,
+                SizeBytes = long.Parse(Variable("PC5_GUEST_KERNEL_BYTES"),
+                    System.Globalization.CultureInfo.InvariantCulture),
                 Kind = GuestKind.GenericGuest,
                 Origin = "the runner's distribution kernel, copied and hashed by tools/guest_image.py",
             },
+            GuestInitramfs = new GuestFileEvidence
+            {
+                Path = Variable("PC5_GUEST_INITRD"),
+                SizeBytes = long.Parse(Variable("PC5_GUEST_INITRD_BYTES"),
+                    System.Globalization.CultureInfo.InvariantCulture),
+                Sha256 = Variable("PC5_GUEST_INITRD_SHA256"),
+            },
+            ExpectedBootLine = $"{MarkerPrefix} nonce={nonce} bootid=",
         };
     }
 }

@@ -134,8 +134,8 @@ class ImageSupplyTests(unittest.TestCase):
     def test_the_reader_refuses_a_record_that_is_not_the_builders_own_shape(self) -> None:
         required = re.findall(r'\("([a-z_.]+)", "([^"]+)"\)', body(self.reader, "Required =", "};"))
         keys = [key for key, _ in required]
-        for needed in ("experiment", "built_at", "marker.prefix", "marker.nonce", "kernel.bytes", "kernel.kind",
-                       "qemu.kernel", "qemu.serial"):
+        for needed in ("experiment", "built_at", "marker.prefix", "marker.nonce", "kernel.path", "kernel.bytes",
+                       "kernel.kind", "qemu.kernel", "qemu.serial"):
             self.assertIn(needed, keys, f"a builder record without `{needed}` must not load: {keys}")
         self.assertIn('kind is GuestKind.Ps5Component or GuestKind.Ps5SystemSoftware', self.reader)
         self.assertIn("PC5 cannot run PS5 material", self.reader)
@@ -224,35 +224,66 @@ class CancellationAndTeardownTests(unittest.TestCase):
 
     def test_a_stop_reaches_a_booting_guest_before_it_queues_behind_it(self) -> None:
         stop = body(self.session, "public async Task<string> StopAsync", "private async Task<ExecutionStatus>")
-        cancel = stop.index("active?.Cancel()")
-        gate = stop.index("await gate.WaitAsync(caller)")
+        self.assertIn("await stopGate.WaitAsync(caller).ConfigureAwait(false);", stop)
+        pending = stop.index("stopPending = true")
+        cancel = stop.index("Cancel(current)")
+        gate = stop.index("await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);")
+        self.assertLess(pending, cancel,
+                        "a new start must see the pending stop before the current boot is cancelled")
         self.assertLess(cancel, gate,
-                        "cancelling after taking the gate would make a Stop during a boot wait for the boot")
+                        "cancelling after taking the lifecycle gate would make Stop wait for the boot")
+        self.assertIn("await StopCoreAsync(CancellationToken.None).ConfigureAwait(false);", stop,
+                      "once accepted, teardown must finish even if the Stop caller cancels")
 
     def test_the_engine_sees_the_token_on_every_step_that_can_block(self) -> None:
-        for needle in ("await engine.ProbeAsync(active.Token)",
-                       "await engine.InitializeAsync(configuration, active.Token)",
-                       "await engine.StartAsync(active.Token)",
-                       "await Task.Delay(hold, active.Token)"):
+        for needle in ("await engine.ProbeAsync(lifecycle.Token)",
+                       "await engine.InitializeAsync(configuration, lifecycle.Token)",
+                       "await engine.StartAsync(lifecycle.Token)",
+                       "await Task.Delay(hold, lifecycle.Token)"):
             self.assertIn(needle, self.session, needle)
 
     def test_the_backend_records_a_cancelled_boot_once_from_either_half(self) -> None:
-        self.assertIn("private void FailFromBoot(string reason)", self.backend)
-        self.assertIn("if (ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))", self.backend)
-        loop = body(self.backend, "if (cancellationToken.IsCancellationRequested)", "var observed = ScanForMarker")
-        self.assertIn("FailFromBoot(", loop)
-        self.assertIn("started.Kill();", loop, "the cooperative half still has to kill the emulator it started")
-        catch = body(self.backend, "catch (OperationCanceledException)",
-                     "/// <summary>\n    /// Record that a boot did not complete, once.")
-        self.assertIn("FailFromBoot(", catch)
-        # Two moves to `Failed` from one boot is the defect; the guard is what makes the second a no-op.
-        self.assertEqual(0, len(re.findall(r"machine\.MoveTo\(\s*ExecutionState\.Failed", loop + catch)),
-                         "both halves must go through the idempotent helper and not the machine directly")
+        self.assertIn("private void RecordBootCancellation(string reason)", self.backend)
+        record = body(self.backend, "private void RecordBootCancellation(string reason)",
+                      "private async Task CancelStartedBootAsync")
+        self.assertIn("if (!stopRequested && ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))",
+                      record,
+                      "a stop and an independent cancellation must not both claim the terminal transition")
+        self.assertEqual(1, len(re.findall(r"machine\.MoveTo\(ExecutionState\.Failed", record)),
+                         "all cancellation paths must share one guarded transition")
+
+        start = body(self.backend, "private async Task StartCoreAsync",
+                     "private void ThrowIfBootCancellationRequested")
+        self.assertIn("no emulator was started", start,
+                      "cancellation during the prelaunch digest check must be named before process creation")
+        launch = start.index("launcher.Start(")
+        launch_check = start.rindex("ThrowIfBootCancellationRequested(cancellationToken);", 0, launch)
+        self.assertLess(launch_check, launch, "honour cancellation immediately before process creation")
+        loop = body(start, "while (true)", "if (!started.Alive)")
+        self.assertEqual(3, loop.count("ThrowIfBootCancellationRequested(cancellationToken);"),
+                         "check before and after reading the marker, then again while holding the transition lock")
+        self.assertIn("await CancelStartedBootAsync(", start,
+                      "the asynchronous cancellation half must kill and observe the launched process")
+
+        cleanup = body(self.backend, "private async Task CancelStartedBootAsync(",
+                       "/// <summary>Only reachable if")
+        self.assertIn("started.Kill();", cleanup)
+        self.assertIn("WaitExitAsync(options.KillWaitTimeout, CancellationToken.None)", cleanup)
+        self.assertIn("RecordBootCancellation(", cleanup)
 
     def test_one_lifecycle_at_a_time_is_a_gate_and_not_only_a_look(self) -> None:
         self.assertIn("private readonly SemaphoreSlim gate = new(1, 1)", self.session)
-        for needle in ("await gate.WaitAsync(caller).ConfigureAwait(false);", "gate.Release();"):
-            self.assertEqual(2, self.session.count(needle), needle)
+        self.assertIn("private readonly SemaphoreSlim stopGate = new(1, 1)", self.session)
+        for needle in ("await gate.WaitAsync(lifecycle.Token).ConfigureAwait(false);",
+                       "await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);",
+                       "await stopGate.WaitAsync(caller).ConfigureAwait(false);",
+                       "gate.Release();",
+                       "stopGate.Release();"):
+            self.assertIn(needle, self.session, needle)
+        self.assertEqual(2, self.session.count("gate.Release();"),
+                         "the run and stop paths each release the lifecycle gate they acquired")
+        self.assertIn("if (stopPending)", self.session,
+                      "a new lifecycle cannot slip in after Stop reserves teardown")
         self.assertIn("a lifecycle is already in progress", self.session,
                       "the state check is kept beside the gate: the machine is shared, and a second session must "
                       "find the same refusal")
@@ -279,7 +310,8 @@ class ClaimAndRecordTests(unittest.TestCase):
 
     def test_both_halves_of_the_objective_are_filed_as_two_statuses(self) -> None:
         self.assertIn('["observed"] = Describe(outcome.Status)', self.record)
-        self.assertIn('["after_teardown"] = Describe(outcome.FinalStatus)', self.record)
+        self.assertIn('document[outcome.TeardownCompleted ? "after_teardown" : "current_status"]', self.record)
+        self.assertIn('["teardown_completed"] = outcome.TeardownCompleted', self.record)
         for field in ("state", "level", "guest", "claim", "detail", "at_utc"):
             self.assertIn(f'["{field}"]', self.record, field)
 
@@ -315,11 +347,14 @@ class ClaimAndRecordTests(unittest.TestCase):
         self.assertNotIn("Claim => $", self.session, "a claim assembled by interpolation is a claim authored here")
 
     def test_every_ending_writes_a_record(self) -> None:
-        self.assertEqual(2, self.session.count("await GuestSessionRecord.WriteAsync("),
+        self.assertEqual(2, self.session.count("await GuestSessionRecord.WriteAndReturnPathAsync("),
                          "the success path and the catch path both file; a directory of only successes is a "
                          "highlight reel")
+        self.assertIn("GuestSessionRecord.UpdateAfterTeardownAsync", self.session,
+                      "an interactive or cancelled start must not leave a stale running snapshot after Stop")
         outcomes = set(re.findall(r'public const string Outcome(\w+) = "([^"]+)"', self.session))
-        self.assertEqual({("Booted", "booted-observed-and-stopped"), ("Cancelled", "cancelled-by-request"),
+        self.assertEqual({("Booted", "booted-observed-and-stopped"),
+                          ("Running", "booted-observed-and-running"), ("Cancelled", "cancelled-by-request"),
                           ("Refused", "refused-before-start"), ("Failed", "started-and-failed")}, outcomes)
         classify = body(self.session, "private static string Classify", "/// <summary>The status as the engine")
         for name in ("OutcomeCancelled", "OutcomeRefused", "OutcomeFailed"):

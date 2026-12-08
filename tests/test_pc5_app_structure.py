@@ -197,6 +197,9 @@ class TreeTests(unittest.TestCase):
         for root, expected in ((CORE, "Pc5.Core"), (SHELL, "Pc5.App"), (TESTS, "Pc5.Core.Tests")):
             for path in walk(root, "*.cs"):
                 text = path.read_text(encoding="utf-8")
+                if "[assembly:" in text:
+                    # Assembly-level attributes belong to the compilation unit and are intentionally not namespaced.
+                    continue
                 match = re.search(r"^\s*namespace\s+([\w.]+)\s*;", text, re.M)
                 self.assertIsNotNone(match, f"{path.relative_to(REPO)} declares no namespace")
                 self.assertTrue(match.group(1).startswith(expected),
@@ -299,7 +302,7 @@ class MarkupTests(unittest.TestCase):
         """
         text = WORKFLOW.read_text(encoding="utf-8")
         channels = re.findall(r"dotnet-version: \|\n\s+(\S+)", text)
-        self.assertEqual(2, len(channels), f"both jobs must state a channel, found {channels}")
+        self.assertEqual(3, len(channels), f"each SDK-using .NET job must state a channel, found {channels}")
         floors_by_major = {}
         for major, minor, band, _ in self.SDK_FLOORS:
             floors_by_major.setdefault(major, set()).add(band)
@@ -328,6 +331,107 @@ class BoundaryTests(unittest.TestCase):
             for forbidden in FORBIDDEN_IN_CORE:
                 self.assertNotIn(forbidden, text,
                                  f"{path.relative_to(REPO)} touches {forbidden}: that belongs in PC5.App/Platform")
+
+    def test_windows_inventory_covers_every_csharp_project_outside_and_inside_the_solution(self):
+        expected = {
+            "app/src/PC5.App/PC5.App.csproj",
+            "app/src/PC5.Core/PC5.Core.csproj",
+            "app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj",
+            "app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj",
+            "tools/qemu-probe-fixture/PC5.QemuProbeFixture.csproj",
+            "tools/startup-control/PC5.StartupControl.csproj",
+        }
+        projects = {
+            path.relative_to(REPO).as_posix()
+            for path in REPO.rglob("*.csproj")
+            if not any(part in {"bin", "obj"} for part in path.parts)
+            and ".git" not in path.parts
+        }
+        self.assertEqual(expected, projects, "the C# project inventory changed; update its Windows validation scope")
+
+        solution = (APP / "PC5.sln").read_text(encoding="utf-8")
+        outside_solution = expected - {
+            "app/src/PC5.App/PC5.App.csproj",
+            "app/src/PC5.Core/PC5.Core.csproj",
+            "app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj",
+        }
+        for project in outside_solution:
+            self.assertNotIn(Path(project).name, solution,
+                             f"{project} is intentionally outside PC5.sln and must be discovered separately")
+
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        begin = workflow.index("  csharp-projects-windows:")
+        end = workflow.index("  # --------------------------------------------------------------------------\n  # The portable half.", begin)
+        job = workflow[begin:end]
+        for required in (
+            "runs-on: windows-latest",
+            "Get-ChildItem -Path $repo -Filter '*.csproj' -File -Recurse",
+            "-getProperty:TargetFramework,TargetFrameworks,IsTestProject",
+            "dotnet restore",
+            "dotnet build",
+            "dotnet test",
+            "--no-restore",
+            "--no-build",
+            "--logger",
+            "project-validation.json",
+            "expectedProjects",
+            "discoveredProjects",
+            "missingProjects",
+            "unexpectedProjects",
+            "inventoryMatches",
+            "expected_project_paths",
+            "discovered_project_paths",
+            "missing_project_paths",
+            "unexpected_project_paths",
+            "$env:GITHUB_SHA",
+            "Win32_OperatingSystem",
+            "dotnet --version",
+            "PC5.Core.RealGuest.Tests.csproj",
+            "executed by build.yml real-guest on ubuntu-24.04",
+            "upload-artifact@v4",
+        ):
+            self.assertIn(required, job, f"the Windows .NET project measurement lost {required!r}")
+        for relative in sorted(expected):
+            self.assertIn(relative, job, f"the Windows inventory does not fail closed on missing {relative}")
+
+        for relative, framework in (
+            ("app/src/PC5.Core/PC5.Core.csproj", "net8.0"),
+            ("app/src/PC5.App/PC5.App.csproj", "net8.0-windows10.0.19041.0"),
+            ("app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj", "net8.0"),
+            ("app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj", "net8.0"),
+            ("tools/qemu-probe-fixture/PC5.QemuProbeFixture.csproj", "net8.0"),
+            ("tools/startup-control/PC5.StartupControl.csproj", "net8.0"),
+        ):
+            root = ET.fromstring((REPO / relative).read_text(encoding="utf-8"))
+            target = next(node.text.strip() for node in root.iter() if node.tag.endswith("TargetFramework"))
+            self.assertEqual(framework, target, relative)
+
+    def test_real_guest_project_is_built_before_the_qemu_tests_and_its_record_is_uploaded(self):
+        workflow = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        start = workflow.index("  real-guest:")
+        end = workflow.index("\n  file-guest-evidence:", start)
+        job = workflow[start:end]
+        build_label = "      - name: Restore and build PC5.Core.RealGuest.Tests on the Linux guest runner"
+        self.assertIn(build_label, job)
+        build_start = job.index(build_label)
+        boot_start = job.index("      - name: Build and boot the guest, twice, and judge it from the artifacts")
+        build_step = job[build_start:boot_start]
+        for required in (
+            "dotnet restore \"$project\"",
+            "dotnet build \"$project\"",
+            "--no-restore",
+            "PC5_REAL_GUEST_PROJECT_RESTORE_EXIT",
+            "PC5_REAL_GUEST_PROJECT_BUILD_EXIT",
+            "real-guest-project.json",
+            "test_runs",
+            "GITHUB_SHA",
+        ):
+            self.assertIn(required, build_step, f"the Linux RealGuest build record lost {required!r}")
+        self.assertIn("--no-build --no-restore", job,
+                      "the gated test loop must execute the exact assembly that the build record names")
+        upload = job[job.index("- name: Keep the images, serial logs, test results and project-build record"):]
+        for required in ("build/app-project-validation/", "build/logs/real-guest-dotnet-*.log", "build/app-trx/"):
+            self.assertIn(required, upload, f"the Linux RealGuest artifact omits {required!r}")
 
     def test_the_shell_is_the_deliverable_and_declares_its_platform(self):
         """The packaging assertions here are the runner's words, not a preference.
@@ -2595,21 +2699,36 @@ class LaunchEvidenceTests(unittest.TestCase):
         m = re.search(r"  - name: Provision QEMU[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
         self.assertIsNotNone(m, "no `Provision QEMU` step")
         body = m.group(1)
+        self.assertIn("timeout-minutes: 10", body,
+                      "QEMU provisioning must stop before consuming the prior 40-minute job window")
+        self.assertIn("qemu-provision.log", body,
+                      "the exact last completed provisioning phase must travel with the guest-boot artifact")
+        self.assertIn("function Mark-QemuPhase", body,
+                      "without timestamped phase marks a step timeout says nothing about where provisioning stalled")
+        self.assertIn("Mark-QemuPhase 'Chocolatey QEMU install started'", body,
+                      "the recurring provisioning delay must be localized to the installer or another named phase")
         self.assertIn("function Test-QemuCandidate", body,
                       "the acceptance test has to be one function every candidate passes through, not a check "
                       "written at whichever call site was edited last")
         test_fn = body[body.index("function Test-QemuCandidate"):]
         test_fn = test_fn[:test_fn.index("\n          function ") + 1] if "\n          function " in test_fn else test_fn
-        self.assertIn("--version", test_fn, "and what it asks is the banner, which is the only thing the probe reads")
+        self.assertIn("qemu_version_probe.py", body,
+                      "candidate probes must use the shared bounded helper, not buffer native output in PowerShell")
+        self.assertIn("& python $probeScript --candidate $candidate", test_fn,
+                      "every candidate must pass through the bounded helper before its banner can be accepted")
+        self.assertIn("ConvertFrom-Json", test_fn,
+                      "the workflow must consume the helper's structured verdict instead of parsing free-form output")
+        self.assertIn("$probe.accepted", test_fn)
+        self.assertIn("$probe.banner", test_fn)
+        self.assertNotIn("& $candidate --version", test_fn,
+                         "PowerShell must not invoke an unbounded candidate process directly")
+        self.assertNotIn("Out-String", test_fn,
+                         "an output-capture pipeline can buffer arbitrary hostile version output")
         self.assertEqual(1, test_fn.count("QEMU emulator version"),
                          "exactly one banner pattern: the job compares an answer, it never writes one")
         self.assertIn("$rejections.Add(", test_fn,
                       "a refusal has to be recorded where a reader can find it, not returned into a variable "
                       "that nobody prints")
-        self.assertEqual(
-            [], [l.strip() for l in test_fn.splitlines()
-                 if "Select-Object -First 1" in l and "$answer" not in l],
-            "taking the first line of an answer is what a banner is; taking the first hit of a search is the bug")
         finder = body[body.index("function Find-Qemu"):]
         finder = finder[:finder.index("\n          $pick")]
         self.assertIn("Test-QemuCandidate", finder,
@@ -2633,6 +2752,41 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("exit 1", refuse, "refusing stays fatal: no emulator, no guest claim, no skip")
         self.assertGreaterEqual(body.count("Add-Content -Path $notes"), 3,
                                 "each of the three ways this step can end writes into the log the upload carries")
+
+        # The same harness has to be exercised on Windows, where `taskkill /T`, redirected pipe decoding, and
+        # executable resolution differ from this host. These assertions tie the provision step to an executable
+        # fixture that floods the bounded stream, prints a false banner with a nonzero exit, and is followed by
+        # the only accepted candidate at a named install path.
+        self.assertIn("python -m unittest discover -s tests -p test_qemu_version_probe.py -v", body)
+        self.assertIn("$fixturePick = Find-Qemu", body,
+                      "the Windows test must invoke the production candidate enumerator and selector")
+        self.assertIn("$fixtureRejections.Count -lt 3", body)
+        self.assertIn("stdout-limit-exceeded", body)
+        self.assertIn("stderr-limit-exceeded", body)
+        self.assertIn("nonzero-exit:23", body)
+        self.assertIn("$fixturePidFile", body)
+        self.assertIn("WaitForExit(5000)", body)
+        self.assertIn("$fixtureGood", body)
+        self.assertIn("Install Python for the Windows QEMU probe tests", run)
+        self.assertIn("python-version: '3.12'", run)
+        self.assertIn("global-json-file: app/global.json", run)
+        build = re.search(
+            r"  - name: Build the adversarial QEMU candidate executable[^\n]*\n(.*?)(?=\n      - name: )",
+            run,
+            re.S,
+        )
+        self.assertIsNotNone(build)
+        self.assertIn("PC5.QemuProbeFixture.csproj", build.group(1))
+        self.assertEqual(2, run.count("'tools/qemu-probe-fixture/**'"),
+                         "future fixture edits must continue to trigger this Windows workflow")
+        fixture = (REPO / "tools/qemu-probe-fixture/Program.cs").read_text(encoding="utf-8")
+        self.assertIn("StreamLimit + 1 - prefix.Length", fixture)
+        self.assertIn("OpenStandardOutput", fixture)
+        self.assertIn("OpenStandardError", fixture)
+        self.assertIn("RecordProcessTree", fixture)
+        self.assertIn("--fixture-descendant", fixture)
+        self.assertIn("Thread.Sleep(TimeSpan.FromSeconds(30))", fixture)
+        self.assertIn("return 23;", fixture)
 
     def test_no_pwsh_single_quoted_string_is_closed_by_a_possessive(self):
         """A step that cannot parse files nothing at all, so the workflow has to be readable as a script here.
@@ -3649,7 +3803,7 @@ class LaunchEvidenceTests(unittest.TestCase):
         """A matcher has to name a string the producer can write.
 
         The guest job's own verdict check asked the emulator leg for `pc5.guestsession.result booted-held-and-stopped`,
-        and `GuestSession` has never written that word: its four endings are declared constants, and the booted one is
+        and `GuestSession` has never written that word: its five endings are declared constants, and the booted one is
         `booted-observed-and-stopped`. No run could have satisfied the check, so `46559496930` and its push twin came
         back red on a vocabulary bug in the fixture while the leg beside the red printed `pc5.guestboot.result ok`
         with 308 serial frames behind it. That is the shape of defect this gate exists for: not a weak assertion, but
@@ -3664,8 +3818,8 @@ class LaunchEvidenceTests(unittest.TestCase):
         declared = set(re.findall(
             r'public const string Outcome\w+ = "([a-z0-9-]+)"',
             (APP / "src" / "PC5.Core" / "Execution" / "GuestSession.cs").read_text(encoding="utf-8")))
-        self.assertEqual({"booted-observed-and-stopped", "cancelled-by-request", "refused-before-start",
-                          "started-and-failed"}, declared,
+        self.assertEqual({"booted-observed-and-stopped", "booted-observed-and-running",
+                          "cancelled-by-request", "refused-before-start", "started-and-failed"}, declared,
                          "the endings a session can end in are a closed set, and this gate reads them from the "
                          "source that writes them; a new one is a decision about the hosted checks, not a detail")
         step = self.step_body(WORKFLOW.read_text(encoding="utf-8"), "Start, hold, stop and report")
@@ -3974,9 +4128,83 @@ class GuestEvidenceTests(unittest.TestCase):
         self.assertIn('startInfo.ArgumentList.Add("--version")', launcher,
                       "the banner has to come from the binary; a version string typed into a record is "
                       "exactly the kind of confident detail that has cost this project retracted remedies")
+        self.assertIn("StandardOutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)",
+                      launcher)
+        self.assertIn("StandardErrorEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)",
+                      launcher)
+        self.assertIn("or DecoderFallbackException", launcher,
+                      "malformed redirected output must be refused, not replacement-decoded into an accepted banner")
+        probe_tests = (self.TEST_PROJECT / "ProcessGuestLauncherTests.cs").read_text(encoding="utf-8")
+        self.assertIn("VersionProbeRefusesMalformedUtf8RatherThanAcceptingReplacementCharacters", probe_tests)
         self.assertIn("emulatorVersion = banner", backend)
         self.assertIn("version unread", backend,
                       "and the status says so when nothing was read")
+
+    def test_guest_session_stop_cancels_before_waiting_for_its_lifecycle_gate(self):
+        session = self._read(Path("Execution") / "GuestSession.cs")
+        stop_start = session.index("public async Task<string> StopAsync(")
+        stop_end = session.index("public void StopOnClose(", stop_start)
+        stop = session[stop_start:stop_end]
+        self.assertLess(stop.index("stopPending = true"), stop.index("Cancel(current)"),
+                        "reserve the stop before cancellation so a new start cannot evade it")
+        self.assertIn("await gate.WaitAsync(CancellationToken.None)", stop,
+                      "after accepting Stop, do not abandon process cleanup when its caller token is cancelled")
+        self.assertIn("StopCoreAsync(CancellationToken.None)", stop)
+        begin = session[session.index("private CancellationTokenSource BeginActive("):
+                       session.index("private void Cancel(", session.index("private CancellationTokenSource BeginActive("))]
+        self.assertIn("if (stopPending)", begin)
+        self.assertIn("if (active is not null)", begin)
+        run = session[session.index("private async Task<GuestSessionOutcome> RunAsyncCoreAsync("):
+                     session.index("private static string Classify(")]
+        self.assertIn("await gate.WaitAsync(lifecycle.Token)", run)
+        self.assertIn("await engine.StartAsync(lifecycle.Token)", run)
+        self.assertIn("if (stage is (\"boot-wait\" or \"started\" or \"hold\") && !IsStopPending())", run,
+                      "both interactive and headless failures clean up unless an accepted Stop owns teardown")
+        self.assertIn("if (!teardownCompleted", run,
+                      "a record that predates an accepted Stop must be finalized after its teardown completes")
+        self.assertIn("await StopCoreAsync(CancellationToken.None)", run,
+                      "an owned lifecycle must still tear down after cancellation or a post-boot failure")
+
+    def test_execution_inputs_have_central_limits_and_boundary_cases(self):
+        limits = self._read(Path("Execution") / "ExecutionInputLimits.cs")
+        for declaration in (
+            "GuestRecordMaxBytes = 1_048_576",
+            "SerialTailMaxBytes = 262_144",
+            "DiagnosticOutputMaxCharactersPerStream = 8_192",
+            "EmulatorVersionBannerMaxCharacters = 512",
+            "DiagnosticLineMaxCharacters = 512",
+            "EmulatorVersionProbeTimeout = TimeSpan.FromSeconds(5)",
+            "EmulatorVersionKillGrace = TimeSpan.FromSeconds(1)",
+        ):
+            self.assertIn(declaration, limits, f"the central input policy lost `{declaration}`")
+
+        record = self._read(Path("Execution") / "GuestImageRecord.cs")
+        self.assertIn("ReadBoundedRecordBytes(path)", record)
+        self.assertIn("GuestRecordMaxBytes + 1", record,
+                      "the record reader has to detect a concurrent one-byte overrun without reading an unbounded file")
+        backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
+        self.assertIn("var maximum = ExecutionInputLimits.SerialTailMaxBytes", backend)
+        self.assertIn("var start = length - count", backend)
+        self.assertIn("stream.Seek(start, SeekOrigin.Begin)", backend)
+        self.assertIn("serialTruncated && !startsAtLineBoundary", backend)
+        self.assertIn("if (completeLine && found is null && CarriesMarker", backend,
+                      "partial serial writes must not be accepted as guest completion lines")
+        launcher = self._read(Path("Execution") / "GuestProcess.cs")
+        self.assertEqual(launcher.count("BoundedTextCaptureReader.ReadAsync("), 2,
+                         "both redirected streams must be drained concurrently through the same bounded reader")
+        self.assertIn("this.versionProbeTimeout = versionProbeTimeout ?? ExecutionInputLimits.EmulatorVersionProbeTimeout", launcher)
+        self.assertIn("Task.Delay(versionProbeTimeout)", launcher)
+        self.assertIn("processExited && stdout.IsCompleted && stderr.IsCompleted", launcher,
+                      "an exited parent is not enough if a descendant still holds a redirected pipe open")
+        self.assertIn("Task.WhenAll(new Task[] { waitForExit, drain })", launcher,
+                      "process and redirected-reader cleanup must both be bounded by the grace period")
+        self.assertIn("process.Kill(entireProcessTree: true)", launcher)
+        cases = (self.TEST_PROJECT / "ExecutionInputLimitsTests.cs").read_text(encoding="utf-8")
+        for case in (
+            "DiagnosticCaptureAcceptsTheLimitAndDetectsOneCharacterOverWithoutRetainingIt",
+            "DiagnosticCaptureCancelsAReaderThatDoesNotProduceOutput",
+        ):
+            self.assertIn(case, cases, f"the bounded diagnostic reader lost `{case}`")
 
     def test_the_shipped_app_checks_the_ceiling_and_the_earned_level(self):
         self_check = (self.CORE.parent / "PC5.App" / "Diagnostics" / "StartupSelfCheck.cs").read_text(encoding="utf-8")
@@ -4005,6 +4233,24 @@ class GuestEvidenceTests(unittest.TestCase):
             "ASerialFileLeftByAnEarlierRunCannotLaunderThisOne",
             "ADigestThatDisagreesStopsTheRunBeforeTheEmulatorStarts",
             "ASizeThatDisagreesStopsTheRunAndNamesBothNumbers",
+            "AnInitramfsDigestThatDisagreesStopsTheRunBeforeTheEmulatorStarts",
+            "ARecordedInitramfsThatIsMissingIsRefusedBeforeTheEmulatorStarts",
+            "AnInitramfsSubstitutedAfterInitializationIsRefusedBeforeTheEmulatorStarts",
+            "AnInitramfsChangedDuringArgumentCompositionIsRecheckedBeforeLaunch",
+            "ARecordBackedLaunchRefusesArgumentsThatPointElsewhereThanTheVerifiedInitramfs",
+            "AGuestImageSubstitutedAfterInitializationIsRefusedBeforeTheEmulatorStarts",
+            "AGuestImageChangedDuringArgumentCompositionIsRecheckedBeforeLaunch",
+            "ARecordBackedLaunchRefusesArgumentsThatPointElsewhereThanTheVerifiedKernel",
+            "ARecordBackedLaunchRefusesAlternateKernelAndInitramfsSwitchesAfterVerifiedPairs",
+            "ARecordBackedLaunchRefusesDuplicateKernelSwitchesEvenWhenBothNameTheVerifiedFile",
+            "ARecordBoundCompletionAcceptsOnlyItsExactNonceAndACanonicalBootId",
+            "ARecordBoundCompletionRefusesAWrongNonceOrMalformedBootId",
+            "ATailBoundaryCannotCreateAFalseWholeWordMarker",
+            "AMarkerWithoutItsLineTerminatorIsNotACompletionEvent",
+            "InvalidUtf8CannotCreateAMarkerWordBoundaryOrStartACompletion",
+            "ABackendCannotRenameItsConcreteImplementationWithAnOptionsId",
+            "AConfigurationCannotNameADifferentBackendThanTheOneTheFactorySelected",
+            "SerialPollingKeepsOnlyTheConfiguredTailAtAndAboveItsByteLimit",
             "AMissingImageBlocksTheLifecycleInsteadOfInventingOne",
             "NoImageNoMarkerAndNoKindAreEachRefusedAsConfiguration",
             "ABackendNeverStartsAGuestBeforeItHasBeenConfigured",
@@ -4014,6 +4260,7 @@ class GuestEvidenceTests(unittest.TestCase):
             "TheCompletionItQuotesIsTheMarkerLineAndNotTheNoticeThatGotThereFirst",
             "ACancellationKillsTheEmulatorAndFailsTheLifecycle",
             "ACancellationAlreadyAskedForBeforeTheStartIsStillACancellation",
+            "StopDuringBootCancelsAndReapsTheProcessBeforeReturning",
             "AStopRaceWithACompletedBootRefusesTheSecondMoveAndNotTheFirst",
             "PAUSEAndResumeAreRefusedRatherThanSimulated",
             "AStopWithAMonitorIsReportedAsGracefulAndLeavesNothing",
@@ -4021,14 +4268,16 @@ class GuestEvidenceTests(unittest.TestCase):
             "AGuestProcessThatSurvivesAKillIsFiledAsAnOrphan",
             "AHostWithoutTheEmulatorIsUnsupportedAndCeilsAtE1",
             "TheVersionBannerIsOnlyEverWhatWasRead",
+            "AVersionBannerAtTheLimitIsAcceptedAndOneCharacterOverIsRefused",
+            "CancellingAnEmulatorVersionProbePropagatesWithoutClaimingHostSupport",
             "AMissingEmulatorBinaryCannotBeStartedAndSaysSo",
             "NothingRunsAndNothingIsClaimedBeforeAnythingHappens",
             "TheRecordCarriesGuestIdentityBackendIdentityAndImageIdentity",
             "TheRealLauncherIsHonestAboutAHostWithNoEmulator",
         ):
             self.assertIn(case, tests, f"the guest contract lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 26,
-                         "26 cases, all of them in the list above; a case that disappears is a rule that "
+        self.assertEqual(tests.count("[Fact]"), 46,
+                         "46 cases, all of them in the list above; a case that disappears is a rule that "
                          "stopped being enforced, and this file has already eaten two edits by ignoring that. "
                          "The two that arrived with the whole-word completion match are the boundary case and "
                          "the ordering case, which is what the collision in run `141641674685` needed and did "
@@ -4060,10 +4309,18 @@ class GuestEvidenceTests(unittest.TestCase):
             # resolution of the same file, and a second resolution is how a verified kernel became "No such file or
             # directory" on both twins of 46552859422.
             "ARecordWithRelativePathsStillHandsTheEmulatorAbsoluteOnes",
+            "AGuestImageRecordExactlyAtItsByteLimitIsReadable",
+            "AGuestImageRecordOneByteOverItsLimitIsRefusedBeforeParsing",
+            "AUtf8BomIsAcceptedButInvalidUtf8IsRefusedAsAnEncodingError",
+            "TheApplicationLaunchPlanCarriesTheRecordInitramfsAndExactMarkerLineIntoTheBackend",
+            "AnInitramfsDigestOrSizeThatCannotBeCheckedIsRefused",
+            "AnUppercaseNonceIsRefusedInsteadOfBeingRewrittenAtRuntime",
+            "QemuCannotBePointedAtAFileOtherThanTheHashedKernel",
+            "QemuCannotBePointedAtAFileOtherThanTheHashedInitramfs",
         ):
             self.assertIn(case, tests, f"the reader lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 9,
-                         "9 cases, all named above; a tenth is a new rule about what this reader may refuse or "
+        self.assertEqual(tests.count("[Fact]"), 17,
+                         "17 cases, all named above; an eighteenth is a new rule about what this reader may refuse or "
                          "pass on, and it has to be written down to be kept")
         for needle in ("\"the xunit fixture itself\"", "declared by the record at", "`kernel.sha256`",
                        "`kernel.bytes`"):
@@ -4148,7 +4405,7 @@ class GuestEvidenceTests(unittest.TestCase):
             self.assertIn(clause, backend,
                           f"the status detail has to be able to say `{clause}`: a kill described as a "
                           "graceful stop is the same class of error as a workload described as a guest")
-        self.assertIn("stopAcknowledged = process.ShutdownWasGraceful && !orphanSuspected", backend,
+        self.assertIn("stopAcknowledged = stoppingProcess.ShutdownWasGraceful && !orphanSuspected", backend,
                       "graceful is derived from what the process reported, never from what the backend attempted")
         # The other half of the same rule, one file down: what the process *asks*. The wording above came out
         # of a hosted finding — runs `46361381311` and `46363632540` failed the real-guest case on `graceful`
@@ -4208,12 +4465,21 @@ class GuestEvidenceTests(unittest.TestCase):
         self.assertIn("Path.GetFullPath(Image.Path)", body,
                       "the kernel path has to be resolved before it is handed over, or the emulator decides "
                       "which file was meant")
-        self.assertIn("Path.GetFullPath(InitrdPath)", body, "and the initramfs with it, for the same reason")
+        self.assertIn("Path.GetFullPath(Initramfs.Path)", body,
+                      "and the recorded initramfs with it, so the loaded path is the one whose digest was compared")
         for pair in ('"-kernel", kernelPath', '"-initrd", initrdPath'):
             self.assertIn(pair, body, f"the argv must carry the resolved value ({pair}); a `Path.GetFullPath` "
                                       "call whose result is never used is a comment with a semicolon")
         self.assertNotIn('"-kernel", Image.Path', body,
                         "the raw record value must not reach the argument list again")
+
+        backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
+        self.assertIn('arguments[index].StartsWith(option + "=", StringComparison.Ordinal)', backend,
+                      "a later joined `-kernel=...` or `-initrd=...` spelling must not override a checked pair")
+        self.assertIn('arguments[index].StartsWith("-" + option + "=", StringComparison.Ordinal)', backend,
+                      "also refuse long-option joined spellings instead of treating them as unrelated argv text")
+        self.assertIn('string.Equals(arguments[index], "-" + option, StringComparison.Ordinal)', backend,
+                      "also refuse a long-option pair rather than ignoring it beside the verified pair")
 
         fixture = (REPO / "app" / "tests" / "PC5.Core.Tests" / "GuestImageRecordTests.cs").read_text(
             encoding="utf-8")

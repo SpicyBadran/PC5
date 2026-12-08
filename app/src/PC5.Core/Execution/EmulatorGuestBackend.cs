@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using Pc5.Core.Errors;
 using Pc5.Core.Lifecycle;
 using Pc5.Core.Logging;
@@ -14,7 +15,7 @@ namespace Pc5.Core.Execution;
 /// </summary>
 public sealed record EmulatedGuestOptions
 {
-    public string BackendId { get; init; } = "qemu-ovmf";
+    public string BackendId { get; init; } = GuestEngineFactory.BackendId;
 
     /// <summary>Printed in the UI. It says what it is not, because that is the part a reader acts on.</summary>
     public string DisplayName { get; init; } = "emulated guest backend (not PS5)";
@@ -94,15 +95,24 @@ public sealed record EmulatedGuestOptions
 /// </summary>
 public sealed class EmulatedGuestBackend : IExecutionEngine
 {
+    private static readonly UTF8Encoding StrictSerialUtf8 =
+        new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     private readonly ExecutionStateMachine machine;
     private readonly IGuestLauncher launcher;
     private readonly EmulatedGuestOptions options;
     private readonly ILog? log;
+    private readonly object operationSync = new();
+    private readonly SemaphoreSlim stopGate = new(1, 1);
+    private CancellationTokenSource? bootCancellation;
+    private TaskCompletionSource<bool>? bootFinished;
+    private bool stopRequested;
     private ExecutionConfiguration? configuration;
     private GuestCompletionEvidence? completion;
     private IGuestProcess? process;
     private string? emulatorVersion;
     private string guestTail = string.Empty;
+    private bool serialTruncated;
     private bool orphanSuspected;
 
     /// <summary>Set only from what the guest process itself reported during <see cref="StopAsync"/>: a
@@ -139,10 +149,27 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
     /// that did not happen has to be reportable, or the record would be a claim.</summary>
     public bool SuspectedOrphan => orphanSuspected;
 
-    public Task<HostSupportResult> ProbeAsync(CancellationToken cancellationToken = default)
+    public async Task<HostSupportResult> ProbeAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var banner = launcher.ReadVersion(options.Executable);
+        string? banner;
+        try
+        {
+            banner = await launcher.ReadVersionAsync(options.Executable, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw;
+        }
+
+        if (banner is { Length: > ExecutionInputLimits.EmulatorVersionBannerMaxCharacters }
+            || string.IsNullOrWhiteSpace(banner)
+            || !IsQemuVersionBanner(banner))
+        {
+            banner = null;
+        }
+
         emulatorVersion = banner;
         if (banner is null)
         {
@@ -150,23 +177,64 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             {
                 machine.MoveTo(
                     ExecutionState.Unsupported,
-                    $"`{options.Executable}` did not answer `--version`, so no guest can be run here");
+                    $"`{options.Executable}` did not answer the bounded `--version` probe, so no guest can be run here");
             }
 
-            return Task.FromResult(new HostSupportResult(
+            return new HostSupportResult(
                 false,
-                $"the emulator at `{options.Executable}` produced no version banner; refusing to report a guest "
+                $"the emulator at `{options.Executable}` produced no bounded version banner; refusing to report a guest "
                 + "run on a host that cannot start one",
-                EvidenceLevel.ApplicationBuilds));
+                EvidenceLevel.ApplicationBuilds);
         }
 
-        return Task.FromResult(new HostSupportResult(true, banner, MaximumEvidenceLevel));
+        return new HostSupportResult(true, banner, MaximumEvidenceLevel);
+    }
+
+    private static bool IsQemuVersionBanner(string banner)
+    {
+        const string prefix = "QEMU emulator version ";
+        if (!banner.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var versionAndSuffix = banner.AsSpan(prefix.Length);
+        var versionLength = 0;
+        while (versionLength < versionAndSuffix.Length
+               && !char.IsWhiteSpace(versionAndSuffix[versionLength]))
+        {
+            versionLength++;
+        }
+
+        if (versionLength == 0)
+        {
+            return false;
+        }
+
+        var components = versionAndSuffix[..versionLength].ToString().Split('.');
+        return components.Length >= 2
+               && components.All(component => component.Length > 0
+                                              && component.All(character => character is >= '0' and <= '9'));
     }
 
     public async Task InitializeAsync(ExecutionConfiguration configuration, CancellationToken cancellationToken = default)
     {
         this.configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         machine.MoveTo(ExecutionState.Initializing, $"guest backend {Id} initializing for '{configuration.Label}'");
+
+        if (!string.Equals(Id, GuestEngineFactory.BackendId, StringComparison.Ordinal)
+            || !string.Equals(configuration.BackendId, Id, StringComparison.Ordinal))
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Configuration,
+                $"initialize refused: engine id `{ClampIdentity(Id)}` and requested id "
+                + $"`{ClampIdentity(configuration.BackendId)}` must both equal the shipped factory id "
+                + $"`{GuestEngineFactory.BackendId}`",
+                "select the qemu-generic-guest factory backend; a caller-provided label cannot rename the "
+                + "concrete emulator implementation or support an E2 identity claim",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
 
         // Every guard below refuses by failing the lifecycle and throwing, in that order: a caller
         // that catches the exception still reads a state machine that says what happened. (A helper that
@@ -188,6 +256,30 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
                 Pc5ErrorCategory.Configuration,
                 "initialize refused: no boot marker was given",
                 "name the line the guest itself writes when it has booted; without it nothing here can be called a boot",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
+        if (configuration.ExpectedBootLine is { } expectedBootLine
+            && !IsExpectedBootLine(configuration.BootMarker!, expectedBootLine))
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Configuration,
+                "initialize refused: the expected boot line does not bind the configured marker to one 16-hex "
+                + "nonce and the `bootid=` field",
+                "load the exact marker.expected_line from the guest image record; do not reconstruct or weaken the "
+                + "launch-bound value",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
+        if (configuration.ExpectedBootLine is not null && configuration.GuestInitramfs is null)
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Configuration,
+                "initialize refused: an exact launch-bound marker has no recorded initramfs identity",
+                "the app's record-backed launch must carry both the expected completion line and the initramfs "
+                + "path, size and digest",
                 cancellationToken).ConfigureAwait(false);
             throw Unreachable();
         }
@@ -223,30 +315,29 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
                 $"place the image at `{image.Path}`, or point the configuration at the file that exists");
         }
 
-        var actualSize = new FileInfo(image.Path).Length;
-        if (actualSize != image.SizeBytes)
+        try
         {
-            await RefuseAsync(
-                Pc5ErrorCategory.Storage,
-                $"the guest image is {actualSize} bytes and the evidence says {image.SizeBytes}",
-                "the artifact and its record disagree; re-identify the image rather than editing the record",
-                cancellationToken).ConfigureAwait(false);
-                throw Unreachable();
-        }
+            await VerifyFileEvidenceAsync(
+                "guest image", image.Path, image.SizeBytes, image.Sha256,
+                "initialization", cancellationToken).ConfigureAwait(false);
 
-        await using (var stream = File.OpenRead(image.Path))
-        {
-            var digest = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false))
-                .ToLowerInvariant();
-            if (!string.Equals(digest, image.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (configuration.GuestInitramfs is { } initramfs)
             {
-                await RefuseAsync(
-                    Pc5ErrorCategory.Storage,
-                    $"the guest image hashes to {digest[..16]}… and the evidence says {Shorten(image.Sha256)}…",
-                    "do not run it and do not rewrite the record: find the artifact the record was written about",
-                    cancellationToken).ConfigureAwait(false);
-                    throw Unreachable();
+                await VerifyFileEvidenceAsync(
+                    "initramfs", initramfs.Path, initramfs.SizeBytes, initramfs.Sha256,
+                    "initialization", cancellationToken).ConfigureAwait(false);
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException)
+        {
+            if (ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))
+            {
+                machine.MoveTo(ExecutionState.Failed, "guest initialization was cancelled before process creation");
+            }
+
+            throw;
         }
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(options.SerialLogPath));
@@ -262,7 +353,11 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             ExecutionState.Ready,
             $"image {Shorten(image.Sha256)} verified as {image.Kind}; marker `{configuration.BootMarker}` awaited "
             + $"in {options.SerialLogPath}; no guest has run yet");
-        log?.Info("exec.011", $"initialized backend={Id} label={configuration.Label} kind={image.Kind}");
+        // Keep the selected engine id, the shipped factory's compile-time selection, and the concrete runtime
+        // type as separate fields. Evidence must not get its identity solely from an options value echoed back.
+        log?.Info("exec.011",
+            $"initialized backend={Id} factory_backend={GuestEngineFactory.BackendId} "
+            + $"implementation={typeof(EmulatedGuestBackend).FullName} label={configuration.Label} kind={image.Kind}");
     }
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
@@ -271,99 +366,239 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             Pc5ErrorCategory.InvalidTransition,
             "start requested before initialize",
             "call InitializeAsync first; PC5 never starts a guest it has not identified");
-        var marker = configuration.BootMarker!;
+        var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationTokenSource bootSource;
+        lock (operationSync)
+        {
+            if (bootFinished is not null)
+            {
+                throw new Pc5Exception(
+                    Pc5ErrorCategory.InvalidTransition,
+                    "a guest start is already in progress",
+                    "wait for the current start or stop request to finish before starting another lifecycle");
+            }
 
-        machine.MoveTo(ExecutionState.Starting, "guest start requested");
+            bootSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            bootCancellation = bootSource;
+            bootFinished = finished;
+            stopRequested = false;
+            try
+            {
+                machine.MoveTo(ExecutionState.Starting, "guest start requested");
+            }
+            catch
+            {
+                bootCancellation = null;
+                bootFinished = null;
+                bootSource.Dispose();
+                finished.TrySetResult(false);
+                throw;
+            }
+        }
+
+        try
+        {
+            await StartCoreAsync(configuration, bootSource.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (operationSync)
+            {
+                if (ReferenceEquals(bootFinished, finished))
+                {
+                    bootCancellation?.Dispose();
+                    bootCancellation = null;
+                    bootFinished = null;
+                    stopRequested = false;
+                }
+            }
+
+            finished.TrySetResult(true);
+        }
+    }
+
+    private async Task StartCoreAsync(ExecutionConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var marker = configuration.BootMarker!;
+        IReadOnlyList<string> arguments;
+        try
+        {
+            ThrowIfBootCancellationRequested(cancellationToken);
+            arguments = options.ArgumentsFor(configuration);
+            ThrowIfBootCancellationRequested(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            RecordBootCancellation("cancelled before emulator process creation");
+            throw;
+        }
+        catch (Exception)
+        {
+            FailFromBoot("the emulator launch arguments could not be composed");
+            throw;
+        }
+
+        var image = configuration.GuestImage!;
+        var initramfs = configuration.GuestInitramfs;
+        if (initramfs is not null)
+        {
+            if (!ArgumentsLoadFile(arguments, "-kernel", image.Path))
+            {
+                await RefuseAsync(
+                    Pc5ErrorCategory.Configuration,
+                    "start refused: the emulator arguments do not load the kernel whose digest was verified",
+                    "use the qemu.kernel path from the same guest image record; a verified file that is not passed "
+                    + "to QEMU is not the file this launch describes",
+                    cancellationToken).ConfigureAwait(false);
+                throw Unreachable();
+            }
+
+            if (!ArgumentsLoadFile(arguments, "-initrd", initramfs.Path))
+            {
+                await RefuseAsync(
+                    Pc5ErrorCategory.Configuration,
+                    "start refused: the emulator arguments do not load the initramfs whose digest was verified",
+                    "use the qemu.initrd path from the same guest image record; a verified file that is not passed "
+                    + "to QEMU is not the file this launch describes",
+                    cancellationToken).ConfigureAwait(false);
+                throw Unreachable();
+            }
+        }
+
+        try
+        {
+            // Hash both artifacts again after argument composition and just before constructing the process. This
+            // closes the initialization-to-launch gap, including a substitution by the configurable builder. QEMU
+            // still receives paths and opens them after Process.Start; this portable path-based handoff narrows but
+            // cannot make the final check-to-open interval atomic against a concurrent writer.
+            await VerifyFileEvidenceAsync(
+                "guest image", image.Path, image.SizeBytes, image.Sha256,
+                "immediately before launch", cancellationToken).ConfigureAwait(false);
+            if (initramfs is not null)
+            {
+                await VerifyFileEvidenceAsync(
+                    "initramfs", initramfs.Path, initramfs.SizeBytes, initramfs.Sha256,
+                    "immediately before launch", cancellationToken).ConfigureAwait(false);
+            }
+
+            ThrowIfBootCancellationRequested(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            RecordBootCancellation(
+                "cancelled while the recorded guest files were being rechecked; no emulator was started");
+            throw;
+        }
+
         IGuestProcess started;
         try
         {
+            ThrowIfBootCancellationRequested(cancellationToken);
             started = launcher.Start(new GuestProcessSpec
             {
                 Executable = options.Executable,
-                Arguments = options.ArgumentsFor(configuration),
+                Arguments = arguments,
                 SerialLogPath = options.SerialLogPath,
                 MonitorOnStdin = options.MonitorOnStdin,
             });
         }
-        catch (Pc5Exception)
+        catch (OperationCanceledException)
         {
-            machine.MoveTo(ExecutionState.Failed, "the emulator could not be started");
+            RecordBootCancellation("cancelled before emulator process creation");
+            throw;
+        }
+        catch (Exception)
+        {
+            FailFromBoot("the emulator could not be started");
             throw;
         }
 
-        process = started;
+        lock (operationSync)
+        {
+            process = started;
+        }
+
         log?.Info("exec.012", $"emulator started pid={started.ProcessId} marker={marker}");
 
         var deadline = DateTimeOffset.UtcNow + configuration.BootTimeout;
         try
         {
-        while (true)
-        {
-            if (cancellationToken.IsCancellationRequested)
+            while (true)
             {
-                // The cooperative half of the same event as the `catch` below, and it has to reach the same
-                // state: kill first, record once. `FailFromBoot` exists because a second `MoveTo(Failed)` from
-                // `Failed` is not a no-op in a total transition table -- it throws, and the caller would read a
-                // lifecycle complaint where it asked for a cancellation.
-                started.Kill();
-                FailFromBoot("cancelled by request while the guest was booting; the emulator was killed rather "
-                             + "than left running");
-                log?.Warn("exec.013", "guest start cancelled");
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            var observed = ScanForMarker(marker);
-            if (observed is not null)
-            {
-                completion = new GuestCompletionEvidence
+                ThrowIfBootCancellationRequested(cancellationToken);
+                string? observed;
+                try
                 {
-                    Marker = marker,
-                    ObservedLine = observed,
-                    AtUtc = DateTimeOffset.UtcNow,
-                    Source = "serial",
-                };
-                machine.MoveTo(
-                    ExecutionState.Running,
-                    $"the guest wrote `{marker}` on its own serial stream ({configuration.GuestImage!.Kind})");
-                log?.Info("exec.014", $"completion observed: {observed}");
-                return;
-            }
-
-            if (!started.Alive)
-            {
-                var code = started.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unread";
-                await RefuseAsync(
-                    Pc5ErrorCategory.Unknown,
-                    $"the guest process exited with code {code} before writing `{marker}`; last guest line: "
-                    + (guestTail.Length == 0 ? "the serial log is empty" : guestTail),
-                    "read the serial log; a guest that dies before its marker has a reason in it, and that "
-                    + "reason is the finding",
-                    cancellationToken).ConfigureAwait(false);
+                    observed = ScanForMarker(marker, configuration.ExpectedBootLine);
+                }
+                catch (DecoderFallbackException exception)
+                {
+                    await RefuseAsync(
+                        Pc5ErrorCategory.Storage,
+                        $"the guest serial log contains invalid UTF-8 in a completed line at byte offset "
+                        + $"{exception.Index}; no completion marker is accepted",
+                        "check the guest's serial output encoding; PC5 validates complete serial lines as UTF-8 and "
+                        + "will not replace malformed bytes before matching a boot marker",
+                        cancellationToken).ConfigureAwait(false);
                     throw Unreachable();
-            }
+                }
 
-            if (DateTimeOffset.UtcNow >= deadline)
-            {
-                started.Kill();
-                await RefuseAsync(
-                    Pc5ErrorCategory.Capability,
-                    $"no `{marker}` from the guest within {configuration.BootTimeout}; last guest line: "
-                    + (guestTail.Length == 0 ? "the serial log is empty" : guestTail),
-                    "the emulator may be running while the guest is not; lengthen the timeout only with a "
-                    + "measurement of what the guest actually takes",
-                    cancellationToken).ConfigureAwait(false);
+                ThrowIfBootCancellationRequested(cancellationToken);
+                if (observed is not null)
+                {
+                    lock (operationSync)
+                    {
+                        ThrowIfBootCancellationRequested(cancellationToken);
+                        completion = new GuestCompletionEvidence
+                        {
+                            Marker = marker,
+                            ObservedLine = observed,
+                            AtUtc = DateTimeOffset.UtcNow,
+                            Source = "serial",
+                        };
+                        machine.MoveTo(
+                            ExecutionState.Running,
+                            $"the guest wrote `{marker}` on its own serial stream ({configuration.GuestImage!.Kind})");
+                    }
+
+                    log?.Info("exec.014", $"completion observed: {observed}");
+                    return;
+                }
+
+                if (!started.Alive)
+                {
+                    var code = started.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unread";
+                    await RefuseAsync(
+                        Pc5ErrorCategory.Unknown,
+                        $"the guest process exited with code {code} before writing `{marker}`; last guest line: "
+                        + (guestTail.Length == 0 ? "the serial log is empty" : guestTail),
+                        "read the serial log; a guest that dies before its marker has a reason in it, and that "
+                        + "reason is the finding",
+                        cancellationToken).ConfigureAwait(false);
                     throw Unreachable();
-            }
+                }
 
-            await Task.Delay(options.PollInterval, cancellationToken).ConfigureAwait(false);
-        }
+                if (DateTimeOffset.UtcNow >= deadline)
+                {
+                    await RefuseAsync(
+                        Pc5ErrorCategory.Capability,
+                        $"no `{marker}` from the guest within {configuration.BootTimeout}; last guest line: "
+                        + (guestTail.Length == 0 ? "the serial log is empty" : guestTail),
+                        "the emulator may be running while the guest is not; lengthen the timeout only with a "
+                        + "measurement of what the guest actually takes",
+                        cancellationToken).ConfigureAwait(false);
+                    throw Unreachable();
+                }
+
+                await Task.Delay(options.PollInterval, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
-            started.Kill();
-            FailFromBoot("cancelled by request while the guest was booting; the emulator was killed rather than "
-                         + "left running");
-            log?.Warn("exec.013", "guest start cancelled; the emulator was killed rather than left running");
+            await CancelStartedBootAsync(
+                started,
+                "cancelled by request while the guest was booting; the emulator was killed rather than left running")
+                .ConfigureAwait(false);
             throw;
         }
     }
@@ -379,12 +614,107 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
     /// a person reading that error would go looking for a lifecycle bug instead of finding their own Stop
     /// request. The refusal is kept, and made idempotent, rather than loosened.
     /// </summary>
+    private void ThrowIfBootCancellationRequested(CancellationToken cancellationToken)
+    {
+        lock (operationSync)
+        {
+            if (stopRequested)
+            {
+                throw new OperationCanceledException(
+                    "a stop was requested while the guest was booting", null, cancellationToken);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
     private void FailFromBoot(string reason)
     {
-        if (ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))
+        lock (operationSync)
         {
-            machine.MoveTo(ExecutionState.Failed, reason);
+            if (ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))
+            {
+                machine.MoveTo(ExecutionState.Failed, reason);
+            }
         }
+    }
+
+    private void RecordBootCancellation(string reason)
+    {
+        lock (operationSync)
+        {
+            // Serialize this decision with StopAsync's stopRequested write: whichever acquires the lock first owns
+            // the terminal interpretation. A stop that wins leaves Starting for its own Stopping -> Stopped path;
+            // an independent cancellation that wins records Failed exactly once.
+            if (!stopRequested && ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))
+            {
+                machine.MoveTo(ExecutionState.Failed, reason);
+            }
+        }
+
+        log?.Warn("exec.013", reason);
+    }
+
+    private async Task CancelStartedBootAsync(IGuestProcess started, string reason)
+    {
+        var ended = false;
+        try
+        {
+            started.Kill();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                          or System.ComponentModel.Win32Exception)
+        {
+            log?.Warn("exec.013", $"kill request for guest process {started.ProcessId} failed: {exception.GetType().Name}");
+        }
+
+        try
+        {
+            ended = await started.WaitExitAsync(options.KillWaitTimeout, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                          or System.ComponentModel.Win32Exception)
+        {
+            // The status below will conservatively retain the possibility that the killed process survived.
+            log?.Warn("exec.013", $"exit wait for guest process {started.ProcessId} failed: {exception.GetType().Name}");
+        }
+
+        var alive = true;
+        try
+        {
+            alive = started.Alive || !ended;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                          or System.ComponentModel.Win32Exception)
+        {
+            // Failure to observe a process is not evidence that it exited.
+        }
+
+        lock (operationSync)
+        {
+            if (ReferenceEquals(process, started))
+            {
+                process = null;
+            }
+
+            orphanSuspected = alive;
+            stoppedProcessId = started.ProcessId;
+        }
+
+        try
+        {
+            started.Dispose();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                          or System.ComponentModel.Win32Exception)
+        {
+            log?.Warn("exec.013", $"disposing guest process {started.ProcessId} failed: {exception.GetType().Name}");
+        }
+
+        RecordBootCancellation(alive
+            ? reason + "; the process was still alive at the last look"
+            : reason);
     }
 
     /// <summary>Only reachable if <see cref="RefuseAsync"/> stops throwing, which would itself be a
@@ -411,48 +741,150 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
 
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        var current = machine.Current;
-        if (current is ExecutionState.Starting or ExecutionState.Running or ExecutionState.Paused)
+        await stopGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            machine.MoveTo(ExecutionState.Stopping, "stop requested");
-        }
-
-        var process = this.process;
-        this.process = null;
-        if (process is not null)
-        {
-            process.RequestGracefulShutdown();
-            var ended = await process.WaitExitAsync(options.GracefulShutdownTimeout, cancellationToken)
-                .ConfigureAwait(false);
-            if (!ended)
+            Task? starting;
+            CancellationTokenSource? cancelBoot;
+            lock (operationSync)
             {
-                process.Kill();
-                ended = await process.WaitExitAsync(options.KillWaitTimeout, cancellationToken).ConfigureAwait(false);
+                starting = bootFinished?.Task;
+                cancelBoot = starting is null ? null : bootCancellation;
+                if (starting is not null)
+                {
+                    stopRequested = true;
+                }
             }
 
-            orphanSuspected = process.Alive || !ended;
-            // `ShutdownWasGraceful` is derived inside the process from "the monitor write landed and the
-            // process then went away without being killed", so an unacknowledged kill can never be described
-            // here as a graceful stop. The detail below repeats those words rather than inventing new ones,
-            // and it is deliberately about the *emulator*: a guest that powered itself off in answer to the
-            // first line of the request and an emulator that obeyed the second are two different events, and
-            // this backend can only tell that the monitor answered and that nothing had to be killed.
-            stopAcknowledged = process.ShutdownWasGraceful && !orphanSuspected;
-            stoppedProcessId = process.ProcessId;
-            log?.Info(
-                "exec.015",
-                $"guest process {process.ProcessId} ended={ended} graceful={process.ShutdownWasGraceful} "
-                + $"stillAlive={process.Alive}");
-            process.Dispose();
-        }
+            // A stop does not queue behind a boot without first cancelling it. Cancel outside the lock: token
+            // callbacks may run inline, and none should be able to re-enter the operation monitor.
+            CancelBoot(cancelBoot);
+            // Once the stop gate is acquired, finish teardown even if the original caller token is subsequently
+            // cancelled; returning early would discard process ownership while a host process may remain alive.
+            if (starting is not null)
+            {
+                await starting.ConfigureAwait(false);
+            }
 
-        if (machine.Current == ExecutionState.Stopping)
+            IGuestProcess? stoppingProcess;
+            lock (operationSync)
+            {
+                var current = machine.Current;
+                if (current is ExecutionState.Starting or ExecutionState.Running or ExecutionState.Paused)
+                {
+                    machine.MoveTo(ExecutionState.Stopping, "stop requested");
+                }
+
+                stoppingProcess = process;
+                process = null;
+            }
+
+            if (stoppingProcess is not null)
+            {
+                try
+                {
+                    stoppingProcess.RequestGracefulShutdown();
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or IOException
+                                                  or NotSupportedException
+                                                  or System.ComponentModel.Win32Exception)
+                {
+                    log?.Warn("exec.015", $"graceful shutdown request failed: {exception.GetType().Name}");
+                }
+
+                var ended = await WaitForGuestExitAsync(
+                    stoppingProcess, options.GracefulShutdownTimeout, "graceful shutdown").ConfigureAwait(false);
+                if (!ended)
+                {
+                    try
+                    {
+                        stoppingProcess.Kill();
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                                      or System.ComponentModel.Win32Exception)
+                    {
+                        log?.Warn("exec.015", $"kill request failed: {exception.GetType().Name}");
+                    }
+
+                    ended = await WaitForGuestExitAsync(
+                        stoppingProcess, options.KillWaitTimeout, "kill").ConfigureAwait(false);
+                }
+
+                var stillAlive = true;
+                try
+                {
+                    stillAlive = stoppingProcess.Alive;
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                                  or System.ComponentModel.Win32Exception)
+                {
+                    // Failure to observe the child is not evidence that it exited.
+                }
+
+                orphanSuspected = stillAlive || !ended;
+                // `ShutdownWasGraceful` is derived inside the process from "the monitor write landed and the
+                // process then went away without being killed", so an unacknowledged kill can never be described
+                // here as a graceful stop. The words below concern the emulator process; they do not infer what
+                // the guest did from the monitor request alone.
+                stopAcknowledged = stoppingProcess.ShutdownWasGraceful && !orphanSuspected;
+                stoppedProcessId = stoppingProcess.ProcessId;
+                log?.Info(
+                    "exec.015",
+                    $"guest process {stoppingProcess.ProcessId} ended={ended} graceful={stoppingProcess.ShutdownWasGraceful} "
+                    + $"stillAlive={stillAlive}");
+                try
+                {
+                    stoppingProcess.Dispose();
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                                  or System.ComponentModel.Win32Exception)
+                {
+                    log?.Warn("exec.015", $"process disposal failed: {exception.GetType().Name}");
+                }
+            }
+
+            if (machine.Current == ExecutionState.Stopping)
+            {
+                machine.MoveTo(
+                    ExecutionState.Stopped,
+                    orphanSuspected
+                        ? "stop finished, but a guest process was still alive at the last look; the record says so"
+                        : "guest torn down; no process left behind");
+            }
+        }
+        finally
         {
-            machine.MoveTo(
-                ExecutionState.Stopped,
-                orphanSuspected
-                    ? "stop finished, but a guest process was still alive at the last look; the record says so"
-                    : "guest torn down; no process left behind");
+            stopGate.Release();
+        }
+    }
+
+    private void CancelBoot(CancellationTokenSource? source)
+    {
+        try
+        {
+            source?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Start finished between the capture and cancellation; Stop will inspect the process it left behind.
+        }
+        catch (AggregateException exception)
+        {
+            log?.Warn("exec.013", $"a boot cancellation callback failed: {exception.GetType().Name}");
+        }
+    }
+
+    private async Task<bool> WaitForGuestExitAsync(IGuestProcess target, TimeSpan timeout, string phase)
+    {
+        try
+        {
+            return await target.WaitExitAsync(timeout, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException
+                                          or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            log?.Warn("exec.015", $"guest exit wait during {phase} failed: {exception.GetType().Name}");
+            return false;
         }
     }
 
@@ -479,10 +911,16 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             ? $"pid {stoppedProcessId} still alive after Kill, orphan suspected"
             : stopAcknowledged ? "emulator honoured its monitor and exited" : "the monitor never answered; the process ended by Kill or on its own";
 
+        var serialSummary = guestTail.Length == 0 ? "empty" : guestTail;
+        if (serialTruncated)
+        {
+            serialSummary = $"only the last {ExecutionInputLimits.SerialTailMaxBytes} bytes were read; {serialSummary}";
+        }
+
         var detail =
             $"emulator {emulatorVersion ?? "version unread"}; image {Shorten(image?.Sha256 ?? "none")}… as {kind}; "
             + $"completion {(completion is null ? $"not observed in {options.SerialLogPath}" : $"observed at {completion.AtUtc:O}")}; "
-            + $"serial tail: {(guestTail.Length == 0 ? "empty" : guestTail)}; "
+            + $"serial tail: {serialSummary}; "
             + $"shutdown: {shutdown}";
         return Task.FromResult(new ExecutionStatus
         {
@@ -494,59 +932,265 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
         });
     }
 
-    private string? ScanForMarker(string marker)
+    private string? ScanForMarker(string marker, string? expectedBootLine)
     {
         var text = ReadSerial();
         string? found = null;
         string last = string.Empty;
-        foreach (var raw in text.Split('\n'))
+        var start = 0;
+        while (start <= text.Length)
         {
-            var line = raw.Trim();
-            if (line.Length == 0)
+            var newline = text.IndexOf('\n', start);
+            var completeLine = newline >= 0;
+            var end = completeLine ? newline : text.Length;
+            var exactLine = text.AsSpan(start, end - start).TrimEnd('\r');
+            var line = exactLine.Trim();
+            if (line.Length > 0)
             {
-                continue;
+                last = ClampDiagnosticLine(line);
+                var candidate = expectedBootLine is null ? line : exactLine;
+                // A process may be polled between the guest's writes. A marker-shaped prefix without its newline
+                // is still a partial write, not a completion event the guest has finished publishing.
+                if (completeLine && found is null && CarriesMarker(candidate, marker, expectedBootLine))
+                {
+                    found = candidate.ToString();
+                }
             }
 
-            last = line;
-            if (found is null && CarriesMarker(line, marker))
+            if (newline < 0)
             {
-                found = line;
+                break;
             }
+
+            start = newline + 1;
         }
 
         guestTail = last;
         return found;
     }
 
-    /// <summary>Does this guest line carry the awaited marker as a word of its own?</summary>
+    /// <summary>Does this guest line carry the awaited marker, and when record-bound match its exact launch nonce?</summary>
     /// <remarks>
     /// Containment was the first rule, and hosted run <c>141641674685</c> measured what it permits: the guest's
     /// pre-completion notice was spelled out of the marker prefix plus "-INIT-RUNNING", so the notice contained
     /// the marker, and the backend logged <c>completion observed: PC5-GUEST-BOOT-COMPLETE-INIT-RUNNING</c> — a
     /// completion three seconds before the completion line existed, and an <c>E2</c> within a hair of being
-    /// granted on ordinary output. A completion is an event, so the token has to be whole: a longer word with the
-    /// marker at its front is some other message, and the tool that builds this guest now refuses an image whose
-    /// payload could print one. Punctuation is not a word character, so a marker inside backquotes or at the end
-    /// of a sentence still matches; only letters, digits, <c>-</c> and <c>_</c> extend a token.
+    /// granted on ordinary output. Record-backed application launches now use the builder's full expected line:
+    /// marker plus the exact nonce plus <c>bootid=</c>, followed only by a canonical UUID from the running guest
+    /// kernel. Generic non-record configurations retain the whole-word rule for their marker.
     /// </remarks>
-    private static bool CarriesMarker(string line, string marker)
+    private static bool CarriesMarker(ReadOnlySpan<char> line, string marker, string? expectedBootLine)
     {
-        for (var at = line.IndexOf(marker, StringComparison.Ordinal); at >= 0;
-             at = line.IndexOf(marker, at + 1, StringComparison.Ordinal))
+        if (expectedBootLine is not null)
         {
+            if (!line.StartsWith(expectedBootLine.AsSpan(), StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var bootId = line[expectedBootLine.Length..];
+            return bootId.Length == 36 && Guid.TryParseExact(bootId, "D", out _);
+        }
+
+        var markerSpan = marker.AsSpan();
+        var at = 0;
+        while (at <= line.Length - markerSpan.Length)
+        {
+            var relative = line[at..].IndexOf(markerSpan, StringComparison.Ordinal);
+            if (relative < 0)
+            {
+                break;
+            }
+
+            at += relative;
             var extendsBefore = at > 0 && IsWordCharacter(line[at - 1]);
-            var after = at + marker.Length;
+            var after = at + markerSpan.Length;
             var extendsAfter = after < line.Length && IsWordCharacter(line[after]);
             if (!extendsBefore && !extendsAfter)
             {
                 return true;
             }
+
+            at++;
         }
 
         return false;
     }
 
     private static bool IsWordCharacter(char value) => char.IsLetterOrDigit(value) || value is '-' or '_';
+
+    private static bool IsExpectedBootLine(string marker, string expectedBootLine)
+    {
+        if (!IsProtocolToken(marker))
+        {
+            return false;
+        }
+
+        var prefix = marker + " nonce=";
+        const string suffix = " bootid=";
+        if (!expectedBootLine.StartsWith(prefix, StringComparison.Ordinal)
+            || !expectedBootLine.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var nonce = expectedBootLine[prefix.Length..^suffix.Length];
+        return nonce.Length == 16 && nonce.All(IsLowerHexCharacter);
+    }
+
+    private static bool IsProtocolToken(string value) => value.Length > 0 && value.All(character =>
+        character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_');
+
+    private static bool IsHexCharacter(char value) =>
+        value is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F';
+
+    private static bool IsLowerHexCharacter(char value) =>
+        value is >= '0' and <= '9' or >= 'a' and <= 'f';
+
+    private static bool ArgumentsLoadFile(IReadOnlyList<string> arguments, string option, string expectedPath)
+    {
+        var count = 0;
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            // Alternate one-/two-dash and option=value spellings must not evade the exactly-one check after an
+            // ordinary verified pair (the parser may apply the later value).
+            if (string.Equals(arguments[index], "-" + option, StringComparison.Ordinal)
+                || arguments[index].StartsWith(option + "=", StringComparison.Ordinal)
+                || arguments[index].StartsWith("-" + option + "=", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!string.Equals(arguments[index], option, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            count++;
+            if (count > 1 || index + 1 >= arguments.Count || !SamePath(arguments[index + 1], expectedPath))
+            {
+                return false;
+            }
+        }
+
+        return count == 1;
+    }
+
+    private static bool SamePath(string first, string second)
+    {
+        try
+        {
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            return string.Equals(Path.GetFullPath(first), Path.GetFullPath(second), comparison);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    private async Task VerifyFileEvidenceAsync(
+        string artifact,
+        string expectedPath,
+        long expectedSize,
+        string expectedSha256,
+        string phase,
+        CancellationToken cancellationToken)
+    {
+        if (expectedSize <= 0 || string.IsNullOrWhiteSpace(expectedSha256)
+            || expectedSha256.Length != 64 || !expectedSha256.All(IsHexCharacter))
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Configuration,
+                $"the {artifact} evidence is malformed {phase}: a positive size and 64-hex digest are required",
+                "re-read the builder's guest-evidence.json; PC5 will not invent an expected digest from the file "
+                + "it is about to pass to QEMU",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
+        string path;
+        try
+        {
+            path = Path.GetFullPath(expectedPath);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Configuration,
+                $"the recorded {artifact} path is invalid {phase}: {exception.Message}",
+                "use the exact artifact path from the guest image record",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
+        if (!File.Exists(path))
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.BlockedOnInput,
+                $"the recorded {artifact} is not present {phase}: `{path}`",
+                $"restore the {artifact} the record was written for; do not substitute another file",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
+        long actualSize;
+        try
+        {
+            actualSize = new FileInfo(path).Length;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Storage,
+                $"the recorded {artifact} could not be measured {phase}: {exception.Message}",
+                "make the builder-recorded file readable; PC5 must verify it before QEMU is started",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
+        if (actualSize != expectedSize)
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Storage,
+                $"the {artifact} is {actualSize} bytes {phase} and the record says {expectedSize}",
+                $"restore the exact {artifact} named by the builder record rather than editing its size",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
+        string digest;
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            digest = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false))
+                .ToLowerInvariant();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Storage,
+                $"the recorded {artifact} could not be hashed {phase}: {exception.Message}",
+                "make the builder-recorded file readable; PC5 must verify it before QEMU is started",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
+        if (!string.Equals(digest, expectedSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Storage,
+                $"the {artifact} hashes to {digest[..16]}… {phase} and the evidence says "
+                + $"{Shorten(expectedSha256)}…",
+                $"do not run it or rewrite the record; restore the exact {artifact} the builder hashed",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+    }
 
     private string ReadSerial()
     {
@@ -557,11 +1201,59 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite);
-            using var reader = new StreamReader(stream);
-            return reader.ReadToEnd();
+            var length = stream.Length;
+            var maximum = ExecutionInputLimits.SerialTailMaxBytes;
+            serialTruncated = length > maximum;
+            var count = (int)Math.Min(length, maximum);
+            var start = length - count;
+            var startsAtLineBoundary = start == 0;
+            if (start > 0)
+            {
+                stream.Seek(start - 1, SeekOrigin.Begin);
+                startsAtLineBoundary = stream.ReadByte() == '\n';
+            }
+
+            stream.Seek(start, SeekOrigin.Begin);
+            var bytes = new byte[count];
+            var total = 0;
+            while (total < count)
+            {
+                var read = stream.Read(bytes, total, count - total);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                total += read;
+            }
+
+            var retained = bytes.AsSpan(0, total);
+            if (serialTruncated && !startsAtLineBoundary)
+            {
+                // The first retained line may begin midway through a byte sequence or word. Discard its raw bytes
+                // through the next newline before decoding; otherwise a cut UTF-8 sequence could be mistaken for
+                // malformed guest output, or a cut word could lend the marker a false boundary.
+                var firstNewline = Array.IndexOf(bytes, (byte)'\n', 0, total);
+                if (firstNewline < 0)
+                {
+                    return string.Empty;
+                }
+
+                retained = retained[(firstNewline + 1)..];
+            }
+
+            // A complete line is part of the input protocol and must be valid UTF-8. The final unterminated bytes
+            // may be a valid multi-byte character whose remaining bytes have not arrived yet, so keep them only as
+            // replacement-decoded diagnostic text; ScanForMarker never accepts that partial line as completion.
+            var lastNewline = retained.LastIndexOf((byte)'\n');
+            var completeLength = lastNewline + 1;
+            var completeText = StrictSerialUtf8.GetString(retained[..completeLength]);
+            var partialText = Encoding.UTF8.GetString(retained[completeLength..]);
+            return completeText + partialText;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            serialTruncated = false;
             // No readable log yet is a state of the boot, not an error to report as one.
             return string.Empty;
         }
@@ -573,22 +1265,78 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
         string remediation,
         CancellationToken cancellationToken)
     {
-        machine.MoveTo(
-            machine.Current is ExecutionState.Starting ? ExecutionState.Stopping : ExecutionState.Failed,
-            message);
-        if (machine.Current == ExecutionState.Stopping)
+        IGuestProcess? processToStop = null;
+        var stopping = false;
+        lock (operationSync)
         {
-            var process = this.process;
-            this.process = null;
-            if (process is not null)
+            if (machine.Current == ExecutionState.Starting && stopRequested)
             {
-                process.Kill();
-                var ended = await process.WaitExitAsync(options.KillWaitTimeout, cancellationToken).ConfigureAwait(false);
-                orphanSuspected = process.Alive || !ended;
-                process.Dispose();
+                throw new OperationCanceledException(
+                    "a stop won the race with a boot refusal", null, cancellationToken);
             }
 
-            machine.MoveTo(ExecutionState.Failed, message);
+            machine.MoveTo(
+                machine.Current is ExecutionState.Starting ? ExecutionState.Stopping : ExecutionState.Failed,
+                message);
+            stopping = machine.Current == ExecutionState.Stopping;
+            if (stopping)
+            {
+                processToStop = process;
+                process = null;
+            }
+        }
+
+        if (stopping)
+        {
+            if (processToStop is not null)
+            {
+                try
+                {
+                    processToStop.Kill();
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                                  or System.ComponentModel.Win32Exception)
+                {
+                    log?.Warn("exec.016", $"kill request during refusal failed: {exception.GetType().Name}");
+                }
+
+                var ended = await WaitForGuestExitAsync(
+                    processToStop, options.KillWaitTimeout, "boot refusal").ConfigureAwait(false);
+                var stillAlive = true;
+                try
+                {
+                    stillAlive = processToStop.Alive;
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                                  or System.ComponentModel.Win32Exception)
+                {
+                    // An unobservable child is not reported as gone.
+                }
+
+                lock (operationSync)
+                {
+                    orphanSuspected = stillAlive || !ended;
+                    stoppedProcessId = processToStop.ProcessId;
+                }
+
+                try
+                {
+                    processToStop.Dispose();
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                                  or System.ComponentModel.Win32Exception)
+                {
+                    log?.Warn("exec.016", $"process disposal during refusal failed: {exception.GetType().Name}");
+                }
+            }
+
+            lock (operationSync)
+            {
+                if (machine.Current == ExecutionState.Stopping)
+                {
+                    machine.MoveTo(ExecutionState.Failed, message);
+                }
+            }
         }
 
         log?.Error("exec.016", message);
@@ -597,4 +1345,34 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
 
     private static string Shorten(string value) =>
         value.Length <= 16 ? value : value[..16];
+
+    private static string ClampDiagnosticLine(ReadOnlySpan<char> line)
+    {
+        var maximum = ExecutionInputLimits.DiagnosticLineMaxCharacters;
+        var truncated = line.Length > maximum;
+        var visibleLength = truncated ? maximum - 1 : line.Length;
+        var characters = line[..visibleLength].ToArray();
+        for (var index = 0; index < characters.Length; index++)
+        {
+            if (char.IsControl(characters[index]))
+            {
+                characters[index] = '?';
+            }
+        }
+
+        var visible = new string(characters);
+        return truncated ? visible + "…" : visible;
+    }
+
+    private static string ClampIdentity(string? value)
+    {
+        if (value is null)
+        {
+            return "<null>";
+        }
+
+        var visible = new string(value.Take(32).Select(character =>
+            char.IsControl(character) ? '?' : character).ToArray());
+        return value.Length <= 32 ? visible : visible + "…";
+    }
 }

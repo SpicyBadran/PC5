@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Pc5.Core.Configuration;
 using Pc5.Core.Execution;
 using Xunit;
 
@@ -45,8 +46,11 @@ public sealed class GuestImageRecordTests : IDisposable
         var read = loaded.Record!;
 
         Assert.Equal(Marker, read.BootMarker);
-        Assert.Equal("nonce0123456789ab", read.Nonce);
+        Assert.Equal("0123456789abcdef", read.Nonce);
+        Assert.Equal(Marker + " nonce=0123456789abcdef bootid=", read.ExpectedBootLine);
         Assert.Equal(GuestKind.GenericGuest, read.Image.Kind);
+        Assert.Equal(new FileInfo(read.Initramfs.Path).Length, read.Initramfs.SizeBytes);
+        Assert.Equal(Sha256(read.Initramfs.Path), read.Initramfs.Sha256);
         // The digest and size come out of the record and nowhere else, because the backend's comparison is only a
         // check if the value it compares was not produced by the same hand that is about to run the file.
         Assert.Matches("^[0-9a-f]{64}$", read.Image.Sha256);
@@ -56,6 +60,30 @@ public sealed class GuestImageRecordTests : IDisposable
         // would be this file claiming to know where a kernel came from, which is the same class of overstatement
         // as hashing it here and calling the backend's comparison a check.
         Assert.Contains("the xunit fixture itself", read.Image.Origin, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheApplicationLaunchPlanCarriesTheRecordInitramfsAndExactMarkerLineIntoTheBackend()
+    {
+        var loaded = GuestImageRecordReader.TryLoad(WriteRecord());
+        Assert.True(loaded.Succeeded, string.Join("; ", loaded.Problems));
+        var record = loaded.Record!;
+        var plan = new GuestLaunchPlan
+        {
+            Record = record,
+            Options = new EmulatedGuestOptions
+            {
+                Executable = "qemu-system-x86_64",
+                SerialLogPath = Path.Combine(directory, "pc5-serial.log"),
+            },
+            SerialLogPath = Path.Combine(directory, "pc5-serial.log"),
+        };
+
+        var configuration = plan.ConfigurationFor(new Pc5Settings());
+
+        Assert.Equal(record.ExpectedBootLine, configuration.ExpectedBootLine);
+        Assert.Equal(record.BootMarker, configuration.BootMarker);
+        Assert.Equal(record.Initramfs, configuration.GuestInitramfs);
     }
 
     [Fact]
@@ -125,9 +153,76 @@ public sealed class GuestImageRecordTests : IDisposable
     }
 
     [Fact]
+    public void AGuestImageRecordExactlyAtItsByteLimitIsReadable()
+    {
+        var path = WriteRecord();
+        var json = File.ReadAllText(path);
+        var bytes = Encoding.UTF8.GetByteCount(json);
+        var padding = ExecutionInputLimits.GuestRecordMaxBytes - bytes;
+        Assert.True(padding >= 0);
+        File.WriteAllText(path, json + new string(' ', padding), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        Assert.Equal(ExecutionInputLimits.GuestRecordMaxBytes, new FileInfo(path).Length);
+
+        var loaded = GuestImageRecordReader.TryLoad(path);
+
+        Assert.True(loaded.Succeeded, string.Join("; ", loaded.Problems));
+    }
+
+    [Fact]
+    public void AGuestImageRecordOneByteOverItsLimitIsRefusedBeforeParsing()
+    {
+        var path = WriteRecord();
+        var json = File.ReadAllText(path);
+        var bytes = Encoding.UTF8.GetByteCount(json);
+        var padding = ExecutionInputLimits.GuestRecordMaxBytes - bytes + 1;
+        Assert.True(padding >= 0);
+        File.WriteAllText(path, json + new string(' ', padding), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        Assert.Equal(ExecutionInputLimits.GuestRecordMaxBytes + 1L, new FileInfo(path).Length);
+
+        var loaded = GuestImageRecordReader.TryLoad(path);
+
+        Assert.False(loaded.Succeeded);
+        Assert.Null(loaded.Record);
+        Assert.Contains(loaded.Problems,
+            problem => problem.Contains($"exceeds {ExecutionInputLimits.GuestRecordMaxBytes} bytes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AUtf8BomIsAcceptedButInvalidUtf8IsRefusedAsAnEncodingError()
+    {
+        var bomPath = WriteRecord();
+        var bom = Encoding.UTF8.GetPreamble();
+        var json = File.ReadAllBytes(bomPath);
+        File.WriteAllBytes(bomPath, bom.Concat(json).ToArray());
+
+        var bomRecord = GuestImageRecordReader.TryLoad(bomPath);
+        Assert.True(bomRecord.Succeeded, string.Join("; ", bomRecord.Problems));
+
+        var invalidPath = WriteRecord();
+        var invalidBytes = File.ReadAllBytes(invalidPath);
+        var timestamp = Encoding.UTF8.GetBytes("2026-11-29T00:00:00Z");
+        var timestampOffset = invalidBytes.AsSpan().IndexOf(timestamp);
+        Assert.True(timestampOffset >= 0, "the fixture's built_at value must be present before corruption");
+        invalidBytes[timestampOffset + 5] = 0xFF;
+        File.WriteAllBytes(invalidPath, invalidBytes);
+
+        var invalidRecord = GuestImageRecordReader.TryLoad(invalidPath);
+        Assert.False(invalidRecord.Succeeded);
+        Assert.Null(invalidRecord.Record);
+        Assert.Contains(invalidRecord.Problems,
+            problem => problem.Contains("not valid UTF-8", StringComparison.Ordinal));
+        Assert.DoesNotContain(invalidRecord.Problems,
+            problem => problem.Contains("not JSON", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ARecordMissingAnyHalfOfItsIdentityIsRefusedByName()
     {
-        foreach (var missing in new[] { "marker.nonce", "kernel.sha256", "qemu.append", "built_at" })
+        foreach (var missing in new[]
+                 {
+                     "marker.nonce", "marker.expected_line", "kernel.path", "kernel.sha256", "initramfs.path",
+                     "initramfs.bytes", "initramfs.sha256", "qemu.initrd", "qemu.append", "built_at",
+                 })
         {
             var loaded = GuestImageRecordReader.TryLoad(WriteRecord(without: missing));
             Assert.False(loaded.Succeeded, $"{missing} was removed and the record still loaded");
@@ -160,6 +255,69 @@ public sealed class GuestImageRecordTests : IDisposable
         Assert.Contains(wrongSize.Problems,
             problem => problem.Contains("`kernel.bytes`", StringComparison.Ordinal)
                        && problem.Contains("not-a-number", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnUppercaseNonceIsRefusedInsteadOfBeingRewrittenAtRuntime()
+    {
+        var loaded = GuestImageRecordReader.TryLoad(WriteRecord(nonceOverride: "ABCDEF0123456789"));
+
+        Assert.False(loaded.Succeeded);
+        Assert.Null(loaded.Record);
+        Assert.Contains(loaded.Problems,
+            problem => problem.Contains("marker.nonce", StringComparison.Ordinal)
+                       && problem.Contains("lowercase", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnInitramfsDigestOrSizeThatCannotBeCheckedIsRefused()
+    {
+        var truncatedDigest = GuestImageRecordReader.TryLoad(
+            WriteRecord(initrdSha256: "\"xyz\""));
+        Assert.False(truncatedDigest.Succeeded);
+        Assert.Null(truncatedDigest.Record);
+        Assert.Contains(truncatedDigest.Problems,
+            problem => problem.Contains("`initramfs.sha256`", StringComparison.Ordinal)
+                       && problem.Contains("xyz", StringComparison.Ordinal));
+
+        var wrongSize = GuestImageRecordReader.TryLoad(
+            WriteRecord(initrdSizeOverride: "\"not-a-number\""));
+        Assert.False(wrongSize.Succeeded);
+        Assert.Contains(wrongSize.Problems,
+            problem => problem.Contains("`initramfs.bytes`", StringComparison.Ordinal)
+                       && problem.Contains("not-a-number", StringComparison.Ordinal));
+
+        var wrongLine = GuestImageRecordReader.TryLoad(
+            WriteRecord(expectedLineOverride: Quote(Marker + " nonce=fedcba9876543210 bootid=")));
+        Assert.False(wrongLine.Succeeded);
+        Assert.Contains(wrongLine.Problems,
+            problem => problem.Contains("marker.expected_line", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void QemuCannotBePointedAtAFileOtherThanTheHashedKernel()
+    {
+        var loaded = GuestImageRecordReader.TryLoad(WriteRecord(
+            qemuKernelOverride: Path.Combine(directory, "another-kernel")));
+
+        Assert.False(loaded.Succeeded);
+        Assert.Null(loaded.Record);
+        Assert.Contains(loaded.Problems,
+            problem => problem.Contains("kernel.path", StringComparison.Ordinal)
+                       && problem.Contains("qemu.kernel", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void QemuCannotBePointedAtAFileOtherThanTheHashedInitramfs()
+    {
+        var loaded = GuestImageRecordReader.TryLoad(WriteRecord(
+            qemuInitrdOverride: Path.Combine(directory, "another-initramfs.cpio.gz")));
+
+        Assert.False(loaded.Succeeded);
+        Assert.Null(loaded.Record);
+        Assert.Contains(loaded.Problems,
+            problem => problem.Contains("initramfs.path", StringComparison.Ordinal)
+                       && problem.Contains("qemu.initrd", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -244,26 +402,46 @@ public sealed class GuestImageRecordTests : IDisposable
         string? kind = null,
         string? sizeOverride = null,
         string? kernelOverride = null,
-        string? initrdOverride = null)
+        string? qemuKernelOverride = null,
+        string? initrdOverride = null,
+        string? qemuInitrdOverride = null,
+        string? initrdSha256 = null,
+        string? initrdSizeOverride = null,
+        string? expectedLineOverride = null,
+        string? nonceOverride = null)
     {
+        var nonce = nonceOverride ?? "0123456789abcdef";
         var kernel = Path.Combine(directory, "vmlinuz-7.0.0-generic");
+        var recordedKernelPath = kernelOverride ?? kernel;
+        var qemuKernelPath = qemuKernelOverride ?? recordedKernelPath;
         File.WriteAllBytes(kernel, Encoding.UTF8.GetBytes("a stand-in kernel body, hashed exactly as it is\n"));
         var digest = sha256 ?? ("\"" + Sha256(kernel) + "\"");
-        var size = sizeOverride ?? new FileInfo(kernel).Length.ToString();
+        var size = sizeOverride ?? new FileInfo(kernel).Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var initramfs = Path.Combine(directory, "guest-initramfs.cpio.gz");
+        File.WriteAllBytes(initramfs, Encoding.UTF8.GetBytes("a stand-in initramfs body, hashed exactly as it is\n"));
+        var initramfsPath = initrdOverride ?? initramfs;
+        var qemuInitramfsPath = qemuInitrdOverride ?? initramfsPath;
+        var initramfsDigest = initrdSha256 ?? Quote(Sha256(initramfs));
+        var initramfsSize = initrdSizeOverride
+            ?? new FileInfo(initramfs).Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         var members = new List<(string Dotted, string Json)>
         {
             ("experiment", "\"EXP-BG\""),
             ("built_at", "\"2026-11-29T00:00:00Z\""),
-            ("marker.prefix", "\"" + Marker + "\""),
-            ("marker.nonce", "\"nonce0123456789ab\""),
+            ("marker.prefix", Quote(Marker)),
+            ("marker.nonce", Quote(nonce)),
+            ("marker.expected_line", expectedLineOverride ?? Quote(Marker + " nonce=" + nonce + " bootid=")),
+            ("kernel.path", Quote(recordedKernelPath)),
             ("kernel.bytes", size),
             ("kernel.sha256", digest),
             ("kernel.kind", kind ?? "\"GenericGuest\""),
             ("kernel.origin", "\"the xunit fixture itself\""),
-            ("initramfs.sha256", "\"" + new string('a', 64) + "\""),
-            ("qemu.kernel", Quote(kernelOverride ?? kernel)),
-            ("qemu.initrd", Quote(initrdOverride ?? Path.Combine(directory, "guest-initramfs.cpio.gz"))),
+            ("initramfs.path", Quote(initramfsPath)),
+            ("initramfs.bytes", initramfsSize),
+            ("initramfs.sha256", initramfsDigest),
+            ("qemu.kernel", Quote(qemuKernelPath)),
+            ("qemu.initrd", Quote(qemuInitramfsPath)),
             ("qemu.append", "\"console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init\""),
             ("qemu.serial", Quote(Path.Combine(directory, "serial.log"))),
         };

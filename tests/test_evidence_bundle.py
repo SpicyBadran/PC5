@@ -62,7 +62,8 @@ def make_run(root: Path, *, verdict: bool = True, boots: int = 2) -> Path:
             {"marker": {"nonce": f"nonce{index}"}, "kernel": {"version": "7.0.0-1018-aws",
                                                               "version_source": "filename"}}, indent=2),
             encoding="utf-8")
-        (boot / "qemu-during.txt").write_text(f"  {4000 + index} ? 00:00:03 qemu-system-x86_64\n", encoding="utf-8")
+        (boot / "qemu-during.txt").write_text(f"{4000 + index} /usr/bin/qemu-system-x86_64\n", encoding="utf-8")
+        (boot / "qemu-after.txt").write_text("PC5_QEMU_PGREP_EXIT=1\n", encoding="utf-8")
         (boot / "build.err").write_text("", encoding="utf-8")
         (boot / "build.exit").write_text("0\n", encoding="utf-8")
         (boot / "kernel-source.txt").write_text(
@@ -73,7 +74,8 @@ def make_run(root: Path, *, verdict: bool = True, boots: int = 2) -> Path:
         (boot / "run.log").write_text(f"boot {index}: dotnet test ... Passed!\n", encoding="utf-8")
     (run / "host-facts.txt").write_text("uname: Linux 6.1.158+ x86_64\nboot_id: host-side-id\n", encoding="utf-8")
     (run / "qemu-version.txt").write_text("QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-)\n", encoding="utf-8")
-    (run / "qemu-after.txt").write_text("", encoding="utf-8")
+    (run / "qemu-after.txt").write_text(
+        "".join("PC5_QEMU_PGREP_EXIT=1\n" for _ in range(boots)), encoding="utf-8")
     logs = run.parent / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     (logs / "real-guest.log").write_text("real-guest: mirrored verdict block\n", encoding="utf-8")
@@ -143,28 +145,25 @@ class EvidenceBundleTests(unittest.TestCase):
         self.assertIn("empty", excluded["boot-1/build.err"])
         self.assertTrue(manifest["not_claimed"], "and the bundle says what it is not")
 
-    def test_an_empty_witness_is_filed_and_an_empty_noise_is_excluded(self) -> None:
-        """Two zero-byte files, two verdicts, and the difference is what the file is *for*.
-
-        `qemu-after.txt` is the process list taken after the emulator was stopped: empty means nothing survived,
-        which is the answer the orphan check exists to produce. `build.err` is empty whenever the builder was
-        content. Filing both as members would put noise beside the finding; excluding both would file a bundle in
-        which the good news is indistinguishable from a missed measurement — which is exactly what run
-        `46380934160` did before the rule existed, listing `emulator_after` under `excluded` with the reason
-        `empty (qemu-after.txt)` while the criterion it corroborated, `shutdown_classified_and_clean`, reported
-        `leftover processes: 0`.
-        """
+    def test_post_stop_pgrep_statuses_are_filed_per_boot_and_empty_build_noise_is_excluded(self) -> None:
+        """The judge needs an explicit no-match exit for each boot, not a pre-created empty file."""
         run = make_run(self.root)
         built = self.file(run)
         self.assertEqual(0, built.returncode, built.stdout + built.stderr)
         out = self.root / "bundle"
         manifest = json.loads((out / "bundle.json").read_text(encoding="utf-8"))
         member = manifest["members"].get("qemu-after.txt")
-        self.assertIsNotNone(member, f"the orphan witness was not filed: {sorted(manifest['members'])}")
-        self.assertEqual(0, member["bytes"])
-        self.assertEqual(64, len(member["sha256"]), "an empty file still has a digest worth binding")
-        self.assertTrue((out / member["path"]).is_file(), "the zero-byte member has to exist on disk too")
-        excluded = {e["member"] for e in manifest["excluded"]}
+        self.assertIsNotNone(member, f"the aggregate process witness was not filed: {sorted(manifest['members'])}")
+        aggregate = "PC5_QEMU_PGREP_EXIT=1\n" * 2
+        self.assertEqual(len(aggregate.encode()), member["bytes"],
+                         "both per-boot exit statuses should be in the aggregate witness")
+        self.assertEqual(aggregate, (out / member["path"]).read_text(encoding="utf-8"))
+        for boot in (1, 2):
+            name = f"boot-{boot}/qemu-after.txt"
+            self.assertIn(name, manifest["members"], f"missing the per-boot process capture: {name}")
+            self.assertEqual("PC5_QEMU_PGREP_EXIT=1\n",
+                             (out / manifest["members"][name]["path"]).read_text(encoding="utf-8"))
+        excluded = {entry["member"] for entry in manifest["excluded"]}
         self.assertIn("boot-1/build.err", excluded)
         self.assertNotIn("qemu-after.txt", excluded)
 

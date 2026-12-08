@@ -37,7 +37,9 @@ public sealed record GuestLaunchPlan
         // the marker is the token the payload was compiled to print, and a plan that could substitute either would
         // turn the backend's two verification steps into a restatement of its own input.
         GuestImage = Record.Image,
+        GuestInitramfs = Record.Initramfs,
         BootMarker = Record.BootMarker,
+        ExpectedBootLine = Record.ExpectedBootLine,
         BootTimeout = TimeSpan.FromSeconds(Math.Max(5, settings.BootTimeoutSeconds)),
         Label = string.Format(
             CultureInfo.InvariantCulture,
@@ -47,10 +49,10 @@ public sealed record GuestLaunchPlan
     };
 }
 
-/// <summary>One finished attempt, in the words the engine used about itself.</summary>
+/// <summary>One lifecycle result, in the words the engine used about itself. Interactive Start may leave it active.</summary>
 public sealed record GuestSessionOutcome
 {
-    /// <summary>Which of the four endings this was. A closed set because "it sort of ran" is the sentence a reader
+    /// <summary>Which of the five endings this was. A closed set because "it sort of ran" is the sentence a reader
     /// would have to interpret, and an interpretation is where an overstatement starts.</summary>
     public required string Outcome { get; init; }
 
@@ -59,17 +61,19 @@ public sealed record GuestSessionOutcome
     public required ExecutionStatus Status { get; init; }
 
     /// <summary>
-    /// The status after teardown, or the same status when nothing was stopped.
+    /// The last status this operation sampled: after Stop when <see cref="TeardownCompleted"/> is true, or the
+    /// current status when an interactive Start deliberately leaves the guest running.
     ///
     /// A separate field because one status cannot hold both facts honestly: <see cref="ExecutionStatus"/> describes
-    /// the state a lifecycle is in *now*, so the status read after a stop says <c>ApplicationBuilds</c> and "no
-    /// guest has been started" — true of that moment, and useless as the record of a guest that had just run and
-    /// been shut down. Filing the pair is what lets a reader see both halves of the objective: something was
-    /// observed, and it is no longer running.
+    /// the state a lifecycle is in *now*, so a status after a stop cannot also preserve the observation made while
+    /// the guest was running. The record labels a live snapshot separately rather than calling it teardown.
     /// </summary>
     public required ExecutionStatus FinalStatus { get; init; }
 
     public IReadOnlyList<string> Problems { get; init; } = Array.Empty<string>();
+
+    /// <summary>True only when this session's stop operation returned before the record was written.</summary>
+    public bool TeardownCompleted { get; init; }
 
     public DateTimeOffset StartedAtUtc { get; init; }
 
@@ -82,7 +86,7 @@ public sealed record GuestSessionOutcome
 
     public string Detail => Status.Detail;
 
-    public bool ObservedBoot => Outcome == GuestSession.OutcomeBooted;
+    public bool ObservedBoot => Outcome is GuestSession.OutcomeBooted or GuestSession.OutcomeRunning;
 }
 
 /// <summary>
@@ -122,6 +126,7 @@ public sealed record GuestSessionOutcome
 public sealed class GuestSession : IDisposable
 {
     public const string OutcomeBooted = "booted-observed-and-stopped";
+    public const string OutcomeRunning = "booted-observed-and-running";
     public const string OutcomeCancelled = "cancelled-by-request";
     public const string OutcomeRefused = "refused-before-start";
     public const string OutcomeFailed = "started-and-failed";
@@ -133,7 +138,13 @@ public sealed class GuestSession : IDisposable
     private readonly ILog? log;
     private readonly GuestImageLoadResult? recordLoad;
     private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly SemaphoreSlim stopGate = new(1, 1);
+    private readonly object activeSync = new();
     private CancellationTokenSource? active;
+    private string? pendingTeardownRecordPath;
+    private GuestSessionOutcome? pendingTeardownOutcome;
+    private bool stopPending;
+    private bool stopCompleted;
     private bool disposed;
 
     public GuestSession(
@@ -171,8 +182,10 @@ public sealed class GuestSession : IDisposable
 
     /// <summary>
     /// Start the configured guest and return once the guest has written its own completion line, or refuse with
-    /// the reason. The returned string is the engine's <see cref="ExecutionStatus.AllowableClaim()"/> and nothing
-    /// else: the sentence a caller shows is the sentence the status supports, computed in the engine.
+    /// the reason. On success the guest remains running until <see cref="StopAsync"/>; its report therefore labels
+    /// the current status and does not claim teardown. The returned string is the engine's
+    /// <see cref="ExecutionStatus.AllowableClaim()"/> and nothing else: the sentence a caller shows is the sentence
+    /// the status supports, computed in the engine.
     /// </summary>
     public async Task<string> StartAsync(CancellationToken caller = default)
     {
@@ -192,20 +205,50 @@ public sealed class GuestSession : IDisposable
     /// <summary>Stop the guest this session started, and report the engine's status afterwards.</summary>
     public async Task<string> StopAsync(CancellationToken caller = default)
     {
-        // Cancel before taking the gate: if a boot is mid-flight the cancellation is what reaches the emulator,
-        // and a stop that waited for the poll loop to notice would be a stop that waits for a guest that is
-        // already over. The order is the difference between "stopped during a boot" and "hung until the boot timed
-        // out", and it is why `active` is read before `WaitAsync` rather than inside it.
-        active?.Cancel();
-        await gate.WaitAsync(caller).ConfigureAwait(false);
+        await stopGate.WaitAsync(caller).ConfigureAwait(false);
         try
         {
-            var status = await StopCoreAsync(caller).ConfigureAwait(false);
-            return $"stopped. {status.AllowableClaim()}";
+            CancellationTokenSource? current;
+            lock (activeSync)
+            {
+                stopPending = true;
+                current = active;
+            }
+
+            // A start registers its cancellation source before it can queue on the lifecycle gate. Marking stop as
+            // pending first prevents a new start from slipping in after this cancellation and then escaping it.
+            Cancel(current);
+            await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                // Once a stop has been accepted, finish teardown even if the caller later cancels. Returning early
+                // here would discard process ownership at the exact point the caller asked us to clean it up.
+                // A failure path may already have completed that same teardown while this caller waited for `gate`;
+                // reuse its observed status rather than issuing a second stop after the race has resolved.
+                var status = CompletedStopStatus();
+                if (status is null)
+                {
+                    status = await StopCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                await UpdateActiveRecordAfterStopAsync(status).ConfigureAwait(false);
+                return status.State == ExecutionState.Stopped
+                    ? $"stopped. {status.AllowableClaim()}"
+                    : $"stop completed with {status.State}. {status.AllowableClaim()}";
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
         finally
         {
-            gate.Release();
+            lock (activeSync)
+            {
+                stopPending = false;
+            }
+
+            stopGate.Release();
         }
     }
 
@@ -233,15 +276,127 @@ public sealed class GuestSession : IDisposable
         }
     }
 
+    private CancellationTokenSource BeginActive(CancellationToken caller)
+    {
+        lock (activeSync)
+        {
+            if (disposed)
+            {
+                throw new ObjectDisposedException(nameof(GuestSession));
+            }
+
+            if (stopPending)
+            {
+                throw new Pc5Exception(
+                    Pc5ErrorCategory.InvalidTransition,
+                    "a guest stop is in progress",
+                    "wait for the current stop to finish before starting another lifecycle");
+            }
+
+            if (active is not null)
+            {
+                throw new Pc5Exception(
+                    Pc5ErrorCategory.InvalidTransition,
+                    "a guest lifecycle is already active in this session",
+                    "stop the current lifecycle before starting another; PC5 runs one lifecycle at a time");
+            }
+
+            pendingTeardownRecordPath = null;
+            pendingTeardownOutcome = null;
+            stopCompleted = false;
+            active = CancellationTokenSource.CreateLinkedTokenSource(caller);
+            return active;
+        }
+    }
+
+    private void Cancel(CancellationTokenSource? current)
+    {
+        try
+        {
+            current?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // A concurrently completed attempt already released its source; there is nothing left to cancel.
+        }
+        catch (AggregateException exception)
+        {
+            log?.Warn("ui.007", $"a lifecycle cancellation callback failed: {exception.GetType().Name}");
+        }
+    }
+
+    private void ReleaseActive(CancellationTokenSource? expected = null)
+    {
+        CancellationTokenSource? finished = null;
+        lock (activeSync)
+        {
+            if (active is not null && (expected is null || ReferenceEquals(active, expected)))
+            {
+                finished = active;
+                active = null;
+            }
+        }
+
+        finished?.Dispose();
+    }
+
+    private bool IsStopPending()
+    {
+        lock (activeSync)
+        {
+            return stopPending;
+        }
+    }
+
+    private ExecutionStatus? CompletedStopStatus()
+    {
+        lock (activeSync)
+        {
+            return stopCompleted && active is null ? LastStatus : null;
+        }
+    }
+
     private async Task<ExecutionStatus> StopCoreAsync(CancellationToken caller)
     {
         await engine.StopAsync(caller).ConfigureAwait(false);
         var status = await engine.GetStatusAsync(caller).ConfigureAwait(false);
         LastStatus = status;
-        var finished = Interlocked.Exchange(ref active, null);
-        finished?.Dispose();
+        lock (activeSync)
+        {
+            stopCompleted = true;
+        }
+
+        ReleaseActive();
         log?.Info("ui.003", $"lifecycle stopped ({status.State}); claim: {status.AllowableClaim()}");
         return status;
+    }
+
+    private async Task UpdateActiveRecordAfterStopAsync(ExecutionStatus status)
+    {
+        if (pendingTeardownRecordPath is not { } path || pendingTeardownOutcome is not { } started)
+        {
+            return;
+        }
+
+        var completedOutcome = started with
+        {
+            Outcome = started.Outcome == OutcomeRunning
+                ? status.State == ExecutionState.Stopped ? OutcomeBooted : OutcomeFailed
+                : started.Outcome,
+            FinalStatus = status,
+            Problems = status.State == ExecutionState.Stopped
+                ? started.Problems
+                : started.Problems.Concat(new[] { $"stop returned {status.State}: {status.Detail}" }).ToArray(),
+            TeardownCompleted = true,
+            EndedAtUtc = DateTimeOffset.UtcNow,
+        };
+        var updatedPath = await GuestSessionRecord.UpdateAfterTeardownAsync(
+            log, settings, machine, engine, plan, completedOutcome, recordLoad, path).ConfigureAwait(false);
+        if (updatedPath is not null)
+        {
+            pendingTeardownRecordPath = null;
+            pendingTeardownOutcome = null;
+        }
     }
 
     private async Task<GuestSessionOutcome> RunAsyncCoreAsync(
@@ -252,10 +407,17 @@ public sealed class GuestSession : IDisposable
     {
         GuestImageLoadResult? refusedLoad = null;
         ExecutionStatus? observed = null;
+        CancellationTokenSource? lifecycle = null;
+        var enteredGate = false;
+        var teardownCompleted = false;
         var stage = "refused-before-start";
-        await gate.WaitAsync(caller).ConfigureAwait(false);
         try
         {
+            // Registration is inside the attempt's try/catch too: a duplicate start, a start racing a stop, or a
+            // call after disposal is itself a refusal that must be filed, not an exception that bypasses the record.
+            lifecycle = BeginActive(caller);
+            await gate.WaitAsync(lifecycle.Token).ConfigureAwait(false);
+            enteredGate = true;
             if (machine.Current is ExecutionState.Starting or ExecutionState.Running or ExecutionState.Paused)
             {
                 // Unreachable while every caller comes through this gate, and kept anyway: the state machine is
@@ -292,7 +454,6 @@ public sealed class GuestSession : IDisposable
                 Label = "interactive test workload from PC5.exe",
             };
 
-            active = new CancellationTokenSource();
             stage = "compose";
             log?.Info(
                 "ui.002",
@@ -301,7 +462,7 @@ public sealed class GuestSession : IDisposable
                     : $"guest start requested on backend {engine.Id} (image {Shorten(configured.Record.Image.Sha256)}"
                       + $", marker {configured.Record.BootMarker})");
 
-            var support = await engine.ProbeAsync(active.Token).ConfigureAwait(false);
+            var support = await engine.ProbeAsync(lifecycle.Token).ConfigureAwait(false);
             stage = "probe";
             if (!support.Supported)
             {
@@ -318,9 +479,9 @@ public sealed class GuestSession : IDisposable
             // A refusal inside `InitializeAsync` is still attributed to the stage before it, and `Classify` maps
             // any stage short of a started boot to `refused-before-start`: no process had been created, so the
             // honest word for it is the refusal's own and not a failure of a guest.
-            await engine.InitializeAsync(configuration, active.Token).ConfigureAwait(false);
+            await engine.InitializeAsync(configuration, lifecycle.Token).ConfigureAwait(false);
             stage = "boot-wait";
-            await engine.StartAsync(active.Token).ConfigureAwait(false);
+            await engine.StartAsync(lifecycle.Token).ConfigureAwait(false);
             stage = "started";
 
             if (hold > TimeSpan.Zero)
@@ -329,59 +490,106 @@ public sealed class GuestSession : IDisposable
                 // running while the caller keeps the lifecycle, and the hold is the window in which a `Running`
                 // status means something that was measured rather than sampled once.
                 stage = "hold";
-                await Task.Delay(hold, active.Token).ConfigureAwait(false);
+                await Task.Delay(hold, lifecycle.Token).ConfigureAwait(false);
             }
 
             observed = await engine.GetStatusAsync().ConfigureAwait(false);
             LastStatus = observed;
-            var final = stopWhenDone
-                ? await StopCoreAsync(caller).ConfigureAwait(false)
-                : observed;
+            ExecutionStatus final;
+            if (stopWhenDone)
+            {
+                final = await StopCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                teardownCompleted = true;
+            }
+            else
+            {
+                final = observed;
+            }
+
             var succeeded = new GuestSessionOutcome
             {
-                Outcome = OutcomeBooted,
+                Outcome = stopWhenDone ? OutcomeBooted : OutcomeRunning,
                 Status = observed,
                 FinalStatus = final,
+                TeardownCompleted = teardownCompleted,
                 StartedAtUtc = started,
                 EndedAtUtc = DateTimeOffset.UtcNow,
             };
-            await GuestSessionRecord.WriteAsync(log, settings, machine, engine, configured, succeeded, refusedLoad)
-                .ConfigureAwait(false);
+            var recordPath = await GuestSessionRecord.WriteAndReturnPathAsync(
+                log, settings, machine, engine, configured, succeeded, refusedLoad).ConfigureAwait(false);
+            if (!succeeded.TeardownCompleted && recordPath is not null)
+            {
+                pendingTeardownRecordPath = recordPath;
+                pendingTeardownOutcome = succeeded;
+            }
+
             return succeeded;
         }
         catch (Exception exception)
         {
-            var status = await SafeStatusAsync().ConfigureAwait(false);
+            // Preserve what the engine says before teardown. Asking only after cleanup would turn a guest that
+            // reached Running and then failed into a record whose two statuses both say Stopped, erasing the
+            // observation the failure path is supposed to file.
+            var statusAtFailure = await SafeStatusAsync().ConfigureAwait(false);
+            if (stage is ("boot-wait" or "started" or "hold") && !IsStopPending())
+            {
+                // A failure after start needs cleanup for both API shapes. An explicit Stop owns cleanup once it
+                // has been accepted, so the cancelled operation leaves teardown to that caller rather than issuing
+                // a second Stop concurrently or serially.
+                try
+                {
+                    await StopCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                    teardownCompleted = true;
+                }
+                catch (Exception cleanupException)
+                {
+                    log?.Warn(
+                        "ui.007",
+                        $"cleanup after {exception.GetType().Name} also failed with "
+                        + cleanupException.GetType().Name + "; the final status is read separately");
+                }
+            }
+
+            var finalStatus = await SafeStatusAsync().ConfigureAwait(false);
             var outcome = new GuestSessionOutcome
             {
                 // Which half it died in is the difference between "we never asked the host for a process" and "the
                 // guest was running and then stopped being observable", and a reader of the report needs those two
                 // spelled differently.
                 Outcome = Classify(stage, exception),
-                Status = observed ?? status,
-                FinalStatus = status,
+                Status = observed ?? statusAtFailure,
+                FinalStatus = finalStatus,
                 Problems = refusedLoad?.Problems ?? new[] { $"{exception.GetType().Name}: {exception.Message}" },
+                TeardownCompleted = teardownCompleted,
                 StartedAtUtc = started,
                 EndedAtUtc = DateTimeOffset.UtcNow,
             };
-            await GuestSessionRecord.WriteAsync(log, settings, machine, engine, plan, outcome, refusedLoad)
-                .ConfigureAwait(false);
+            var recordPath = await GuestSessionRecord.WriteAndReturnPathAsync(
+                log, settings, machine, engine, plan, outcome, refusedLoad).ConfigureAwait(false);
+            if (!teardownCompleted
+                && stage is ("boot-wait" or "started" or "hold")
+                && recordPath is not null)
+            {
+                pendingTeardownRecordPath = recordPath;
+                pendingTeardownOutcome = outcome;
+            }
+
             log?.Error("ui.005", $"the lifecycle ended as {outcome.Outcome}: {exception.Message}");
             throw;
         }
         finally
         {
-            if (stage is not ("boot-wait" or "started" or "hold"))
+            if (lifecycle is not null && stage is not ("boot-wait" or "started" or "hold"))
             {
-                // Nothing is running to cancel, so the source goes with the refusal. On every other path it stays
-                // live until `StopCoreAsync` takes it, because the one thing it exists for is a Stop that arrives
-                // while a boot is in flight -- and a source disposed at the end of `StartAsync` would turn that
-                // Stop into a no-op that still returns a green "stopped".
-                var cancellation = Interlocked.Exchange(ref active, null);
-                cancellation?.Dispose();
+                // No emulator lifecycle was entered, so this source belongs to this refused/cancelled attempt.
+                // Once boot starts it remains available to an explicit Stop, unless StopCoreAsync already took it.
+                ReleaseActive(lifecycle);
             }
 
-            gate.Release();
+            if (enteredGate)
+            {
+                gate.Release();
+            }
         }
     }
 
@@ -428,15 +636,21 @@ public sealed class GuestSession : IDisposable
 
     public void Dispose()
     {
-        if (disposed)
+        CancellationTokenSource? current;
+        lock (activeSync)
         {
-            return;
+            if (disposed)
+            {
+                return;
+            }
+
+            disposed = true;
+            current = active;
         }
 
-        disposed = true;
-        active?.Cancel();
-        active?.Dispose();
-        active = null;
-        gate.Dispose();
+        // This synchronous contract can request cancellation but cannot await ownership of the process. The active
+        // operation remains responsible for releasing its source and semaphore; disposing either underneath its
+        // await would turn a cancellation into an ObjectDisposedException and can strand the child process.
+        Cancel(current);
     }
 }

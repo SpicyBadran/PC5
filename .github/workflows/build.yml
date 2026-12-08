@@ -117,12 +117,10 @@ jobs:
           mkdir -p build/logs
           make unit | tee build/logs/unit.log
 
-      # The venv is built here, not only in the stub-firmware step below, because
-      # tests/test_kernel64.py and its siblings *skip* when `unicorn` is missing -- and a skip
-      # never fails a step, it simply does not run.  Measured locally: with the module absent that
-      # module reports `OK` after skipping 64 of its own cases, which is the difference between a
-      # certified boot and an unexecuted one.  The assertion after the install is what turns that
-      # into a red job instead of a quiet suite.
+      # The venv is provisioned before the host suite because its emulator-backed tests skip if
+      # `unicorn` is missing, and its workflow-wiring tests skip if `PyYAML` is missing. Either
+      # skip silently removes executable or structural coverage from a green job. Keep both
+      # pinned harness dependencies in requirements-harness.txt and assert both imports below.
       - name: Provision the harness venv
         run: |
           set -eu
@@ -131,12 +129,12 @@ jobs:
           # so a bare `pip install` aborts the job with
           # "error: externally-managed-environment" before any test runs.
           # Putting the venv first on PATH is what makes the Makefile's
-          # `python3` resolve to it, so `make stubtest` actually finds unicorn.
+          # `python3` resolve to the pinned harness and workflow-parser packages.
           python3 -m venv .venv
-          .venv/bin/pip install --disable-pip-version-check "unicorn==2.1.4"
+          .venv/bin/pip install --disable-pip-version-check -r requirements-harness.txt
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           export PATH="$PWD/.venv/bin:$PATH"
-          python3 -c "import unicorn; print('unicorn', unicorn.__version__)"
+          python3 -c "import unicorn, yaml; print('unicorn', unicorn.__version__); print('PyYAML', yaml.__version__)"
 
       - name: Host tool tests
         run: |
@@ -564,16 +562,81 @@ jobs:
             8.0.4xx
           global-json-file: app/global.json
 
+      - name: Restore and build PC5.Core.RealGuest.Tests on the Linux guest runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs build/app-trx build/app-project-validation
+          cd app
+          project='tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj'
+          framework=$(python3 - "$project" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          print(next(node.text.strip() for node in root.iter() if node.tag.endswith('TargetFramework')))
+          PY
+          )
+          sdk=$(dotnet --version)
+          restore_status=0
+          dotnet restore "$project" --verbosity minimal --nologo \
+            > ../build/logs/real-guest-dotnet-restore.log 2>&1 || restore_status=$?
+          build_status=0
+          dotnet build "$project" --configuration Release --no-restore --nologo --verbosity minimal \
+            > ../build/logs/real-guest-dotnet-build.log 2>&1 || build_status=$?
+          cd ..
+          cat build/logs/real-guest-dotnet-restore.log
+          cat build/logs/real-guest-dotnet-build.log
+          export PC5_REAL_GUEST_PROJECT_FRAMEWORK="$framework"
+          export PC5_REAL_GUEST_PROJECT_SDK="$sdk"
+          export PC5_REAL_GUEST_PROJECT_RESTORE_EXIT="$restore_status"
+          export PC5_REAL_GUEST_PROJECT_BUILD_EXIT="$build_status"
+          python3 - <<'PY'
+          import json
+          import os
+          import platform
+          from pathlib import Path
+          record = {
+              'schema': 'pc5.dotnet-project-validation/1',
+              'project': 'app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj',
+              'framework': os.environ['PC5_REAL_GUEST_PROJECT_FRAMEWORK'],
+              'commit': os.environ['GITHUB_SHA'],
+              'os': platform.platform(),
+              'runner_image': os.environ.get('ImageVersion', 'unreported'),
+              'sdk': os.environ['PC5_REAL_GUEST_PROJECT_SDK'],
+              'commands': [
+                  {'command': 'cd app && dotnet restore tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj --verbosity minimal --nologo',
+                   'exit_code': int(os.environ['PC5_REAL_GUEST_PROJECT_RESTORE_EXIT']),
+                   'log': 'build/logs/real-guest-dotnet-restore.log'},
+                  {'command': 'cd app && dotnet build tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj --configuration Release --no-restore --nologo --verbosity minimal',
+                   'exit_code': int(os.environ['PC5_REAL_GUEST_PROJECT_BUILD_EXIT']),
+                   'log': 'build/logs/real-guest-dotnet-build.log'},
+              ],
+              'test_runs': [],
+              'overall_success': int(os.environ['PC5_REAL_GUEST_PROJECT_RESTORE_EXIT']) == 0
+                  and int(os.environ['PC5_REAL_GUEST_PROJECT_BUILD_EXIT']) == 0,
+          }
+          Path('build/app-project-validation/real-guest-project.json').write_text(
+              json.dumps(record, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+          PY
+          if [ "$restore_status" -ne 0 ] || [ "$build_status" -ne 0 ]; then
+            echo "::error::PC5.Core.RealGuest.Tests restore=$restore_status build=$build_status on SHA $GITHUB_SHA; per-project logs and JSON are uploaded"
+            exit 1
+          fi
+
       - name: Build and boot the guest, twice, and judge it from the artifacts
         run: |
           set -euo pipefail
           status=0
           : > build/guest/qemu-after.txt
-          # One array per repeated argument, built as the boots happen: the decider needs each boot's own
-          # image record and its own serial file, and spelling those names out a second time further down the
-          # file is where a path stops matching the thing it is supposed to point at.
+          # Each boot has its own image, transcript, backend event stream and process captures; the judge pairs
+          # these lists positionally and refuses a missing or duplicate boot rather than borrowing boot 1's proof.
           guests=()
           serials=()
+          nonces=()
+          backend_logs=()
+          shutdown_logs=()
+          pgrep_during=()
+          pgrep_after=()
           for boot in 1 2; do
             dir="build/guest/boot-$boot"
             mkdir -p "$dir"
@@ -671,8 +734,13 @@ jobs:
             # file must contain: one more thing that has to line up rather than merely coexist.
             export PC5_GUEST_SERIAL="$PWD/$dir/serial-$PC5_GUEST_NONCE.log"
             echo "boot $boot: nonce=$PC5_GUEST_NONCE kernel=$PC5_GUEST_KERNEL" | tee -a "$dir/run.log"
-            guests+=("$dir/guest-evidence.json")
+            guests+=("$PWD/$dir/guest-evidence.json")
             serials+=("$PC5_GUEST_SERIAL")
+            nonces+=("$PC5_GUEST_NONCE")
+            backend_logs+=(--backend-log "$PWD/$dir/backend.log")
+            shutdown_logs+=(--shutdown-log "$PWD/$dir/backend.log")
+            pgrep_during+=(--pgrep-during "$PWD/$dir/qemu-during.txt")
+            pgrep_after+=(--pgrep "$PWD/$dir/qemu-after.txt")
 
             # While the guest boots, ask the operating system what emulator processes exist. The backend logs
             # the pid it started; this is the second, independent witness, and the decider requires agreement.
@@ -681,6 +749,7 @@ jobs:
               sleep 0.5
             done &
             watcher=$!
+            test_status=0
             (
               cd app
               # The gated assembly, not `PC5.Core.Tests`: see the comment in its project file for why a
@@ -688,12 +757,31 @@ jobs:
               # runs unfiltered. No `--filter` here, because the whole assembly is the gate — a filter that
               # matches nothing would silently test nothing, which is the failure mode this job forbids.
               dotnet test tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj -c Release \
+                --no-build --no-restore \
                 --logger "trx;LogFileName=real-guest-$boot.trx" \
                 --results-directory "../build/app-trx"
-            ) >> "$dir/run.log" 2>&1 || status=$?
+            ) >> "$dir/run.log" 2>&1 || test_status=$?
+            test_status=${test_status:-0}
+            printf '%s\n' "$test_status" > "$dir/dotnet-test.exit"
+            if [ "$test_status" -ne 0 ]; then status=$test_status; fi
             kill "$watcher" 2>/dev/null || true
             wait "$watcher" 2>/dev/null || true
-            pgrep -a qemu-system >> build/guest/qemu-after.txt 2>/dev/null || true
+            # An empty pre-created file is not proof that pgrep ran successfully. Preserve its status alongside
+            # each capture: exit 1 plus no process lines means no match; exit 0 means a surviving QEMU; any other
+            # status (including command-not-found) is inconclusive and fails the judge closed.
+            after_capture="$PWD/$dir/qemu-after.txt"
+            : > "$after_capture"
+            if pgrep -a qemu-system > "$after_capture" 2>/dev/null; then
+              pgrep_status=0
+            else
+              pgrep_status=$?
+            fi
+            printf 'PC5_QEMU_PGREP_EXIT=%s\n' "$pgrep_status" >> "$after_capture"
+            cat "$after_capture" >> build/guest/qemu-after.txt
+            if [ "$pgrep_status" -gt 1 ]; then
+              status=1
+              echo "::error::boot $boot: post-stop pgrep failed with exit $pgrep_status; no orphan verdict is available"
+            fi
             tail -n 30 "$dir/run.log" || true
             # the whole run log for the reporter, not just the console's thirty lines: a `dotnet test` failure
             # two dozen lines above its summary is the shape this repository has already had to re-read
@@ -760,19 +848,17 @@ jobs:
 
           args=()
           for i in "${!guests[@]}"; do
-            args+=(--guest "${guests[$i]}" --serial "${serials[$i]}")
+            args+=(--guest "${guests[$i]}" --serial "${serials[$i]}" --nonce "${nonces[$i]}")
           done
-          # The verdict is computed from the artifacts, and its exit code becomes the step's. Two boots, one
-          # judgement, nothing summarised by hand. `--backend-log` and `--shutdown-log` point at the same file
-          # on purpose: it is the log the backend itself was handed, so the pid line, the completion line and
-          # the shutdown classification all come from one writer in one order.
+          # Each boot is paired with its own backend log and process captures; boot 2 cannot borrow boot 1's
+          # PID, backend claim or shutdown. Each backend/shutdown pair names one same file so event order remains
+          # observable in the log emitted by that backend instance.
           python3 tools/real_guest_evidence.py "${args[@]}" \
-            --backend-log "$PWD/build/guest/boot-1/backend.log" \
-            --shutdown-log "$PWD/build/guest/boot-1/backend.log" \
+            "${backend_logs[@]}" "${shutdown_logs[@]}" \
             --provisioning-log build/guest/host-facts.txt \
             --emulator-version build/guest/qemu-version.txt \
-            --pgrep build/guest/qemu-after.txt \
-            --pgrep-during build/guest/boot-1/qemu-during.txt \
+            "${pgrep_after[@]}" "${pgrep_during[@]}" \
+            --backend-id qemu-generic-guest \
             --out build/guest/e2-record.json 2>&1 | tee build/guest/verdict.log \
             >> build/logs/real-guest.log || status=$?
           # `set -o pipefail` is what makes the line above mean anything: `tee` returns 0 whatever it is
@@ -789,14 +875,14 @@ jobs:
               "build/guest/verdict.log; the ceiling stays application-builds (E1) until every line says met."
             exit "$status"
           fi
-          echo "### Real emulator guest: E2 earned under qemu-ovmf, and still not PS5 execution" \
+          echo "### Real emulator guest: E2 earned under qemu-generic-guest, and still not PS5 execution" \
             >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report what the boot concluded
         if: failure()
         run: python3 tools/ci_report.py
 
-      - name: Keep the images, serial logs and the verdict
+      - name: Keep the images, serial logs, test results and project-build record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -804,6 +890,8 @@ jobs:
           path: |
             build/guest/
             build/app-trx/
+            build/app-project-validation/
+            build/logs/real-guest-dotnet-*.log
           if-no-files-found: warn
           retention-days: 30
 

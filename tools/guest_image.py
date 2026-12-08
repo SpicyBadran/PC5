@@ -668,6 +668,8 @@ def read_lines(command: str, count: int, timeout: float = 8.0) -> "list[str]":
 
 def build(args: argparse.Namespace) -> int:
     out = Path(args.out)
+    if args.nonce is not None and re.fullmatch(r"[0-9A-Fa-f]{16}", args.nonce) is None:
+        fail("a supplied guest nonce must be exactly 16 hexadecimal characters", EXIT_USAGE)
 
     kernel = find_kernel(args.kernel)
     if kernel is None:
@@ -694,7 +696,8 @@ def build(args: argparse.Namespace) -> int:
 
     # `os.urandom` first: a nonce derived from the clock and the pid alone is guessable by anything that
     # knows when the job ran, and its whole job is to be unguessable outside the image.
-    nonce = args.nonce or hashlib.sha256(os.urandom(16) + f"{time.time()}{os.getpid()}".encode()).hexdigest()[:16]
+    nonce = (args.nonce.lower() if args.nonce is not None else
+             hashlib.sha256(os.urandom(16) + f"{time.time()}{os.getpid()}".encode()).hexdigest()[:16])
     init_binary = build_init(nonce, out, args.cc)
 
     raw = initramfs_bytes(nonce, init_binary)
@@ -925,7 +928,10 @@ def print_env(args: argparse.Namespace) -> int:
         "PC5_REAL_GUEST": "1",
         "PC5_GUEST_QEMU": emulator,
         "PC5_GUEST_KERNEL": data["kernel"]["path"],
+        "PC5_GUEST_KERNEL_BYTES": data["kernel"]["bytes"],
         "PC5_GUEST_INITRD": data["initramfs"]["path"],
+        "PC5_GUEST_INITRD_BYTES": data["initramfs"]["bytes"],
+        "PC5_GUEST_INITRD_SHA256": data["initramfs"]["sha256"],
         "PC5_GUEST_APPEND": data["qemu"]["append"],
         "PC5_GUEST_SERIAL": data["qemu"]["serial"],
         "PC5_GUEST_NONCE": data["marker"]["nonce"],

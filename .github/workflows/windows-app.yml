@@ -6,9 +6,10 @@ name: windows app
 # point of the split is that the portable core can be proven anywhere while PC5.exe can only be
 # proven on Windows -- and a failure in the first must not be reported as a failure of the second.
 #
-# Four jobs, not two, since `46111098559`: the path classifier, the portable core, the repository
-# gates, and Windows. The gates became their own job because as a step they could redden the core
-# job and skip the Windows one, which is the exact confusion the split exists to prevent.
+# Six jobs, not two, since `46111098559`: the path classifier, exhaustive Windows .NET project
+# inventory, portable core, repository gates, Windows app build, and real guest boot. The gates
+# became their own job because as a step they could redden the core job and skip Windows evidence,
+# which is the exact confusion the split exists to prevent.
 #
 # What this workflow can certify: the milestones M22-M29 that the owner's directive defines
 # (ADR-036 numbers them in the existing graph). `app/` holds the source;
@@ -22,6 +23,10 @@ on:
       - 'app/**'
       - 'tools/app_evidence.py'
       - 'tools/ci_annotations.py'
+      - 'tools/qemu_version_probe.py'
+      - 'tests/test_qemu_version_probe.py'
+      - 'tests/test_pc5_app_structure.py'
+      - 'tools/qemu-probe-fixture/**'
       # The guest builder, because the `app-guest-boot` job below runs `tools/guest_image.py` against a real
       # compiler and hands the record it writes to the shipped reader. A change to either is a change to what
       # that job can claim, so it must be able to redden it -- and `guest_init.c` belongs here for the same
@@ -34,6 +39,10 @@ on:
       - 'app/**'
       - 'tools/app_evidence.py'
       - 'tools/ci_annotations.py'
+      - 'tools/qemu_version_probe.py'
+      - 'tests/test_qemu_version_probe.py'
+      - 'tests/test_pc5_app_structure.py'
+      - 'tools/qemu-probe-fixture/**'
       - 'tools/guest_image.py'
       - 'tools/guest_init.c'
       - '.github/workflows/windows-app.yml'
@@ -83,6 +92,240 @@ jobs:
             echo "gating=false" >> "$GITHUB_OUTPUT"
             echo ":white_circle: only app tooling or this workflow changed: report, do not gate." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  # Every C# project in the repository, including tools omitted from PC5.sln and the deliberately gated
+  # RealGuest test project. This is a Windows-host measurement: all projects are restored and built here;
+  # PC5.Core.Tests runs here, while RealGuest.Tests is run in the Linux/QEMU job in build.yml because those
+  # tests require a provisioned Linux guest and fail closed anywhere else. Every command, per-project framework,
+  # TRX counters, exact SHA, Windows image and selected SDK are kept with the artifact.
+  csharp-projects-windows:
+    name: Inventory, restore, build and test C# projects on Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the exact commit under test
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install the .NET 8 SDK selected by app/global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.4xx
+          global-json-file: app/global.json
+
+      - name: Inventory every C# project, then restore, build and test by project
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $repo = $env:GITHUB_WORKSPACE
+          $outDir = Join-Path $repo 'build/csharp-project-validation'
+          $trxDir = Join-Path $outDir 'trx'
+          New-Item -ItemType Directory -Force -Path $outDir, $trxDir | Out-Null
+          Set-Location app
+          $sha = $env:GITHUB_SHA
+          $sdkLines = @(& dotnet --version 2>&1)
+          $sdkExit = $LASTEXITCODE
+          $sdkVersion = ($sdkLines | ForEach-Object { "$_" }) -join "`n"
+          $sdkInfo = @(& dotnet --info 2>&1 | ForEach-Object { "$_" })
+          $os = Get-CimInstance Win32_OperatingSystem
+          $projects = @(Get-ChildItem -Path $repo -Filter '*.csproj' -File -Recurse |
+            Where-Object {
+              $segments = $_.FullName.Substring($repo.Length) -split '[\/]'
+              ($segments -notcontains 'obj') -and ($segments -notcontains 'bin')
+            } |
+            Sort-Object FullName)
+          $expectedProjects = @(
+            'app/src/PC5.App/PC5.App.csproj',
+            'app/src/PC5.Core/PC5.Core.csproj',
+            'app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj',
+            'app/tests/PC5.Core.Tests/PC5.Core.Tests.csproj',
+            'tools/qemu-probe-fixture/PC5.QemuProbeFixture.csproj',
+            'tools/startup-control/PC5.StartupControl.csproj'
+          )
+          $discoveredProjects = @($projects | ForEach-Object {
+            [IO.Path]::GetRelativePath($repo, $_.FullName).Replace([char]92, [char]47)
+          })
+          $missingProjects = @($expectedProjects | Where-Object { $_ -notin $discoveredProjects })
+          $unexpectedProjects = @($discoveredProjects | Where-Object { $_ -notin $expectedProjects })
+          $inventoryMatches = $missingProjects.Count -eq 0 -and $unexpectedProjects.Count -eq 0
+          $records = [Collections.Generic.List[object]]::new()
+          $failed = $sdkExit -ne 0 -or -not $inventoryMatches
+          if (-not $inventoryMatches) {
+            Write-Host "Expected C# projects: $($expectedProjects -join ', ')"
+            Write-Host "Discovered C# projects: $($discoveredProjects -join ', ')"
+            Write-Host "Missing: $($missingProjects -join ', '); unexpected: $($unexpectedProjects -join ', ')"
+          }
+          $index = 0
+          foreach ($project in $projects) {
+            $index++
+            $relative = [IO.Path]::GetRelativePath($repo, $project.FullName).Replace([char]92, [char]47)
+            $safe = [IO.Path]::GetFileNameWithoutExtension($project.Name)
+            $metadataLines = @(& dotnet msbuild $project.FullName '-getProperty:TargetFramework,TargetFrameworks,IsTestProject' 2>&1)
+            $metadataExit = $LASTEXITCODE
+            $metadataText = ($metadataLines | ForEach-Object { "$_" }) -join "`n"
+            $framework = 'unread'
+            $frameworks = ''
+            $isTest = $false
+            if ($metadataExit -eq 0) {
+              try {
+                $properties = ($metadataText | ConvertFrom-Json -ErrorAction Stop).Properties
+                $framework = [string]$properties.TargetFramework
+                $frameworks = [string]$properties.TargetFrameworks
+                $isTest = ([string]$properties.IsTestProject -eq 'true')
+              } catch {
+                $metadataExit = 1
+                $metadataText = "could not parse evaluated MSBuild properties: $($_.Exception.Message)`n$metadataText"
+              }
+            }
+            $record = [ordered]@{
+              path = $relative
+              framework = $framework
+              frameworks = $frameworks
+              is_test_project = $isTest
+              metadata_command = "dotnet msbuild `"$relative`" -getProperty:TargetFramework,TargetFrameworks,IsTestProject"
+              metadata_exit_code = $metadataExit
+              metadata_output = $metadataText
+              restore_exit_code = $null
+              build_exit_code = $null
+              test = $null
+              commands = [Collections.Generic.List[object]]::new()
+            }
+            if ($metadataExit -ne 0) { $failed = $true }
+
+            $restoreLog = Join-Path $outDir "$safe-restore.log"
+            $restoreArgs = @('restore', $project.FullName, '--verbosity', 'minimal', '--nologo')
+            & dotnet @restoreArgs *> $restoreLog
+            $restoreExit = $LASTEXITCODE
+            $record.restore_exit_code = $restoreExit
+            $record.commands.Add([ordered]@{
+              command = "dotnet restore `"$relative`" --verbosity minimal --nologo"
+              exit_code = $restoreExit
+              log = [IO.Path]::GetFileName($restoreLog)
+            }) | Out-Null
+            if ($restoreExit -ne 0) { $failed = $true }
+
+            $buildLog = Join-Path $outDir "$safe-build.log"
+            $buildArgs = @('build', $project.FullName, '--configuration', 'Release', '--no-restore', '--nologo', '--verbosity', 'minimal')
+            & dotnet @buildArgs *> $buildLog
+            $buildExit = $LASTEXITCODE
+            $record.build_exit_code = $buildExit
+            $record.commands.Add([ordered]@{
+              command = "dotnet build `"$relative`" --configuration Release --no-restore --nologo --verbosity minimal"
+              exit_code = $buildExit
+              log = [IO.Path]::GetFileName($buildLog)
+            }) | Out-Null
+            if ($buildExit -ne 0) { $failed = $true }
+
+            if (-not $isTest) {
+              $record.test = [ordered]@{ disposition = 'not-a-test-project'; command = $null; exit_code = $null; counts = $null; trx = $null }
+            } elseif ($relative -eq 'app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj') {
+              $record.test = [ordered]@{
+                disposition = 'executed by build.yml real-guest on ubuntu-24.04 with provisioned QEMU and a generic Linux guest; not run on Windows because the suite fails closed without that Linux fixture'
+                command = $null
+                exit_code = $null
+                counts = $null
+                trx = $null
+              }
+            } else {
+              $trxName = "$safe-windows.trx"
+              $trxPath = Join-Path $trxDir $trxName
+              $testLog = Join-Path $outDir "$safe-test.log"
+              $testArgs = @('test', $project.FullName, '--configuration', 'Release', '--no-build', '--no-restore',
+                '--logger', "trx;LogFileName=$trxName", '--results-directory', $trxDir, '--verbosity', 'normal')
+              & dotnet @testArgs *> $testLog
+              $testExit = $LASTEXITCODE
+              $counts = $null
+              if (Test-Path -LiteralPath $trxPath) {
+                try {
+                  [xml]$trx = Get-Content -LiteralPath $trxPath -Raw
+                  $counter = $trx.SelectSingleNode("//*[local-name()='Counters']")
+                  if ($counter) {
+                    $counts = [ordered]@{
+                      total = [int]$counter.GetAttribute('total')
+                      executed = [int]$counter.GetAttribute('executed')
+                      passed = [int]$counter.GetAttribute('passed')
+                      failed = [int]$counter.GetAttribute('failed')
+                      error = [int]$counter.GetAttribute('error')
+                      timeout = [int]$counter.GetAttribute('timeout')
+                      aborted = [int]$counter.GetAttribute('aborted')
+                      inconclusive = [int]$counter.GetAttribute('inconclusive')
+                      not_executed = [int]$counter.GetAttribute('notExecuted')
+                    }
+                  }
+                } catch {
+                  $counts = [ordered]@{ parse_error = $_.Exception.Message }
+                }
+              }
+              $testCommand = "dotnet test `"$relative`" --configuration Release --no-build --no-restore --logger `"trx;LogFileName=$trxName`" --results-directory `"$trxDir`" --verbosity normal"
+              $record.test = [ordered]@{
+                disposition = 'executed on this Windows runner'
+                command = $testCommand
+                exit_code = $testExit
+                counts = $counts
+                log = [IO.Path]::GetFileName($testLog)
+                trx = if (Test-Path -LiteralPath $trxPath) { "trx/$trxName" } else { $null }
+              }
+              $record.commands.Add([ordered]@{
+                command = $testCommand
+                exit_code = $testExit
+                log = [IO.Path]::GetFileName($testLog)
+                trx = if (Test-Path -LiteralPath $trxPath) { "trx/$trxName" } else { $null }
+              }) | Out-Null
+              if ($testExit -ne 0 -or $null -eq $counts -or $counts.failed -gt 0 -or $counts.error -gt 0) { $failed = $true }
+            }
+            $records.Add($record) | Out-Null
+            Write-Host "[$index/$($projects.Count)] $relative ($framework) restore=$restoreExit build=$buildExit test=$($record.test.disposition)"
+          }
+
+          $summary = [ordered]@{
+            schema = 'pc5.dotnet-project-validation/1'
+            commit = $sha
+            workflow = $env:GITHUB_WORKFLOW
+            run_id = $env:GITHUB_RUN_ID
+            runner_image = $env:ImageOS
+            runner_architecture = $env:RUNNER_ARCH
+            operating_system = [ordered]@{ caption = $os.Caption; version = $os.Version; build_number = $os.BuildNumber }
+            sdk_version = $sdkVersion
+            sdk_exit_code = $sdkExit
+            sdk_info = $sdkInfo
+            repository_project_count = $projects.Count
+            expected_project_paths = $expectedProjects
+            discovered_project_paths = $discoveredProjects
+            missing_project_paths = $missingProjects
+            unexpected_project_paths = $unexpectedProjects
+            projects = $records
+            overall_success = (-not $failed)
+          }
+          $summary | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $outDir 'project-validation.json') -Encoding utf8
+          $lines = [Collections.Generic.List[string]]::new()
+          $lines.Add("## Windows .NET project validation")
+          $lines.Add("")
+          $lines.Add("- exact SHA: ``$sha``")
+          $lines.Add("- OS: $($os.Caption) $($os.Version) build $($os.BuildNumber) / $($env:ImageOS) / $($env:RUNNER_ARCH)")
+          $lines.Add("- SDK selected from app/global.json: ``$sdkVersion``")
+          $lines.Add("- discovered C# projects: $($projects.Count)")
+          $lines.Add("")
+          $lines.Add('| Project | Framework | Restore | Build | Test disposition | Passed / failed / total |')
+          $lines.Add('|---|---|---:|---:|---|---:|')
+          foreach ($item in $records) {
+            $countsText = if ($item.test.counts -and $null -ne $item.test.counts.passed) {
+              "$($item.test.counts.passed) / $($item.test.counts.failed) / $($item.test.counts.total)"
+            } else { 'n/a' }
+            $lines.Add("| ``$($item.path)`` | $($item.framework) | $($item.restore_exit_code) | $($item.build_exit_code) | $($item.test.disposition) | $countsText |")
+          }
+          $lines | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if ($failed) { exit 1 }
+
+      - name: Upload the per-project commands, logs, TRX and environment record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc5-dotnet-project-validation-${{ github.sha }}
+          path: build/csharp-project-validation/
+          if-no-files-found: error
+          retention-days: 30
 
   # --------------------------------------------------------------------------
   # The portable half. This is the job that can run on any host, which is why
@@ -1795,8 +2038,44 @@ jobs:
           Add-Content -Path $env:GITHUB_OUTPUT -Value "crosscheck=$crosscheck"
           "::notice::PC5.exe under test: $hash, $($found[0].Length) bytes, tied to the packaging job by $tie"
 
+      - name: Install Python for the Windows QEMU probe tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the .NET SDK for the Windows QEMU candidate fixture
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: app/global.json
+
+      - name: Build the adversarial QEMU candidate executable
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          $fixtureOutput = Join-Path $root 'build/qemu-probe-fixture'
+          $fixtureLog = Join-Path $root 'build/guest-boot/qemu-probe-fixture-build.log'
+          $notes = Join-Path $root 'build/guest-boot/refusals.txt'
+          New-Item -ItemType Directory -Force -Path $fixtureOutput, (Split-Path -Parent $fixtureLog) | Out-Null
+          Set-Location app
+          & dotnet build ..\tools\qemu-probe-fixture\PC5.QemuProbeFixture.csproj `
+            -c Release -o ..\build\qemu-probe-fixture --nologo *>&1 |
+            Tee-Object -FilePath $fixtureLog
+          $status = $LASTEXITCODE
+          Set-Location $root
+          if ($status -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $fixtureOutput 'PC5.QemuProbeFixture.exe'))) {
+            $why = "the adversarial Windows QEMU candidate fixture did not build into $fixtureOutput (exit $status)"
+            $why | Add-Content -Path $notes
+            "::error::$why"
+            exit 1
+          }
+          "PC5.QemuProbeFixture.exe built under app/global.json for the Windows candidate-selection exercise."
+
       - name: Provision QEMU (fail, never skip, when it cannot)
         id: qemu
+        # The prior recorded attempt stopped inside this step after 2,384s, but its raw output was unavailable;
+        # the cause is unknown. Bound this diagnostic step and keep timestamped phase marks with the uploaded
+        # guest-boot artifact, so the next attempt names where time went instead of spending the full job ceiling.
+        timeout-minutes: 10
         shell: pwsh
         run: |
           # The job's own refusal log, so a provisioning failure leaves a sentence in the artifact and
@@ -1804,6 +2083,14 @@ jobs:
           $notes = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot/refusals.txt'
           New-Item -ItemType Directory -Force -Path (Split-Path -Parent $notes) | Out-Null
           $dir = Join-Path $env:GITHUB_WORKSPACE 'build/guest-boot'
+          $provisionLog = Join-Path $dir 'qemu-provision.log'
+          $probeScript = Join-Path $env:GITHUB_WORKSPACE 'tools/qemu_version_probe.py'
+          function Mark-QemuPhase([string]$message) {
+            $line = '{0} {1}' -f [DateTime]::UtcNow.ToString('o'), $message
+            Add-Content -LiteralPath $provisionLog -Value $line
+            Write-Host $line
+          }
+          Mark-QemuPhase 'QEMU provisioning step started; candidate discovery begins'
           # Run `46480709648` is the first answer this job ever got from the runner, and it is a finding about a
           # filename. The step searched for `qemu-system-x86_64.exe`, found the copy inside the Android SDK's
           # emulator directory -- the image documents that emulator, and this is where it lives -- accepted it on
@@ -1823,22 +2110,37 @@ jobs:
           function Test-QemuCandidate([string]$candidate) {
             if (-not $candidate) { return $null }
             if (-not (Test-Path -LiteralPath $candidate)) { return $null }
-            $answer = ''
-            try { $answer = ((& $candidate --version 2>&1) | Out-String).Trim() } catch { $answer = '' }
-            $first = ($answer -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
-            if ($first -and $first -match 'QEMU emulator version') {
+            Mark-QemuPhase "bounded version probe started: $candidate"
+            $probe = $null
+            $probeExit = -1
+            $probeError = ''
+            try {
+              $probeOutput = @(& python $probeScript --candidate $candidate 2>&1)
+              $probeExit = $LASTEXITCODE
+              $probeText = ($probeOutput | ForEach-Object { "$_" }) -join "`n"
+              $probe = $probeText | ConvertFrom-Json -ErrorAction Stop
+            } catch {
+              $probeError = "probe-helper-failed:$($_.Exception.GetType().Name)"
+            }
+            if ($probe -and $probe.accepted -and $probeExit -eq 0 -and
+                ([string]$probe.banner) -match '^QEMU emulator version [0-9]+(?:\.[0-9]+)+(?:\s|$)') {
+              $first = [string]$probe.banner
+              Mark-QemuPhase "bounded version probe accepted: $candidate; banner=$first"
               return [pscustomobject]@{ path = $candidate; banner = $first }
             }
-            if (-not $first) {
-              $rejections.Add("$candidate exists and answered nothing at all to --version") | Out-Null
-            } else {
-              $shown = $first
-              if ($shown.Length -gt 120) { $shown = $shown.Substring(0, 120) }
-              $rejections.Add("$candidate answered with a first line that does not name a QEMU emulator: $shown") | Out-Null
+            if ($probe -and -not $probe.accepted -and $probe.reason) {
+              $probeError = [string]$probe.reason
+            } elseif ($probe -and $probe.accepted) {
+              $probeError = 'accepted-banner-does-not-name-qemu'
+            } elseif (-not $probeError) {
+              $probeError = "probe-helper-exit:$probeExit"
             }
+            $rejections.Add("$candidate was refused by the bounded --version probe: $probeError") | Out-Null
+            Mark-QemuPhase "bounded version probe refused: $candidate; $probeError"
             return $null
           }
           function Find-Qemu {
+            Mark-QemuPhase 'Find-Qemu started; enumerate PATH and named install locations'
             # One list, each entry asked the question above. No early first-hit anywhere, because the first hit is
             # exactly what went wrong on this run. The search is bounded on purpose -- named install directories
             # plus the package library to a depth -- since a whole-drive recursion is a timeout, not a method.
@@ -1860,7 +2162,9 @@ jobs:
             }
             $libRoot = Join-Path $env:ProgramData 'chocolatey\lib'
             if (Test-Path -LiteralPath $libRoot) {
+              Mark-QemuPhase "package-library search started: $libRoot (maximum depth 5)"
               $hit = Get-ChildItem -Path $libRoot -Filter 'qemu-system-x86_64.exe' -Recurse -Depth 5 -ErrorAction SilentlyContinue
+              Mark-QemuPhase "package-library search finished: $(@($hit).Count) candidate(s)"
               foreach ($h in @($hit)) { $candidates.Add($h.FullName) | Out-Null }
               if (-not @($hit | Where-Object { $_ }).Count) {
                 $absent.Add("searched the package library and found no qemu-system-x86_64.exe under $libRoot") | Out-Null
@@ -1868,18 +2172,127 @@ jobs:
             } else {
               $absent.Add("searched and not present: $libRoot (no package library on this host)") | Out-Null
             }
-            foreach ($c in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
+            $uniqueCandidates = @($candidates | Where-Object { $_ } | Select-Object -Unique)
+            Mark-QemuPhase "candidate enumeration finished: $($uniqueCandidates.Count) unique path(s)"
+            foreach ($c in $uniqueCandidates) {
               $tested = Test-QemuCandidate $c
               if ($tested) { return $tested }
             }
+            Mark-QemuPhase 'Find-Qemu finished without an accepted candidate'
             return $null
+          }
+          # The helper tests must execute on this Windows host: Linux cannot exercise `taskkill /T`, Windows pipe
+          # decoding, or the executable resolution used below. Then run the same `Find-Qemu`/`Test-QemuCandidate`
+          # functions that select the real runner's emulator against controlled hostile candidates.
+          $probeTestLog = Join-Path $dir 'qemu-version-probe-tests.log'
+          python -m unittest discover -s tests -p test_qemu_version_probe.py -v *> $probeTestLog
+          $probeTestExit = $LASTEXITCODE
+          Get-Content -LiteralPath $probeTestLog | ForEach-Object { Write-Host $_ }
+          if ($probeTestExit -ne 0) {
+            $why = "the Python QEMU probe tests failed on the Windows runner with exit $probeTestExit; see $probeTestLog"
+            $why | Add-Content -Path $notes
+            "::error::$why"
+            exit $probeTestExit
+          }
+          $fixtureOutput = Join-Path $env:GITHUB_WORKSPACE 'build/qemu-probe-fixture'
+          $fixtureRoot = Join-Path $dir 'candidate-selection-fixture'
+          $pathRoot = Join-Path $fixtureRoot 'path'
+          $programFilesRoot = Join-Path $fixtureRoot 'program-files'
+          $programFilesX86Root = Join-Path $fixtureRoot 'program-files-x86'
+          $chocolateyRoot = Join-Path $fixtureRoot 'chocolatey'
+          $programDataRoot = Join-Path $fixtureRoot 'program-data'
+          $fixtureGood = Join-Path $programFilesX86Root 'qemu/qemu-system-x86_64.exe'
+          $fixtureExe = Join-Path $fixtureOutput 'PC5.QemuProbeFixture.exe'
+          $fixturePidFile = Join-Path $fixtureRoot 'process-tree-pids.txt'
+          $savedPath = $env:PATH
+          $savedProgramFiles = $env:ProgramFiles
+          $savedProgramFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)', 'Process')
+          $savedChocolateyInstall = $env:ChocolateyInstall
+          $savedProgramData = $env:ProgramData
+          $savedFixturePidFile = $env:PC5_QEMU_PROBE_FIXTURE_PID_FILE
+          try {
+            foreach ($folder in @($pathRoot, $programFilesRoot, $programFilesX86Root,
+                                  $chocolateyRoot, $programDataRoot)) {
+              New-Item -ItemType Directory -Force -Path $folder | Out-Null
+            }
+            $stderrDirectory = Join-Path $programFilesRoot 'qemu'
+            $goodDirectory = Join-Path $programFilesX86Root 'qemu'
+            New-Item -ItemType Directory -Force -Path $stderrDirectory, $goodDirectory | Out-Null
+            Copy-Item -Path (Join-Path $fixtureOutput '*') -Destination $pathRoot -Recurse -Force
+            Copy-Item -LiteralPath $fixtureExe -Destination (Join-Path $pathRoot 'qemu-system-x86_64.exe') -Force
+            Copy-Item -LiteralPath $fixtureExe -Destination (Join-Path $pathRoot 'qemu.exe') -Force
+            Copy-Item -Path (Join-Path $fixtureOutput '*') -Destination $stderrDirectory -Recurse -Force
+            Copy-Item -LiteralPath $fixtureExe -Destination (Join-Path $stderrDirectory 'qemu-system-x86_64.exe') -Force
+            Copy-Item -Path (Join-Path $fixtureOutput '*') -Destination $goodDirectory -Recurse -Force
+            Copy-Item -LiteralPath $fixtureExe -Destination $fixtureGood -Force
+            $env:PATH = $pathRoot + ';' + $savedPath
+            $env:ProgramFiles = $programFilesRoot
+            [Environment]::SetEnvironmentVariable('ProgramFiles(x86)', $programFilesX86Root, 'Process')
+            $env:ChocolateyInstall = $chocolateyRoot
+            $env:ProgramData = $programDataRoot
+            $env:PC5_QEMU_PROBE_FIXTURE_PID_FILE = $fixturePidFile
+            $rejections.Clear()
+            $absent.Clear()
+            Mark-QemuPhase 'adversarial Windows candidate-selection self-test started'
+            $fixturePick = Find-Qemu
+            $fixtureRejections = @($rejections)
+            if (-not $fixturePick -or -not [string]::Equals(
+                [string]$fixturePick.path, $fixtureGood, [StringComparison]::OrdinalIgnoreCase)) {
+              throw "the candidate selector chose '$($fixturePick.path)' instead of the only accepted fixture '$fixtureGood'"
+            }
+            $rejectionText = $fixtureRejections -join "`n"
+            if ($fixtureRejections.Count -lt 3
+                -or $rejectionText -notmatch 'stdout-limit-exceeded'
+                -or $rejectionText -notmatch 'stderr-limit-exceeded'
+                -or $rejectionText -notmatch 'nonzero-exit:23') {
+              throw "the selector did not record stdout, stderr and nonzero hostile candidates with their reasons: $rejectionText"
+            }
+            if (-not (Test-Path -LiteralPath $fixturePidFile)) {
+              throw 'the over-limit fixture did not record the process IDs needed to prove cleanup and reaping'
+            }
+            $fixturePids = @(Get-Content -LiteralPath $fixturePidFile | Where-Object { $_ -match '^\d+$' } |
+              ForEach-Object { [int]$_ } | Select-Object -Unique)
+            if ($fixturePids.Count -lt 4) {
+              throw "the stdout and stderr fixtures did not each start a parent and descendant; recorded pids: $fixturePids"
+            }
+            foreach ($pidValue in $fixturePids) {
+              $survivor = Get-Process -Id $pidValue -ErrorAction SilentlyContinue
+              if ($survivor -and -not $survivor.WaitForExit(5000)) {
+                throw "probe process-tree cleanup left pid $pidValue alive"
+              }
+              if (Get-Process -Id $pidValue -ErrorAction SilentlyContinue) {
+                throw "probe process-tree cleanup did not reap pid $pidValue"
+              }
+            }
+            Mark-QemuPhase "adversarial Windows candidate-selection self-test passed: rejected stdout, stderr and nonzero candidates; reaped $($fixturePids.Count) parent/descendant pids; selected $($fixturePick.path)"
+            'Windows candidate self-test: stdout and stderr over-limit executables and a nonzero fake banner were refused; '
+              + 'both process trees were reaped; the later named-location QEMU control was selected.' | Add-Content -Path $notes
+          } catch {
+            $message = "adversarial Windows QEMU candidate-selection self-test failed: $($_.Exception.Message)"
+            Mark-QemuPhase $message
+            $message | Add-Content -Path $notes
+            "::error::$message"
+            exit 1
+          } finally {
+            $env:PATH = $savedPath
+            $env:ProgramFiles = $savedProgramFiles
+            [Environment]::SetEnvironmentVariable('ProgramFiles(x86)', $savedProgramFilesX86, 'Process')
+            $env:ChocolateyInstall = $savedChocolateyInstall
+            $env:ProgramData = $savedProgramData
+            $env:PC5_QEMU_PROBE_FIXTURE_PID_FILE = $savedFixturePidFile
+            $rejections.Clear()
+            $absent.Clear()
+            Remove-Item -LiteralPath $fixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
           }
           $pick = $null
           $chocoExit = 'not-attempted'
           $winget = Get-Command winget -ErrorAction SilentlyContinue
           "winget on this host: $(if ($winget) { $winget.Source } else { 'not on PATH, which is what the image documents' })"
+          Mark-QemuPhase 'initial candidate search invoked'
           $pick = Find-Qemu
+          Mark-QemuPhase "initial candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
           if (-not $pick) {
+            Mark-QemuPhase 'Chocolatey QEMU install started'
             'nothing already on this host named itself as a QEMU emulator, so the install route the image ' +
               'documents is asked next; its exit code is recorded whatever it says, so the sentence below is a ' +
               'measurement and not a guess about whether Chocolatey can reach a feed from a hosted runner' |
@@ -1887,11 +2300,13 @@ jobs:
             choco install qemu --no-progress -y 2>&1 | Tee-Object -FilePath (Join-Path $dir 'choco-install-qemu.log') |
               ForEach-Object { "$_" }
             $chocoExit = "$LASTEXITCODE"
+            Mark-QemuPhase "Chocolatey QEMU install finished: exit=$chocoExit"
             # The exit code 0 that the failing run reported cannot carry the diagnosis on its own, so the package
             # manager is then asked, in its own words, whether it has a qemu package at all. This changes
             # nothing about the outcome and turns the difference between no package and a package whose
             # binary does not answer into a recorded fact rather than an inference.
             $chocoList = 'not-attempted'
+            Mark-QemuPhase 'Chocolatey QEMU package query started'
             try {
               $chocoList = ((choco list --limit-output --exact qemu 2>&1) | Out-String)
               # Flattened before it reaches GITHUB_OUTPUT: a multi-line value there is read as further
@@ -1899,12 +2314,16 @@ jobs:
               $chocoList = (((($chocoList -split "[`r`n]+") | Where-Object { $_.Trim() }) -join ' ').Trim())
               if (-not $chocoList) { $chocoList = "no output" }
             } catch { $chocoList = "the listing itself failed: $($_.Exception.GetType().Name)" }
+            Mark-QemuPhase "Chocolatey QEMU package query finished: $chocoList"
             if ($chocoList.Length -gt 160) { $chocoList = $chocoList.Substring(0, 160) }
             Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_list=$chocoList"
+            Mark-QemuPhase 'post-install candidate search invoked'
             $pick = Find-Qemu
+            Mark-QemuPhase "post-install candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_exit=$chocoExit"
           if (-not $pick) {
+            Mark-QemuPhase "QEMU provisioning refused: no candidate accepted; choco exit=$chocoExit"
             # Deduplicated, because the search runs twice (before and after the install) and the same rejected
             # file was counted twice by the previous version of this line -- a refusal whose numbers double-count
             # is a refusal a reader has to re-derive by hand.
@@ -1930,6 +2349,7 @@ jobs:
             exit 1
           }
           $pick.banner | Set-Content -Path (Join-Path $dir 'qemu-version.txt') -Encoding utf8
+          Mark-QemuPhase "QEMU provisioning accepted: $($pick.path); $($pick.banner)"
           foreach ($r in $rejections) { "rejected candidate, and it is why the accepted one was accepted: $r" |
             Add-Content -Path $notes }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$($pick.path)"

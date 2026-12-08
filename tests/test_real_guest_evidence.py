@@ -75,7 +75,13 @@ class Fixture:
         self.initrd.write_bytes(b"\x1f\x8b\x08fake initramfs")
 
         self.record = {
-            "marker": {"prefix": MARKER, "nonce": self.nonces[0]},
+            "experiment": "EXP-BG",
+            "built_at": "2026-11-16T00:00:00Z",
+            "marker": {
+                "prefix": MARKER,
+                "nonce": self.nonces[0],
+                "expected_line": f"{MARKER} nonce={self.nonces[0]} bootid=",
+            },
             "kernel": {
                 "path": str(self.kernel), "bytes": self.kernel.stat().st_size,
                 "sha256": hashlib.sha256(self.kernel.read_bytes()).hexdigest(),
@@ -87,50 +93,88 @@ class Fixture:
             },
             "init": {"source": "tools/guest_init.c"},
             "host": {"boot_id": HOST_BOOT_ID, "uname": "Linux 6.8.0 x86_64"},
+            "qemu": {"kernel": str(self.kernel), "initrd": str(self.initrd),
+                     "append": "console=ttyS0 rdinit=/init",
+                     "serial": str(self.guest / "recorded-serial.log")},
         }
         # one record per boot: the fixture reuses the same kernel and initramfs files, which is enough to
         # exercise the pairing, and a real run rebuilds the image so its two records differ in their digests
         self.guests = []
         for index in range(boots):
             path = self.guest / f"guest-evidence-{index + 1}.json"
-            path.write_text(json.dumps(self.record, indent=2), encoding="utf-8")
+            boot_record = json.loads(json.dumps(self.record))
+            boot_record["marker"]["nonce"] = self.nonces[index]
+            boot_record["marker"]["expected_line"] = f"{MARKER} nonce={self.nonces[index]} bootid="
+            boot_record["qemu"]["serial"] = str(self.guest / f"recorded-serial-{index + 1}.log")
+            path.write_text(json.dumps(boot_record, indent=2), encoding="utf-8")
             self.guests.append(path)
         self.guest_json = self.guests[0]
 
-        self.backend_log = self.guest / "backend.log"
-        self.backend_log.write_text(
-            "exec.012 emulator started pid=4242 marker=PC5-GUEST-BOOT-COMPLETE\n"
-            f"exec.014 completion observed: {MARKER} nonce={self.nonces[0]} "
-            f"bootid={self.boot_ids[0]}\n"
-            "claim: a generic guest ran under qemu-ovmf; this is not PS5 execution\n",
-            encoding="utf-8",
-        )
-        self.during = self.guest / "qemu-during.txt"
-        self.during.write_text("  4242 ?  00:00:03 qemu-system-x86_64 -machine q35\n", encoding="utf-8")
+        self.backend_logs = []
+        self.durings = []
+        self.pgreps = []
+        for index in range(boots):
+            pid = str(4242 + index)
+            log_path = self.guest / f"backend-{index + 1}.log"
+            log_path.write_text(
+                f"2026-11-16T00:00:00+00:00 INFO  [exec.011] initialized backend=qemu-generic-guest factory_backend=qemu-generic-guest "
+                f"implementation=Pc5.Core.Execution.EmulatedGuestBackend "
+                f"label=EXP-BG real guest {self.nonces[index]} kind=GenericGuest\n"
+                f"2026-11-16T00:00:01+00:00 INFO  [exec.012] emulator started pid={pid} "
+                "marker=PC5-GUEST-BOOT-COMPLETE\n"
+                f"2026-11-16T00:00:02+00:00 INFO  [exec.014] completion observed: {MARKER} "
+                f"nonce={self.nonces[index]} bootid={self.boot_ids[index]}\n"
+                "2026-11-16T00:00:03+00:00 INFO  [harness.claim] "
+                "a generic guest ran under qemu-generic-guest; this is not PS5 execution\n"
+                f"2026-11-16T00:00:04+00:00 INFO  [exec.015] "
+                f"guest process {pid} ended=True graceful=True stillAlive=False\n"
+                "2026-11-16T00:00:05+00:00 INFO  [harness.shutdown] "
+                "emulator QEMU; shutdown: emulator honoured its monitor and exited\n",
+                encoding="utf-8",
+            )
+            self.backend_logs.append(log_path)
+            during = self.guest / f"qemu-during-{index + 1}.txt"
+            during.write_text(f"{pid} /usr/bin/qemu-system-x86_64 -machine q35\n", encoding="utf-8")
+            self.durings.append(during)
+            pgrep = self.guest / f"qemu-after-{index + 1}.txt"
+            pgrep.write_text("PC5_QEMU_PGREP_EXIT=1\n", encoding="utf-8")
+            self.pgreps.append(pgrep)
+        self.backend_log = self.backend_logs[0]
+        self.during = self.durings[0]
         self.provisioning_log = self.guest / "provision.log"
-        self.provisioning_log.write_text("installing with apt-get: qemu-system-x86 ovmf\n", encoding="utf-8")
+        self.provisioning_log.write_text(
+            f"boot_id: {HOST_BOOT_ID}\ninstalling with apt-get: qemu-system-x86 ovmf\n", encoding="utf-8")
         self.version = self.guest / "qemu-version.txt"
         self.version.write_text("QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-)\n", encoding="utf-8")
-        self.shutdown = self.guest / "shutdown.log"
-        self.shutdown.write_text("shutdown: emulator honoured its monitor and exited\n", encoding="utf-8")
-        self.pgrep = self.guest / "qemu-after.txt"
-        self.pgrep.write_text("", encoding="utf-8")
+        # Each boot has one production log for its launch, completion, claim and stop, just as the workflow does.
+        self.shutdowns = self.backend_logs
+        self.shutdown = self.backend_log
+        self.pgrep = self.pgreps[0]
 
     def argv(self, **overrides: object) -> list[str]:
         values: dict[str, object] = {
             "guests": self.guests, "serials": self.serials, "nonces": self.nonces,
-            "backend": self.backend_log, "provisioning": self.provisioning_log, "version": self.version,
-            "shutdown": self.shutdown, "pgrep": self.pgrep, "pgrep_during": self.during,
+            "backend": self.backend_logs, "provisioning": self.provisioning_log, "version": self.version,
+            "shutdown": self.shutdowns, "pgrep": self.pgreps, "pgrep_during": self.durings,
+            "backend_id": "qemu-generic-guest",
         }
         values.update(overrides)
         argv: list[str] = []
-        for guest, serial, nonce in zip(values["guests"], values["serials"], values["nonces"]):
+        for index, (guest, serial, nonce) in enumerate(zip(values["guests"], values["serials"], values["nonces"])):
             argv += ["--guest", str(guest), "--serial", str(serial), "--nonce", str(nonce)]
-        for flag, key in (("--backend-log", "backend"), ("--provisioning-log", "provisioning"),
-                          ("--emulator-version", "version"), ("--shutdown-log", "shutdown"),
-                          ("--pgrep", "pgrep"), ("--pgrep-during", "pgrep_during")):
+            for flag, key in (("--backend-log", "backend"), ("--shutdown-log", "shutdown"),
+                              ("--pgrep", "pgrep"), ("--pgrep-during", "pgrep_during")):
+                items = values[key]
+                if items is None:
+                    continue
+                item = items[index] if isinstance(items, (list, tuple)) else items
+                if item is not None:
+                    argv += [flag, str(item)]
+        for flag, key in (("--provisioning-log", "provisioning"), ("--emulator-version", "version")):
             if values[key] is not None:
                 argv += [flag, str(values[key])]
+        if values["backend_id"] is not None:
+            argv += ["--backend-id", str(values["backend_id"])]
         argv += ["--out", str(self.guest / "e2-record.json")]
         return argv
 
@@ -164,6 +208,13 @@ class RealGuestEvidenceTests(unittest.TestCase):
         # the E2 sentence itself contains the words "not PS5 execution", so the check is on the claims, not
         # on the substring: the record may disclaim, and may not assert
         self.assertIn("this is not PS5 execution", record["backend"]["e2_sentence"])
+        self.assertEqual(["qemu-generic-guest", "qemu-generic-guest"],
+                         [boot["backend_id"] for boot in record["backend"]["per_boot"]])
+        self.assertTrue(all(not boot["record_backend_id_present"] and boot["record_backend_id_ok"]
+                            and boot["requested_backend_id_ok"] and boot["runtime_identity_ok"]
+                            and boot["reported_backend_id"] == boot["factory_backend_id"]
+                            and boot["implementation"] == evidence.RUNTIME_BACKEND_IMPLEMENTATION
+                            for boot in record["backend"]["per_boot"]))
         for claim in evidence.FORBIDDEN:
             self.assertNotIn(claim, json.dumps(record).lower(),
                              f"the verdict record asserts {claim!r}")
@@ -172,9 +223,39 @@ class RealGuestEvidenceTests(unittest.TestCase):
 
     def test_the_e2_sentence_names_the_backend_that_ran(self) -> None:
         fixture = Fixture(self.root)
-        _, record = fixture.verdict(fixture.argv())
-        self.assertEqual("a generic guest ran under qemu-ovmf; this is not PS5 execution",
+        code, record = fixture.verdict(fixture.argv())
+        self.assertEqual(0, code)
+        self.assertEqual("a generic guest ran under qemu-generic-guest; this is not PS5 execution",
                          record["backend"]["e2_sentence"])
+
+        code, mismatch = fixture.verdict(fixture.argv(backend_id="not-qemu-generic-guest"))
+        self.assertEqual(1, code)
+        unmet = {item["name"] for item in mismatch["criteria"] if not item["met"]}
+        self.assertIn("production_backend_observed_it", unmet,
+                      "a valid backend log cannot overrule the identity the workflow actually configured")
+        self.assertIn("generic_guest_kind_recorded", unmet)
+
+        # Neither the record nor --backend-id may talk the judge into a runtime identity that the production
+        # backend did not emit from its fixed factory id and concrete implementation type.
+        for label, old, new in (
+            ("reported", "backend=qemu-generic-guest", "backend=qemu-ovmf"),
+            ("factory", "factory_backend=qemu-generic-guest", "factory_backend=qemu-ovmf"),
+            ("implementation", "implementation=Pc5.Core.Execution.EmulatedGuestBackend",
+             "implementation=Example.FakeBackend"),
+        ):
+            with self.subTest(identity=label):
+                forged = Fixture(self.root / label)
+                for backend_log in forged.backend_logs:
+                    content = backend_log.read_text(encoding="utf-8")
+                    self.assertIn(old, content)
+                    backend_log.write_text(content.replace(old, new), encoding="utf-8")
+                code, rejected = forged.verdict(forged.argv())
+                self.assertEqual(1, code, rejected["_stdout"] + rejected["_stderr"])
+                unmet = {item["name"] for item in rejected["criteria"] if not item["met"]}
+                self.assertIn("production_backend_observed_it", unmet)
+                self.assertIn("generic_guest_kind_recorded", unmet)
+                self.assertTrue(all(not boot["runtime_identity_ok"]
+                                    for boot in rejected["backend"]["per_boot"]))
 
     # ------------------------------------------------------------------ false successes it must refuse
     def test_a_marker_the_host_could_have_written_is_refused(self) -> None:
@@ -197,6 +278,514 @@ class RealGuestEvidenceTests(unittest.TestCase):
         self.assertIn("marker_originated_in_the_guest",
                       [c["name"] for c in record["criteria"] if not c["met"]],
                       "a value the host already knew is not a value only a guest could print")
+
+    def test_a_hex_word_that_is_not_a_canonical_boot_id_cannot_earn_e2(self) -> None:
+        fixture = Fixture(self.root)
+        # The previous 8..64 hex-or-hyphen judge pattern accepted `deadbeef`; the application requires a D-format
+        # UUID and refused to count that line. Keep the backend log untouched too, so this reproduces the former
+        # false-green case rather than only testing a parse helper in isolation.
+        for index, path in enumerate(fixture.serials):
+            path.write_text(serial_text(fixture.nonces[index], "deadbeef"), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        self.assertFalse(record["e2_earned"])
+        unmet = {criterion["name"] for criterion in record["criteria"] if not criterion["met"]}
+        self.assertIn("guest_emitted_its_marker", unmet)
+        self.assertIn("marker_originated_in_the_guest", unmet)
+
+    def test_marker_nonce_must_have_the_builders_exact_16_character_width(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.nonces[:] = ["abcdef12", "fedcba98"]
+        for index, path in enumerate(fixture.serials):
+            path.write_text(serial_text(fixture.nonces[index], fixture.boot_ids[index]), encoding="utf-8")
+        for index, path in enumerate(fixture.guests):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["marker"]["nonce"] = fixture.nonces[index]
+            path.write_text(json.dumps(data), encoding="utf-8")
+        fixture.backend_log.write_text(
+            f"INFO  [exec.012] emulator started pid=4242 marker={MARKER}\n"
+            f"INFO  [exec.014] completion observed: {MARKER} nonce={fixture.nonces[0]} "
+            f"bootid={fixture.boot_ids[0]}\n"
+            "INFO  [harness.claim] a generic guest ran under qemu-generic-guest; this is not PS5 execution\n",
+            encoding="utf-8",
+        )
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        self.assertFalse(record["e2_earned"])
+        self.assertIn("guest_emitted_its_marker", {
+            criterion["name"] for criterion in record["criteria"] if not criterion["met"]
+        })
+
+    def test_cli_nonce_cannot_override_the_nonce_in_the_guest_image_record(self) -> None:
+        fixture = Fixture(self.root)
+        for path in fixture.guests:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["marker"]["nonce"] = "aaaaaaaaaaaaaaaa"
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+        # The serial and backend quote still agree with the command-line expectation. The record's nonce is the
+        # builder's commitment, however, so a caller-supplied override must not replace that source of truth.
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        self.assertFalse(record["e2_earned"])
+        criterion = {item["name"]: item for item in record["criteria"]}["guest_emitted_its_marker"]
+        self.assertFalse(criterion["met"])
+        self.assertIn('"record_nonce": "aaaaaaaaaaaaaaaa"', criterion["evidence"])
+
+    def test_a_record_the_application_reader_would_refuse_is_not_e2_evidence(self) -> None:
+        def missing_expected_line(record: dict) -> None:
+            record["marker"].pop("expected_line")
+
+        def mismatched_expected_line(record: dict) -> None:
+            record["marker"]["expected_line"] = f"{MARKER} nonce=ffffffffffffffff bootid="
+
+        def wrong_marker_prefix(record: dict) -> None:
+            record["marker"]["prefix"] = "OTHER-GUEST-MARKER"
+
+        def missing_experiment(record: dict) -> None:
+            record.pop("experiment")
+
+        def empty_built_at(record: dict) -> None:
+            record["built_at"] = ""
+
+        def missing_append(record: dict) -> None:
+            record["qemu"].pop("append")
+
+        def missing_serial_path(record: dict) -> None:
+            record["qemu"].pop("serial")
+
+        def float_kernel_size(record: dict) -> None:
+            record["kernel"]["bytes"] = float(record["kernel"]["bytes"])
+
+        def float_initramfs_size(record: dict) -> None:
+            record["initramfs"]["bytes"] = float(record["initramfs"]["bytes"])
+
+        mutations = (
+            ("missing-expected-line", missing_expected_line, "guest_emitted_its_marker"),
+            ("mismatched-expected-line", mismatched_expected_line, "guest_emitted_its_marker"),
+            ("wrong-marker-prefix", wrong_marker_prefix, "guest_emitted_its_marker"),
+            ("missing-experiment", missing_experiment, "image_identity_holds"),
+            ("empty-built-at", empty_built_at, "image_identity_holds"),
+            ("missing-append", missing_append, "image_identity_holds"),
+            ("missing-serial-path", missing_serial_path, "image_identity_holds"),
+            ("float-kernel-size", float_kernel_size, "image_identity_holds"),
+            ("float-initramfs-size", float_initramfs_size, "image_identity_holds"),
+        )
+        for label, mutate, criterion_name in mutations:
+            with self.subTest(record_mutation=label):
+                fixture = Fixture(self.root / label)
+                for path in fixture.guests:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    mutate(data)
+                    path.write_text(json.dumps(data), encoding="utf-8")
+
+                code, record = fixture.verdict(fixture.argv())
+
+                self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+                criterion = {item["name"]: item for item in record["criteria"]}[criterion_name]
+                self.assertFalse(criterion["met"], criterion["evidence"])
+
+    def test_empty_kernel_version_in_the_first_record_cannot_attribute_any_boot(self) -> None:
+        fixture = Fixture(self.root)
+        data = json.loads(fixture.guests[0].read_text(encoding="utf-8"))
+        data["kernel"]["version"] = ""
+        fixture.guests[0].write_text(json.dumps(data), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["emulator_ran_this_guest"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("names no kernel build", criterion["evidence"])
+
+    def test_each_boot_must_use_its_own_recorded_kernel_version(self) -> None:
+        fixture = Fixture(self.root)
+        data = json.loads(fixture.guests[1].read_text(encoding="utf-8"))
+        del data["kernel"]["version"]
+        fixture.guests[1].write_text(json.dumps(data), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["emulator_ran_this_guest"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("log 2: image names no kernel build", criterion["evidence"])
+
+    def test_every_boot_must_be_recorded_as_a_generic_guest(self) -> None:
+        fixture = Fixture(self.root)
+        data = json.loads(fixture.guests[1].read_text(encoding="utf-8"))
+        data["kernel"]["kind"] = "TestWorkload"
+        fixture.guests[1].write_text(json.dumps(data), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["generic_guest_kind_recorded"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("TestWorkload", criterion["evidence"])
+
+    def test_all_boot_records_must_agree_on_the_backend_id(self) -> None:
+        fixture = Fixture(self.root)
+        for index, path in enumerate(fixture.guests):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["backend_id"] = "qemu-generic-guest" if index == 0 else "other-emulator"
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["generic_guest_kind_recorded"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("backend ids", criterion["evidence"])
+
+    def test_rehashed_files_must_be_the_files_named_for_qemu_to_load(self) -> None:
+        for artifact, qemu_key in (("kernel", "kernel"), ("initramfs", "initrd")):
+            with self.subTest(artifact=artifact):
+                fixture = Fixture(self.root / artifact)
+                decoy = fixture.guest / f"different-{artifact}"
+                decoy.write_bytes(f"a different {artifact}".encode())
+                for path in fixture.guests:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    data["qemu"][qemu_key] = str(decoy)
+                    path.write_text(json.dumps(data), encoding="utf-8")
+
+                code, record = fixture.verdict(fixture.argv())
+
+                self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+                criterion = {item["name"]: item for item in record["criteria"]}["image_identity_holds"]
+                self.assertFalse(criterion["met"])
+                self.assertIn("qemu", criterion["evidence"])
+
+    def test_a_malformed_extra_tagged_backend_event_is_not_ignored(self) -> None:
+        for event_id in ("exec.012", "exec.014"):
+            with self.subTest(event_id=event_id):
+                fixture = Fixture(self.root / event_id.replace(".", "-"))
+                fixture.backend_log.write_text(
+                    fixture.backend_log.read_text(encoding="utf-8")
+                    + f"2026-11-16T00:00:05+00:00 INFO  [{event_id}] not a valid event\n",
+                    encoding="utf-8",
+                )
+
+                code, record = fixture.verdict(fixture.argv())
+
+                self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+                self.assertIn("production_backend_observed_it",
+                              [item["name"] for item in record["criteria"] if not item["met"]])
+
+    def test_a_tagged_event_with_an_unknown_log_level_is_not_ignored(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.backend_log.write_text(
+            fixture.backend_log.read_text(encoding="utf-8")
+            + "2026-11-16T00:00:05+00:00 FATAL [exec.012] emulator started pid=9999 "
+              "marker=PC5-GUEST-BOOT-COMPLETE\n",
+            encoding="utf-8",
+        )
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["production_backend_observed_it"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("2 tagged start events", criterion["evidence"])
+
+    def test_malformed_json_objects_and_nested_types_refuse_without_a_traceback(self) -> None:
+        for index, value in enumerate(("[]", "null", "{not-json")):
+            with self.subTest(record=value):
+                fixture = Fixture(self.root / f"malformed-{index}")
+                fixture.guests[0].write_text(value, encoding="utf-8")
+                code, record = fixture.verdict(fixture.argv())
+                self.assertEqual(1, code, record.get("_stdout", "") + record.get("_stderr", ""))
+                self.assertNotIn("Traceback", record.get("_stderr", ""))
+                self.assertIn("image_identity_holds", {
+                    item["name"] for item in record.get("criteria", []) if not item["met"]
+                })
+
+        fixture = Fixture(self.root / "nested")
+        data = json.loads(fixture.guests[0].read_text(encoding="utf-8"))
+        data["kernel"] = ["not", "an", "object"]
+        fixture.guests[0].write_text(json.dumps(data), encoding="utf-8")
+        code, record = fixture.verdict(fixture.argv())
+        self.assertEqual(1, code, record.get("_stdout", "") + record.get("_stderr", ""))
+        self.assertNotIn("Traceback", record.get("_stderr", ""))
+        self.assertFalse({item["name"]: item for item in record["criteria"]}["image_identity_holds"]["met"])
+
+    def test_non_string_backend_id_cannot_name_a_fictional_e2_backend(self) -> None:
+        fixture = Fixture(self.root)
+        for path in fixture.guests:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["backend_id"] = {"not": "a backend id"}
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        self.assertFalse(record["e2_earned"])
+        criterion = {item["name"]: item for item in record["criteria"]}["generic_guest_kind_recorded"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("backend ids", criterion["evidence"])
+
+    def test_backend_event_order_must_match_start_completion_and_claim(self) -> None:
+        fixture = Fixture(self.root)
+        lines = fixture.backend_log.read_text(encoding="utf-8").splitlines()
+        init_index = next(i for i, line in enumerate(lines) if "[exec.011]" in line)
+        start_index = next(i for i, line in enumerate(lines) if "[exec.012]" in line)
+        lines[init_index], lines[start_index] = lines[start_index], lines[init_index]
+        fixture.backend_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["production_backend_observed_it"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("event order", criterion["evidence"])
+
+    def test_shutdown_must_follow_the_claim_in_the_single_ordered_backend_log(self) -> None:
+        fixture = Fixture(self.root)
+        lines = fixture.backend_log.read_text(encoding="utf-8").splitlines()
+        claim = next(i for i, line in enumerate(lines) if "[harness.claim]" in line)
+        stop = next(i for i, line in enumerate(lines) if "[exec.015]" in line)
+        lines[claim], lines[stop] = lines[stop], lines[claim]
+        fixture.backend_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["shutdown_classified_and_clean"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("event order", criterion["evidence"])
+
+    def test_host_boot_id_must_agree_with_the_independent_host_facts_log(self) -> None:
+        fixture = Fixture(self.root)
+        for path in fixture.guests:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["host"]["boot_id"] = "abcdefab-cdef-abcd-efab-cdefabcdefab"
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["marker_originated_in_the_guest"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("host facts log", criterion["evidence"])
+
+    def test_missing_provisioning_log_cannot_establish_guest_origin(self) -> None:
+        fixture = Fixture(self.root)
+
+        code, record = fixture.verdict(fixture.argv(provisioning=None))
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["marker_originated_in_the_guest"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("provisioning log", criterion["evidence"])
+
+    def test_guest_pid_must_match_a_process_id_field_not_a_substring(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.during.write_text("14242 /usr/bin/qemu-system-x86_64 -machine q35\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["production_backend_observed_it"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("did not see pid 4242", criterion["evidence"])
+
+    def test_missing_after_shutdown_process_capture_is_not_an_empty_clean_capture(self) -> None:
+        fixture = Fixture(self.root)
+
+        code, record = fixture.verdict(fixture.argv(pgrep=None))
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["shutdown_classified_and_clean"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("process capture missing", criterion["evidence"])
+
+    def test_backend_stop_events_must_bind_the_pid_and_report_a_completed_classified_stop(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.shutdown.write_text(
+            "2026-11-16T00:00:03+00:00 INFO  [exec.015] "
+            "guest process 9999 ended=False graceful=False stillAlive=True\n"
+            "2026-11-16T00:00:04+00:00 INFO  [harness.shutdown] "
+            "emulator QEMU; shutdown: pid 9999 still alive after Kill, orphan suspected\n",
+            encoding="utf-8",
+        )
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["shutdown_classified_and_clean"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("stop event", criterion["evidence"])
+
+    def test_forbidden_ps5_claim_inside_a_guest_record_is_not_hidden_from_the_judge(self) -> None:
+        fixture = Fixture(self.root)
+        for path in fixture.guests:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["kernel"]["origin"] = "the genuine PS5 operating system booted"
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["no_overstatement_in_the_record"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("genuine ps5 operating system booted", criterion["evidence"])
+
+    def test_running_notice_must_be_its_own_serial_line(self) -> None:
+        fixture = Fixture(self.root)
+        for index, path in enumerate(fixture.serials):
+            lines = [
+                f"Linux version {KERNEL_VERSION} (builder@runner) #1 SMP",
+                f"kernel parameter {NOTICE} was ignored",
+                f"{MARKER} nonce={fixture.nonces[index]} bootid={fixture.boot_ids[index]}",
+            ]
+            path.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["guest_userspace_reached_the_payload"]
+        self.assertFalse(criterion["met"])
+
+    def test_backend_completion_quote_must_match_a_canonical_serial_line(self) -> None:
+        bad_ids = (
+            "deadbeef",  # the old judge accepted any 8..64 hex/hyphen characters
+            "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",  # canonical shape, but not this boot's serial line
+        )
+        for index, boot_id in enumerate(bad_ids):
+            with self.subTest(boot_id=boot_id):
+                fixture = Fixture(self.root / f"backend-quote-{index}")
+                fixture.backend_log.write_text(
+                    f"INFO  [exec.012] emulator started pid=4242 marker={MARKER}\n"
+                    f"INFO  [exec.014] completion observed: {MARKER} nonce={fixture.nonces[0]} bootid={boot_id}\n"
+                    "INFO  [harness.claim] a generic guest ran under qemu-generic-guest; this is not PS5 execution\n",
+                    encoding="utf-8",
+                )
+
+                code, record = fixture.verdict(fixture.argv())
+
+                self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+                self.assertFalse(record["e2_earned"])
+                unmet = {criterion["name"] for criterion in record["criteria"] if not criterion["met"]}
+                self.assertIn("production_backend_observed_it", unmet)
+
+    def test_backend_completion_quote_is_bound_to_boot_one_not_any_serial_log(self) -> None:
+        fixture = Fixture(self.root)
+        lines = fixture.backend_log.read_text(encoding="utf-8").splitlines()
+        completion_index = next(i for i, line in enumerate(lines) if "[exec.014]" in line)
+        lines[completion_index] = (f"INFO  [exec.014] completion observed: {MARKER} nonce={fixture.nonces[1]} "
+                                  f"bootid={fixture.boot_ids[1]}")
+        fixture.backend_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["production_backend_observed_it"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("later boot, not boot 1", criterion["evidence"])
+
+    def test_untagged_completion_text_is_not_a_backend_quote(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.backend_log.write_text(
+            f"INFO  [exec.012] emulator started pid=4242 marker={MARKER}\n"
+            f"untrusted completion observed: {MARKER} nonce={fixture.nonces[0]} "
+            f"bootid={fixture.boot_ids[0]}\n"
+            "INFO  [harness.claim] a generic guest ran under qemu-generic-guest; this is not PS5 execution\n",
+            encoding="utf-8",
+        )
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["production_backend_observed_it"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("without an `exec.014` event tag", criterion["evidence"])
+
+    def test_duplicate_backend_completion_quotes_are_ambiguous(self) -> None:
+        fixture = Fixture(self.root)
+        lines = fixture.backend_log.read_text(encoding="utf-8").splitlines()
+        completion_index = next(i for i, line in enumerate(lines) if "[exec.014]" in line)
+        lines.insert(completion_index + 1, lines[completion_index])
+        fixture.backend_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["production_backend_observed_it"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("2 tagged completion quotes are ambiguous", criterion["evidence"])
+
+    def test_backend_claim_must_equal_the_judges_exact_e2_sentence(self) -> None:
+        fixture = Fixture(self.root)
+        lines = fixture.backend_log.read_text(encoding="utf-8").splitlines()
+        claim_index = next(i for i, line in enumerate(lines) if "[harness.claim]" in line)
+        lines[claim_index] = "INFO  [harness.claim] a generic guest ran under qemu-generic-guest; generic execution"
+        fixture.backend_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["production_backend_observed_it"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("expected 'a generic guest ran under qemu-generic-guest; this is not PS5 execution'",
+                      criterion["evidence"])
+
+    def test_missing_unread_or_malformed_host_boot_id_cannot_establish_guest_origin(self) -> None:
+        for invalid in ("missing", "unread", "deadbeef"):
+            with self.subTest(host_boot_id=invalid):
+                fixture = Fixture(self.root / f"host-boot-id-{invalid}")
+                for path in fixture.guests:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    if invalid == "missing":
+                        del data["host"]["boot_id"]
+                    else:
+                        data["host"]["boot_id"] = invalid
+                    path.write_text(json.dumps(data), encoding="utf-8")
+
+                code, record = fixture.verdict(fixture.argv())
+
+                self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+                criterion = {item["name"]: item for item in record["criteria"]}["marker_originated_in_the_guest"]
+                self.assertFalse(criterion["met"])
+                self.assertIn("canonical UUID", criterion["evidence"])
+
+    def test_host_boot_id_comparison_is_case_insensitive_for_uuid_text(self) -> None:
+        fixture = Fixture(self.root)
+        host_id = "abcdefab-cdef-abcd-efab-cdefabcdefab"
+        for path in fixture.guests:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["host"]["boot_id"] = host_id
+            path.write_text(json.dumps(data), encoding="utf-8")
+        for index, path in enumerate(fixture.serials):
+            path.write_text(serial_text(fixture.nonces[index], host_id.upper()), encoding="utf-8")
+        lines = fixture.backend_log.read_text(encoding="utf-8").splitlines()
+        completion_index = next(i for i, line in enumerate(lines) if "[exec.014]" in line)
+        lines[completion_index] = (f"INFO  [exec.014] completion observed: {MARKER} nonce={fixture.nonces[0]} "
+                                  f"bootid={host_id.upper()}")
+        fixture.backend_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["marker_originated_in_the_guest"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("building host's own", criterion["evidence"])
+
+    def test_boot_id_in_provisioning_log_is_compared_case_insensitively(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.provisioning_log.write_text(
+            f"provisioning recorded boot id {fixture.boot_ids[0].upper()}\n", encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["marker_originated_in_the_guest"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("already present in the provisioning log", criterion["evidence"])
 
     def test_a_boot_that_cannot_be_attributed_to_the_built_image_is_refused(self) -> None:
         fixture = Fixture(self.root)
@@ -276,15 +865,15 @@ class RealGuestEvidenceTests(unittest.TestCase):
 
         Before the collision was fixed it was emitted for the notice, and the criterion that asks whether the
         production backend observed the boot was satisfied by the emulator's own log format. The decider now
-        requires the quoted text to be a completion line carrying this image's nonce, so this fixture — a
+        requires the exact canonical completion line to match the serial artifact, so this fixture — a
         backend log whose `exec.014` quotes the notice, everything else intact — must refuse, and must say
         *which* line it refused to believe.
         """
         fixture = Fixture(self.root)
         fixture.backend_log.write_text(
-            f"exec.012 emulator started pid=4242 marker={MARKER}\n"
-            f"exec.014 completion observed: {NOTICE}\n"
-            "claim: a generic guest ran under qemu-ovmf; this is not PS5 execution\n",
+            f"INFO  [exec.012] emulator started pid=4242 marker={MARKER}\n"
+            f"INFO  [exec.014] completion observed: {NOTICE}\n"
+            "INFO  [harness.claim] a generic guest ran under qemu-generic-guest; this is not PS5 execution\n",
             encoding="utf-8",
         )
         code, record = fixture.verdict(fixture.argv())
@@ -382,10 +971,20 @@ class RealGuestEvidenceTests(unittest.TestCase):
 
     def test_a_surviving_emulator_is_refused(self) -> None:
         fixture = Fixture(self.root)
-        fixture.pgrep.write_text("  4242 qemu-system-x86_64 -machine q35\n", encoding="utf-8")
+        fixture.pgrep.write_text(
+            "4242 /usr/bin/qemu-system-x86_64 -machine q35\nPC5_QEMU_PGREP_EXIT=0\n", encoding="utf-8")
         code, record = fixture.verdict(fixture.argv())
         self.assertEqual(1, code)
         self.assertIn("shutdown_classified_and_clean", [c["name"] for c in record["criteria"] if not c["met"]])
+
+    def test_an_empty_precreated_pgrep_file_is_not_a_clean_process_capture(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.pgrep.write_text("", encoding="utf-8")
+        code, record = fixture.verdict(fixture.argv())
+        self.assertEqual(1, code)
+        criterion = {c["name"]: c for c in record["criteria"]}["shutdown_classified_and_clean"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("explicit pgrep status", criterion["evidence"])
 
     def test_a_stop_that_was_not_classified_is_refused(self) -> None:
         fixture = Fixture(self.root)
@@ -415,7 +1014,7 @@ class RealGuestEvidenceTests(unittest.TestCase):
     def test_with_no_artifacts_the_tool_reports_not_tested_rather_than_zero(self) -> None:
         argv = ["--guest", str(self.root / "absent.json"),
                 "--serial", str(self.root / "absent-serial.log"), "--nonce", "aaaaaaaaaaaaaaaa",
-                "--out", str(self.root / "o.json")]
+                "--backend-id", "qemu-generic-guest", "--out", str(self.root / "o.json")]
         code = subprocess.run([sys.executable, str(ROOT / "tools" / "real_guest_evidence.py"), *argv],
                               capture_output=True, text=True)
         self.assertEqual(3, code.returncode, code.stdout + code.stderr)
@@ -426,18 +1025,37 @@ class RealGuestEvidenceTests(unittest.TestCase):
         fixture = Fixture(self.root)
         argv = ["--guest", str(fixture.guests[0]), "--guest", str(fixture.guests[1]),
                 "--serial", str(fixture.serials[0]), "--nonce", fixture.nonces[0],
-                "--out", str(self.root / "o.json")]
+                "--backend-id", "qemu-generic-guest", "--out", str(self.root / "o.json")]
         code = subprocess.run([sys.executable, str(ROOT / "tools" / "real_guest_evidence.py"), *argv],
                               capture_output=True, text=True)
         self.assertEqual(2, code.returncode)
         self.assertIn("2 --guest, 1 --serial and 1 --nonce", code.stderr)
+
+        mismatched_capture = fixture.argv()
+        pgrep_indexes = [i for i, value in enumerate(mismatched_capture) if value == "--pgrep"]
+        del mismatched_capture[pgrep_indexes[-1]:pgrep_indexes[-1] + 2]
+        capture_code, capture_record = fixture.verdict(mismatched_capture)
+        self.assertEqual(2, capture_code, capture_record.get("_stderr", ""))
+        self.assertIn("--pgrep=1", capture_record["_stderr"],
+                      "one boot's post-stop capture must not be silently borrowed for both boots")
+
+        missing_expected_id = fixture.argv()
+        backend_id_index = missing_expected_id.index("--backend-id")
+        del missing_expected_id[backend_id_index:backend_id_index + 2]
+        missing_id = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "real_guest_evidence.py"), *missing_expected_id],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(2, missing_id.returncode)
+        self.assertIn("--backend-id", missing_id.stderr,
+                      "the expected factory/runtime id is mandatory, not a silent optional cross-check")
 
     def test_a_backend_log_without_a_logged_pid_is_refused(self) -> None:
         """A completion line with no process behind it is a file that was already there."""
         fixture = Fixture(self.root)
         kept = [line for line in fixture.backend_log.read_text(encoding="utf-8").splitlines()
                 if "emulator started" not in line]
-        self.assertEqual(2, len(kept), "the fixture's backend log no longer has the shape this control edits")
+        self.assertEqual(5, len(kept), "the fixture's per-boot backend log no longer has the shape this control edits")
         fixture.backend_log.write_text("\n".join(kept) + "\n", encoding="utf-8")
         code, record = fixture.verdict(fixture.argv())
         self.assertEqual(1, code)

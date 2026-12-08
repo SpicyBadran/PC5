@@ -63,22 +63,55 @@ public static class GuestSessionRecord
         ["at_utc"] = status.AtUtc.ToString("O", CultureInfo.InvariantCulture),
     };
 
-    public static async Task WriteAsync(
+    public static Task WriteAsync(
         ILog? log,
         Pc5Settings settings,
         ExecutionStateMachine machine,
         IExecutionEngine engine,
         GuestLaunchPlan? plan,
         GuestSessionOutcome outcome,
-        GuestImageLoadResult? load)
+        GuestImageLoadResult? load) =>
+        WriteRecordAsync(log, settings, machine, engine, plan, outcome, load, existingPath: null);
+
+    internal static Task<string?> WriteAndReturnPathAsync(
+        ILog? log,
+        Pc5Settings settings,
+        ExecutionStateMachine machine,
+        IExecutionEngine engine,
+        GuestLaunchPlan? plan,
+        GuestSessionOutcome outcome,
+        GuestImageLoadResult? load) =>
+        WriteRecordAsync(log, settings, machine, engine, plan, outcome, load, existingPath: null);
+
+    internal static Task<string?> UpdateAfterTeardownAsync(
+        ILog? log,
+        Pc5Settings settings,
+        ExecutionStateMachine machine,
+        IExecutionEngine engine,
+        GuestLaunchPlan? plan,
+        GuestSessionOutcome outcome,
+        GuestImageLoadResult? load,
+        string existingPath) =>
+        WriteRecordAsync(log, settings, machine, engine, plan, outcome, load, existingPath);
+
+    private static async Task<string?> WriteRecordAsync(
+        ILog? log,
+        Pc5Settings settings,
+        ExecutionStateMachine machine,
+        IExecutionEngine engine,
+        GuestLaunchPlan? plan,
+        GuestSessionOutcome outcome,
+        GuestImageLoadResult? load,
+        string? existingPath)
     {
         string path = string.Empty;
+        string temporaryPath = string.Empty;
         try
         {
             var directory = Pc5Paths.ReportsDirectory();
             Directory.CreateDirectory(directory);
-            var name = $"guest-session-{outcome.StartedAtUtc:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}.json";
-            path = System.IO.Path.Combine(directory, name);
+            var name = $"guest-session-{outcome.StartedAtUtc:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.json";
+            path = existingPath ?? System.IO.Path.Combine(directory, name);
 
             var document = new Dictionary<string, object?>
             {
@@ -98,12 +131,14 @@ public static class GuestSessionRecord
                     ["maximum_evidence_level"] = engine.MaximumEvidenceLevel.ToString(),
                 },
                 // Two statuses, because the objective has two halves and a single status object can only answer
-                // one of them honestly. `observed` is what the engine said while the lifecycle was up -- the half
-                // that says a guest ran. `after_teardown` is what it said once the session let go -- the half that
-                // says nothing was left running. Collapsing them would either claim a running guest after the
-                // kill, or lose the boot inside a sentence about the stop.
+                // one of them honestly. `observed` is what the engine said while the lifecycle was up. A completed
+                // stop adds `after_teardown`; a successful interactive Start initially writes `current_status`
+                // and says explicitly that teardown has not happened yet. StopAsync atomically finalizes that same
+                // report when cleanup returns; if the rewrite fails, the prior snapshot remains and the failure is
+                // logged. A status snapshot is not a claim that a child process exited; the concrete emulator
+                // record carries its own orphan observation below.
                 ["observed"] = Describe(outcome.Status),
-                ["after_teardown"] = Describe(outcome.FinalStatus),
+                ["teardown_completed"] = outcome.TeardownCompleted,
                 ["settings"] = new Dictionary<string, object?>
                 {
                     ["backend"] = settings.Backend,
@@ -131,6 +166,8 @@ public static class GuestSessionRecord
                     "no PS5 material ran here, and no level above the status's own is implied by this file",
                 }).ToList(),
             };
+            document[outcome.TeardownCompleted ? "after_teardown" : "current_status"] =
+                Describe(outcome.FinalStatus);
 
             if (load is { } refused)
             {
@@ -184,22 +221,48 @@ public static class GuestSessionRecord
                     : "no completion line was observed";
             }
 
+            // A Start record is initially a current-status snapshot. On an interactive Stop the same record is
+            // replaced atomically with the completed lifecycle rather than leaving a stale "running" report or
+            // exposing a partially rewritten JSON file to a concurrent reader.
+            temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             await File.WriteAllTextAsync(
-                path,
+                temporaryPath,
                 JsonSerializer.Serialize(document, Options) + "\n").ConfigureAwait(false);
+            File.Move(temporaryPath, path, overwrite: existingPath is not null);
+            temporaryPath = string.Empty;
 
             log?.Info(
                 "ui.007",
                 $"{ResultMarker} {outcome.Outcome}: {path}; claim: {outcome.Claim}");
+            return path;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
                                           or System.Security.SecurityException)
         {
+            if (temporaryPath.Length > 0)
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (Exception cleanupException) when (cleanupException is IOException or UnauthorizedAccessException
+                                                          or System.Security.SecurityException)
+                {
+                    log?.Warn("ui.008", $"the temporary session record could not be removed: "
+                                        + $"{cleanupException.GetType().Name}: {cleanupException.Message}");
+                }
+            }
+
             log?.Warn(
                 "ui.008",
                 $"the session record could not be written{(path.Length == 0 ? "" : $" to {path}")}: "
-                + $"{exception.GetType().Name}: {exception.Message}; the lifecycle result stands and this record "
-                + "is missing, which is a fact about the reports directory and not about the guest");
+                + $"{exception.GetType().Name}: {exception.Message}; "
+                + (existingPath is null
+                    ? "the lifecycle result stands and this record is missing, which is a fact about the reports "
+                      + "directory and not about the guest"
+                    : "the lifecycle result stands and the previous snapshot remains, but its teardown update is "
+                      + "missing, which is a fact about the reports directory and not about the guest"));
+            return null;
         }
     }
 }

@@ -155,7 +155,10 @@ class PublishScriptTests(unittest.TestCase):
 
     def calls(self):
         path = os.path.join(self.state, "calls.log")
-        return open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
 
     def test_publishes_three_assets_and_is_idempotent(self):
         first = self.run_publish()
@@ -202,7 +205,8 @@ class CiLayoutTests(unittest.TestCase):
         ]
         found = [p for p in candidates if os.path.exists(p)]
         self.assertTrue(found, "no pipeline file in .github/workflows/ or ci/")
-        text = open(found[0], encoding="utf-8").read()
+        with open(found[0], encoding="utf-8") as handle:
+            text = handle.read()
         self.assertIn("SOURCE_DATE_EPOCH", text)
         self.assertIn("tools/publish_release.sh", text)
         self.assertIn("startsWith(github.ref, 'refs/tags/')", text)
@@ -221,9 +225,20 @@ class CiLayoutTests(unittest.TestCase):
         ]
         found = [p for p in candidates if os.path.exists(p)]
         self.assertTrue(found)
-        text = open(found[0], encoding="utf-8").read()
+        with open(found[0], encoding="utf-8") as handle:
+            text = handle.read()
         self.assertIn("python3 -m venv .venv", text)
-        self.assertIn("unicorn==2.1.4", text)
+        requirements_path = os.path.join(ROOT, "requirements-harness.txt")
+        with open(requirements_path, encoding="utf-8") as handle:
+            requirements = handle.read().splitlines()
+        self.assertIn("unicorn==2.1.4", requirements,
+                      "the emulator-backed host tests need their pinned Unicorn dependency")
+        self.assertIn("PyYAML==6.0.4", requirements,
+                      "workflow-wiring tests must parse Actions YAML in CI, not silently skip")
+        self.assertIn("pip install --disable-pip-version-check -r requirements-harness.txt", text,
+                      "the workflow venv must install the shared, pinned harness requirements")
+        self.assertIn("import unicorn, yaml", text,
+                      "the provisioning step must fail rather than silently skip either test family")
         # the venv has to be on PATH for `make stubtest` to find the module
         self.assertIn('export PATH="$PWD/.venv/bin:$PATH"', text)
         for line in text.splitlines():
@@ -259,7 +274,8 @@ class CiLayoutTests(unittest.TestCase):
         ]
         found = [p for p in candidates if os.path.exists(p)]
         self.assertTrue(found)
-        text = open(found[0], encoding="utf-8").read()
+        with open(found[0], encoding="utf-8") as handle:
+            text = handle.read()
         self.assertIn("make stubtest64", text,
                       "the 64-bit boot gate is not executed by the pipeline")
         self.assertIn("build/logs/stubtest64.log", text,
@@ -296,7 +312,8 @@ class CiLayoutTests(unittest.TestCase):
         ]
         found = [p for p in candidates if os.path.exists(p)]
         self.assertTrue(found)
-        text = open(found[0], encoding="utf-8").read()
+        with open(found[0], encoding="utf-8") as handle:
+            text = handle.read()
         self.assertIn("make BUILD=build/iso64 iso64", text,
                       "the pipeline never builds the 64-bit release image, so "
                       "PC5_UEFI=64 is only known to work on one machine")

@@ -2,12 +2,16 @@
 """EXP-BG: decide, from artifacts only, whether a real guest ran — and whether that is E2.
 
     python3 tools/real_guest_evidence.py \\
-        --guest build/guest/guest-evidence.json \\
-        --serial build/guest/serial-1.log --nonce <nonce-1> \\
-        --serial build/guest/serial-2.log --nonce <nonce-2> \\
-        --backend-log build/logs/dotnet-real-guest.log \\
-        --pgrep build/guest/qemu-processes-after.txt \\
-        --out build/guest/e2-record.json
+        --guest build/guest/boot-1/guest-evidence.json --serial build/guest/boot-1/serial-1.log \\
+        --nonce <nonce-1> --backend-log build/guest/boot-1/backend.log \\
+        --shutdown-log build/guest/boot-1/backend.log --pgrep-during build/guest/boot-1/qemu-during.txt \\
+        --pgrep build/guest/boot-1/qemu-after.txt \\
+        --guest build/guest/boot-2/guest-evidence.json --serial build/guest/boot-2/serial-2.log \\
+        --nonce <nonce-2> --backend-log build/guest/boot-2/backend.log \\
+        --shutdown-log build/guest/boot-2/backend.log --pgrep-during build/guest/boot-2/qemu-during.txt \\
+        --pgrep build/guest/boot-2/qemu-after.txt \\
+        --provisioning-log build/guest/host-facts.txt --emulator-version build/guest/qemu-version.txt \\
+        --backend-id qemu-generic-guest --out build/guest/e2-record.json
 
 Why this is a program and not a paragraph
 -----------------------------------------
@@ -26,8 +30,8 @@ The criteria, in the order they are checked
 4.  **the marker is the guest's, not the host's** — the `bootid` value must differ from the boot id of the
     machine that built the image, and must not appear anywhere in the build or provisioning logs. A host
     that never ran the guest cannot print a value it was never able to read.
-5.  **the backend observed it** — the production backend's own log says it reached `Running` on the serial
-    stream, and its status carries the E2 sentence with the real backend id in it.
+5.  **the backend observed it** — the production backend's own log carries the fixed factory id and concrete
+    implementation type, binds them to the engine id, records the serial completion, and carries the E2 sentence.
 6.  **image identity holds now** — the kernel and initramfs are re-hashed at verdict time; the record must
     match the bytes, not the other way round.
 7.  **shutdown classified, nothing left behind** — the stop is recorded as graceful or as a kill, and no
@@ -50,8 +54,13 @@ import time
 from pathlib import Path
 
 MARKER = "PC5-GUEST-BOOT-COMPLETE"
+# Match the application backend's record-bound contract: a 16-hex builder nonce followed by the exact D-format
+# UUID shape accepted by Guid.TryParseExact(..., "D"). Linux boot_id uses this 8-4-4-4-12 layout; accepting an
+# arbitrary 8..64-character hex/hyphen string here let the evidence judge award E2 for a line PC5 itself rejects.
+BOOT_ID_TEXT_PATTERN = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+BOOT_ID_PATTERN = BOOT_ID_TEXT_PATTERN.encode("ascii")
 MARKER_LINE = re.compile(
-    rb"^" + MARKER.encode() + rb" nonce=([0-9a-f]{8,64}) bootid=([0-9a-fA-F-]{8,64})\s*$", re.M
+    rb"^" + MARKER.encode() + rb" nonce=([0-9a-f]{16}) bootid=(" + BOOT_ID_PATTERN + rb")\r*$", re.M
 )
 #: The payload's ordinary "userspace is running" line, spelled *independently* of the marker.
 #:
@@ -66,6 +75,11 @@ assert MARKER not in RUNNING_NOTICE and RUNNING_NOTICE not in MARKER, (
     "the running notice and the completion marker must not be substrings of one another: the backend matches a "
     "completion by containment, so a derived notice completes the boot")
 E2_SENTENCE = f"a generic guest ran under {{backend}}; this is not PS5 execution"
+# Cross-language runtime identity contract. The C# backend writes both values into its own exec.011 event: the
+# factory id is a compile-time constant, while the implementation name comes from typeof(EmulatedGuestBackend),
+# neither from the guest record nor from this tool's --backend-id argument.
+RUNTIME_BACKEND_ID = "qemu-generic-guest"
+RUNTIME_BACKEND_IMPLEMENTATION = "Pc5.Core.Execution.EmulatedGuestBackend"
 # The words a record may not use whatever the verdict is: the ladder's own guard rails, repeated here so a
 # tool cannot be the thing that overstates.
 #: Words no artifact of this experiment may assert. The list is `tests/test_pc5_app_structure.py`'s
@@ -97,6 +111,104 @@ def read(path: Path) -> bytes:
         return b""
 
 
+def read_capture(path: str | None) -> tuple[bytes, bool]:
+    """Read a required capture without turning a missing/unreadable file into an empty successful one."""
+    if not path:
+        return b"", False
+    try:
+        candidate = Path(path)
+        if not candidate.is_file():
+            return b"", False
+        return candidate.read_bytes(), True
+    except (OSError, ValueError):
+        return b"", False
+
+
+def read_guest_record(path: Path) -> tuple[dict, str]:
+    """Read one JSON object; malformed content becomes evidence of refusal, never a traceback or empty pass."""
+    try:
+        value = json.loads(path.read_bytes())
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as error:
+        return {}, f"record could not be read as JSON ({type(error).__name__})"
+    if not isinstance(value, dict):
+        return {}, f"record root is {type(value).__name__}, not a JSON object"
+    return value, ""
+
+
+def record_string(record: dict, *path: str) -> str:
+    """Return a nested record value only when every segment exists and the leaf is actually a JSON string."""
+    value: object = record
+    for segment in path:
+        if not isinstance(value, dict):
+            return ""
+        value = value.get(segment)
+    return value if isinstance(value, str) else ""
+
+
+MALFORMED_TAGGED_EVENT = "\x00malformed tagged event"
+
+
+def event_messages(log: bytes, event_id: str) -> list[tuple[int, str]]:
+    """Return every tagged line, preserving order; malformed tag lines are included as invalid events."""
+    tag = re.compile(rb"\[" + re.escape(event_id.encode("ascii")) + rb"\]")
+    line_pattern = re.compile(
+        rb"^(?:\S+ )?(?:TRACE|DEBUG|INFO|WARN|ERROR|Trace|Debug|Info|Warn|Error)\s+\["
+        + re.escape(event_id.encode("ascii")) + rb"\] (.*)$"
+    )
+    messages = []
+    for line_number, line in enumerate(log.splitlines(), start=1):
+        if tag.search(line) is None:
+            continue
+        match = line_pattern.fullmatch(line)
+        message = match.group(1).decode(errors="replace") if match else MALFORMED_TAGGED_EVENT
+        messages.append((line_number, message))
+    return messages
+
+
+def has_qemu_pid(process_list: bytes, pid: str) -> bool:
+    """Match pgrep's PID field and executable, not an accidental occurrence in some other column."""
+    for raw_line in process_list.decode(errors="replace").splitlines():
+        fields = raw_line.strip().split(maxsplit=1)
+        if len(fields) != 2 or fields[0] != pid:
+            continue
+        executable = fields[1].split(maxsplit=1)[0]
+        name = executable.replace(chr(92), "/").rsplit("/", 1)[-1]
+        if name.startswith("qemu-system"):
+            return True
+    return False
+
+
+def qemu_process_capture(path: Path | None) -> tuple[bool, str]:
+    """Require an explicit pgrep exit code; a pre-created empty file is not evidence of a clean shutdown."""
+    if path is None:
+        return False, "process capture missing"
+    raw, available = read_capture(str(path))
+    if not available:
+        return False, "process capture missing or unreadable"
+    lines = [line.strip() for line in raw.decode(errors="replace").splitlines() if line.strip()]
+    statuses = [re.fullmatch(r"PC5_QEMU_PGREP_EXIT=([0-9]+)", line) for line in lines]
+    status_lines = [match for match in statuses if match is not None]
+    processes = [line for line, match in zip(lines, statuses) if match is None]
+    if len(status_lines) != 1:
+        return False, f"expected one explicit pgrep status, found {len(status_lines)}"
+    status = int(status_lines[0].group(1))
+    if status != 1:
+        return False, f"pgrep exit {status} does not prove that no QEMU process matched"
+    if processes:
+        return False, f"pgrep reported {len(processes)} surviving process line(s) despite exit 1"
+    return True, "pgrep exit 1; no QEMU process matched"
+
+
+def same_recorded_path(first: object, second: object) -> bool:
+    """Compare the paths from one build record with the process working directory as their base."""
+    if not isinstance(first, str) or not first or not isinstance(second, str) or not second:
+        return False
+    try:
+        return Path(first).resolve() == Path(second).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 class Criteria:
     """One criterion, with the evidence line a reader can check and the thing it refuses to say."""
 
@@ -116,51 +228,78 @@ class Criteria:
 
 
 def boot_records(args: argparse.Namespace) -> list[dict]:
-    """Pair each boot's `--guest`, `--serial` and `--nonce`, in the order given.
-
-    Argparse cannot express "one of each, matched positionally" cleanly, so the pairing is explicit here and
-    a length mismatch is a usage error rather than a silently dropped boot. One guest record per boot,
-    because the image is rebuilt for each one: a verdict that re-hashes "the image" when two images were
-    built would verify whichever file happened to be named last.
-    """
+    """Pair each boot's record, serial, nonce, backend logs and process captures positionally."""
     serials = args.serial or []
     nonces = args.nonce or []
     guests = args.guest or []
+    count = len(guests)
+    optional_per_boot = (
+        ("--backend-log", args.backend_log or []),
+        ("--shutdown-log", args.shutdown_log or []),
+        ("--pgrep", args.pgrep or []),
+        ("--pgrep-during", args.pgrep_during or []),
+    )
+    mismatch = any(values and len(values) != count for _, values in optional_per_boot)
     if not nonces and guests:
-        # the nonce is a property of the image, so the image record is where it comes from unless a caller
-        # is deliberately testing a mismatch — in which case it names the nonce it expects
+        # The nonce belongs to the image record. Invalid/malformed records contribute an empty value and are
+        # rejected by the criteria below; loading them here must never turn a refusal into a traceback.
         nonces = []
         for guest in guests:
-            path = Path(guest)
-            if path.is_file():
-                data = json.loads(path.read_text(encoding="utf-8"))
-                nonces.append(str(data.get("marker", {}).get("nonce", "")))
-    if len(serials) != len(nonces) or len(serials) != len(guests):
-        print(f"real-guest: {len(guests)} --guest, {len(serials)} --serial and {len(nonces)} --nonce "
-              "argument(s); a boot is one of each, and a mismatch is a usage error rather than a dropped boot",
-              file=sys.stderr)
+            data, _ = read_guest_record(Path(guest))
+            nonces.append(record_string(data, "marker", "nonce"))
+    if mismatch or len(serials) != len(nonces) or len(serials) != count:
+        print(
+            f"real-guest: {count} --guest, {len(serials)} --serial and {len(nonces)} --nonce argument(s); "
+            + ", ".join(f"{flag}={len(values)}" for flag, values in optional_per_boot if values)
+            + ("; " if any(values for _, values in optional_per_boot) else "; ")
+            + "a boot needs one of each per-boot value, and a mismatch is a usage error rather than a dropped boot",
+            file=sys.stderr,
+        )
         raise SystemExit(2)
-    return [{"serial": Path(serial), "nonce": nonce, "guest": Path(guest)}
-            for guest, serial, nonce in zip(guests, serials, nonces)]
+
+    records = []
+    for index, (guest, serial, nonce) in enumerate(zip(guests, serials, nonces)):
+        record = {"serial": Path(serial), "nonce": nonce, "guest_path": Path(guest)}
+        for key, values in (
+            ("backend_log", args.backend_log or []),
+            ("shutdown_log", args.shutdown_log or []),
+            ("pgrep_after", args.pgrep or []),
+            ("pgrep_during", args.pgrep_during or []),
+        ):
+            record[key] = Path(values[index]) if values else None
+        records.append(record)
+    return records
 
 
 def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     out: list[Criteria] = []
-    if not any(boot["guest"].is_file() for boot in boot_records(args)):
+    boots = boot_records(args)
+    guest_files = []
+    for boot in boots:
+        try:
+            guest_files.append(boot["guest_path"].is_file())
+        except (OSError, ValueError):
+            guest_files.append(False)
+    if not any(guest_files):
         print(f"real-guest: {args.guest[0]} does not exist; there is nothing to judge", file=sys.stderr)
         raise SystemExit(3)
-    guest = json.loads(boot_records(args)[0]["guest"].read_text(encoding="utf-8"))
+
+    for boot in boots:
+        boot["guest"], boot["record_error"] = read_guest_record(boot["guest_path"])
+    guest = boots[0]["guest"] if boots else {}
     record: dict = {"experiment": "EXP-BG", "decided_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
-    backend_log = read(Path(args.backend_log)) if args.backend_log else b""
-    provisioning_log = read(Path(args.provisioning_log)) if args.provisioning_log else b""
-    boots = boot_records(args)
+    provisioning_log, provisioning_available = read_capture(args.provisioning_log)
 
     # 1 — the emulator ran, and said which version it was
     version_line = ""
     if args.emulator_version:
-        version_line = Path(args.emulator_version).read_text(encoding="utf-8", errors="replace").strip() \
-            if Path(args.emulator_version).is_file() else ""
+        try:
+            version_path = Path(args.emulator_version)
+            if version_path.is_file():
+                version_line = version_path.read_text(encoding="utf-8", errors="replace").strip()
+        except (OSError, ValueError):
+            version_line = ""
     out.append(Criteria(
         "emulator_executed",
         bool(version_line) and b"QEMU emulator version" in version_line.encode(),
@@ -169,50 +308,89 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         "infrastructure the guest ran under",
     ))
 
-    kernel_version = str(guest.get("kernel", {}).get("version", ""))
-    # Shape, not the producer's spelling of "unknown". Run `46363632540` had the image record the placeholder
-    # `unread-from-bzImage-header` (the hosted runner's kernel is `/boot/vmlinuz-aws`: no version in the name,
-    # none readable in the header), and the criterion then asked whether the guest's banner contained that
-    # placeholder. It did not, so the line was `unmet` — the right verdict for the wrong reason, since six of
-    # the eleven criteria were `met` on a boot that happened. Testing the *shape* rather than comparing against
-    # a sentinel keeps this file reading artifacts only, and says which of the two things is missing: a boot
-    # that printed a different build, or an image that never named its own.
-    kernel_named = re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", kernel_version) is not None
-    host_boot_id = str(guest.get("host", {}).get("boot_id", "unread"))
-    image_kind = str(guest.get("kernel", {}).get("kind", ""))
-
+    # Every boot is judged against its own image record. A blank version must not match every byte string (the
+    # empty byte sequence is contained in every log), and boot 2 cannot borrow boot 1's version or kind.
     observed: list[dict] = []
     for index, boot in enumerate(boots, start=1):
-        boot["guest"] = json.loads(boot["guest"].read_text(encoding="utf-8")) if boot["guest"].is_file() else {}
         raw = read(boot["serial"])
         lines = [m.groups() for m in MARKER_LINE.finditer(raw)]
         decoded = [(n.decode(), b.decode()) for n, b in lines]
+        host = boot["guest"].get("host", {})
+        host_boot_value = host.get("boot_id", "") if isinstance(host, dict) else ""
+        host_boot_id = host_boot_value if isinstance(host_boot_value, str) else ""
+        marker_record = boot["guest"].get("marker", {})
+        if not isinstance(marker_record, dict):
+            marker_record = {}
+        nonce_value = marker_record.get("nonce", "")
+        record_nonce = nonce_value if isinstance(nonce_value, str) else ""
+        prefix_value = marker_record.get("prefix", "")
+        record_prefix = prefix_value if isinstance(prefix_value, str) else ""
+        expected_line_value = marker_record.get("expected_line", "")
+        expected_line = expected_line_value if isinstance(expected_line_value, str) else ""
+        marker_contract_ok = (
+            record_prefix == MARKER
+            and expected_line == f"{MARKER} nonce={record_nonce} bootid="
+        )
+        kernel_record = boot["guest"].get("kernel", {})
+        if not isinstance(kernel_record, dict):
+            kernel_record = {}
+        version_value = kernel_record.get("version", "")
+        recorded_kernel_version = version_value if isinstance(version_value, str) else ""
+        kernel_version_named = re.match(r"^[0-9]+\.[0-9]+\.[0-9]+", recorded_kernel_version) is not None
+        kernel_banner_pattern = (
+            re.compile(
+                rb"(?m)^Linux version " + re.escape(recorded_kernel_version.encode("utf-8")) + rb"(?=[\s(]|$)"
+            )
+            if kernel_version_named else None
+        )
+        kernel_version_seen = bool(kernel_banner_pattern and kernel_banner_pattern.search(raw))
+        notice_match = re.search(rb"(?m)^" + re.escape(RUNNING_NOTICE.encode("ascii")) + rb"\r?$", raw)
+        completion_match = MARKER_LINE.search(raw)
         observed.append({
             "index": index,
             "guest": boot["guest"],
+            "record_error": boot["record_error"],
             "serial": str(boot["serial"]),
             "bytes": len(raw),
             "nonce": boot["nonce"].decode() if isinstance(boot["nonce"], bytes) else boot["nonce"],
+            "record_nonce": record_nonce,
+            "record_prefix": record_prefix,
+            "expected_boot_line": expected_line,
+            "marker_contract_ok": marker_contract_ok,
+            "host_boot_id": host_boot_id,
             "marker_lines": [n for n, _ in decoded],
             "boot_ids": [b for _, b in decoded],
-            "guest_kernel_version_seen": (str(boot["guest"].get("kernel", {}).get("version", kernel_version))
-                                          .encode() in raw),
-            # Ordering, not presence: the notice has to arrive *before* the completion line it is supposed to
-            # distinguish, or "userspace ran" and "the guest finished" collapse into whichever byte order the
-            # emulator happened to produce.
-            "notice_at": raw.find(RUNNING_NOTICE.encode()),
-            "completion_at": (lambda m: m.start() if m else -1)(MARKER_LINE.search(raw)),
+            "kernel_version": recorded_kernel_version,
+            "kernel_version_named": kernel_version_named,
+            "guest_kernel_version_seen": kernel_version_seen,
+            # Ordering, not presence: the exact standalone notice has to arrive *before* the completion line it is
+            # supposed to distinguish, or arbitrary text containing the token could stand in for userspace.
+            "notice_at": notice_match.start() if notice_match else -1,
+            "completion_at": completion_match.start() if completion_match else -1,
         })
 
-    # 2 — this image, not merely some image
-    version_seen = all(boot["guest_kernel_version_seen"] for boot in observed) if observed else False
+    # 2 — this image, not merely some image. Require a version-shaped value from each record and an exact
+    # `Linux version` banner in that boot's own serial file; a missing version can never match the empty string.
+    version_failures = []
+    for boot in observed:
+        if not boot["kernel_version_named"]:
+            version_failures.append(
+                f"log {boot['index']}: image names no kernel build to attribute a boot to"
+            )
+        elif not boot["guest_kernel_version_seen"]:
+            version_failures.append(
+                f"log {boot['index']}: serial output does not carry its recorded kernel version"
+            )
+    version_seen = bool(observed) and not version_failures
+    version_evidence = (
+        "each boot's recorded kernel version appears in its own Linux version banner"
+        if version_seen else "; ".join(version_failures or ["no guest image records to compare"])
+    )
     out.append(Criteria(
         "emulator_ran_this_guest",
         version_seen,
-        f"the recorded kernel version {kernel_version!r} appears in every serial log" if version_seen
-        else ("the guest image names no kernel build to attribute a boot to, so no serial text can be "
-              "matched against it" if not kernel_named else f"serial logs; expected {kernel_version!r}"),
-        "the serial output does not carry the version string recorded in the guest image, so the boot "
+        version_evidence,
+        "the serial output does not carry the version string recorded in that boot's guest image, so the boot "
         "cannot be attributed to the image this run built",
     ))
 
@@ -220,31 +398,62 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     # Each boot carries its own nonce, because the image is rebuilt per boot; what must hold is that the
     # marker line names exactly that boot's nonce, once, and that the nonces are distinct hex strings.
     nonce_ok = bool(observed) and all(
-        boot["marker_lines"] == [boot["nonce"]] and re.fullmatch(r"[0-9a-f]{8,64}", boot["nonce"])
+        boot["marker_lines"] == [boot["nonce"]]
+        and boot["nonce"] == boot["record_nonce"]
+        and boot["marker_contract_ok"]
+        and re.fullmatch(r"[0-9a-f]{16}", boot["nonce"])
         for boot in observed
     ) and len({boot["nonce"] for boot in observed}) == len(observed)
     out.append(Criteria(
         "guest_emitted_its_marker",
         nonce_ok,
-        json.dumps([{"nonce": b["nonce"], "marker_lines": b["marker_lines"]} for b in observed]),
-        "no marker line with this image's nonce, or more than one per boot: the completion is counted, not "
-        "assumed, because a repeated line usually means a log that was never truncated",
+        json.dumps([{"expected_nonce": b["nonce"], "record_nonce": b["record_nonce"],
+                     "record_prefix": b["record_prefix"], "expected_boot_line": b["expected_boot_line"],
+                     "marker_contract_ok": b["marker_contract_ok"], "marker_lines": b["marker_lines"]}
+                    for b in observed]),
+        "no single marker line matches the builder record's exact 16-lowercase-hex nonce, or more than one "
+        "marker was recorded for a boot: the completion is counted, not assumed, because a repeated line usually "
+        "means a log that was never truncated",
     ))
 
-    # 4 — the value only a running guest could print
+    # 4 — the value only a running guest could print. The recorded host id has to agree with the independent
+    # host-facts capture, and a guest id must be absent from that same log. An absent capture is not an empty pass.
     forged = []
+    host_ids_valid = provisioning_available
+    provisioning_lower = provisioning_log.lower()
+    host_ids = []
+    if not provisioning_available:
+        forged.append("the provisioning log is missing or unreadable; host boot ids cannot be corroborated")
     for boot in observed:
+        host_boot_id = boot["host_boot_id"]
+        if re.fullmatch(BOOT_ID_TEXT_PATTERN, host_boot_id) is None:
+            host_ids_valid = False
+            forged.append(f"host boot id for log {boot['index']} is missing or not a canonical UUID")
+        else:
+            normalized_host_id = host_boot_id.casefold()
+            host_ids.append(normalized_host_id)
+            if provisioning_available and normalized_host_id.encode("ascii") not in provisioning_lower:
+                host_ids_valid = False
+                forged.append(f"host boot id for log {boot['index']} does not appear in the host facts log")
         for boot_id in boot["boot_ids"]:
-            if boot_id == host_boot_id:
+            if host_boot_id and boot_id.casefold() == host_boot_id.casefold():
                 forged.append(f"bootid {boot_id} is the building host's own")
-            if boot_id.encode() in provisioning_log:
+            if boot_id.lower().encode("ascii") in provisioning_lower:
                 forged.append(f"bootid {boot_id} was already present in the provisioning log")
+    if len(set(host_ids)) > 1:
+        host_ids_valid = False
+        forged.append("guest image records disagree about the host boot id")
     any_boot_id = any(boot["boot_ids"] for boot in observed)
+    origin_detail = (
+        f"guest boot ids {sorted({b for boot in observed for b in boot['boot_ids']})} vs host boot ids "
+        f"{[boot['host_boot_id'] or 'unread' for boot in observed]}"
+    )
+    if forged:
+        origin_detail += "; findings: " + "; ".join(forged)
     out.append(Criteria(
         "marker_originated_in_the_guest",
-        any_boot_id and not forged,
-        f"guest boot ids {sorted({b for boot in observed for b in boot['boot_ids']})} vs host boot id "
-        f"{host_boot_id}",
+        any_boot_id and host_ids_valid and not forged,
+        origin_detail,
         "; ".join(forged) if forged else "no boot id was printed, so there is nothing to attribute",
     ))
 
@@ -268,74 +477,350 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         "anywhere in the stream",
     ))
 
-    # 5 — the backend's own observation, in the backend's own words. Three lines, all of them emitted by
-    # `EmulatedGuestBackend` itself into the log the job gave it: the pid it started the emulator with, the
-    # completion it read back off the serial stream, and the sentence the status object produced. The first
-    # two are the backend speaking; the third is written by the harness after asserting on `AllowableClaim()`,
-    # and the evidence text says so, because a record that hides which line came from where is the thing
-    # this whole experiment exists to stop.
-    started = re.search(rb"emulator started pid=(\d+)", backend_log)
-    # The line has to quote the guest's *completion*, not any line the backend chose to log: `exec.014` is
-    # emitted whenever the serial stream matches the awaited marker, and the notice used to match it. Requiring
-    # the quoted text to carry this image's nonce is what makes the criterion about the event rather than about
-    # the log format.
-    quote_match = re.search(rb"exec\.014[^\n]*completion observed: ?([^\n]*)", backend_log) or \
-        re.search(rb"completion observed: ?([^\n]*)", backend_log)
-    quote = quote_match.group(1).decode(errors="replace").strip() if quote_match else ""
-    quoted = re.match(r"^" + re.escape(MARKER) + r" nonce=([0-9a-fA-F-]{8,64})\b", quote)
-    nonces = {str(boot["nonce"]) for boot in observed}
-    observed_line = bool(quoted) and (not nonces or quoted.group(1) in nonces)
-    claim = ""
-    match = re.search(rb"a generic guest ran under [^\n;]*", backend_log)
-    if match:
-        claim = match.group(0).decode(errors="replace")
-    pid = started.group(1).decode() if started else ""
-    during = read(Path(args.pgrep_during)) if args.pgrep_during else b""
-    corroborated = bool(pid) and bool(during) and pid.encode() in during
-    if observed_line:
-        completion_says = f"quoted nonce {quoted.group(1)}"
-    elif quote and RUNNING_NOTICE in quote:
-        completion_says = (f"quoted the running notice ({quote!r}), which is ordinary output and not a "
-                           f"completion event")
-    elif quote:
-        completion_says = f"quoted {quote!r}, which is not a completion line for any image built here"
-    else:
-        completion_says = "no completion line was logged at all"
-    detail = (f"pid {pid or 'not logged'}, completion line {completion_says}, "
-              f"claim line {claim or 'missing'}")
-    if pid and during:
-        detail += f"; the runner's own process list {'did' if corroborated else 'did not'} see pid {pid}"
+    # 5 — each boot's own production-backend log must show the engine id, the fixed factory id, the concrete
+    # implementation type, process start, exact completion, claim and shutdown in order. The external process
+    # list corroborates that boot's PID and executable; record agreement or --backend-id alone is insufficient.
+    backend_ids = []
+    backend_record_ok = True
+    backend_observations = []
+    for boot in observed:
+        source = boots[boot["index"] - 1]
+        backend_log, backend_available = read_capture(
+            str(source["backend_log"]) if source["backend_log"] is not None else None
+        )
+        shutdown_log, shutdown_available = read_capture(
+            str(source["shutdown_log"]) if source["shutdown_log"] is not None else None
+        )
+        same_backend_log = False
+        if source["backend_log"] is not None and source["shutdown_log"] is not None:
+            try:
+                same_backend_log = source["backend_log"].resolve() == source["shutdown_log"].resolve()
+            except (OSError, RuntimeError, ValueError):
+                same_backend_log = False
+
+        init_events = event_messages(backend_log, "exec.011")
+        valid_inits = []
+        for line_number, message in init_events:
+            match = re.fullmatch(
+                r"initialized backend=([A-Za-z0-9_.-]+) "
+                r"factory_backend=([A-Za-z0-9_.-]+) "
+                r"implementation=([A-Za-z0-9_.]+) label=.+ kind=GenericGuest",
+                message,
+            )
+            if match:
+                valid_inits.append((line_number, match.group(1), match.group(2), match.group(3)))
+        init_ok = backend_available and len(init_events) == 1 and len(valid_inits) == 1
+        init_detail = ""
+        if not backend_available:
+            init_detail = "backend log missing or unreadable"
+        elif len(init_events) != 1:
+            init_detail = f"{len(init_events)} tagged initialization events"
+        elif len(valid_inits) != 1:
+            init_detail = "tagged initialization event is malformed or not GenericGuest"
+        reported_backend_id = valid_inits[0][1] if init_ok else ""
+        factory_backend_id = valid_inits[0][2] if init_ok else ""
+        implementation = valid_inits[0][3] if init_ok else ""
+        actual_backend_id = factory_backend_id if init_ok else ""
+        runtime_identity_ok = (
+            init_ok
+            and reported_backend_id == factory_backend_id
+            and factory_backend_id == RUNTIME_BACKEND_ID
+            and implementation == RUNTIME_BACKEND_IMPLEMENTATION
+        )
+        if init_ok and not runtime_identity_ok:
+            init_detail = (
+                f"runtime identity disagrees: backend={reported_backend_id!r}, "
+                f"factory={factory_backend_id!r}, implementation={implementation!r}; expected "
+                f"{RUNTIME_BACKEND_ID!r} from {RUNTIME_BACKEND_IMPLEMENTATION}"
+            )
+        backend_ids.append(actual_backend_id)
+
+        record_backend_id_present = "backend_id" in boot["guest"]
+        declared_backend = boot["guest"].get("backend_id")
+        if record_backend_id_present:
+            declared_backend_ok = (
+                isinstance(declared_backend, str) and bool(declared_backend)
+                and declared_backend == actual_backend_id
+            )
+        else:
+            # The image record describes an artifact, not the backend selected later to run it. Absence is neutral;
+            # when a record does carry a backend id, it can only corroborate the runtime identity, never provide it.
+            declared_backend_ok = True
+        requested_backend_ok = args.backend_id == actual_backend_id
+        backend_record_ok = backend_record_ok and declared_backend_ok and requested_backend_ok
+
+        start_events = event_messages(backend_log, "exec.012")
+        valid_starts = []
+        for line_number, message in start_events:
+            match = re.fullmatch(r"emulator started pid=([1-9][0-9]*) marker=([A-Za-z0-9_-]+)", message)
+            if match and match.group(2) == MARKER:
+                valid_starts.append((line_number, match.group(1)))
+        start_ok = len(start_events) == 1 and len(valid_starts) == 1
+        start_detail = ""
+        if len(start_events) != 1:
+            start_detail = f"{len(start_events)} tagged start events"
+        elif len(valid_starts) != 1:
+            start_detail = "tagged start event is malformed or names a different marker"
+        pid = valid_starts[0][1] if start_ok else ""
+        start_line = start_events[0][0] if len(start_events) == 1 else 0
+
+        completion_events = event_messages(backend_log, "exec.014")
+        completion_quotes = [
+            (line_number, message[len("completion observed: "):])
+            for line_number, message in completion_events
+            if message.startswith("completion observed: ")
+        ]
+        quote = completion_quotes[0][1] if len(completion_quotes) == 1 else ""
+        quoted = MARKER_LINE.fullmatch(quote.encode("utf-8")) if quote else None
+        expected_lines = {
+            f"{MARKER} nonce={nonce} bootid={boot_id}"
+            for nonce, boot_id in zip(boot["marker_lines"], boot["boot_ids"])
+        }
+        completion_ok = (
+            len(completion_events) == 1 and len(completion_quotes) == 1 and bool(quoted)
+            and quote in expected_lines and quoted.group(1).decode() == boot["nonce"]
+            and boot["nonce"] == boot["record_nonce"] and boot["marker_contract_ok"]
+        )
+        completion_detail = ""
+        if not completion_events:
+            completion_detail = "without an `exec.014` event tag"
+        elif len(completion_events) != 1:
+            completion_detail = f"{len(completion_events)} tagged completion quotes are ambiguous"
+        elif len(completion_quotes) != 1:
+            completion_detail = "tagged completion event is malformed"
+        elif quote == RUNNING_NOTICE:
+            completion_detail = "backend quoted the running notice, not the completion marker"
+        elif not quoted:
+            completion_detail = "completion quote is not a canonical marker line"
+        elif quote not in expected_lines:
+            later_boot = next((other["index"] for other in observed if other["index"] != boot["index"]
+                               and quote in {
+                                   f"{MARKER} nonce={nonce} bootid={boot_id}"
+                                   for nonce, boot_id in zip(other["marker_lines"], other["boot_ids"])
+                               }), None)
+            completion_detail = (
+                f"completion quote belongs to later boot, not boot {boot['index']}"
+                if later_boot is not None and later_boot > boot["index"]
+                else "completion quote does not match this boot's serial marker"
+            )
+        elif quoted.group(1).decode() != boot["nonce"]:
+            completion_detail = "completion quote nonce does not match this boot's image"
+        elif boot["nonce"] != boot["record_nonce"] or not boot["marker_contract_ok"]:
+            completion_detail = "completion quote does not satisfy this boot's image-record marker contract"
+        completion_line = completion_events[0][0] if len(completion_events) == 1 else 0
+
+        sentence_for_boot = E2_SENTENCE.format(backend=actual_backend_id or "unverified")
+        claim_events = event_messages(backend_log, "harness.claim")
+        claim_messages = [message for _, message in claim_events]
+        claim_ok = len(claim_events) == 1 and claim_messages == [sentence_for_boot]
+        if len(claim_events) != 1:
+            claim_detail = f"{len(claim_events)} tagged E2 claim events"
+        elif claim_messages != [sentence_for_boot]:
+            claim_detail = f"claim did not match; expected {sentence_for_boot!r}"
+        else:
+            claim_detail = ""
+        claim_line = claim_events[0][0] if len(claim_events) == 1 else 0
+
+        stop_events = event_messages(shutdown_log, "exec.015")
+        status_events = event_messages(shutdown_log, "harness.shutdown")
+        stop_ok = False
+        stop_detail = "shutdown log missing or unreadable" if not shutdown_available else "stop event unverified"
+        stop_line = status_line = 0
+        if len(stop_events) == 1 and len(status_events) == 1 and same_backend_log:
+            stop_line, stop_message = stop_events[0]
+            status_line, status_message = status_events[0]
+            stop_match = re.fullmatch(
+                r"guest process ([1-9][0-9]*) ended=(True|False) graceful=(True|False) stillAlive=(True|False)",
+                stop_message,
+            )
+            status_match = re.search(r"(?:^|; )shutdown: (.+)$", status_message)
+            if not stop_match:
+                stop_detail = "tagged stop event has an unrecognized shape"
+            elif not pid or stop_match.group(1) != pid:
+                stop_detail = "stop event PID does not match this boot's backend start event"
+            elif stop_match.group(2) != "True" or stop_match.group(4) != "False":
+                stop_detail = "stop event does not report an ended process with no live orphan"
+            elif not status_match:
+                stop_detail = "final status has no shutdown classification"
+            else:
+                expected_shutdown = (
+                    "emulator honoured its monitor and exited" if stop_match.group(3) == "True"
+                    else "the monitor never answered; the process ended by Kill or on its own"
+                )
+                if status_match.group(1) == expected_shutdown and stop_line < status_line:
+                    stop_ok = True
+                    stop_detail = expected_shutdown
+                elif stop_line >= status_line:
+                    stop_detail = "final status precedes the backend stop event"
+                else:
+                    stop_detail = "final status disagrees with the backend stop classification"
+        elif not same_backend_log:
+            stop_detail = "start and shutdown evidence do not come from the same log file"
+        else:
+            stop_detail = (
+                f"expected one tagged stop event and one final status, found "
+                f"{len(stop_events)} and {len(status_events)}"
+            )
+
+        during, during_available = read_capture(
+            str(source["pgrep_during"]) if source["pgrep_during"] is not None else None
+        )
+        corroborated = bool(pid) and during_available and has_qemu_pid(during, pid)
+        order_ok = (
+            init_ok and start_ok and completion_ok and claim_ok and stop_ok
+            and valid_inits[0][0] < start_line < completion_line < claim_line < stop_line < status_line
+        )
+        if not order_ok:
+            stop_detail += "; backend event order is invalid"
+        diagnostics = [detail for detail in (init_detail, start_detail, completion_detail, claim_detail) if detail]
+        if not corroborated:
+            if not pid:
+                diagnostics.append("runner could not corroborate a PID because the start event was invalid")
+            elif not during_available:
+                diagnostics.append(f"process-during capture missing or unreadable for pid {pid}")
+            else:
+                diagnostics.append(f"runner did not see pid {pid} as a qemu-system process")
+        if not stop_ok:
+            diagnostics.append(stop_detail)
+        if not order_ok:
+            diagnostics.append("backend event order is invalid")
+        if not declared_backend_ok:
+            diagnostics.append("image record backend id does not match the backend log")
+        if not requested_backend_ok:
+            diagnostics.append("backend id does not match the requested backend id")
+        backend_observations.append({
+            "boot": boot["index"],
+            "backend_id": actual_backend_id,
+            "reported_backend_id": reported_backend_id,
+            "factory_backend_id": factory_backend_id,
+            "implementation": implementation,
+            "runtime_identity_ok": runtime_identity_ok,
+            "pid": pid,
+            "completion_quote": quote,
+            "completion_matches_serial": completion_ok,
+            "process_list_corroborated": corroborated,
+            "event_order_ok": order_ok,
+            "shutdown_classified": stop_ok,
+            "shutdown_detail": stop_detail,
+            "diagnostics": diagnostics,
+            "record_backend_id_present": record_backend_id_present,
+            "record_backend_id_ok": declared_backend_ok,
+            "requested_backend_id_ok": requested_backend_ok,
+        })
+
+    backend_ids_consistent = (
+        bool(backend_ids) and len(backend_ids) == len(observed)
+        and all(backend_ids) and len(set(backend_ids)) == 1 and backend_record_ok
+        and all(run["runtime_identity_ok"] for run in backend_observations)
+    )
+    backend_id = backend_ids[0] if backend_ids and backend_ids[0] else "unverified"
+    sentence = E2_SENTENCE.format(backend=backend_id)
+    production_ok = (
+        bool(backend_observations) and len(backend_observations) == len(observed)
+        and all(
+            run["backend_id"] and run["runtime_identity_ok"] and run["completion_matches_serial"]
+            and run["process_list_corroborated"] and run["event_order_ok"]
+            and run["shutdown_classified"] and run["record_backend_id_ok"]
+            and run["requested_backend_id_ok"]
+            for run in backend_observations
+        )
+        and backend_ids_consistent
+    )
+    backend_detail = "; ".join(
+        f"boot {run['boot']}: backend {run['backend_id'] or 'unverified'} "
+        f"(reported={run['reported_backend_id'] or 'unverified'}, "
+        f"factory={run['factory_backend_id'] or 'unverified'}, "
+        f"implementation={run['implementation'] or 'unverified'}, "
+        f"runtime={'matched' if run['runtime_identity_ok'] else 'mismatched'}), "
+        f"pid {run['pid'] or 'unverified'}, "
+        f"quote={'matched serial' if run['completion_matches_serial'] else 'unmatched'}, "
+        f"process={'corroborated' if run['process_list_corroborated'] else 'not corroborated'}, "
+        f"order={'valid' if run['event_order_ok'] else 'invalid'}, shutdown={run['shutdown_detail']}"
+        + (f"; findings: {', '.join(run['diagnostics'])}" if run["diagnostics"] else "")
+        for run in backend_observations
+    ) or "no per-boot backend logs"
     out.append(Criteria(
         "production_backend_observed_it",
-        bool(pid) and observed_line and bool(claim) and corroborated,
-        detail,
-        "the shipped `EmulatedGuestBackend` did not log starting a process, seeing the completion, and "
-        "reporting the E2 sentence — with a process-list capture agreeing on the pid. Without all four the "
-        "run belongs to a shell script and not to the backend, which is the difference between E2 and an "
-        "ad-hoc QEMU call",
+        production_ok,
+        backend_detail,
+        "every boot must have one production initialization whose engine id matches the compiled factory id and "
+        "concrete EmulatedGuestBackend implementation, then a start, exact serial-matched completion, the exact E2 "
+        "claim, a PID corroborated as QEMU by the runner, and a same-file ordered stop/status record. Missing or "
+        "malformed tagged events, mismatched runtime/factory/requested ids, or evidence from only one boot cannot "
+        "establish the production backend's repeated result",
     ))
 
-    # 6 — identity of the image, re-measured now
+    # 6 — identity of the image, re-measured now, and the same paths QEMU was told to load.
     identity_ok = True
     identity_detail = []
     for boot in observed:
-      for part in ("kernel", "initramfs"):
-        item = boot["guest"].get(part, {})
-        path = Path(str(item.get("path", "")))
-        if not path.is_file():
+        guest_record = boot["guest"]
+        if boot["record_error"]:
             identity_ok = False
-            identity_detail.append(f"{part} (boot {boot['index']}): {path} missing")
-            continue
-        digest = sha256_file(path)
-        if digest != item.get("sha256"):
+            identity_detail.append(f"record (boot {boot['index']}): {boot['record_error']}")
+        qemu_record = guest_record.get("qemu", {})
+        if not isinstance(qemu_record, dict):
+            qemu_record = {}
+        if guest_record.get("experiment") != "EXP-BG":
             identity_ok = False
-            identity_detail.append(f"{part} (boot {boot['index']}): digest drifted")
-        elif path.stat().st_size != item.get("bytes"):
-            identity_ok = False
-            identity_detail.append(f"{part} (boot {boot['index']}): size drifted")
-        else:
-            identity_detail.append(f"{part} boot {boot['index']}: {digest[:16]}… "
-                                   f"{path.stat().st_size} B matches its record")
+            identity_detail.append(f"record (boot {boot['index']}): experiment is not the string EXP-BG")
+        for field, value in (
+            ("built_at", guest_record.get("built_at")),
+            ("qemu.append", qemu_record.get("append")),
+            ("qemu.serial", qemu_record.get("serial")),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                identity_ok = False
+                identity_detail.append(f"record (boot {boot['index']}): required string {field} is missing or mistyped")
+        for part, qemu_key in (("kernel", "kernel"), ("initramfs", "initrd")):
+            item = guest_record.get(part, {})
+            if not isinstance(item, dict):
+                identity_ok = False
+                identity_detail.append(f"{part} (boot {boot['index']}): record is not a JSON object")
+                continue
+            artifact_path = item.get("path")
+            qemu_path = qemu_record.get(qemu_key)
+            if not same_recorded_path(artifact_path, qemu_path):
+                identity_ok = False
+                identity_detail.append(
+                    f"{part} (boot {boot['index']}): artifact path and qemu.{qemu_key} disagree or are not strings"
+                )
+                continue
+            expected_size = item.get("bytes")
+            if isinstance(expected_size, bool) or not isinstance(expected_size, int) or expected_size <= 0:
+                identity_ok = False
+                identity_detail.append(
+                    f"{part} (boot {boot['index']}): recorded byte count is not a positive JSON integer"
+                )
+                continue
+            expected_digest = item.get("sha256")
+            if not isinstance(expected_digest, str) or re.fullmatch(r"[0-9a-fA-F]{64}", expected_digest) is None:
+                identity_ok = False
+                identity_detail.append(f"{part} (boot {boot['index']}): recorded SHA-256 is missing or malformed")
+                continue
+            path = Path(artifact_path)
+            try:
+                if not path.is_file():
+                    identity_ok = False
+                    identity_detail.append(f"{part} (boot {boot['index']}): {path} missing")
+                    continue
+                digest = sha256_file(path)
+                actual_size = path.stat().st_size
+            except (OSError, RuntimeError, ValueError) as error:
+                identity_ok = False
+                identity_detail.append(
+                    f"{part} (boot {boot['index']}): file could not be measured ({type(error).__name__})"
+                )
+                continue
+            if digest != expected_digest.lower():
+                identity_ok = False
+                identity_detail.append(f"{part} (boot {boot['index']}): digest drifted")
+            elif actual_size != expected_size:
+                identity_ok = False
+                identity_detail.append(f"{part} (boot {boot['index']}): size drifted")
+            else:
+                identity_detail.append(f"{part} boot {boot['index']}: {digest[:16]}… "
+                                       f"{actual_size} B matches its record and QEMU path")
     out.append(Criteria(
         "image_identity_holds",
         identity_ok,
@@ -344,21 +829,25 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         "the one available; rebuild rather than editing the record",
     ))
 
-    # 7 — shutdown, and nothing left running
-    shutdown_line = ""
-    if args.shutdown_log:
-        text = read(Path(args.shutdown_log)).decode(errors="replace")
-        found = re.findall(r"shutdown: ([^\n]+)", text)
-        shutdown_line = found[-1] if found else ""
-    orphans = []
-    if args.pgrep and Path(args.pgrep).is_file():
-        orphans = [ln.strip() for ln in Path(args.pgrep).read_text(encoding="utf-8").splitlines() if ln.strip()]
+    # 7 — every boot's stop is classified, and each post-stop process capture explicitly says no QEMU matched.
+    after_results = [qemu_process_capture(source["pgrep_after"]) for source in boots]
+    shutdown_ok = (
+        len(backend_observations) == len(observed)
+        and all(run["shutdown_classified"] and run["event_order_ok"] for run in backend_observations)
+    )
+    after_ok = len(after_results) == len(observed) and all(ok for ok, _ in after_results)
+    shutdown_detail = "; ".join(
+        f"boot {run['boot']}: {run['shutdown_detail']}; "
+        f"{after_results[index][1] if index < len(after_results) else 'process capture missing'}"
+        for index, run in enumerate(backend_observations)
+    ) or "no per-boot stop or process captures"
     out.append(Criteria(
         "shutdown_classified_and_clean",
-        bool(shutdown_line) and not orphans,
-        f"{shutdown_line or 'no shutdown clause'}; leftover processes: {len(orphans)}",
-        "a stop that is not classified is a stop that might not have happened, and a surviving emulator "
-        "process means the run left something behind on a shared runner",
+        shutdown_ok and after_ok,
+        shutdown_detail,
+        "each backend log must report one completed stop for that boot's started PID, its final status must "
+        "repeat the classification in order, and every explicit post-stop pgrep capture must exit 1 with no "
+        "QEMU process lines; missing, malformed or inconclusive captures are not an empty clean result",
     ))
 
     # 8 — more than one boot, each with its own nonce
@@ -373,18 +862,41 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         "own nonce",
     ))
 
-    # 9 — the image kind the promotion rule requires, and the words the record may not use
-    sentence = E2_SENTENCE.format(backend=guest.get("backend_id", args.backend_id or "qemu-ovmf"))
-    # searched in the material this verdict is built from, not in this tool's own cautionary prose: a list of
-    # things not to claim must not be the thing that trips the check
-    corpus = b"\n".join([backend_log, provisioning_log] + [read(Path(b["serial"])) for b in observed])
+    # 9 — every boot's image kind and backend id must support the same ceiling sentence.
+    image_kinds = []
+    for boot in observed:
+        kernel_record = boot["guest"].get("kernel", {})
+        if not isinstance(kernel_record, dict):
+            kernel_record = {}
+        kind = kernel_record.get("kind", "")
+        image_kinds.append(kind if isinstance(kind, str) else str(kind))
+    kinds_are_generic = bool(image_kinds) and all(kind == "GenericGuest" for kind in image_kinds)
+    generic_record_ok = kinds_are_generic and backend_ids_consistent
+    kind_detail = (
+        f"image kinds {image_kinds}; backend ids {backend_ids}; "
+        f"the sentence this earns is {sentence!r}"
+    )
+    evidence_corpus = [
+        provisioning_log,
+        version_line.encode("utf-8"),
+        sentence.encode("utf-8"),
+        *[read(source["backend_log"]) for source in boots if source["backend_log"] is not None],
+        *[read(source["shutdown_log"]) for source in boots if source["shutdown_log"] is not None],
+        *[read(source["pgrep_during"]) for source in boots if source["pgrep_during"] is not None],
+        *[read(source["pgrep_after"]) for source in boots if source["pgrep_after"] is not None],
+        *[read(Path(boot["serial"])) for boot in observed],
+        *[json.dumps(boot["guest"], sort_keys=True).encode("utf-8") for boot in observed],
+    ]
+    corpus = b"\n".join(evidence_corpus)
     forbidden_hit = [word for word in FORBIDDEN if word in corpus.decode("latin-1").lower()]
     out.append(Criteria(
         "generic_guest_kind_recorded",
-        image_kind == "GenericGuest",
-        f"image kind {image_kind!r}; the sentence this earns is {sentence!r}",
-        "the image is not recorded as a generic guest. A PC5-authored workload that boots is a workload: "
-        "this repository's own rule, and this tool will not talk its way past it",
+        generic_record_ok,
+        kind_detail,
+        "every boot must name a GenericGuest, and the observed runtime id must agree with the compiled factory id, "
+        "the concrete backend implementation and the exact E2 sentence. An optional backend_id in an image record "
+        "may add a consistency check but cannot supply the runtime identity. A PC5-authored workload that boots is a "
+        "workload: this repository's own rule, and this tool will not talk its way past it",
     ))
     out.append(Criteria(
         "no_overstatement_in_the_record",
@@ -393,15 +905,22 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         "the record asserts something the ladder has no evidence for",
     ))
 
+    first_kernel = guest.get("kernel", {}) if isinstance(guest.get("kernel", {}), dict) else {}
+    first_initramfs = guest.get("initramfs", {}) if isinstance(guest.get("initramfs", {}), dict) else {}
+    first_init = guest.get("init", {}) if isinstance(guest.get("init", {}), dict) else {}
     record.update({
         "guest": {
-            "kernel": guest.get("kernel", {}),
-            "initramfs": {k: v for k, v in guest.get("initramfs", {}).items() if k != "entries"},
-            "init": guest.get("init", {}),
+            "kernel": first_kernel,
+            "initramfs": {key: value for key, value in first_initramfs.items() if key != "entries"},
+            "init": first_init,
         },
         "host": guest.get("host", {}),
         "boots": observed,
-        "backend": {"id": args.backend_id or "qemu-ovmf", "e2_sentence": sentence},
+        "backend": {
+            "id": backend_id,
+            "e2_sentence": sentence,
+            "per_boot": backend_observations,
+        },
         "emulator": {"version": version_line},
         "criteria": [c.as_dict() for c in out],
         "level_before": "application-builds (E1)",
@@ -424,15 +943,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--serial", action="append", default=[], help="a serial log, one per boot (repeatable)")
     parser.add_argument("--nonce", action="append", default=[], help="the nonce compiled into that image "
                                                                       "(repeatable, matched to --serial)")
-    parser.add_argument("--backend-log", default=None, help="the production backend's own log or test output")
+    parser.add_argument("--backend-log", action="append", default=[],
+                        help="one production-backend log per boot, in the same order as --guest")
     parser.add_argument("--provisioning-log", default=None, help="the build/provision log, searched for a "
                                                                   "boot id that could not have come from a guest")
     parser.add_argument("--emulator-version", default=None, help="file holding the emulator's --version output")
-    parser.add_argument("--shutdown-log", default=None, help="log carrying the backend's `shutdown:` clause")
-    parser.add_argument("--pgrep", default=None, help="file listing surviving emulator processes after the stop")
-    parser.add_argument("--pgrep-during", default=None, help="a process list captured while the guest was "
-                                                              "booting; corroborates the pid the backend logged")
-    parser.add_argument("--backend-id", default=None)
+    parser.add_argument("--shutdown-log", action="append", default=[],
+                        help="one same-file backend shutdown log per boot, in the same order as --guest")
+    parser.add_argument("--pgrep", action="append", default=[],
+                        help="one post-stop pgrep capture per boot, including its explicit exit status")
+    parser.add_argument("--pgrep-during", action="append", default=[],
+                        help="one process-list capture per boot; corroborates the PID the backend logged")
+    parser.add_argument("--backend-id", required=True,
+                        help="expected production backend id; must match the runtime's fixed factory-id evidence")
     parser.add_argument("--out", default="build/guest/e2-record.json")
     args = parser.parse_args(argv)
 

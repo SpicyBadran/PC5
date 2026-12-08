@@ -17,7 +17,7 @@ Three of its properties are what these tests are really about:
   a second annotation.
 
 The wiring assertions parse the YAML rather than grepping it: "the reporter follows the
-gate" is a statement about one job's step list, and both jobs share a file.
+gate" is a statement about one job's step list, and each job reads its own logs.
 """
 
 import os
@@ -511,6 +511,11 @@ class PipelineWiringTests(unittest.TestCase):
             self.skipTest("no pipeline file in the tree")
         self.yaml = load_workflow(self)
 
+    @staticmethod
+    def _is_reporter_step(step):
+        """Match an actual command step, not a comment that merely mentions the script."""
+        return str(step.get("run", "")).strip() == "python3 tools/ci_report.py"
+
     def test_both_failing_jobs_call_the_triage_helper(self):
         """`discover` cannot describe a dead interpreter; the per-file triage can.
 
@@ -526,41 +531,99 @@ class PipelineWiringTests(unittest.TestCase):
             self.assertEqual(len(hits), 1, "%s should carry exactly one triage step" % name)
             self.assertEqual(steps[hits[0]].get("if"), "failure()",
                              "%s's triage must never run on a green job" % name)
-            reporter = [i for i, st in enumerate(steps)
-                        if "ci_report.py" in str(st.get("run", ""))]
+            reporter = [i for i, st in enumerate(steps) if self._is_reporter_step(st)]
             self.assertTrue(reporter, "%s lost its reporter" % name)
             self.assertGreater(hits[0], min(reporter),
                                "%s: the triage should follow the reporter" % name)
 
-    def test_both_failing_jobs_call_the_reporter(self):
+    def test_each_diagnostic_job_calls_the_reporter(self):
         calls = {}
         for name, job in self.yaml["jobs"].items():
             hits = [i for i, st in enumerate(job.get("steps", []))
-                    if "tools/ci_report.py" in str(st.get("run", ""))]
+                    if self._is_reporter_step(st)]
             if hits:
                 calls[name] = hits
-        self.assertEqual(sorted(calls), ["build", "ovmf"],
-                         "the reporter must run in the build job and in the firmware job, "
-                         "and nowhere a green job would execute it")
+        self.assertEqual(sorted(calls), ["build", "ovmf", "real-guest"],
+                         "the reporter must run in the build, firmware, and generic-guest jobs")
         for name, hits in calls.items():
             self.assertEqual(len(hits), 1, "%s should carry exactly one reporter step" % name)
+            self.assertEqual(self.yaml["jobs"][name]["steps"][hits[0]].get("if"), "failure()",
+                             "%s's reporter must not run on a green job" % name)
 
-    def test_the_reporter_is_guarded_by_failure_and_only_artifacts_follow_it(self):
-        for name in ("build", "ovmf"):
+    def test_the_real_guest_reporter_follows_the_eleven_criterion_judge(self):
+        steps = self.yaml["jobs"]["real-guest"]["steps"]
+        judges = [i for i, step in enumerate(steps)
+                  if "python3 tools/real_guest_evidence.py" in str(step.get("run", ""))]
+        reporters = [i for i, step in enumerate(steps) if self._is_reporter_step(step)]
+        self.assertEqual(len(judges), 1, "the real-guest job should carry exactly one evidence judge")
+        self.assertEqual(len(reporters), 1, "the real-guest job should carry exactly one reporter")
+        self.assertGreater(reporters[0], judges[0],
+                           "the reporter must see the eleven-criterion judge's verdict")
+        body = str(steps[judges[0]].get("run", ""))
+        for fragment in (
+            'backend_logs+=(--backend-log "$PWD/$dir/backend.log")',
+            'shutdown_logs+=(--shutdown-log "$PWD/$dir/backend.log")',
+            'pgrep_during+=(--pgrep-during "$PWD/$dir/qemu-during.txt")',
+            'pgrep_after+=(--pgrep "$PWD/$dir/qemu-after.txt")',
+            'args+=(--guest "${guests[$i]}" --serial "${serials[$i]}" --nonce "${nonces[$i]}")',
+            '"${backend_logs[@]}" "${shutdown_logs[@]}"',
+            '"${pgrep_after[@]}" "${pgrep_during[@]}"',
+            "--backend-id qemu-generic-guest",
+            "PC5_QEMU_PGREP_EXIT=%s",
+        ):
+            self.assertIn(fragment, body,
+                          "each boot's judge input must be captured and passed positionally, with a status "
+                          "marker proving that the post-stop pgrep actually ran")
+        with open(os.path.join(ROOT, "app/src/PC5.Core/Execution/EmulatorGuestBackend.cs"),
+                  encoding="utf-8") as handle:
+            backend_source = handle.read()
+        with open(os.path.join(ROOT, "app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs"),
+                  encoding="utf-8") as handle:
+            guest_test_source = handle.read()
+        factory_path = os.path.join(ROOT, "app/src/PC5.Core/Execution/GuestEngineFactory.cs")
+        with open(factory_path, encoding="utf-8") as handle:
+            factory_source = handle.read()
+        self.assertIn('public const string BackendId = "qemu-generic-guest";', factory_source,
+                      "the runtime identity anchor must be the shipped factory's compile-time backend id")
+        self.assertIn("public string BackendId { get; init; } = GuestEngineFactory.BackendId;", backend_source,
+                      "the backend's default id must derive from the same factory contract")
+        self.assertIn("factory_backend={GuestEngineFactory.BackendId}", backend_source,
+                      "the backend's initialization event must emit the factory id independently of its options")
+        self.assertIn("implementation={typeof(EmulatedGuestBackend).FullName}", backend_source,
+                      "the backend must identify its concrete runtime implementation, not only a configured name")
+        self.assertIn("BackendId = GuestEngineFactory.BackendId", guest_test_source,
+                      "the integration harness must select the application factory's actual backend id")
+        self.assertIn("Id, GuestEngineFactory.BackendId, StringComparison.Ordinal", backend_source,
+                      "a direct caller cannot relabel the concrete production implementation")
+        self.assertIn("configuration.BackendId, Id, StringComparison.Ordinal", backend_source,
+                      "the request and selected engine ids must agree before the image is opened")
+        factory_test = os.path.join(ROOT, "app/tests/PC5.Core.Tests/GuestEngineFactoryTests.cs")
+        with open(factory_test, encoding="utf-8") as handle:
+            factory_test_source = handle.read()
+        self.assertIn("ProductionCompositionReportsItsFixedImplementationAndDoesNotAliasQemuOvmf",
+                      factory_test_source,
+                      "a compiled xUnit case must exercise the factory result rather than only source text")
+
+    def test_the_reporter_is_guarded_by_failure_and_only_diagnostics_follow_it(self):
+        for name in ("build", "ovmf", "real-guest"):
             steps = self.yaml["jobs"][name]["steps"]
             idx = [i for i, st in enumerate(steps)
-                   if "tools/ci_report.py" in str(st.get("run", ""))][0]
+                   if self._is_reporter_step(st)][0]
             self.assertEqual(steps[idx].get("if"), "failure()",
                              "%s's reporter must run only once a step has already failed" % name)
             for later in steps[idx + 1:]:
-                body = str(later.get("run", "")) + str(later.get("name", ""))
-                allowed = ("ci_triage.py" in body or later.get("if") == "always()")
+                run = str(later.get("run", ""))
+                triage = "tools/ci_triage.py" in run and later.get("if") == "failure()"
+                upload = (str(later.get("uses", "")).startswith("actions/upload-artifact@")
+                          and later.get("if") == "always()")
+                guest_bundle = (name == "real-guest"
+                                and "tools/evidence_bundle.py build" in run
+                                and later.get("if") == "always()")
                 self.assertTrue(
-                    allowed,
-                    "%s: only the triage diagnostic and artifact uploads may follow the "
-                    "reporter. A gate after it would be quoted as passed or absent before it "
-                    "ran, and a step without `if:` would make a green job pay for a diagnosis "
-                    "it does not need" % name)
+                    triage or upload or guest_bundle,
+                    "%s: only the failure triage, explicit artifact uploads, and the generic-guest "
+                    "evidence bundle may follow the reporter. A gate after it would be quoted as "
+                    "passed or absent before it ran" % name)
 
     def test_every_gate_is_followed_by_the_reporter_inside_its_own_job(self):
         """A reporter placed before a gate, or in another job, would have nothing to read."""
@@ -568,10 +631,11 @@ class PipelineWiringTests(unittest.TestCase):
                  "make docs-check", "reproducible", "make ovmf-test")
         seen = 0
         for name, job in self.yaml["jobs"].items():
-            steps = [str(st.get("run", "")) + " " + str(st.get("name", ""))
-                     for st in job.get("steps", [])]
-            reporter = [i for i, body in enumerate(steps) if "tools/ci_report.py" in body]
-            for i, body in enumerate(steps):
+            steps = job.get("steps", [])
+            reporter = [i for i, step in enumerate(steps)
+                        if self._is_reporter_step(step)]
+            for i, step in enumerate(steps):
+                body = str(step.get("run", "")) + " " + str(step.get("name", ""))
                 if not reporter or i >= max(reporter):
                     continue
                 if not any(g in body for g in gates):
@@ -606,16 +670,38 @@ class PipelineWiringTests(unittest.TestCase):
                                                 "uname", "node"), cmd)
 
     def test_the_script_is_used_from_a_step_that_needs_no_extra_dependency(self):
-        """`python3 tools/ci_report.py`, stdlib only: the step must work on a runner
-        before any `pip install`, or a provisioning failure would hide the diagnosis."""
-        with open(os.path.join(ROOT, "tools", "ci_report.py"), encoding="utf-8") as handle:
+        """The reporter needs Python's stdlib and its checked-in sibling, not a pip install.
+
+        `host_tally` is a local module in the same checkout, not a third-party package. The
+        runner invokes `tools/ci_report.py` from this repository, so the step must resolve
+        that sibling and run before provisioning any Python packages.
+        """
+        tools_dir = os.path.join(ROOT, "tools")
+        script_path = os.path.join(tools_dir, "ci_report.py")
+        with open(script_path, encoding="utf-8") as handle:
             script = handle.read()
         for line in script.splitlines():
             if line.startswith("import ") or line.startswith("from "):
                 module = line.split()[1].split(".")[0]
-                self.assertIn(module, ("glob", "os", "re", "sys", "json"),
-                              "the reporter imports %r, which is not in the standard library"
-                              % module)
+                if module == "host_tally":
+                    self.assertTrue(os.path.isfile(os.path.join(tools_dir, "host_tally.py")),
+                                    "the reporter's sibling import must be present in the checkout")
+                else:
+                    self.assertIn(module, sys.stdlib_module_names,
+                                  "the reporter imports %r, which is not a standard-library module"
+                                  % module)
+
+        # `-S` removes site packages. Running from outside the repository then proves that
+        # `ci_report.py` resolves the checked-in sibling from its own tools directory; an
+        # installed package, PYTHONPATH entry, or repository-root current directory cannot
+        # make a missing or third-party import pass accidentally.
+        env = os.environ.copy()
+        for name in ("PYTHONPATH", "PYTHONHOME", "GITHUB_STEP_SUMMARY"):
+            env.pop(name, None)
+        with tempfile.TemporaryDirectory() as cwd:
+            done = subprocess.run([sys.executable, "-S", script_path], cwd=cwd, env=env,
+                                  capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr[-1000:] + done.stdout[-1000:])
 
 
 class GuestVerdictTests(unittest.TestCase):
@@ -661,7 +747,7 @@ class GuestVerdictTests(unittest.TestCase):
         # a refusal the decider did not make — the same rule `extract()` applies to a green `Ran N tests / OK`.
         met = ("real-guest: [met  ] production_backend_observed_it: pid 5132, completion line quoted nonce "
                "9f2c4a1b\n"
-               "real-guest: every criterion met — generic-guest (E2) under qemu-ovmf\n")
+               "real-guest: every criterion met — generic-guest (E2) under qemu-generic-guest\n")
         self.assertEqual([], ci_report.annotations_for("build/logs/real-guest.log", met))
         self.assertEqual("", ci_report.report_for("build/logs/real-guest.log", met))
 

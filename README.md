@@ -293,12 +293,12 @@ A blocker is a dependency that cannot be satisfied here — a machine, a workflo
 
 ## Quick start
 
-Needs `gcc`, `binutils`, `make`, `python3` — nothing else. Two suites inside
-`make check` drive the loader against an emulated firmware and need one pinned Python
-module, `unicorn==2.1.4`, listed in [`requirements-harness.txt`](requirements-harness.txt).
-Without it those tests **skip and say why**, and `make check` still reports
-`Ran 924 … OK (skipped=109)` — the same count, so a machine without the module cannot
-mistake a skipped suite for a passed one. With it they run: `OK (skipped=2)`.
+Needs `gcc`, `binutils`, `make`, `python3` for the native build. The emulator-backed suites inside
+`make check` need the pinned `unicorn==2.1.4`; the workflow-wiring tests also parse the GitHub Actions
+YAML and need pinned `PyYAML==6.0.4`. Both are listed in
+[`requirements-harness.txt`](requirements-harness.txt). Without Unicorn the emulator-backed tests
+**skip and say why**; without PyYAML the workflow-structure tests skip, so install both for complete
+host-suite coverage; a green run with either dependency absent is not evidence those skipped tests passed.
 The install is a venv, because a distribution Python managed under PEP 668 refuses
 `pip install` outright, and because CI uses exactly this venv:
 

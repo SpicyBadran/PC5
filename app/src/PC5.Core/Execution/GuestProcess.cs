@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Pc5.Core.Errors;
 
 namespace Pc5.Core.Execution;
@@ -62,14 +63,122 @@ public interface IGuestLauncher
 {
     IGuestProcess Start(GuestProcessSpec spec);
 
-    /// <summary>The emulator's own version banner, or null when the binary cannot answer. A backend
-    /// that never read a version must never report one.</summary>
-    string? ReadVersion(string executable);
+    /// <summary>The emulator's own version banner, or null when the bounded probe cannot get one. The read can be
+    /// cancelled; an unresponsive or over-limit executable is killed and never reported as a successful probe.</summary>
+    Task<string?> ReadVersionAsync(string executable, CancellationToken cancellationToken = default);
+}
+
+/// <summary>The narrow process seam for the bounded emulator version probe.</summary>
+internal interface IVersionProbeProcess : IDisposable
+{
+    TextReader StandardOutput { get; }
+
+    TextReader StandardError { get; }
+
+    bool HasExited { get; }
+
+    int ExitCode { get; }
+
+    Task WaitForExitAsync();
+
+    void Kill();
+}
+
+internal interface IVersionProbeProcessFactory
+{
+    IVersionProbeProcess? Start(string executable);
+}
+
+internal sealed class SystemVersionProbeProcessFactory : IVersionProbeProcessFactory
+{
+    public IVersionProbeProcess? Start(string executable)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = executable,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true),
+            StandardErrorEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true),
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        startInfo.ArgumentList.Add("--version");
+
+        var process = new Process { StartInfo = startInfo };
+        try
+        {
+            if (!process.Start())
+            {
+                process.Dispose();
+                return null;
+            }
+
+            return new SystemVersionProbeProcess(process);
+        }
+        catch
+        {
+            process.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class SystemVersionProbeProcess : IVersionProbeProcess
+    {
+        private readonly Process process;
+
+        public SystemVersionProbeProcess(Process process) => this.process = process;
+
+        public TextReader StandardOutput => process.StandardOutput;
+
+        public TextReader StandardError => process.StandardError;
+
+        public bool HasExited => process.HasExited;
+
+        public int ExitCode => process.ExitCode;
+
+        public Task WaitForExitAsync() => process.WaitForExitAsync();
+
+        public void Kill() => process.Kill(entireProcessTree: true);
+
+        public void Dispose() => process.Dispose();
+    }
 }
 
 /// <summary>The host implementation: a real process, a real serial file, no shortcuts.</summary>
 public sealed class ProcessGuestLauncher : IGuestLauncher
 {
+    private readonly IVersionProbeProcessFactory versionProbeFactory;
+    private readonly TimeSpan versionProbeTimeout;
+    private readonly TimeSpan versionProbeKillGrace;
+
+    public ProcessGuestLauncher()
+        : this(
+            new SystemVersionProbeProcessFactory(),
+            ExecutionInputLimits.EmulatorVersionProbeTimeout,
+            ExecutionInputLimits.EmulatorVersionKillGrace)
+    {
+    }
+
+    internal ProcessGuestLauncher(
+        IVersionProbeProcessFactory versionProbeFactory,
+        TimeSpan? versionProbeTimeout = null,
+        TimeSpan? versionProbeKillGrace = null)
+    {
+        this.versionProbeFactory = versionProbeFactory ?? throw new ArgumentNullException(nameof(versionProbeFactory));
+        this.versionProbeTimeout = versionProbeTimeout ?? ExecutionInputLimits.EmulatorVersionProbeTimeout;
+        this.versionProbeKillGrace = versionProbeKillGrace ?? ExecutionInputLimits.EmulatorVersionKillGrace;
+        if (this.versionProbeTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(versionProbeTimeout));
+        }
+
+        if (this.versionProbeKillGrace < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(versionProbeKillGrace));
+        }
+    }
+
     public IGuestProcess Start(GuestProcessSpec spec)
     {
         var startInfo = new ProcessStartInfo
@@ -105,34 +214,15 @@ public sealed class ProcessGuestLauncher : IGuestLauncher
         return new ProcessGuestProcess(process, spec);
     }
 
-    public string? ReadVersion(string executable)
+    public async Task<string?> ReadVersionAsync(
+        string executable,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        IVersionProbeProcess? process;
         try
         {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = executable,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            startInfo.ArgumentList.Add("--version");
-            using var process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return null;
-            }
-
-            var standard = process.StandardOutput.ReadToEnd();
-            var error = process.StandardError.ReadToEnd();
-            if (!process.WaitForExit(5000))
-            {
-                process.Kill(entireProcessTree: true);
-                return null;
-            }
-
-            var banner = (standard + error).Trim();
-            return banner.Length == 0 ? null : banner.Split('\n')[0].Trim();
+            process = versionProbeFactory.Start(executable);
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
                                           or InvalidOperationException
@@ -141,6 +231,189 @@ public sealed class ProcessGuestLauncher : IGuestLauncher
             // No banner is a fact about the host, and the caller has to be able to say so: a probe
             // that swallowed this into a "version unknown" string would read like a successful probe.
             return null;
+        }
+
+        if (process is null)
+        {
+            return null;
+        }
+
+        using (process)
+        using (var outputCancellation = new CancellationTokenSource())
+        {
+            var stdout = BoundedTextCaptureReader.ReadAsync(
+                process.StandardOutput,
+                ExecutionInputLimits.DiagnosticOutputMaxCharactersPerStream,
+                outputCancellation.Token);
+            var stderr = BoundedTextCaptureReader.ReadAsync(
+                process.StandardError,
+                ExecutionInputLimits.DiagnosticOutputMaxCharactersPerStream,
+                outputCancellation.Token);
+            var exited = process.WaitForExitAsync();
+            var timeout = Task.Delay(versionProbeTimeout);
+            var cancelled = Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            var pending = new List<Task> { exited, stdout, stderr, timeout, cancelled };
+            var processExited = false;
+
+            try
+            {
+                while (true)
+                {
+                    var completed = await Task.WhenAny(pending).ConfigureAwait(false);
+                    if (completed == exited)
+                    {
+                        await exited.ConfigureAwait(false);
+                        pending.Remove(exited);
+                        processExited = true;
+                    }
+
+                    if (cancellationToken.IsCancellationRequested || cancelled.IsCompleted)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    if (timeout.IsCompleted)
+                    {
+                        await StopProbeAsync(process, outputCancellation, stdout, stderr).ConfigureAwait(false);
+                        return null;
+                    }
+
+                    if (completed == stdout)
+                    {
+                        var capture = await stdout.ConfigureAwait(false);
+                        pending.Remove(stdout);
+                        if (capture.ExceededLimit)
+                        {
+                            await StopProbeAsync(process, outputCancellation, stdout, stderr).ConfigureAwait(false);
+                            return null;
+                        }
+                    }
+
+                    if (completed == stderr)
+                    {
+                        var capture = await stderr.ConfigureAwait(false);
+                        pending.Remove(stderr);
+                        if (capture.ExceededLimit)
+                        {
+                            await StopProbeAsync(process, outputCancellation, stdout, stderr).ConfigureAwait(false);
+                            return null;
+                        }
+                    }
+
+                    if (processExited && stdout.IsCompleted && stderr.IsCompleted)
+                    {
+                        break;
+                    }
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                var captures = await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+                if (captures.Any(capture => capture.ExceededLimit) || process.ExitCode != 0)
+                {
+                    return null;
+                }
+
+                var banner = FirstNonEmptyLine(captures[0].Text + "\n" + captures[1].Text);
+                return banner is { Length: > 0 and <= ExecutionInputLimits.EmulatorVersionBannerMaxCharacters }
+                    ? banner
+                    : null;
+            }
+            catch (OperationCanceledException)
+            {
+                await StopProbeAsync(process, outputCancellation, stdout, stderr).ConfigureAwait(false);
+                throw;
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException
+                                              or NotSupportedException or System.ComponentModel.Win32Exception
+                                              or DecoderFallbackException)
+            {
+                await StopProbeAsync(process, outputCancellation, stdout, stderr).ConfigureAwait(false);
+                return null;
+            }
+        }
+    }
+
+    private static string? FirstNonEmptyLine(string output)
+    {
+        var start = 0;
+        while (start <= output.Length)
+        {
+            var newline = output.IndexOf('\n', start);
+            var end = newline < 0 ? output.Length : newline;
+            var line = output.AsSpan(start, end - start).Trim();
+            if (!line.IsEmpty)
+            {
+                return line.ToString();
+            }
+
+            if (newline < 0)
+            {
+                break;
+            }
+
+            start = newline + 1;
+        }
+
+        return null;
+    }
+
+    private async Task StopProbeAsync(
+        IVersionProbeProcess process,
+        CancellationTokenSource outputCancellation,
+        Task<BoundedTextCaptureResult> stdout,
+        Task<BoundedTextCaptureResult> stderr)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill();
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                          or System.ComponentModel.Win32Exception)
+        {
+            // A failed kill cannot be described as a successful probe; the host's process state is all that remains.
+        }
+
+        try
+        {
+            outputCancellation.Cancel();
+        }
+        catch (AggregateException)
+        {
+            // Reader cancellation still proceeds for the other registrations; a callback fault cannot skip cleanup.
+        }
+
+        var waitForExit = SafeWaitForExitAsync(process);
+        var drain = Task.WhenAll(stdout, stderr);
+        var cleanup = Task.WhenAll(new Task[] { waitForExit, drain });
+        await Task.WhenAny(
+            cleanup,
+            Task.Delay(versionProbeKillGrace)).ConfigureAwait(false);
+        if (drain.IsCompleted)
+        {
+            try
+            {
+                await drain.ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is OperationCanceledException or IOException
+                                              or ObjectDisposedException or DecoderFallbackException)
+            {
+                // The probe is already being refused; consume the expected reader cancellation/pipe close.
+            }
+        }
+    }
+
+    private static async Task SafeWaitForExitAsync(IVersionProbeProcess process)
+    {
+        try
+        {
+            await process.WaitForExitAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                          or System.ComponentModel.Win32Exception)
+        {
         }
     }
 

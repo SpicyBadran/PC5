@@ -144,3 +144,26 @@ being `b6b8331c3`, which `2840e6f3f` filed from that head's own push run (`47033
 `real-guest` verdict that concludes without the filing job ever running leaves no directory behind, which is why
 `7ee418247` itself is not counted. `python3 tools/evidence_bundle.py verify --bundle
 docs/evidence/real-guest/b6b8331c3` exits 0 with `e2_earned=True (11/11 criteria met)`.
+
+## Campaign 35 follow-up — I8 evidence for two historical U cells
+
+The matrix above preserves the Campaign 33/34 measurements. In particular, at its Campaign 34 remeasurement head
+`7ee418247`, I8 was `U` for `tools/app_evidence.py` and `tools/pup_identity.py`: neither file had yet been mutation-
+tested in that pass. That historical status is not rewritten as though the later tests had already happened.
+
+`docs/TEST_RESULTS.md` §144.2 subsequently records eight reversible, single-branch mutations: three against
+`tools/app_evidence.py` and five against `tools/pup_identity.py`. Each named test went red once; the edit was restored
+and the original file's SHA-256 checked after each mutation. The recorded final clean suites were 49 app-evidence tests
+and 60 PUP-format tests. This continuation reran those suites separately at `2f2749c` with the same 49/60 results and
+confirmed that both production files and both test files are unchanged between `7ee418247` and `2f2749c`.
+
+| file | Historical I8 at `7ee418247` | Follow-up evidence | Current qualified I8 verdict |
+|---|---|---|---|
+| `tools/app_evidence.py` | U — no mutation evidence in that pass | APP-ZERO-PASS, APP-MARKER and APP-WINDOW; §144.2 names the exact tests, one failure each, the three mutant hashes and the restored-file hash | **S for those three named branches only**; not a full-file mutation score |
+| `tools/pup_identity.py` | U — no mutation evidence in that pass | PUP-INDEX-IDENTITY, PUP-LOCAL-PAYLOAD, PUP-SIZE-ATTESTATION, PUP-HISTORY-THRESHOLD and PUP-STORE-OBJECT; §144.2 names the exact tests, one failure each, the five mutant hashes and the restored-file hash | **S for those five named branches only**; not a full-file mutation score |
+
+This follow-up changes no other cell. The four paths' unchanged content closes the version-scope question: the later
+mutations apply to the same clean production/test revisions that the matrix had evaluated. The U cells in the earlier
+table remain correct as historical snapshots; this addendum does not imply that the other I8 `U` cells were tested,
+nor that a local Python mutation run is a Windows runtime or guest result. The experiment itself is documented at
+§144.2; its temporary mutant edits were not committed as source changes.

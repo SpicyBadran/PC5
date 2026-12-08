@@ -493,6 +493,25 @@ class GuestImageTests(unittest.TestCase):
         self.assertIn(f"kernel.bytes: record says {before}, file is {before + len(b'appended')}", printed, printed)
         self.assertIn("kernel.sha256: the file no longer matches its record", printed, printed)
 
+    def test_builder_refuses_a_nonce_the_runtime_cannot_bind_to_a_launch(self) -> None:
+        kernel = self.write_kernel()
+        invalid = run_tool("--out", str(self.out), "--kernel", str(kernel), "--nonce", "not-a-nonce")
+
+        self.assertEqual(2, invalid.returncode, invalid.stdout + invalid.stderr)
+        self.assertIn("exactly 16 hexadecimal characters", invalid.stderr)
+        self.assertFalse((self.out / "guest-evidence.json").exists(),
+                         "a refused nonce must not leave an apparently runnable record")
+
+        uppercase_out = self.root / "uppercase-nonce"
+        uppercase = run_tool("--out", str(uppercase_out), "--kernel", str(kernel),
+                             "--nonce", "ABCDEF0123456789")
+        self.assertEqual(0, uppercase.returncode, uppercase.stdout + uppercase.stderr)
+        record = json.loads((uppercase_out / "guest-evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual("abcdef0123456789", record["marker"]["nonce"],
+                         "the decider's lowercase nonce grammar must agree with a supplied uppercase hex value")
+        self.assertIn(b"abcdef0123456789", (uppercase_out / "init").read_bytes(),
+                      "normalize the nonce before compiling it into the payload as well as recording it")
+
     def test_print_env_passes_a_digest_through_untouched_and_paths_as_absolute(self) -> None:
         """The first version absolutized *every* value, which quietly rewrote the nonce and the sha256 into
         nonexistent filenames. A builder whose environment printer corrupts the identifiers it is printing is
@@ -506,7 +525,10 @@ class GuestImageTests(unittest.TestCase):
         record = json.loads((self.out / "guest-evidence.json").read_text(encoding="utf-8"))
 
         self.assertEqual(record["kernel"]["sha256"], values["PC5_GUEST_SHA256"])
+        self.assertEqual(str(record["kernel"]["bytes"]), values["PC5_GUEST_KERNEL_BYTES"])
         self.assertEqual(record["marker"]["nonce"], values["PC5_GUEST_NONCE"])
+        self.assertEqual(str(record["initramfs"]["bytes"]), values["PC5_GUEST_INITRD_BYTES"])
+        self.assertEqual(record["initramfs"]["sha256"], values["PC5_GUEST_INITRD_SHA256"])
         self.assertEqual(record["qemu"]["append"], values["PC5_GUEST_APPEND"])
         for key in ("PC5_GUEST_KERNEL", "PC5_GUEST_INITRD", "PC5_GUEST_SERIAL", "PC5_GUEST_BACKEND_LOG"):
             self.assertTrue(values[key].startswith("/"), f"{key} must be absolute: `dotnet test` runs from"

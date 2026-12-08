@@ -67,7 +67,7 @@ MEMBERS: tuple[tuple[str, str, str], ...] = (
     ("verdict_log", "verdict.log", "the same verdict as printed, one line per criterion, for a reader of a log"),
     ("host_facts", "host-facts.txt", "what the building host was, so the guest's boot id can be told apart from it"),
     ("emulator_version", "qemu-version.txt", "the emulator's own --version output, recorded by the job"),
-    ("emulator_after", "qemu-after.txt", "the process list taken after the boots: the orphan check's input"),
+    ("emulator_after", "qemu-after.txt", "aggregate post-stop pgrep output and explicit exit statuses across boots"),
     ("gate_log", "../logs/real-guest.log", "the gate log this job mirrors its verdict and serial tails into"),
 )
 
@@ -76,18 +76,12 @@ PER_BOOT_MEMBERS: tuple[tuple[str, str, str], ...] = (
     ("serial", "serial-*.log", "the guest's own console transcript, marker line included"),
     ("backend_log", "backend.log", "the production backend's log: exec.012, exec.014, exec.015"),
     ("process_during", "qemu-during.txt", "the process list taken while the guest ran, with the backend's pid"),
+    ("process_after", "qemu-after.txt", "the post-stop pgrep output and exit status for this boot"),
     ("kernel_source", "kernel-source.txt", "the source kernel file and its mode, from the privileged copy step"),
     ("build_stderr", "build.err", "the builder's refusal, when it refused; empty when it did not"),
     ("build_exit", "build.exit", "the builder's own status, so a refused build is visible beside the boot it made"),
     ("run_log", "run.log", "what the emulator and `dotnet test` printed for this boot, the annotator's source"),
 )
-
-
-#: Members whose emptiness *is* the measurement, filed even at zero bytes. `qemu-after.txt` is the process list
-#: taken after the stops, and an empty one is the orphan check answering "nothing was left running"; a manifest
-#: that reports it as *excluded* hides the only shape in which that question has a good answer. The run at
-#: `704f3defc` (job `46380934160`) filed it that way, which is how the rule was found wanting.
-KEEP_IF_EMPTY = frozenset({"emulator_after"})
 
 
 def log(message: str) -> None:
@@ -148,10 +142,10 @@ def collect(run_dir: Path) -> tuple[dict[str, dict], list[str], list[dict], list
             rel = path.relative_to(run_dir).as_posix()
             name = f"{key}/{path.name}" if rel.startswith("..") else rel
             size = path.stat().st_size
-            if size == 0 and key not in KEEP_IF_EMPTY:
-                # An empty file is a fact about the run — `build.err` is empty on every successful boot — and
-                # filing an empty member says less than excluding it with the reason for its absence. The
-                # exception is `KEEP_IF_EMPTY`, where emptiness is the only answer the member exists to carry.
+            if size == 0:
+                # Empty files are not affirmative evidence: a pre-created process capture is indistinguishable
+                # from a command that never ran. The guest judge requires a per-boot pgrep exit-status marker, so
+                # an actually empty process file is excluded rather than mistaken for a clean stop.
                 reason = f"empty ({relative})"
                 excluded.append({"member": name, "key": key, "reason": reason})
                 entry["withheld"].append({"member": name, "reason": reason})
@@ -370,9 +364,12 @@ def self_test() -> int:
         (run / "boot-1" / "guest-kernel").write_bytes(b"\x00" * 1024)
         (run / "boot-1" / "serial-huge.log").write_text("x" * (MAX_MEMBER_BYTES + 7), encoding="utf-8")
         (run / "boot-1" / "serial-binary.log").write_bytes(b"marker\n\x00\n")
-        # Two empties, on purpose: the orphan witness (which is the finding when it says nothing) and the builder's
-        # stderr (which is noise when it says nothing). The rule under test is which of the two gets filed.
-        (run / "qemu-after.txt").write_text("", encoding="utf-8")
+        # The post-stop capture must record pgrep's status: a pre-created empty file is inconclusive, while exit
+        # one with no process lines says that this boot left no matching QEMU process.
+        pgrep_status = "PC5_QEMU_PGREP_EXIT=1\n"
+        (run / "qemu-after.txt").write_text(pgrep_status * 2, encoding="utf-8")
+        (run / "boot-1" / "qemu-after.txt").write_text(pgrep_status, encoding="utf-8")
+        (run / "boot-2" / "qemu-after.txt").write_text(pgrep_status, encoding="utf-8")
         (run / "boot-1" / "build.err").write_text("", encoding="utf-8")
         out = root / "bundle"
         code = build(argparse.Namespace(run_dir=str(run), out=str(out), run_id="1", job_id="2",
@@ -390,8 +387,11 @@ def self_test() -> int:
         assert "boot-1/guest-kernel" not in excluded, "a file no member names is not excluded, it is out of scope"
         assert "boot-1/build.err" in excluded, excluded
         after = manifest["members"].get("qemu-after.txt")
-        assert after is not None and after["bytes"] == 0, \
-            "an empty process list after the stops is the orphan check's answer, not an absence"
+        assert after is not None and after["bytes"] == len(pgrep_status.encode()) * 2, \
+            "the aggregate capture carries one explicit exit status for each boot"
+        for boot in (1, 2):
+            after_boot = manifest["members"].get(f"boot-{boot}/qemu-after.txt")
+            assert after_boot is not None, f"boot {boot} has no post-stop process capture"
         assert sum(1 for m in manifest["members"].values() if m["path"] == "files/boot-1/backend.log") == 1
         assert any(a.startswith("boots") or "image_record" in a or "host_facts" in a for a in manifest["absent"]), \
             manifest["absent"]

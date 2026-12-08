@@ -65,11 +65,25 @@ public sealed record ExecutionConfiguration
     /// </summary>
     public GuestImageEvidence? GuestImage { get; init; }
 
+    /// <summary>
+    /// The initramfs the emulator will load, when the launch is described by a guest-image record. Its size and
+    /// digest are independently recorded and checked by the backend; the kernel image alone is not the complete
+    /// executable input to a <c>-kernel</c>/<c>-initrd</c> launch.
+    /// </summary>
+    public GuestFileEvidence? GuestInitramfs { get; init; }
+
+    /// <summary>
+    /// The exact record-derived marker prefix through <c>bootid=</c>, including this launch's nonce. When set, the
+    /// backend requires that exact prefix followed by one canonical UUID boot id; a different nonce, bare marker,
+    /// prefix collision, missing boot id or extra suffix is not a completion. Null preserves the generic whole-word
+    /// marker contract for non-record test/workload configurations.
+    /// </summary>
+    public string? ExpectedBootLine { get; init; }
+
     /// <summary>The line the guest must write for the lifecycle to be called a boot. It is a caller
     /// input because only the guest knows its own completion; nothing in PC5 invents a default.
-    ///
-    /// It is matched as a whole word, so a guest line bearing it with more letters attached — a progress notice
-    /// spelled out of the same prefix — is not taken for the completion event. See
+    /// When <see cref="ExpectedBootLine"/> is supplied, this remains the prefix named by that same record and the
+    /// launch-bound format is enforced instead of the generic whole-word rule. See
     /// <see cref="EmulatedGuestBackend"/>, and run 141641674685 for what containment cost.</summary>
     public string? BootMarker { get; init; }
 
@@ -145,6 +159,17 @@ public readonly record struct PauseHandle(Guid Id);
 
 /// <summary>Whether this host can run this backend at all, with the reason.</summary>
 public sealed record HostSupportResult(bool Supported, string Reason, EvidenceLevel Ceiling);
+
+/// <summary>A file the emulator will load as part of a guest launch, bound to the bytes its record describes.</summary>
+public sealed record GuestFileEvidence
+{
+    public required string Path { get; init; }
+
+    public required long SizeBytes { get; init; }
+
+    /// <summary>Lower-case hex, computed by the builder before the application opens the file.</summary>
+    public required string Sha256 { get; init; }
+}
 
 /// <summary>
 /// The artifact a guest backend was handed, recorded by content rather than by filename.
