@@ -16,6 +16,17 @@ internal static class Program
 
         var processPath = Environment.ProcessPath ?? string.Empty;
         var name = Path.GetFileName(processPath);
+        var namedControlPath = processPath.Contains(
+            Path.Combine("program-files-x86", "qemu"), StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(name, "qemu-system-x86_64.exe", StringComparison.OrdinalIgnoreCase) && namedControlPath)
+        {
+            // The sole positive control: candidate selection reaches this named location only after rejecting
+            // both output floods and the plausible nonzero banner, and this executable answers the real probe.
+            Console.WriteLine("QEMU emulator version 9.9.0 fixture-selected");
+            Console.Out.Flush();
+            return 0;
+        }
+
         if (string.Equals(name, "qemu-system-x86_64.exe", StringComparison.OrdinalIgnoreCase))
         {
             // Two hostile candidates use this same executable under distinct named roots. One floods stdout,
@@ -41,10 +52,11 @@ internal static class Program
             return 23;
         }
 
-        // The Program Files x86 candidate is the only valid control, reached after all three hostile candidates.
-        Console.WriteLine("QEMU emulator version 9.9.0 fixture-selected");
+        // Any path other than the designated Program Files x86 control must fail closed. This prevents an
+        // unexpected PATH or install-root candidate from becoming a second valid answer in the selector test.
+        Console.WriteLine("QEMU emulator version 9.9.0 fixture-unexpected-path");
         Console.Out.Flush();
-        return 0;
+        return 29;
     }
 
     private static void RecordProcessTree(string processPath)

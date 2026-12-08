@@ -410,6 +410,31 @@ class BoundaryTests(unittest.TestCase):
         self.assertIn("$flat.Substring($flat.Length - 2500)", job,
                       "diagnostic annotations must stay bounded even when a compiler prints a large error")
 
+    def test_windows_app_project_uses_the_pri_toolset_from_visual_studio_msbuild(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        begin = workflow.index("  csharp-projects-windows:")
+        end = workflow.index("  # --------------------------------------------------------------------------\n  # The portable half.", begin)
+        job = workflow[begin:end]
+        for required in (
+            "C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe",
+            "Microsoft.Component.MSBuild",
+            "$visualStudioMsbuild = [string]($msbuildCandidates | Select-Object -First 1)",
+            "if ($relative -eq 'app/src/PC5.App/PC5.App.csproj')",
+            "& $visualStudioMsbuild @buildArgs",
+            "/p:Platform=x64",
+            "visual_studio_msbuild = $visualStudioMsbuild",
+            "$record.commands.Add([ordered]@{",
+            "command = $buildCommand",
+        ):
+            self.assertIn(required, job,
+                          f"the Windows App SDK PRI build-tool boundary lost {required!r}")
+        start = job.index("if ($relative -eq 'app/src/PC5.App/PC5.App.csproj')")
+        end = job.index('} else {\n              $buildCommand = "dotnet build', start)
+        app_build = job[start:end]
+        self.assertNotIn("& dotnet @buildArgs", app_build,
+                         "dotnet build resolves an SDK MSBuildExtensionsPath without the PRI task assembly; "
+                         "the app path must use the VS toolset the packaging job uses")
+
         for relative, framework in (
             ("app/src/PC5.Core/PC5.Core.csproj", "net8.0"),
             ("app/src/PC5.App/PC5.App.csproj", "net8.0-windows10.0.19041.0"),
@@ -2809,7 +2834,18 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("RecordProcessTree", fixture)
         self.assertIn("--fixture-descendant", fixture)
         self.assertIn("Thread.Sleep(TimeSpan.FromSeconds(30))", fixture)
+        self.assertIn('Path.Combine("program-files-x86", "qemu")', fixture,
+                      "the named-location positive control must have behavior distinct from both hostile QEMU paths")
+        self.assertIn('&& namedControlPath)', fixture)
+        self.assertIn('Console.WriteLine("QEMU emulator version 9.9.0 fixture-selected");', fixture)
+        self.assertLess(fixture.index("&& namedControlPath)"), fixture.index("var stderrCandidate"),
+                        "the positive control must return before the generic QEMU-name path floods stdout")
+        self.assertIn('Console.WriteLine("QEMU emulator version 9.9.0 fixture-unexpected-path");', fixture)
+        self.assertIn("return 29;", fixture,
+                      "paths outside the one named positive control must fail closed instead of adding valid picks")
         self.assertIn("return 23;", fixture)
+        self.assertIn("$selectionDetail", body,
+                      "a selector self-test failure must print rejected and absent candidates, not only an empty pick")
 
     def test_no_pwsh_single_quoted_string_is_closed_by_a_possessive(self):
         """A step that cannot parse files nothing at all, so the workflow has to be readable as a script here.

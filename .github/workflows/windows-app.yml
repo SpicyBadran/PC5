@@ -136,6 +136,12 @@ jobs:
           $sdkVersion = ($sdkLines | ForEach-Object { "$_" }) -join "`n"
           $sdkInfo = @(& dotnet --info 2>&1 | ForEach-Object { "$_" })
           $os = Get-CimInstance Win32_OperatingSystem
+          $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudioMsbuild = ''
+          if (Test-Path -LiteralPath $vswhere) {
+            $msbuildCandidates = @(& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe')
+            $visualStudioMsbuild = [string]($msbuildCandidates | Select-Object -First 1)
+          }
           $projects = @(Get-ChildItem -Path $repo -Filter '*.csproj' -File -Recurse |
             Where-Object {
               $segments = $_.FullName.Substring($repo.Length) -split '[\/]'
@@ -224,12 +230,29 @@ jobs:
             }
 
             $buildLog = Join-Path $outDir "$safe-build.log"
-            $buildArgs = @('build', $project.FullName, '--configuration', 'Release', '--no-restore', '--nologo', '--verbosity', 'minimal')
-            & dotnet @buildArgs *> $buildLog
-            $buildExit = $LASTEXITCODE
+            if ($relative -eq 'app/src/PC5.App/PC5.App.csproj') {
+              # PRI resources are built by the Windows App SDK's Visual Studio MSBuild task, which the .NET SDK's
+              # MSBuildExtensionsPath does not contain on this image. The packaging job above uses this exact
+              # vswhere-discovered executable for PC5.exe; do not turn that host-tool gap into an app-source failure.
+              $buildCommand = "Visual Studio MSBuild `"$relative`" /p:Configuration=Release /p:Platform=x64 /v:minimal"
+              if ($visualStudioMsbuild) {
+                $buildArgs = @($project.FullName, '/p:Configuration=Release', '/p:Platform=x64', '/v:minimal')
+                & $visualStudioMsbuild @buildArgs *> $buildLog
+                $buildExit = $LASTEXITCODE
+              } else {
+                $buildExit = 1
+                'Visual Studio MSBuild with the Windows App SDK PRI toolset was not found by vswhere.' |
+                  Set-Content -LiteralPath $buildLog -Encoding utf8
+              }
+            } else {
+              $buildCommand = "dotnet build `"$relative`" --configuration Release --no-restore --nologo --verbosity minimal"
+              $buildArgs = @('build', $project.FullName, '--configuration', 'Release', '--no-restore', '--nologo', '--verbosity', 'minimal')
+              & dotnet @buildArgs *> $buildLog
+              $buildExit = $LASTEXITCODE
+            }
             $record.build_exit_code = $buildExit
             $record.commands.Add([ordered]@{
-              command = "dotnet build `"$relative`" --configuration Release --no-restore --nologo --verbosity minimal"
+              command = $buildCommand
               exit_code = $buildExit
               log = [IO.Path]::GetFileName($buildLog)
             }) | Out-Null
@@ -313,6 +336,7 @@ jobs:
             runner_architecture = $env:RUNNER_ARCH
             operating_system = [ordered]@{ caption = $os.Caption; version = $os.Version; build_number = $os.BuildNumber }
             sdk_version = $sdkVersion
+            visual_studio_msbuild = $visualStudioMsbuild
             sdk_exit_code = $sdkExit
             sdk_info = $sdkInfo
             repository_project_count = $projects.Count
@@ -2261,9 +2285,10 @@ jobs:
             Mark-QemuPhase 'adversarial Windows candidate-selection self-test started'
             $fixturePick = Find-Qemu
             $fixtureRejections = @($rejections)
+            $selectionDetail = "rejections: $($fixtureRejections -join ' | '); absent: $($absent -join ' | ')"
             if (-not $fixturePick -or -not [string]::Equals(
                 [string]$fixturePick.path, $fixtureGood, [StringComparison]::OrdinalIgnoreCase)) {
-              throw "the candidate selector chose '$($fixturePick.path)' instead of the only accepted fixture '$fixtureGood'"
+              throw "the candidate selector chose '$($fixturePick.path)' instead of the only accepted fixture '$fixtureGood'; $selectionDetail"
             }
             $rejectionText = $fixtureRejections -join "`n"
             if ($fixtureRejections.Count -lt 3 -or $rejectionText -notmatch 'stdout-limit-exceeded' -or $rejectionText -notmatch 'stderr-limit-exceeded' -or $rejectionText -notmatch 'nonzero-exit:23') {
