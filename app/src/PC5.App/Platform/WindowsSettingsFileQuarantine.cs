@@ -114,7 +114,9 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
         var rootDirectoryOffset = IntPtr.Size;
         var fileNameLengthOffset = rootDirectoryOffset + IntPtr.Size;
         var fileNameOffset = fileNameLengthOffset + sizeof(uint);
-        var bufferLength = checked(fileNameOffset + fileName.Length);
+        // Leave room beyond the variable filename bytes for the native structure's WCHAR[1] member and
+        // trailing alignment. The length field still describes only the UTF-16 filename itself.
+        var bufferLength = checked(fileNameOffset + fileName.Length + IntPtr.Size);
         var buffer = Marshal.AllocHGlobal(bufferLength);
         try
         {
