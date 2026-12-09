@@ -34,9 +34,13 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
     private const uint FileAttributeDirectory = 0x00000010;
     private const uint FileAttributeReparsePoint = 0x00000400;
 
+    /// <summary>Last refusal detail for the Windows-only handle/rename regression tests.</summary>
+    internal string? LastFailure { get; private set; }
+
     public SettingsQuarantineMoveResult TryMoveOpenedFile(
         FileStream parsedStream, string sourcePath, string destinationPath)
     {
+        LastFailure = null;
         try
         {
             var source = Path.GetFullPath(sourcePath);
@@ -45,6 +49,7 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
             var name = Path.GetFileName(destination);
             if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(name))
             {
+                LastFailure = "the destination path has no parent directory or filename";
                 return SettingsQuarantineMoveResult.Failed;
             }
 
@@ -55,18 +60,26 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
                 IntPtr.Zero, OpenExisting, FileAttributeNormal | FileFlagOpenReparsePoint, IntPtr.Zero);
             if (fileHandle.IsInvalid)
             {
+                LastFailure = $"CreateFileW(source) failed with Win32 error {Marshal.GetLastWin32Error()}";
                 return SettingsQuarantineMoveResult.Failed;
             }
 
-            if (!GetFileInformationByHandle(parsedStream.SafeFileHandle, out var parsedInfo)
-                || !GetFileInformationByHandle(fileHandle, out var currentInfo))
+            if (!GetFileInformationByHandle(parsedStream.SafeFileHandle, out var parsedInfo))
             {
+                LastFailure = $"GetFileInformationByHandle(parsed file) failed with Win32 error {Marshal.GetLastWin32Error()}";
+                return SettingsQuarantineMoveResult.Failed;
+            }
+
+            if (!GetFileInformationByHandle(fileHandle, out var currentInfo))
+            {
+                LastFailure = $"GetFileInformationByHandle(current source) failed with Win32 error {Marshal.GetLastWin32Error()}";
                 return SettingsQuarantineMoveResult.Failed;
             }
 
             if (!SameFile(parsedInfo, currentInfo)
                 || (currentInfo.FileAttributes & (FileAttributeDirectory | FileAttributeReparsePoint)) != 0)
             {
+                LastFailure = "the source path no longer names the parsed, non-reparse file";
                 return SettingsQuarantineMoveResult.SourceChanged;
             }
 
@@ -75,22 +88,28 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
                 FileFlagBackupSemantics, IntPtr.Zero);
             if (directoryHandle.IsInvalid)
             {
+                LastFailure = $"CreateFileW(destination directory) failed with Win32 error {Marshal.GetLastWin32Error()}";
                 return SettingsQuarantineMoveResult.Failed;
             }
 
-            return RenameHandleWithoutOverwrite(fileHandle, directoryHandle, name, destination);
+            var result = RenameHandleWithoutOverwrite(fileHandle, directoryHandle, name, destination, out var failure);
+            LastFailure = failure;
+            return result;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
                                              or ArgumentException or NotSupportedException
                                              or System.Security.SecurityException)
         {
+            LastFailure = $"{exception.GetType().Name}: {exception.Message}";
             return SettingsQuarantineMoveResult.Failed;
         }
     }
 
     private static SettingsQuarantineMoveResult RenameHandleWithoutOverwrite(
-        SafeFileHandle fileHandle, SafeFileHandle directoryHandle, string destinationName, string destinationPath)
+        SafeFileHandle fileHandle, SafeFileHandle directoryHandle, string destinationName, string destinationPath,
+        out string? failure)
     {
+        failure = null;
         var fileName = Encoding.Unicode.GetBytes(destinationName);
         var rootDirectoryOffset = IntPtr.Size;
         var fileNameLengthOffset = rootDirectoryOffset + IntPtr.Size;
@@ -116,8 +135,11 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
             }
 
             var error = Marshal.GetLastWin32Error();
-            return error is ErrorFileExists or ErrorAlreadyExists
-                   || File.Exists(destinationPath) || Directory.Exists(destinationPath)
+            var destinationExists = error is ErrorFileExists or ErrorAlreadyExists
+                                    || File.Exists(destinationPath) || Directory.Exists(destinationPath);
+            failure = $"SetFileInformationByHandle(FileRenameInfo) failed with Win32 error {error}"
+                + (destinationExists ? "; the destination already exists" : string.Empty);
+            return destinationExists
                 ? SettingsQuarantineMoveResult.DestinationExists
                 : SettingsQuarantineMoveResult.Failed;
         }

@@ -182,6 +182,31 @@ public class SettingsAndLogTests : IDisposable
     }
 
     [Fact]
+    public void WindowsQuarantineMovesTheExactParsedFileWhenTheDestinationIsFree()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(directory);
+        var settingsPath = Path.Combine(directory, "settings.json");
+        var quarantinePath = settingsPath + ".bad";
+        var original = System.Text.Encoding.UTF8.GetBytes("{ parsed corrupt bytes");
+        File.WriteAllBytes(settingsPath, original);
+        using var parsed = new FileStream(settingsPath, FileMode.Open, FileAccess.Read,
+            FileShare.Read | FileShare.Delete);
+        var quarantine = new WindowsSettingsFileQuarantine();
+
+        var result = quarantine.TryMoveOpenedFile(parsed, settingsPath, quarantinePath);
+
+        Assert.True(result == SettingsQuarantineMoveResult.Moved,
+            $"expected Moved, received {result}: {quarantine.LastFailure ?? "no native failure was recorded"}");
+        Assert.False(File.Exists(settingsPath));
+        Assert.Equal(original, File.ReadAllBytes(quarantinePath));
+    }
+
+    [Fact]
     public void WindowsQuarantineDoesNotMoveAReplacementInsteadOfTheParsedFile()
     {
         // This race is specific to the Windows sharing/rename contract used by the shipped app. On other
