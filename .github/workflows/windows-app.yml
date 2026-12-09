@@ -826,6 +826,14 @@ jobs:
         if: success()
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $bundleStage = 'locate the published executable'
+          trap {
+            $detail = $_.Exception.Message -replace '[\r\n%]', ' '
+            $line = $_.InvocationInfo.ScriptLineNumber
+            "::error::Windows test-build bundle failed at line $line during ${bundleStage}: $detail"
+            exit 1
+          }
           $publishDir = Join-Path $env:GITHUB_WORKSPACE 'build/app-publish'
           $publishRoot = [IO.Path]::GetFullPath($publishDir).TrimEnd([IO.Path]::DirectorySeparatorChar)
           $found = @(Get-ChildItem -LiteralPath $publishDir -Recurse -File -Filter PC5.exe -ErrorAction SilentlyContinue)
@@ -834,11 +842,13 @@ jobs:
             exit 1
           }
           $exe = $found[0]
+          $bundleStage = 'validate the published executable location'
           $dir = [IO.Path]::GetFullPath($exe.DirectoryName).TrimEnd([IO.Path]::DirectorySeparatorChar)
           if (-not $dir.Equals($publishRoot, [StringComparison]::OrdinalIgnoreCase)) {
             "::error::PC5.exe was not at the root of the published runtime folder: $($exe.FullName)"
             exit 1
           }
+          $bundleStage = 'hash and copy the self-contained runtime'
           $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
           $bundle = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build'
           New-Item -ItemType Directory -Force -Path $bundle | Out-Null
@@ -860,10 +870,12 @@ jobs:
             "::error::the bundled PC5.exe hash differs from the published executable; refusing to name it as this run's build"
             exit 1
           }
+          $bundleStage = 'hash related published binaries'
           $lines = Get-ChildItem -Recurse $dir -Include *.exe,*.msix,*.appx,*.pri |
             ForEach-Object { "{0,-12} {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0,12), $_.Name }
           $lines | Tee-Object -FilePath build/app-hashes.txt
 
+          $bundleStage = 'capture Windows and SDK provenance'
           $os = Get-CimInstance Win32_OperatingSystem
           Set-Location app
           $dotnetVersion = (& dotnet --version | Out-String).Trim()
