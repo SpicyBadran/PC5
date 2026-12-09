@@ -31,6 +31,12 @@ import struct
 import sys
 from pathlib import Path
 
+try:  # `eltorito` is the boot-catalog law, shared with tools/verify_iso.py so one byte means one thing
+    import eltorito
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import eltorito
+
 SECTOR = 2048
 TOOL = "iso_manifest/1"
 PVD = 16          # primary volume descriptor sector
@@ -162,64 +168,44 @@ def _catalog_entry(raw: bytes, platform: str, role: str) -> dict:
 def boot_catalog(image: bytes) -> list[dict]:
     """El Torito: what firmware will actually execute, and for which platform.
 
-    The initial entry at offset 32 is the BIOS/x86 default. Everything after it is
-    either a section header (``0x90``/``0x91``) introducing entries for another
-    platform -- which is how the UEFI image is announced -- an entry extension
-    (``0x44``), or a further default entry. A reader that ignores section headers
-    mislabels the UEFI entry as x86 and reports one entry too many, which is
-    exactly what an earlier draft of this tool did.
+    The parsing law is `tools/eltorito.py`, shared with `tools/verify_iso.py`; this function only
+    projects it onto the shape a manifest prints. The reason both readers now share one law is a
+    measurement (§128): with the walk written twice, mutating one byte of a real image's catalog made
+    the verifier and the manifest disagree on every case -- a section header promising zero entries
+    vanished from the verifier without failing a check, while the manifest blamed the *entry* after it;
+    non-zero bytes parked after the final marker were live boot sections for the manifest and nothing
+    at all for the verifier. A release note and a release gate must not read the same eight bytes two
+    ways, so the disagreement is gone by construction rather than by review.
+
+    Structural problems are refused here (a manifest that printed a half-parsed catalog would be
+    describing a medium nobody can boot) and *filed* by the verifier, which owns the check list.
     """
     off = BOOT_RECORD * SECTOR
     if image[off + 1:off + 6] != b"CD001" or image[off] != 0:
         raise ManifestError("sector 17 is not an El Torito boot record")
-    catalog_lba = _u32(image, off + 0x47)
-    cat = image[catalog_lba * SECTOR:(catalog_lba + 1) * SECTOR]
-    if len(cat) < SECTOR:
-        raise ManifestError("boot catalog runs past the end of the image")
-    if cat[0:] == b"\x00" * SECTOR:
-        raise ManifestError("boot catalog is empty")
-    if cat[0] != 1:
-        raise ManifestError(f"boot catalog header is version {cat[0]}, not 1")
-    if cat[30:32] != b"\x55\xaa":
-        raise ManifestError("boot catalog validation entry has no 55 AA key")
-    platform = PLATFORMS.get(cat[1], "unknown")
-    entries: list[dict] = [{
-        "role": "validation",
-        "platform": platform,
-        "id": cat[4:28].rstrip(b"\x00 ").decode("ascii", "replace"),
-    }]
-    if cat[32] in (0x88, 0x00) and any(cat[32:64]):
-        entries.append(_catalog_entry(cat[32:64], platform, "initial"))
-
-    index = 64
-    while index + 32 <= len(cat):
-        head = cat[index]
-        if head == 0:
-            break
-        if head in (0x90, 0x91):
-            platform = PLATFORMS.get(cat[index + 1], "unknown")
-            count = _u16(cat, index + 2)
-            entries.append({
-                "role": "section-header",
-                "platform": platform,
-                "final": head == 0x90,
-                "entry_count": count,
-                "id": cat[index + 4:index + 32].rstrip(b"\x00 ").decode("ascii", "replace"),
-            })
-            index += 32
-            for _ in range(count):
-                if index + 32 > len(cat):
-                    raise ManifestError("section header promises entries the catalog lacks")
-                entries.append(_catalog_entry(cat[index:index + 32], platform, "section"))
-                index += 32
-            continue
-        if head == 0x44:
-            index += 32
-            continue
-        raise ManifestError(f"unexpected catalog byte {head:#04x} at offset {index}")
-    if not any(e.get("bootable") for e in entries):
-        raise ManifestError("the boot catalog contains no bootable entry")
-    return entries
+    try:
+        cat = eltorito.catalog_sector(image, BOOT_RECORD)
+    except ValueError as exc:
+        raise ManifestError(str(exc)) from None
+    parsed = eltorito.walk(cat)
+    fatal = eltorito.refused(parsed["problems"])
+    if fatal:
+        raise ManifestError("boot catalog: " + "; ".join(
+            f"{p['code']} ({p['detail']})" for p in fatal))
+    published: list[dict] = []
+    for entry in parsed["entries"]:
+        if entry["role"] == "validation":
+            published.append({"role": "validation", "platform": entry["platform"], "id": entry["id"]})
+        elif entry["role"] == "section-header":
+            published.append({"role": "section-header", "platform": entry["platform"],
+                              "final": entry["final"], "entry_count": entry["entry_count"],
+                              "id": entry["id"]})
+        else:
+            published.append({"role": entry["role"], "bootable": entry["bootable"],
+                              "platform": entry["platform"], "media": entry["media"],
+                              "load_segment": entry["load_segment"], "system_type": entry["system_type"],
+                              "sector_count": entry["sector_count"], "load_rba": entry["load_rba"]})
+    return published
 
 
 #: The build record ships under its 8.3 name; `iso_name()` in the writer folds
@@ -260,20 +246,78 @@ def buildinfo_fields(image: bytes, files: list[dict]) -> dict:
     if start is None:
         return {}
     text = image[start:start + size].decode("utf-8", "replace")
-    fields = {}
-    for line in text.splitlines():
-        if ":" in line:
-            key, _, value = line.partition(":")
-            fields[key.strip().lower().replace(" ", "_")] = value.strip()
-    return fields
+    return buildinfo_parse(text)[0]
+
+
+def buildinfo_parse(text: str) -> tuple[dict, dict]:
+    """The build record's fields, and everything the record refused to let them become.
+
+    The previous reader was three lines that folded a file into a dict with `fields[key] = value` — last
+    wins, silently. In an ordinary config parser that is a forgivable simplification. Here it is a blind spot
+    in a *difference detector*: two images whose build records differed only in what got shadowed compared
+    equal, and "compares equal" is the sentence this tool is trusted to withhold. A repeated key is therefore
+    an event, and the event decides what the fields may hold:
+
+    * repeated with the same value → the field is kept and the key is listed in `duplicate_keys`, because a
+      file somebody hand-edited is a fact about the file worth carrying;
+    * repeated with different values → the key is dropped from the fields and listed in `conflicting_keys`
+      with every value it was given. Picking a winner would be inventing a precedence the public record for
+      this file does not state, and an unresolved ambiguity has to be visible to `differences()` or the two
+      images will be reported as agreeing;
+    * no separator, or an empty key → listed in `malformed_lines` and never folded into a value. A record
+      that cannot be read is not a record that is empty: an absent `buildinfo` means silence, a present
+      `buildinfo_integrity` means the file spoke and made no sense.
+
+    Keys are matched as they always have been — trimmed, lower-cased, spaces folded to underscores — which is
+    what makes `Build Id:` and `build id` the same field, and their disagreement a real conflict rather than
+    two unrelated keys that happen to collide on nothing.
+    """
+    seen: dict = {}
+    malformed: list = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if ":" not in line:
+            if line.strip():
+                malformed.append(f"line {number} has no `:` separator: {line.strip()[:60]!r}")
+            continue
+        key, _, value = line.partition(":")
+        key = key.strip().lower().replace(" ", "_")
+        if not key:
+            malformed.append(f"line {number} has an empty key: {line.strip()[:60]!r}")
+            continue
+        seen.setdefault(key, []).append(value.strip())
+
+    fields: dict = {}
+    integrity: dict = {}
+    for key, values in seen.items():
+        if len(values) > 1 and len(set(values)) > 1:
+            integrity.setdefault("conflicting_keys", {})[key] = values
+            continue
+        fields[key] = values[0]
+        if len(values) > 1:
+            integrity.setdefault("duplicate_keys", {})[key] = values
+    if malformed:
+        integrity["malformed_lines"] = malformed
+    return fields, integrity
 
 
 def read(path: Path) -> dict:
     data = path.read_bytes()
     manifest_data = manifest(data)
-    fields = buildinfo_fields(data, manifest_data["files"])
+    files = manifest_data["files"]
+    entry = next((f for f in files if f["path"] in BUILDINFO_NAMES), None)
+    if entry is None:
+        return manifest_data  # Absent: no `buildinfo` key at all, which is not the same claim as `{}`.
+    volume = primary_volume(data)
+    text = ""
+    for rec in _dir_records(data, volume["root_extent"], volume["root_length"]):
+        if rec["name"].split(";")[0] in BUILDINFO_NAMES:
+            text = data[rec["extent"] * SECTOR: rec["extent"] * SECTOR + rec["size"]].decode("utf-8", "replace")
+            break
+    fields, integrity = buildinfo_parse(text)
     if fields:
         manifest_data["buildinfo"] = fields
+    if integrity:
+        manifest_data["buildinfo_integrity"] = integrity
     return manifest_data
 
 
@@ -297,9 +341,20 @@ def differences(expected: dict, actual: dict) -> list[str]:
             found.append(f"{path}: expected {want[path]['size']} B "
                          f"{want[path]['sha256'][:16]}, found {have[path]['size']} B "
                          f"{have[path]['sha256'][:16]}")
+    def has_record(side: dict) -> bool:
+        # `manifest(bytes)` never reads the build record and `read(path)` does, so a manifest produced by
+        # one side of that pair carries neither key. Comparing absences would report a difference between an
+        # image and *itself*, which is how this clause first failed locally: the guard is "both sides were
+        # read with the record in scope", not "both sides are empty".
+        return "buildinfo" in side or "buildinfo_integrity" in side
+
+    if has_record(expected) and has_record(actual) and expected.get("buildinfo_integrity") != actual.get("buildinfo_integrity"):
+        found.append(f"BUILDINFO integrity differs: {expected.get('buildinfo_integrity')!r} != "
+                     f"{actual.get('buildinfo_integrity')!r}")
     if expected.get("buildinfo") and expected.get("buildinfo") != actual.get("buildinfo"):
         found.append(f"BUILDINFO differs: {expected.get('buildinfo')} != "
                      f"{actual.get('buildinfo')}")
+
     return found
 
 

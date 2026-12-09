@@ -1,0 +1,69 @@
+{
+  "attempt": 1,
+  "branch": "arena/5e36f38b-pc5",
+  "completed_at": "2026-12-02T08:32:25Z",
+  "conclusion": "success",
+  "event": "push",
+  "head_sha": "e3357dd9d778523325c84644e3701e14788bf566",
+  "host_tests": {
+    "annotation": "Ran 1907 tests in 603.233s / OK (skipped=13)",
+    "annotation_level": "notice",
+    "annotation_path": ".github:2745",
+    "job": "build and verify",
+    "ran": 1907,
+    "result": "OK",
+    "seconds": 603.233,
+    "skipped": 13
+  },
+  "jobs": [
+    {
+      "completed_at": "2026-12-02T08:18:29Z",
+      "conclusion": "success",
+      "name": "UEFI boot under genuine OVMF",
+      "started_at": "2026-12-02T08:04:25Z",
+      "steps_failed": 0,
+      "steps_skipped": 2,
+      "steps_success": 8
+    },
+    {
+      "completed_at": "2026-12-02T08:10:51Z",
+      "conclusion": "success",
+      "name": "Real emulator guest integration",
+      "started_at": "2026-12-02T08:04:25Z",
+      "steps_failed": 0,
+      "steps_skipped": 1,
+      "steps_success": 13
+    },
+    {
+      "completed_at": "2026-12-02T08:32:24Z",
+      "conclusion": "success",
+      "name": "build and verify",
+      "started_at": "2026-12-02T08:04:24Z",
+      "steps_failed": 0,
+      "steps_skipped": 2,
+      "steps_success": 22
+    },
+    {
+      "completed_at": "2026-12-02T08:11:06Z",
+      "conclusion": "success",
+      "name": "File the guest evidence bundle in the repository",
+      "started_at": "2026-12-02T08:10:53Z",
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 8
+    },
+    {
+      "completed_at": "2026-12-02T08:32:25Z",
+      "conclusion": "skipped",
+      "name": "publish release assets",
+      "started_at": "2026-12-02T08:32:25Z"
+    }
+  ],
+  "recorded_at": "2026-12-02",
+  "recorded_by": "tools/progress_record.py",
+  "run_id": 46837274443,
+  "schema": "pc5.ci/1",
+  "source": "gh api repos/{owner}/{repo}/actions/runs/46837274443/jobs?per_page=100, then /check-runs/<job id>/annotations",
+  "started_at": "2026-12-02T07:59:39Z",
+  "workflow": "build.yml"
+}

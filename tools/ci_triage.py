@@ -60,7 +60,9 @@ def test_files(root, only=""):
     kept when its file name contains any of them.  It exists because the firmware job and
     the host job do not have the same dependencies -- the job that boots OVMF installs no
     virtualenv, so every unicorn-based module fails there for want of an import the build
-    job provides.  Walking all 47 files in the firmware job reported "6 did not return 0",
+    job provides.  Walking every file in the firmware job (47 then, 57 now) reported "6 did not return 0",
+    and six was the wrong story: those were the unicorn-gated modules, not defects -- the same
+    dependency that makes a hosted `Ran` total larger than a sandbox one (docs/TEST_RESULTS.md).
     and a reviewer could not tell those six from a real defect.  `--only ovmf` keeps that
     job to the modules that could have gone wrong *there*.
 

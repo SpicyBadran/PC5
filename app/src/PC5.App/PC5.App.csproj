@@ -1,0 +1,138 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- PC5.exe: the Windows 11 host application. Deliberately thin. It owns the window,
+       the input surface and the presentation of state that PC5.Core computes, and it owns
+       the Windows-only capability probes. No execution decision and no lifecycle rule lives
+       here, so none of them can depend on WinUI being available.
+
+       Packaging is deliberately NOT attempted by this project, and the reason is a sentence from
+       a runner rather than a preference: the first Windows build of this file (run 46153950435,
+       job 141006472423) failed inside the Windows App SDK's own targets with
+       `Microsoft.Build.Msix.Packaging.targets(157,5): error : Improper project configuration: no
+       AppxManifest is specified`. An AppxManifest needs package identity and logo assets; assets
+       are binary, and the app tree is source only. So M23 ships the executable it names (PC5.exe)
+       and M29 owns the package, the manifest and the signature, in that order, with the signing
+       identity held outside this repository. `tests/test_pc5_app_structure.py` enforces the
+       separation so a future edit cannot silently re-merge the two milestones.
+
+       Microsoft.WindowsAppSDK 1.6.2 is a verified pin, not a guess: run 46110354254 restored
+       it on a windows-latest runner ("Restore the application": success). The build of this
+       project failed in the next step of the same run, and this file does not pretend to know
+       why: the cause belongs to the run's record (docs/EXPERIMENTS.md, EXP-L), not to a
+       comment. What is NOT in doubt: no packaging or signing certificate is referenced here,
+       because M29 owns that and its identity deliberately lives outside this repository. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <!-- Two properties, one story, and the second one is the fix.
+
+         Runs 46154901478 and 46155580834 both failed this project inside
+         `Microsoft.WindowsAppSDK.targets(76)` with a sentence whose version was blank:
+         "This version of the Windows App SDK requires Microsoft.Windows.SDK.NET.Ref  or later."
+         The blank is the mechanism: the targets build their requirement from a resolved
+         `Microsoft.Windows.SDK.NET.Ref` framework reference, and when the project resolves none
+         there is nothing to name, so the error prints an empty number and the build stops. The
+         release notes for 1.6 say it plainly: managed apps require `Microsoft.Windows.SDK.NET.Ref`
+         `*.*.*.38` or later, "specified via WindowsSdkPackageVersion in your csproj file", and
+         their known-issue note resolves to exactly this project's platform - "if the error says
+         you need version 10.0.19041.38, add <WindowsSdkPackageVersion>10.0.19041.38
+         </WindowsSdkPackageVersion>". This file's target platform is 10.0.19041, so that is the
+         value. A commit before this one read the same error's other remedy (the .NET SDK floor)
+         and applied it; that change stands on its own merits, and the run proved it was not what
+         the failure was about. The platform minimum below it is part of the documented project
+         shape and states how far below Windows 11 PC5 will not claim to run.
+
+         Sources, both readable without a Windows host:
+         https://github.com/MicrosoftDocs/windows-dev-docs/blob/main/hub/apps/windows-app-sdk/release-notes/windows-app-sdk-1-6.md
+         and the target `WindowsAppSDKVerifyCsWinRtVersions` in Microsoft.WindowsAppSDK's buildTransitive targets.
+         `tests/test_pc5_app_structure.py` re-derives the pairing rule locally so a future target-platform
+         bump cannot silently un-pair these two numbers again.
+    -->
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <WindowsSdkPackageVersion>10.0.19041.38</WindowsSdkPackageVersion>
+    <RootNamespace>Pc5.App</RootNamespace>
+    <AssemblyName>PC5</AssemblyName>
+    <UseWinUI>true</UseWinUI>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Include the .NET runtime in the direct-launch Windows test build as well as the Windows App SDK. -->
+    <SelfContained>true</SelfContained>
+    <!-- `None` is unpackaged mode: M23 launches the built PC5.exe directly and does not
+         register an MSIX or AppxManifest. WindowsAppSDKSelfContained below selects the
+         self-contained deployment mode; whether this output actually starts on a clean Windows
+         host remains a manual measurement in docs/engineering/WINDOWS_VALIDATION.md §1b, not a
+         conclusion drawn from this property alone. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- One property, one dialog, and the stack that produced it.
+
+         Two runs read the same park from two sides. The child's managed stack (run `46265659235`, twin of
+         `46263647769`, both runners, both processes) leads with:
+
+             Microsoft.WindowsAppRuntime.Bootstrap.Net!Microsoft.Windows.ApplicationModel.DynamicDependency
+               .Bootstrap.TryInitialize(uint32,string,PackageVersion,InitializeOptions,int32&)
+             PC5!Microsoft.Windows.ApplicationModel.DynamicDependency.BootstrapCS.AutoInitialize
+               .AccessWindowsAppSDK()
+             PC5!<Module>.cctor()
+
+         The bottom two frames are this assembly's own: the Windows App SDK's auto-initializer is compiled into
+         PC5.dll as a module initializer, so the call happens before `Main`, which is why fifteen 300 s waits
+         produced no stdout at all. The text of the box that window owns, read by instrument G in the same step
+         (`the box's own words:`, from 4 controls), is the other half:
+
+             This application requires the Windows App Runtime
+                 Version 1.6
+                 (MSIX package version >= 6000.242.101.0)
+
+             Do you want to install a compatible Windows App Runtime now?          [ &Yes | &No ]
+
+         That is not a crash and not a slow start: it is an interactive install prompt that a headless session
+         can never answer. `WindowsPackageType` above says unpackaged, and unpackaged framework-dependent
+         deployment requires the runtime package to be installed machine-wide — on this runner it is not, and the
+         bootstrapper's remedy is to ask a person.
+
+         `WindowsAppSDKSelfContained` is the deployment mode the SDK documents for exactly this: the application
+         carries the runtime it needs in its own directory instead of resolving a package that may not be
+         registered, and the auto-initializer is part of the framework-dependent path this mode replaces. No
+         version, package family or identity changes with it: `Microsoft.WindowsAppSDK 1.6.2` above is the same
+         pin the restore has verified since run `46110354254`, and `PC5.Core` is untouched.
+
+         This is not a "make the error go away" patch either, and the proof is already in place rather than
+         promised: the launch step now files `child_stack_top` and `dialog_body_texts`, so the next run either no
+         longer names `Bootstrap.TryInitialize` — the claim this property makes — or the record shows the same
+         frame again and this comment has to be rewritten against the new evidence.
+    -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- One property, one error, no inference beyond the error's own sentence.
+
+         Run `46208435112` (and its twin `46208430305`) at `691bdf8` were the first runs in which the
+         headless launch path reached a compiler. `Build PC5.exe` failed with nine
+         `error CS0227: Unsafe code may only appear if compiling with /unsafe`, and no hand-written
+         file in `app/` contains an `unsafe` block, a pointer or a `fixed` statement — `grep` says so,
+         and `MainWindow.xaml.cs:33`'s `->` is an arrow in a lambda, not a pointer. The sources that do
+         contain unsafe code are the ones the WinUI 3 toolchain generates into `obj/` for a projection
+         (`XamlTypeInfo` and its C#/WinRT friends), and the documented remedy for that combination is
+         this property. It is scoped to `PC5.App` and not to `app/Directory.Build.props`, so
+         `PC5.Core` — which builds portable and has no generated projection — stays without it.
+
+         This is not a "make the error go away" patch: the record step now files the compiler's own raw
+         lines (the `buildlog` input of `tools/app_evidence.py`), so if any CS0227 survives, the next run
+         file that still trips it instead of a re-anchored guess.
+    -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon />
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyVersion>0.3.0.0</AssemblyVersion>
+    <FileVersion>0.3.0.0</FileVersion>
+    <InformationalVersion>0.3.0-dev-pc5-app-foundation</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.22621.3233" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PC5.Core\PC5.Core.csproj" />
+  </ItemGroup>
+
+</Project>

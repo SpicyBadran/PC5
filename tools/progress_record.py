@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import completion  # noqa: E402  sibling: the model and the policy, imported not restated
+import host_tally  # noqa: E402  sibling: the one tally parser, imported not restated
 
 #: Which ref the published dashboard may be regenerated from, and where the comparison
 #: against it comes from in a CI checkout.
@@ -48,6 +49,22 @@ ORIGIN_MAIN = "refs/remotes/origin/main"
 CI_DIR = "docs/evidence/ci"
 CI_SCHEMA = "pc5.ci/1"
 PREFIX = "docs: refresh the progress dashboard"
+
+#: Git's own words for "someone else pushed first", across the versions this runner has.  A rejection is
+#: recoverable by rebasing; every other push failure -- credentials, a protection rule, a remote that is not
+#: a repository -- is not, and retrying one of those only hides which of the two happened (§130).
+REJECTION = re.compile(r"(non-fast-forward|rejected|fetch first|stale info|behind its remote)", re.I)
+
+
+#: A refusal that a rebase cannot turn into a permission. GitHub marks its push policies with a `GHnnn`
+#: code, says `protected branch`, and prefixes its own transport errors with `remote error:` -- and all of
+#: them arrive inside the same `! [rejected]` line that a genuine race arrives in, because `rejected` is
+#: git's word for *any* refused ref update. Without this the tool spends its one retry rebasing over a
+#: policy that has nothing to do with ordering, and reports "was rejected 2 time(s)" where the remote had
+#: already said the true reason. Permission-shaped failures (a bare `denied`, a hook with no code) are not
+#: listed: they keep the bounded path, which is less specific but loses nothing.
+REFUSED_BY_POLICY = re.compile(r"GH\d{3}|protected branch|remote error:|must be done through a pull "
+                               r"request", re.I)
 
 
 class ActionError(RuntimeError):
@@ -215,6 +232,59 @@ def guard(subject: str, author: str = "") -> dict:
 
 
 # ---------------------------------------------------------------- record
+def tally_from_annotations(annotations: list[dict]) -> dict:
+    """The suite's own tally, read out of a job's annotations by the one parser that exists.
+
+    Two channels carry the same pair: the workflow publishes `Ran 1853 tests in 508.048s / OK
+    (skipped=13)` as one annotation line (`host_tally.lines_of`), and a log keeps them as two lines
+    (`host_tally.tally`). Reading annotations with a private guess at that shape is what let a filed
+    record say `ran: 1853` and nothing else -- `tools/completion.py` then printed
+    `1853 host tests ?` into the published dashboard while the verdict sat in the same annotation. So
+    the annotations are un-joined by the module that joins them and handed to `tally`, and the answer
+    carries the verbatim text and the job it came from, so a reader can put the record beside the API.
+
+    A `Ran` line with no verdict beside it is recorded as a gap, never as `OK`: an absent verdict is a
+    fact about the run, not a hole to fill in.
+    """
+    lines: list[str] = []
+    owner: list[int] = []
+    texts = []
+    for number, annotation in enumerate(annotations or []):
+        text = str(annotation.get("body") or annotation.get("message") or "").strip()
+        texts.append(text)
+        for line in host_tally.published_pair(text):
+            lines.append(line)
+            owner.append(number)
+    found = host_tally.tally(lines)
+    if found["ran"] is None:
+        return {}
+    out: dict = {"ran": found["ran"]}
+    if found["seconds"]:
+        out["seconds"] = float(found["seconds"])
+    if found["status"]:
+        out["result"] = found["status"]
+        details = found.get("details") or ""
+        skipped = re.search(r"skipped=(\d+)", details)
+        if skipped:
+            out["skipped"] = int(skipped.group(1))
+        if found["status"] != "OK":
+            # `FAILED (failures=2)` is not a pass, and a record that quotes only the count invites a
+            # reader to assume the rest of the line said `OK`.
+            out["details"] = details
+    else:
+        out["gap"] = "; ".join(found["notes"]) or "no verdict line beside the count"
+    involved = sorted({owner[index - 1] for index in (found["ran_at"], found["status_at"])
+                       if index and 0 < index <= len(owner)})
+    out["annotation"] = " / ".join(texts[index] for index in involved if texts[index])
+    leading = annotations[involved[0]] if involved else {}
+    if leading.get("annotation_level"):
+        out["annotation_level"] = str(leading["annotation_level"])
+    if leading.get("path"):
+        line = leading.get("start_line")
+        out["annotation_path"] = f"{leading['path']}:{line}" if line is not None else str(leading["path"])
+    return out
+
+
 def build_record(run: dict, jobs: list[dict]) -> dict:
     """One hosted run, described faithfully: conclusion, tallies, and what was skipped.
 
@@ -223,7 +293,7 @@ def build_record(run: dict, jobs: list[dict]) -> dict:
     become a pass or a `cancelled` can become a silence.
     """
     jobs_out = []
-    host_tests: dict = {}
+    host_tests: dict = {}  # the last job that carried a tally wins, as it did before; `job` names it
     for job in jobs:
         entry = {
             "name": job.get("name"),
@@ -235,17 +305,20 @@ def build_record(run: dict, jobs: list[dict]) -> dict:
         if steps:
             entry["steps_success"] = sum(1 for s in steps if s.get("conclusion") == "success")
             entry["steps_skipped"] = sum(1 for s in steps if s.get("conclusion") == "skipped")
-            entry["steps_failed"] = sum(
-                1 for s in steps if s.get("conclusion") in ("failure", "cancelled", "timed_out"))
+            # `failure` and `cancelled` are different findings and the record used to add them together, which on
+            # 2026-12-02 described two `windows app` guest jobs as having one failing step when nothing failed: the
+            # runner killed each at its 40-minute job ceiling mid-provisioning (`The job has exceeded the maximum
+            # execution time of 40m0s`), so the step was cancelled and every later step merely skipped. A reader
+            # told "1 step failed" goes looking for a broken test. So the two counts are kept apart, and neither is
+            # allowed to absorb the other (docs/TEST_RESULTS.md §138).
+            entry["steps_failed"] = sum(1 for s in steps if s.get("conclusion") == "failure")
+            entry["steps_cancelled"] = sum(
+                1 for s in steps if s.get("conclusion") in ("cancelled", "timed_out"))
         jobs_out.append(entry)
-        for annotation in job.get("annotations") or []:
-            body = annotation.get("body") or annotation.get("message") or ""
-            if "Ran " in body and " tests" in body:
-                host_tests["ran"] = int(body.split("Ran ")[1].split()[0])
-            if body.startswith("OK") or body.startswith("FAILED"):
-                host_tests["result"] = "OK" if body.startswith("OK") else "FAILED"
-                if "skipped=" in body:
-                    host_tests["skipped"] = int(body.split("skipped=")[1].rstrip(") ").split()[0])
+        tally = tally_from_annotations(job.get("annotations") or [])
+        if tally:
+            tally["job"] = job.get("name")  # which leg spoke; a job with no tally says nothing here
+            host_tests = tally
     record = {
         "schema": CI_SCHEMA,
         "run_id": run.get("id"),
@@ -256,7 +329,14 @@ def build_record(run: dict, jobs: list[dict]) -> dict:
         "conclusion": run.get("status") if run.get("status") != "completed" else run.get("conclusion"),
         "attempt": run.get("run_attempt", 1),
         "started_at": run.get("run_started_at"),
-        "completed_at": run.get("updated_at"),
+        # `updated_at` is the API's last write to a run, whichever field it touched: for a completed run it *is*
+        # the completion, and for a run still in flight it is the moment someone last looked. Filed under
+        # `completed_at` either way, it lets a reader subtract `started_at` and publish a duration for a run that
+        # has no end -- which a live record did on 2026-12-02, twenty minutes before its own filing job pushed
+        # the branch (docs/TEST_RESULTS.md §136). So the completion is recorded only when there is one, and the
+        # stamp keeps a name that says what it is.
+        "completed_at": run.get("updated_at") if run.get("status") == "completed" else None,
+        "last_seen_at": run.get("updated_at"),
         "jobs": jobs_out,
         "recorded_at": datetime.now(timezone.utc).date().isoformat(),
         "recorded_by": "tools/progress_record.py",
@@ -321,12 +401,207 @@ def commit_identity(work: Path, name: str = "", email: str = "") -> tuple[str, s
     return found["user.name"], found["user.email"]
 
 
+def _ahead(work: Path, branch: str) -> bool:
+    """Does `HEAD` hold any commit that `origin/branch` does not?"""
+    out = subprocess.run(["git", "rev-list", "--count", f"origin/{branch}..HEAD"], cwd=work,
+                         capture_output=True, text=True, check=False).stdout.strip()
+    return out != "0"
+
+
+def _is_repo_with_parent(work: Path) -> bool:
+    """Does `HEAD` have a parent at all? A first commit has none, and "moved past us" cannot apply."""
+    return subprocess.run(["git", "rev-parse", "-q", "--verify", "HEAD^"], cwd=work,
+                          capture_output=True, text=True, check=False).returncode == 0
+
+
+def _blob(work: Path, ref: str, path: str) -> str:
+    """The id of the blob `ref` carries at `path`, or "" when the ref has no such path."""
+    code, out = _git(["rev-parse", "--verify", "-q", f"{ref}:{path}"], root=work)
+    return out.strip() if code == 0 else ""
+
+
+def remote_branch_state(work: Path, branch: str) -> str:
+    """`"present"`, `"absent"`, or `"unreadable"` for `refs/heads/<branch>` on `origin`.
+
+    Why three answers and not one: a filing job must never *create* the ref it files onto -- a mistyped
+    `--branch` that silently produced `refs/heads/main` from a bot's token would be a new branch published
+    under an automation's name, which is the one outcome this job must not reach even once. But `git
+    ls-remote --exit-code` fails for two different reasons: the ref is missing, and the remote cannot be
+    read at all. Treating the second as the first would replace an unreachable remote's own message ("does
+    not appear to be a git repository") with a confident statement that the branch does not exist, which is
+    a new wrong fact invented to avoid an old one. So an unreadable remote is reported as unreadable and the
+    push is attempted, and only a *readable* remote that lacks the ref is refused.
+    """
+    done = subprocess.run(["git", "ls-remote", "--heads", "origin"], cwd=work,
+                          capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        return "unreadable"
+    return "present" if f"refs/heads/{branch}" in done.stdout else "absent"
+
+
+def tip_carries_filing(work: Path, branch: str, intended: dict[str, str]) -> list[str]:
+    """Which of `intended` the tip of `origin/<branch>` does NOT carry, path by path.
+
+    This is the *proof* behind `already_upstream`, deliberately separated from the signal. The signal is
+    git's: a rebase that leaves `rev-list --count origin/B..HEAD` at zero had nothing left to put on the
+    branch. That signal has more than one cause, and only this comparison distinguishes them -- it reads
+    the blob each intended path has at the tip and asks whether it is the blob this commit made.
+
+    Is it redundant under the one production caller? For `commit_update` yes, and the argument is worth
+    stating rather than hinting at: `git rebase` drops a commit only when applying it to the new base
+    leaves no diff, so if the whole commit was dropped then every path it changed already holds exactly
+    those bytes at the tip -- which is what this function would go on to confirm. Two things make it stay
+    anyway. (1) It is the only check that reads the *repository* instead of trusting a control-flow
+    outcome, and `push_head` is called by hand (`commit --apply`) as well as by the job, where a caller's
+    path list is not produced by the same staging step as the commit -- the guard beside it (`unchanged by
+    HEAD`) catches a stale list, this one catches a list that is right about the commit and wrong about the
+    branch. (2) A near-miss patch -- same lines, different whitespace -- is NOT dropped by git's 3-way
+    merge (measured on git 2.39: `patch-id` equality is not what decides, the merge is), so the state a
+    reader most fears, "the tip has something similar", lands here as a refusal rather than as a filing.
+
+    Returns the paths that do not match: empty means the filing is present, byte for byte.
+    """
+    missing = []
+    for path, blob in intended.items():
+        if _blob(work, f"origin/{branch}", path) != blob:
+            missing.append(path)
+    return sorted(missing)
+
+
+def _descends(work: Path, ancestor: str, ref: str) -> bool:
+    """Is `ancestor` in the history of `ref`?"""
+    return subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, ref], cwd=work,
+                          capture_output=True, text=True, check=False).returncode == 0
+
+
+def push_head(work: Path, branch: str, name: str, email: str, attempts: int = 2,
+              paths: tuple[str, ...] | list[str] = ()) -> dict:
+    """Push `HEAD` onto `branch`, once through a rebase if the tip moved under us.
+
+    Why a rejection needs handling at all is §130: `File the guest evidence bundle in the repository`
+    died at `e2e6deabc` with `exit 2` because a human push landed 45 seconds before the step ran, so the
+    bundle commit's parent was no longer the branch tip. That is a *consequence* of §124's switch — with
+    `cancel-in-progress: false` a walk is allowed to finish, and a walk that finishes may find the branch
+    it is filing onto has moved — and the old behaviour was the worst of the three possible answers: the
+    run went red, the evidence stayed in an artifact nobody reads, and nothing retried.
+
+    The safety invariant this function is built around, and the reason its checks sit where they do:
+    **no push may carry a flag that could publish over a rewritten branch, because the tool cannot know the
+    branch has been rewritten until it fetches, and the fetch is followed by a refusal rather than by a
+    second push.** The order is forced -- push (unflagged), fetch to learn the tip, `_descends(base, origin/B)`
+    to decide whether the tip still contains the commit the filing sits on, then rebase, then push -- and any
+    reordering that puts a force-capable push after the fetch turns a stale-lease test green and a real
+    overwrite possible. `tests/test_completion.py::FilingPushRetryTests` holds both halves against a real bare
+    origin: the plain rewrite (which `--force` fails) and the *fetched* rewrite, where the local remote-tracking
+    ref matches the remote exactly and `--force-with-lease` would therefore have performed (which that case
+    alone catches). Campaign 33 recorded that second mutant as surviving; it no longer can.
+
+    So: a rejection is fetched over and rebased once, and re-pushed. A rebase that *conflicts* is aborted
+    and refused, because a bundle whose paths collide with a human's edit is a decision for a person, not
+    for a tool that has been guessing at collisions all day. And a failure that is not a rejection — no
+    credentials, a protection rule, a remote that is not a repository — is raised exactly as it was, since
+    retrying those turns one clear error into two.
+    """
+    identity = ["-c", f"user.name={name}", "-c", f"user.email={email}"]
+    if remote_branch_state(work, branch) == "absent":
+        raise ActionError(f"origin has no refs/heads/{branch}, and this tool does not create branches: "
+                          f"a filing job writes the ref it was triggered on, so an absent ref is a wrong "
+                          f"ref (check --branch against the run's own GITHUB_REF)")
+    # The commit our filing sits on, recorded before any rebase can move it: the branch is allowed to have
+    # grown *past* this commit and no further. A tip that does not contain it has been rewritten, or belongs
+    # to another line of history, and rebasing evidence onto either would graft a bot's commit onto a
+    # history that never produced it.
+    base = _run(["git", "rev-parse", "HEAD^"], cwd=work).strip() if _is_repo_with_parent(work) else ""
+    intended = {}
+    for path in paths:
+        here = _blob(work, "HEAD", path)
+        was = _blob(work, "HEAD^", path) if base else ""
+        if here == was:
+            # The commit being filed does not change this path: a caller whose list drifted from its own
+            # staging. Refused here because every later judgement -- "already upstream", "conflicted",
+            # "filed" -- is made about these bytes, and a path that was never staged makes all three
+            # statements about a filing that did not happen.
+            raise ActionError(f"{path} is listed as filed but is unchanged by HEAD, so this commit does "
+                              f"not file it: stage it, or drop it from the path list")
+        intended[path] = here
+    last = ""
+    for attempt in range(1, attempts + 1):
+        completed = subprocess.run(["git", "push", "origin", f"HEAD:refs/heads/{branch}"],
+                                   cwd=work, capture_output=True, text=True, check=False)
+        if completed.returncode == 0:
+            return {"pushed": True, "push_attempts": attempt, "rebased": attempt > 1}
+        last = (completed.stderr or completed.stdout).strip()
+        if REFUSED_BY_POLICY.search(last):
+            raise ActionError(f"git push origin HEAD:refs/heads/{branch} was refused by the remote's own "
+                              f"policy, which a rebase cannot change: {last[:300]} — the bundle stays in "
+                              f"this run's artifact, and `python3 tools/progress_record.py commit --apply` "
+                              f"refils it by hand")
+        if not REJECTION.search(last):
+            raise ActionError(f"git push origin HEAD:refs/heads/{branch}: exit "
+                              f"{completed.returncode}: {last[:300]}")
+        if attempt == attempts:
+            break
+        # Read the tip, move our commit on top of it, and try again. `--no-tags` keeps this fetch from
+        # doing to a tag census what §127's fetch did to a README: the census is no longer in a
+        # committed row, but a filing job has no business changing what the clone believes about tags.
+        _run(["git", "fetch", "--no-tags", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"],
+             cwd=work)
+        if base and not _descends(work, base, f"origin/{branch}"):
+            raise ActionError(
+                f"origin/{branch} does not contain {base[:9]}, the commit this filing was made on top of: "
+                f"the branch was rewritten or the name refers to another line of history, and neither is a "
+                f"race to rebase over. Nothing was pushed")
+        rebase = subprocess.run(["git", *identity, "rebase", f"origin/{branch}"], cwd=work,
+                                capture_output=True, text=True, check=False)
+        if rebase.returncode == 0 and not _ahead(work, branch):
+            # Git drops a commit whose patch is already upstream. The claim "the branch already carries it"
+            # has to be *checked*, not inferred from a rebase that had nothing left to do: an empty commit --
+            # a caller that staged nothing, a path that differs from the one just filed -- is dropped by the
+            # same rule and means the opposite. So every intended path is compared blob-for-blob against the
+            # new tip, and a mismatch is refused rather than reported as a filing that never happened.
+            if not intended:
+                # Nothing was asked to be filed, so "the branch already carries it" has no subject. The
+                # production caller passes the paths it just staged (`commit_update`), which is what makes an
+                # empty list meaningful: a caller wired to no paths at all is a caller whose evidence never
+                # reached the commit, and the rebase's empty result is its symptom, not its explanation.
+                raise ActionError("the rebase left nothing to push and no path was named for this filing, "
+                                  "so it cannot be reported as already upstream -- nothing was staged, "
+                                  "which is a different fact and a fixable one")
+            missing = tip_carries_filing(work, branch, intended)
+            if missing:
+                state = {path: _blob(work, f"origin/{branch}", path) for path in missing}
+                raise ActionError(
+                    "the rebase left nothing to push, but the branch's tip does not carry this filing: "
+                    + ", ".join(f"{path} ({'absent' if not state[path] else 'a different blob'})"
+                               for path in missing)
+                    + " -- reported instead of claimed as filed, because an evidence record that says "
+                      "`already upstream` about bytes nobody committed is worse than a red run")
+            return {"pushed": True, "push_attempts": attempt, "rebased": True,
+                    "already_upstream": True, "verified_paths": sorted(intended)}
+        if rebase.returncode != 0:
+            subprocess.run(["git", "rebase", "--abort"], cwd=work, capture_output=True,
+                           text=True, check=False)
+            raise ActionError(
+                f"the bundle commit conflicts with the branch's new tip: {last[:160]} / "
+                f"{(rebase.stderr or rebase.stdout).strip()[:300]}. The rebase was aborted and nothing "
+                f"was pushed: a collision between an evidence commit and a human's edit is read by a "
+                f"person, not resolved by this tool")
+    raise ActionError(f"git push origin HEAD:refs/heads/{branch} was rejected {attempts} time(s) and "
+                      f"is not being retried again: {last[:300]} — the bundle stays in this run's "
+                      f"artifact, and `python3 tools/progress_record.py commit --apply` refils it by hand")
+
+
 def commit_update(message: str, dry_run: bool = True, push: bool = True,
                   branch: str = "main", root: Path | None = None,
                   author_name: str = "", author_email: str = "") -> dict:
     """Stage, commit, push -- only if there is a diff.  No force, no tag, no release."""
     work = root or ROOT
-    status = subprocess.run(["git", "status", "--porcelain"], cwd=work,
+    # `-uall`, and not the default collapse: a wholly new directory is reported as `docs/evidence/`, and a
+    # collapsed path is not a filing path. `git add` accepts it, so the commit gets made, and then the proof
+    # beside it (`tip_carries_filing`) would be handed a directory and compare *tree* ids where the claim is
+    # about the bundle file inside it -- `already_upstream` would then be true of a tree object that happens
+    # to match, which is not the statement the record makes. The file list is what the record asserts over.
+    status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=work,
                             capture_output=True, text=True, check=False).stdout
     touched = [line[3:] for line in status.splitlines()
                if line[1:3] != "??" or line[3:].startswith(CI_DIR)]
@@ -346,12 +621,27 @@ def commit_update(message: str, dry_run: bool = True, push: bool = True,
           "commit", "-m", message], cwd=work)
     sha = _run(["git", "rev-parse", "HEAD"], cwd=work).strip()
     pushed = False
+    reason = "presentation regenerated from verified state"
+    outcome = {"pushed": False}
     if push:
-        _run(["git", "push", "origin", f"HEAD:refs/heads/{branch}"], cwd=work)
-        pushed = True
+        outcome = push_head(work, branch, name, email, paths=touched)
+        pushed = bool(outcome.get("pushed"))
+        if outcome.get("rebased"):
+            # A rebase rewrites the commit, so its id is a different id. Reporting the pre-rebase sha
+            # would be a wrong fact stated with confidence -- the number a reader would go and look for
+            # on the branch, where it does not exist -- so it is read back from the repository after the
+            # push that made it final.
+            sha = _run(["git", "rev-parse", "HEAD"], cwd=work).strip()
+        if outcome.get("already_upstream"):
+            reason = ("the branch's new tip already carries this content; the rebase dropped our commit "
+                      "and nothing was pushed")
     return {"committed": True, "sha": sha, "pushed": pushed, "paths": sorted(touched),
+            "verified_paths": outcome.get("verified_paths", []),
+            "push_attempts": outcome.get("push_attempts", 0),  # 0 means no attempt: `--no-push`
+            "rebased": bool(outcome.get("rebased")),
+            "already_upstream": bool(outcome.get("already_upstream")),
             "author": f"{name} <{email}>",
-            "reason": "presentation regenerated from verified state"}
+            "reason": reason}
 
 
 def git_output(argv: list[str], root: Path | None = None) -> str:

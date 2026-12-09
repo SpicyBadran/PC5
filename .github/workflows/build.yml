@@ -24,7 +24,24 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # `false`, and this is the line in this file that decides whether a verdict exists afterwards.
+  # `cancel-in-progress: true` saves runner minutes by destroying evidence: the group is per-ref, so every push
+  # to this branch cancels the walk already running on it, and a cancelled job never has its check run patched --
+  # which matters more here than it looks, because `check-runs/<id>/annotations` is the only channel through
+  # which this workflow's tally is readable from outside (`gh run view --log` returns no bytes in this sandbox).
+  # Cancellation does not erase what a *finished* step filed -- `a53785762` was cancelled and still answered with
+  # its `Ran 1809 tests in 749.978s` notice -- but it erases every step that had not run yet, including the
+  # `if: failure()` reporting step, which is the one that names the failing module. §124 has both halves.
+  # Three readings, all of them this repository cancelling its own result: the pair at `1faa85421` died
+  # mid-walk with the guest and OVMF legs already green; the pull-request twin at `3c677c077` was filed as
+  # `cancelled` for the same reason; and at `a53785762` the `Host tool tests` step had *concluded* `success`,
+  # its notice and job summary emitted and its bundle committed, before a push landed and cancelled the job --
+  # a green suite with no `Ran N` line anywhere reachable. Queuing is the alternative, and it costs minutes
+  # rather than facts: a later push waits instead of erasing an earlier verdict. `progress.yml` already chose
+  # this (`cancel-in-progress: false`, on the workflow whose whole job is a commit), and `windows-app.yml` has
+  # no concurrency block at all, which is why no app verdict has ever been lost this way.
+  # `tests/test_completion.py::WorkflowStructureTests` holds all three settings against each other.
+  cancel-in-progress: false
 
 # Naming `bash` explicitly is not a style choice.  On GitHub's Linux runners the *unspecified*
 # default for a `run` step is `bash -e {0}` -- no `pipefail` -- while naming the shell brings
@@ -48,7 +65,15 @@ jobs:
   build:
     name: build and verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # observed job time: 30m16s, cancelled at the 30-minute budget, at `5701c42d1` -- and 24m46s, green, at that
+    # head's own pull-request twin running the identical steps. 40 minutes turned out not to be generous: the
+    # same job on the push trigger at `768ec8895` took 31m51s and passed, while its pull-request twin took
+    # 24m48s on the same commit, so the two readings are the same suite on the same commit and the difference is
+    # runner speed and nothing else. A budget that a normal run clears by five minutes is a budget that cancels
+    # verdicts; this one clears the slowest reading on record by a little over eight, and
+    # `WorkflowStructureTests` holds the budget against every duration quoted in this block, so a reading added
+    # here is a constraint and not a comment.
+    timeout-minutes: 40
     steps:
       - name: Check out the exact commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -92,12 +117,10 @@ jobs:
           mkdir -p build/logs
           make unit | tee build/logs/unit.log
 
-      # The venv is built here, not only in the stub-firmware step below, because
-      # tests/test_kernel64.py and its siblings *skip* when `unicorn` is missing -- and a skip
-      # never fails a step, it simply does not run.  Measured locally: with the module absent that
-      # module reports `OK` after skipping 64 of its own cases, which is the difference between a
-      # certified boot and an unexecuted one.  The assertion after the install is what turns that
-      # into a red job instead of a quiet suite.
+      # The venv is provisioned before the host suite because its emulator-backed tests skip if
+      # `unicorn` is missing, and its workflow-wiring tests skip if `PyYAML` is missing. Either
+      # skip silently removes executable or structural coverage from a green job. Keep both
+      # pinned harness dependencies in requirements-harness.txt and assert both imports below.
       - name: Provision the harness venv
         run: |
           set -eu
@@ -106,12 +129,12 @@ jobs:
           # so a bare `pip install` aborts the job with
           # "error: externally-managed-environment" before any test runs.
           # Putting the venv first on PATH is what makes the Makefile's
-          # `python3` resolve to it, so `make stubtest` actually finds unicorn.
+          # `python3` resolve to the pinned harness and workflow-parser packages.
           python3 -m venv .venv
-          .venv/bin/pip install --disable-pip-version-check "unicorn==2.1.4"
+          .venv/bin/pip install --disable-pip-version-check -r requirements-harness.txt
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           export PATH="$PWD/.venv/bin:$PATH"
-          python3 -c "import unicorn; print('unicorn', unicorn.__version__)"
+          python3 -c "import unicorn, yaml; print('unicorn', unicorn.__version__); print('PyYAML', yaml.__version__)"
 
       - name: Host tool tests
         run: |
@@ -122,19 +145,34 @@ jobs:
           # to be attributable from the log alone.
           python3 -VV 2>&1 | tee build/logs/host.log
           python3 -c 'import unicorn; print("unicorn", unicorn.__version__)' 2>&1 | tee -a build/logs/host.log
-          python3 -m unittest discover -s tests -p 'test_*.py' -v 2>&1 | tee -a build/logs/host.log
-          # Read the count, not the verdict.  `OK` is compatible with a suite that barely ran, so
-          # the tally and every skip reason go into the job summary where a reviewer sees them.
-          tail -n 3 build/logs/host.log | sed -n 's/^/::notice title=Host suite ::/p' || true
+          # The status is captured rather than allowed to abort the step, and re-raised as the last
+          # line below.  This block runs under `set -eu` with `pipefail` (the workflow's `defaults`), so an
+          # unguarded `discover` ends the step at the pipe and nothing after it runs: measured at
+          # `91fae4494`, where the suite went red, the job filed four annotations and none of them was the
+          # `Ran N` line -- the lines that emit it were standing behind the failing pipe.  A run whose suite
+          # failed is precisely the run a reader needs the tally and the skip reasons from, so the reporter
+          # is now unconditional and the verdict is not softened: `exit $status` is the suite's exit code.
+          status=0
+          python3 -m unittest discover -s tests -p 'test_*.py' -v 2>&1 | tee -a build/logs/host.log || status=$?
+          # Read the count *and* the verdict that belongs to it.  `tail -n 3` -- what this line used
+          # to be -- is not a tally reader: it publishes whatever sits at the end of the log, and in
+          # this repository that has been the destructive-scope guard's own stdout, because `unittest`
+          # writes its summary to stderr while a test's `print` goes to stdout and the two interleave
+          # by buffering (measured, docs/TEST_RESULTS.md §127).  `grep -E "^(Ran |OK|FAILED)"`, the
+          # summary's old reader, was wrong the same way from the other side: it lists every count and
+          # every verdict in the file and lets a reader pair one leg's number with another leg's
+          # conclusion -- which is how `OK (skipped=13)` came to be quoted at a head whose `make check`
+          # legs were red.  tools/host_tally.py pairs by adjacency, flags `Ran 0 tests`, and cannot
+          # fail, so the block below it still runs when the suite is red (§122's rule).
+          python3 tools/host_tally.py --log build/logs/host.log --github \
+            --summary "$GITHUB_STEP_SUMMARY" || true
           {
-            echo "### Host suite"
-            echo
-            grep -E "^(Ran |OK|FAILED)" build/logs/host.log | sed 's/^/- /'
             echo
             echo "- skip reasons (each is an environment statement, never a pass):"
             grep -oE "skipped '[^']*'" build/logs/host.log | sort | uniq -c | sed 's/^/  - /' \
               || echo "  - none"
           } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
       # The architecture is machine-checked: the roadmap graph must validate,
       # the generated milestone document must match the data, and the product
@@ -432,6 +470,581 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  real-guest:
+    name: Real emulator guest integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # EXP-BG, and it is the only job that may claim a guest booted. Everything else in this pipeline proves
+    # rules against a fake launcher or boots an image this repository wrote; neither is a guest under a named
+    # backend, and the ladder in docs/PRODUCT_VISION.md says so.
+    #
+    # The job's shape is inherited from `ovmf` above (provision, build, execute, report, keep the artifacts)
+    # with one difference that matters: nothing here may be skipped. A missing QEMU, a missing kernel, a guest
+    # that does not print, or an emulator that survives its stop is a RED step, never a green tick with a
+    # note — a pipeline that can go green over an experiment that did not happen is worse than one that
+    # cannot run the experiment at all, because it stops being evidence.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Provision the emulator (fail, never skip, when it cannot)
+        run: |
+          set -eu
+          mkdir -p build build/logs build/guest
+          # tools/ovmf_setup.sh already installs `qemu-system-x86` and the firmware, and already refuses to
+          # pretend when there is no package manager to ask. Re-using it keeps one provisioning path for every
+          # job that needs QEMU, so a fix cannot be applied to one job and missed by the other.
+          ./tools/ovmf_setup.sh
+          command -v qemu-system-x86_64 >/dev/null 2>&1 || {
+            echo "::error::apt reported success but qemu-system-x86_64 is not on PATH; the emulator this "
+            "experiment is about did not get installed"
+            exit 1
+          }
+          # `cpio` is asked for as a *witness*, not as a dependency of the build: `tools/guest_image.py` writes
+          # the archive itself and needs nothing from the host. A second implementation of newc is how a format
+          # that round-trips through its own author's parser gets audited, so it is installed when the runner
+          # offers it and its absence is reported rather than treated as a failure.
+          sudo apt-get install -y --no-install-recommends cpio \
+            || echo "cpio is not installable on this image: the initramfs will have one reader, this tool"
+          # Recorded, not assumed: the version string is what any later reader uses to decide which emulator
+          # a boot is attributable to.
+          # Both files, because `tools/ci_report.py` reads `build/logs/*.log` and that reporter's output is
+          # the only half of this job a reader outside the run page can reach: `actions/artifacts/<id>/zip`
+          # redirects to a blob host outside this sandbox's egress list, measured 2026-11-30 with
+          # `SSL_ERROR_SYSCALL in connection to productionresultssa11.blob.core.windows.net:443`. So every
+          # fact this job must be believed on goes to a log the reporter quotes *and* to an artifact.
+          qemu-system-x86_64 --version | tee build/guest/qemu-version.txt >> build/logs/real-guest.log
+          head -n 1 build/guest/qemu-version.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the host facts a boot has to be distinguished from
+        run: |
+          set -eu
+          {
+            echo "uname:      $(uname -s -r -m)"
+            echo "cpuinfo:    $(grep -c ^processor /proc/cpuinfo) logical CPUs, avx=$(grep -m1 -o avx2 /proc/cpuinfo || true)"
+            echo "virt:       $(grep -c -E 'vmx|svm' /proc/cpuinfo || true) hardware-virt flags"
+            echo "boot_id:    $(cat /proc/sys/kernel/random/boot_id)"
+            echo "runner:     ${ImageVersion:-unreported} / ${RUNNER_ARCH:-unreported}"
+          } | tee build/guest/host-facts.txt >> build/logs/real-guest.log
+          # The boot id is recorded because the *guest's* boot id has to differ from it. Capturing it here is
+          # what turns "a line appeared" into "a line appeared that this machine could not have written".
+          cat build/guest/host-facts.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Provision a guest kernel (fail, never skip, when there is none)
+        run: |
+          set -eu
+          # /boot is empty on some images and full on others; guessing which is exactly the kind of thing this
+          # experiment has already been burned by, so install and then look.
+          if ! ls /boot/vmlinuz-* >/dev/null 2>&1; then
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-image-generic || {
+              echo "::error::linux-image-generic would not install; there is no kernel to boot and this job"
+              "refuses to fabricate one"
+              exit 1
+            }
+          fi
+          ls -l /boot/vmlinuz-* || {
+            echo "::error::no /boot/vmlinuz-* after provisioning; the guest image has nothing to copy"
+            exit 1
+          }
+
+      - name: Install the .NET SDK that builds the backend under test
+        # Pinned by commit, as this workflow's other actions are, because `tests/test_tools.py` refuses a
+        # floating tag here: an action reference that can move is a supply chain input to the one job whose
+        # output is a claim about the software. `v4.3.1` resolves to the commit below, checked against
+        # GitHub's own refs endpoint on 2026-11-16 (`actions/setup-dotnet/commits/v4.3.1`). The Windows app
+        # workflow still uses `@v4` and its own gates accept that; this file does not, and it is this job's
+        # verdict that has to survive being read without the run page.
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: |
+            8.0.4xx
+          global-json-file: app/global.json
+
+      - name: Restore and build PC5.Core.RealGuest.Tests on the Linux guest runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs build/app-trx build/app-project-validation
+          cd app
+          project='tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj'
+          framework=$(python3 - "$project" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          print(next(node.text.strip() for node in root.iter() if node.tag.endswith('TargetFramework')))
+          PY
+          )
+          sdk=$(dotnet --version)
+          restore_status=0
+          dotnet restore "$project" --verbosity minimal --nologo \
+            > ../build/logs/real-guest-dotnet-restore.log 2>&1 || restore_status=$?
+          build_status=0
+          dotnet build "$project" --configuration Release --no-restore --nologo --verbosity minimal \
+            > ../build/logs/real-guest-dotnet-build.log 2>&1 || build_status=$?
+          cd ..
+          cat build/logs/real-guest-dotnet-restore.log
+          cat build/logs/real-guest-dotnet-build.log
+          export PC5_REAL_GUEST_PROJECT_FRAMEWORK="$framework"
+          export PC5_REAL_GUEST_PROJECT_SDK="$sdk"
+          export PC5_REAL_GUEST_PROJECT_RESTORE_EXIT="$restore_status"
+          export PC5_REAL_GUEST_PROJECT_BUILD_EXIT="$build_status"
+          python3 - <<'PY'
+          import json
+          import os
+          import platform
+          from pathlib import Path
+          record = {
+              'schema': 'pc5.dotnet-project-validation/1',
+              'project': 'app/tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj',
+              'framework': os.environ['PC5_REAL_GUEST_PROJECT_FRAMEWORK'],
+              'commit': os.environ['GITHUB_SHA'],
+              'os': platform.platform(),
+              'runner_image': os.environ.get('ImageVersion', 'unreported'),
+              'sdk': os.environ['PC5_REAL_GUEST_PROJECT_SDK'],
+              'commands': [
+                  {'command': 'cd app && dotnet restore tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj --verbosity minimal --nologo',
+                   'exit_code': int(os.environ['PC5_REAL_GUEST_PROJECT_RESTORE_EXIT']),
+                   'log': 'build/logs/real-guest-dotnet-restore.log'},
+                  {'command': 'cd app && dotnet build tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj --configuration Release --no-restore --nologo --verbosity minimal',
+                   'exit_code': int(os.environ['PC5_REAL_GUEST_PROJECT_BUILD_EXIT']),
+                   'log': 'build/logs/real-guest-dotnet-build.log'},
+              ],
+              'test_runs': [],
+              'overall_success': int(os.environ['PC5_REAL_GUEST_PROJECT_RESTORE_EXIT']) == 0
+                  and int(os.environ['PC5_REAL_GUEST_PROJECT_BUILD_EXIT']) == 0,
+          }
+          Path('build/app-project-validation/real-guest-project.json').write_text(
+              json.dumps(record, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+          PY
+          if [ "$restore_status" -ne 0 ] || [ "$build_status" -ne 0 ]; then
+            echo "::error::PC5.Core.RealGuest.Tests restore=$restore_status build=$build_status on SHA $GITHUB_SHA; per-project logs and JSON are uploaded"
+            exit 1
+          fi
+
+      - name: Build and boot the guest, twice, and judge it from the artifacts
+        run: |
+          set -euo pipefail
+          status=0
+          : > build/guest/qemu-after.txt
+          # Each boot has its own image, transcript, backend event stream and process captures; the judge pairs
+          # these lists positionally and refuses a missing or duplicate boot rather than borrowing boot 1's proof.
+          guests=()
+          serials=()
+          nonces=()
+          backend_logs=()
+          shutdown_logs=()
+          pgrep_during=()
+          pgrep_after=()
+          for boot in 1 2; do
+            dir="build/guest/boot-$boot"
+            mkdir -p "$dir"
+            # Ubuntu's runners keep the distribution kernel at mode 0600 root, so the *reader* has to be
+            # privileged even though the *finder* is not: the first run of this job found `/boot/vmlinuz-*`,
+            # passed the check above, and died in `shutil.copyfile`. `install` copies and hands ownership to
+            # the runner in one step, and the original mode is recorded because "we could not read it" is a
+            # fact about this image that a later reader should not have to re-derive from a traceback.
+            # `|| true` and an explicit refusal, because `set -euo pipefail` would otherwise end this step on an
+            # empty glob inside a command substitution — a dying shell with nothing in the log the reporter reads.
+            kernel_src=$(ls -1 /boot/vmlinuz-* 2>/dev/null | tail -1) || true
+            if [ -z "$kernel_src" ]; then
+              echo "boot $boot: no /boot/vmlinuz-* at the moment the image was built, although the kernel step above found one — a change in this runner's state during the job" | tee -a build/logs/real-guest.log
+              echo "::error::boot $boot: /boot/vmlinuz-* disappeared between provisioning and image build"
+              exit 1
+            fi
+            ls -l "$kernel_src" | tee "$dir/kernel-source.txt"
+            # The stage keeps the source's *name*, because that name is the evidence. Run `46363632540` filed
+            # the copy as `$dir/kernel-src`, `tools/guest_image.py` could read no version out of the header, and
+            # the record wrote the placeholder — the decider then asked whether the guest's banner contained
+            # `unread-from-bzImage-header`, and a boot that happened was called unattributable. `vmlinuz-<version>`
+            # is what the distribution calls the file, and a copy that keeps that name costs nothing.
+            kernel_name=$(basename "$kernel_src")
+            sudo install -m 0644 -o "$(id -u)" -g "$(id -g)" "$kernel_src" "$dir/$kernel_name" \
+              || { echo "boot $boot: the privileged copy of $kernel_src failed; that is the exact operation the" \
+                   "first run died in, and its stderr is above this line" | tee -a build/logs/real-guest.log; \
+                   echo "::error::boot $boot: sudo install of the kernel copy failed"; exit 1; }
+            echo "source: $kernel_src" >> "$dir/kernel-source.txt"
+            # A fresh nonce per boot, generated by the image tool and read back out of the record it wrote,
+            # so no path or digest is written down twice by a hand.
+            # Two ways to lose the real exit code of a command under `set -euo pipefail`, both fixed here:
+            # `if ! cmd; then rc=$?` leaves `$?` at 0 because the negation succeeded, and a bare `cmd` under
+            # `-e` ends the shell before `rc=$?` runs at all. `|| rc=$?` on the command itself is the form
+            # that reports the tool's own status.
+            rc=0
+            python3 tools/guest_image.py --out "$dir" --kernel "$PWD/$dir/$kernel_name" 2>"$dir/build.err" \
+              || rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo "$rc" > "$dir/build.exit"
+              echo "guest-image exit $rc"
+              cat "$dir/build.err" | tee -a build/logs/real-guest.log
+              sed 's/^/::error::/' "$dir/build.err"
+              echo "::error::boot $boot: tools/guest_image.py refused to build an image. Exit 3 means no" \
+                "kernel on this host and exit 4 means one this user cannot read; both are provisioning" \
+                "failures of this job, not reasons to skip. The tool's own refusal is quoted above."
+              exit 1
+            fi
+            eval "$(python3 tools/guest_image.py --out "$dir" --print-env)"
+            # The archive gets a second reader here, one this tool did not write: `tools/guest_image.py` parses
+            # its own newc output with `read_cpio_newc`, and a format that round-trips through its own author's
+            # parser is only half-tested. Ubuntu runners ship `cpio` and `gzip`, so the host's independent
+            # implementations can list the same members — names, modes, sizes — and that comparison is what tells
+            # a malformed archive apart from an emulator that failed to hand a well-formed one to the kernel.
+            # The statuses are captured before anything is printed, because a bare failing pipeline inside a
+            # `{ …; } | tee` group ends the *step* at that line under `set -euo pipefail` — which is what the
+            # first draft of this witness did when its `cpio` refused the archive: a diagnostic that reports
+            # nothing and exits 2 is worse than no diagnostic. `&& x=0 || x=$?` is the form that survives `-e`.
+            gzip_status=0
+            gzip -t "$PC5_GUEST_INITRD" >/dev/null 2>&1 || gzip_status=$?
+            if [ "$gzip_status" -eq 0 ]; then gzip_says="ok, the stream is complete"; else gzip_says="FAILED ($gzip_status)"; fi
+            cpio_status=absent
+            listing=""
+            if command -v cpio >/dev/null 2>&1; then
+              # `-i -t -v`, the spelling both GNU cpio and busybox accept, with the format left to auto-detection:
+              # the first attempt here used `--newc --list` and came back 64, which is `EX_USAGE` — cpio refusing
+              # *its own command line*, in the same exit-code space as refusing the archive. A witness cannot be
+              # allowed to be ambiguous about that, so the usage text is checked below before any verdict.
+              listing=$(gzip -dc "$PC5_GUEST_INITRD" | cpio -i -t -v 2>&1) && cpio_status=0 || cpio_status=$?
+            fi
+            {
+              echo "boot $boot: gzip -t $gzip_says"
+              if [ "$cpio_status" = absent ]; then
+                echo "boot $boot: no cpio on this host, so the archive has one reader and its format is unverified"
+              else
+                echo "boot $boot: $(cpio --version 2>&1 | head -1) reads the archive this tool wrote, exit $cpio_status"
+                printf '%s\n' "$listing" | sed -n '1,14p'
+              fi
+            } | tee -a build/logs/real-guest.log
+            # One refusal for both witnesses, naming which one spoke, because a gzip stream that does not close
+            # and an archive the host cannot parse are the same finding about different halves of the same file.
+            # A runner without `cpio` must hear "no second reader", never "your archive is malformed": the one
+            # sends the next cycle to the provisioning step, the other sends it after a format that is fine.
+            if printf '%s' "$listing" | grep -qi "^Usage:\|unrecognized option\|invalid option"; then
+              echo "::error::boot $boot: the cpio witness rejected its own command line (exit $cpio_status), so" \
+                " the archive is UNVERIFIED rather than cleared or accused — that is a bug in this step's" \
+                " arguments, and the listing below shows what it complained about."
+              printf '%s\n' "$listing" | sed -n '1,2p' | sed "s|^|::error::boot $boot witness says: |" || true
+            elif [ "$gzip_status" -ne 0 ] || { [ "$cpio_status" != absent ] && [ "$cpio_status" -ne 0 ]; }; then
+              echo "::error::boot $boot: the host's own tools refused the initramfs (gzip -t exit $gzip_status," \
+                " cpio --newc --list exit $cpio_status), so the archive this tool wrote is malformed and the" \
+                " guest kernel's silence about /init is explained. Its words are above and in" \
+                " build/logs/real-guest.log."
+            fi
+            # The C# side derives its per-test serial file inside this directory, named after the nonce that
+            # file must contain: one more thing that has to line up rather than merely coexist.
+            export PC5_GUEST_SERIAL="$PWD/$dir/serial-$PC5_GUEST_NONCE.log"
+            echo "boot $boot: nonce=$PC5_GUEST_NONCE kernel=$PC5_GUEST_KERNEL" | tee -a "$dir/run.log"
+            guests+=("$PWD/$dir/guest-evidence.json")
+            serials+=("$PC5_GUEST_SERIAL")
+            nonces+=("$PC5_GUEST_NONCE")
+            backend_logs+=(--backend-log "$PWD/$dir/backend.log")
+            shutdown_logs+=(--shutdown-log "$PWD/$dir/backend.log")
+            pgrep_during+=(--pgrep-during "$PWD/$dir/qemu-during.txt")
+            pgrep_after+=(--pgrep "$PWD/$dir/qemu-after.txt")
+
+            # While the guest boots, ask the operating system what emulator processes exist. The backend logs
+            # the pid it started; this is the second, independent witness, and the decider requires agreement.
+            while :; do
+              pgrep -a qemu-system >> "$dir/qemu-during.txt" 2>/dev/null || true
+              sleep 0.5
+            done &
+            watcher=$!
+            test_status=0
+            (
+              cd app
+              # The gated assembly, not `PC5.Core.Tests`: see the comment in its project file for why a
+              # suite that fails without a provisioned emulator cannot live in the project the Windows job
+              # runs unfiltered. No `--filter` here, because the whole assembly is the gate — a filter that
+              # matches nothing would silently test nothing, which is the failure mode this job forbids.
+              dotnet test tests/PC5.Core.RealGuest.Tests/PC5.Core.RealGuest.Tests.csproj -c Release \
+                --no-build --no-restore \
+                --logger "trx;LogFileName=real-guest-$boot.trx" \
+                --results-directory "../build/app-trx"
+            ) >> "$dir/run.log" 2>&1 || test_status=$?
+            test_status=${test_status:-0}
+            printf '%s\n' "$test_status" > "$dir/dotnet-test.exit"
+            if [ "$test_status" -ne 0 ]; then status=$test_status; fi
+            kill "$watcher" 2>/dev/null || true
+            wait "$watcher" 2>/dev/null || true
+            # An empty pre-created file is not proof that pgrep ran successfully. Preserve its status alongside
+            # each capture: exit 1 plus no process lines means no match; exit 0 means a surviving QEMU; any other
+            # status (including command-not-found) is inconclusive and fails the judge closed.
+            after_capture="$PWD/$dir/qemu-after.txt"
+            : > "$after_capture"
+            if pgrep -a qemu-system > "$after_capture" 2>/dev/null; then
+              pgrep_status=0
+            else
+              pgrep_status=$?
+            fi
+            printf 'PC5_QEMU_PGREP_EXIT=%s\n' "$pgrep_status" >> "$after_capture"
+            cat "$after_capture" >> build/guest/qemu-after.txt
+            if [ "$pgrep_status" -gt 1 ]; then
+              status=1
+              echo "::error::boot $boot: post-stop pgrep failed with exit $pgrep_status; no orphan verdict is available"
+            fi
+            tail -n 30 "$dir/run.log" || true
+            # the whole run log for the reporter, not just the console's thirty lines: a `dotnet test` failure
+            # two dozen lines above its summary is the shape this repository has already had to re-read
+            cat "$dir/run.log" >> build/logs/real-guest.log
+            # The serial log goes to the annotations, not only to the log the reporter reads. The second hosted
+            # run of this job failed with `the guest process exited with code 0 before writing
+            # PC5-GUEST-BOOT-COMPLETE` after 2 s — a symptom with at least four causes (a kernel that panicked
+            # on no init, a console that never reached the file, an initramfs the kernel did not unpack, a
+            # qemu that refused its arguments), and the one file that separates them was sitting in an artifact
+            # nobody outside a browser can open. Each line becomes its own annotation, because the workflow
+            # command syntax is line-based and a multi-line message truncates into noise.
+            if [ -f "$PC5_GUEST_SERIAL" ]; then
+              {
+                echo "boot $boot: serial bytes=$(wc -c < "$PC5_GUEST_SERIAL")"
+                # Counted apart, not as one figure. A single count of lines containing `PC5-GUEST-BOOT-COMPLETE`
+                # was satisfied by the pre-completion notice while that notice was spelled out of the marker
+                # prefix, so this line reported `marker lines=1` for a guest that had announced itself and not
+                # finished (run `141641674685`). The notice and the completion are different events, and the
+                # completion is matched here the way the backend matches it: as a whole word, not as a prefix.
+                notice_lines=$(grep -c 'PC5-GUEST-INIT-RUNNING' "$PC5_GUEST_SERIAL" || true)
+                completion_lines=$(grep -cE '(^|[^A-Za-z0-9_-])PC5-GUEST-BOOT-COMPLETE([^A-Za-z0-9_-]|$)' "$PC5_GUEST_SERIAL" || true)
+                echo "boot $boot: guest lines notice=${notice_lines:-0} completion=${completion_lines:-0}"
+                echo "boot $boot: serial, first 40 lines"
+                sed -n '1,40p' "$PC5_GUEST_SERIAL"
+                echo "boot $boot: serial, last 40 lines"
+                tail -n 40 "$PC5_GUEST_SERIAL"
+              } >> build/logs/real-guest.log
+              if ! grep -q 'PC5-GUEST-BOOT-COMPLETE' "$PC5_GUEST_SERIAL"; then
+                # The *tail*, not the head: the second hosted run's last guest line was `Kernel Offset: …`,
+                # which is the line a kernel prints immediately before it either runs /init or complains that it
+                # cannot. Whoever reads the first 40 lines of a boot learns the emulator works; whoever reads
+                # the last 20 learns what stopped it.
+                # Curated and counted, because the channel is ten lines wide *per step*: the run at `57a36f1`
+                # emitted twenty lines for boot 1 and GitHub kept ten, which spent the whole budget on one boot's
+                # call trace and left the second boot — the one that decides whether a failure repeats — with
+                # nothing. Three named lines per boot, one backend line per boot, refusals in what is left: ten
+                # in total, and the file itself stays in build/logs/real-guest.log for a reader with a browser.
+                grep -E "Failed to execute|No working init|Unable to mount root|Unpacking initramfs|Run /init|Kernel panic|not syncing|Command line:" \
+                  "$PC5_GUEST_SERIAL" | sed "s|^|::error::boot $boot kernel says: |" | head -3 || true
+              fi
+              if [ "${completion_lines:-0}" -eq 0 ] && [ "${notice_lines:-0}" -ge 1 ]; then
+                # The one failure mode that is not a boot failure: the guest reached its payload, printed the
+                # notice, and never wrote the completion line. It says so because the two counts above are the
+                # whole of the difference between "the emulator never ran my code" and "it ran, and stopped one
+                # line short", and the second is a much shorter walk to the cause.
+                echo "::error::boot $boot: the payload printed its notice $notice_lines time(s) and no completion" \
+                  " line, so userspace was reached and the level is still not earned: the awaited marker needs" \
+                  " its own line with nonce= and a boot id, and the backend will not read a notice as that event."
+                grep -E "Attempted to kill init|Freeing unused kernel|No working init|Run /init|Kernel panic|not syncing" \
+                  "$PC5_GUEST_SERIAL" | sed "s|^|::error::boot $boot after the notice: |" | head -2 || true
+              fi
+            else
+              echo "boot $boot: no serial file at $PC5_GUEST_SERIAL" | tee -a build/logs/real-guest.log
+              echo "::error::boot $boot: the backend wrote no serial file at all at $PC5_GUEST_SERIAL"
+            fi
+            # The backend's own lines, quoted rather than summarised: the pid, the completion and the shutdown
+            # classification are what the decider reads, and a reader who cannot see them cannot check it.
+            if [ -f "$dir/backend.log" ]; then
+              grep -E "exec\.01[2-5]|exited with code|no marker" "$dir/backend.log" \
+                | tail -1 | sed "s|^|::error::boot $boot backend: |" || true
+              cat "$dir/backend.log" >> build/logs/real-guest.log
+            fi
+          done
+
+          args=()
+          for i in "${!guests[@]}"; do
+            args+=(--guest "${guests[$i]}" --serial "${serials[$i]}" --nonce "${nonces[$i]}")
+          done
+          # Each boot is paired with its own backend log and process captures; boot 2 cannot borrow boot 1's
+          # PID, backend claim or shutdown. Each backend/shutdown pair names one same file so event order remains
+          # observable in the log emitted by that backend instance.
+          python3 tools/real_guest_evidence.py "${args[@]}" \
+            "${backend_logs[@]}" "${shutdown_logs[@]}" \
+            --provisioning-log build/guest/host-facts.txt \
+            --emulator-version build/guest/qemu-version.txt \
+            "${pgrep_after[@]}" "${pgrep_during[@]}" \
+            --backend-id qemu-generic-guest \
+            --out build/guest/e2-record.json 2>&1 | tee build/guest/verdict.log \
+            >> build/logs/real-guest.log || status=$?
+          # `set -o pipefail` is what makes the line above mean anything: `tee` returns 0 whatever it is
+          # handed, and a step whose verdict is piped into a logger is exactly how this repository's ovmf job
+          # nearly went green over an unexecuted boot. Capturing into `status` instead of exiting at once
+          # keeps the two steps below runnable — the annotation pass and the summary — while still failing.
+          cat build/guest/verdict.log >> "$GITHUB_STEP_SUMMARY"
+          # The portable job's annotation path, run before the exit so a failure is legible from the check
+          # annotations and not only from a log a sandboxed environment cannot download.
+          cat build/guest/boot-*/run.log > build/guest/run.log
+          python3 tools/ci_annotations.py --in build/guest/run.log --limit 25 --status "$status" || true
+          if [ "$status" -ne 0 ]; then
+            echo "::error::EXP-BG did not earn E2 (exit $status). The decider's unmet criteria are in" \
+              "build/guest/verdict.log; the ceiling stays application-builds (E1) until every line says met."
+            exit "$status"
+          fi
+          echo "### Real emulator guest: E2 earned under qemu-generic-guest, and still not PS5 execution" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report what the boot concluded
+        if: failure()
+        run: python3 tools/ci_report.py
+
+      - name: Keep the images, serial logs, test results and project-build record
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pc5-real-guest-${{ github.sha }}
+          path: |
+            build/guest/
+            build/app-trx/
+            build/app-project-validation/
+            build/logs/real-guest-dotnet-*.log
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: File the run's evidence bundle
+        if: always()
+        # Why this step exists is the qualification the first green run carried: the artifact above is complete,
+        # is GitHub's own storage, and is 70 MB of kernel and initramfs alongside a few tens of kilobytes of
+        # *text* — and fetching it means following a redirect to a blob host that a restricted environment may not
+        # be able to reach at all (`gh run download` from this project's sandbox answers `EOF`). Evidence nobody
+        # can open is not evidence, so the *text* a boot produces is packed separately, with a manifest that binds
+        # every file to a sha256 and the whole directory to this run, this commit and this event. Nothing here
+        # re-decides anything: `tools/evidence_bundle.py` copies, hashes and refuses, and a run that wrote no
+        # verdict gets no bundle rather than an invented one. The artifact is left exactly as it was.
+        env:
+          PC5_RUN_ID: ${{ github.run_id }}
+          PC5_JOB_ID: ${{ github.job }}
+          PC5_COMMIT: ${{ github.sha }}
+          PC5_EVENT: ${{ github.event_name }}
+          PC5_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          short="${PC5_COMMIT:0:9}"
+          out="build/evidence/$short"
+          rc=0
+          python3 tools/evidence_bundle.py build --run-dir build/guest --out "$out" \
+            --run-id "$PC5_RUN_ID" --job-id "$PC5_JOB_ID" --commit "$PC5_COMMIT" \
+            --event "$PC5_EVENT" --url "$PC5_RUN_URL" || rc=$?
+          case "$rc" in
+            0)
+              python3 tools/evidence_bundle.py verify --bundle "$out"
+              ;;
+            3)
+              echo "::notice title=Guest evidence bundle: nothing to file::the run wrote no verdict, so no bundle was made. A bundle invented here would be indistinguishable from one filed from a real run."
+              ;;
+            *)
+              echo "::error title=Guest evidence bundle refused::the bundler refused with exit $rc; the run's own verdict above is untouched by that, and the tool's reason is on stderr"
+              ;;
+          esac
+
+      - name: Keep the bundle where a job can commit it, and a person can read it
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pc5-guest-evidence-${{ github.sha }}
+          path: |
+            build/evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+
+  file-guest-evidence:
+    name: File the guest evidence bundle in the repository
+    needs: real-guest
+    # The write half of the step above, and deliberately its own job: `build.yml` runs on pull requests from
+    # forks, where the token is read-only by GitHub's own rule and must stay that way, and a `push` event on a
+    # branch of this repository is the only context in which committing the bundle is both possible and meant.
+    # So the bundle is produced by `real-guest` on every event, and committed only here. A pull request run
+    # therefore still uploads it; a reviewer with the artifact can check it; and when the branch merges, the
+    # first push run commits it and the repository carries the evidence itself, readable by any clone and
+    # verifiable by `make check`.
+    #
+    # `!cancelled()`: a run whose boot was refused is precisely the evidence worth keeping, and this job files a
+    # red run's bundle exactly as it files a green one — with the verdict copied from the record, not restated.
+    if: github.event_name == 'push' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Two commits, so the loop guard below can ask what HEAD *is*: a bundle commit is authored by the same
+          # bot that files it, and refusing on that fact is the second lock against a workflow that commits to
+          # its own branch forever. (The first lock is GitHub's own: a push made with `GITHUB_TOKEN` starts no
+          # `push` workflow.)
+          fetch-depth: 2
+          persist-credentials: true
+
+      - name: Take the bundle the run wrote
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        continue-on-error: true
+        with:
+          name: pc5-guest-evidence-${{ github.sha }}
+          path: docs/evidence/real-guest
+
+      - name: Verify the bundle, and decide whether this run may commit
+        id: may
+        env:
+          PC5_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          short="${PC5_COMMIT:0:9}"
+          bundle="docs/evidence/real-guest/$short"
+          proceed=false
+          if [ -d "$bundle" ]; then
+            # Integrity first, then permission. A bundle whose bytes do not match the manifest its own run wrote
+            # is not filed anywhere, and the refusal is the step's output rather than a red job, because the run
+            # it describes already carries the verdict and this job must not become a second, unrelated failure.
+            if python3 tools/evidence_bundle.py verify --bundle "$bundle"; then
+              if python3 tools/progress_record.py guard --subject "$(git log -1 --format=%s)" \
+                   --author "$(git log -1 --format=%an)"; then
+                proceed=true
+              else
+                echo "::notice title=Evidence filing skipped::HEAD is the automation's own commit; the loop guard is what keeps a bundle commit from filing another bundle"
+              fi
+            else
+              echo "::error title=Evidence bundle refused: integrity::the bundle does not match its manifest, so it is not committed; the manifest and the files came from the same run and must agree before a repository does"
+              rm -rf "$bundle"
+            fi
+          else
+            echo "::notice title=No bundle to file::this run produced no evidence bundle (see the `real-guest` job's notice for why), so there is nothing to commit"
+          fi
+          echo "proceed=$proceed" >> "$GITHUB_OUTPUT"
+
+      - name: Commit the bundle
+        if: steps.may.outputs.proceed == 'true'
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA:0:9}"
+          # The explicit `git add` is load-bearing, not decoration: `progress_record.py commit` stages what
+          # `git status` reports as touched, and it deliberately ignores untracked paths outside
+          # `docs/evidence/ci` so that a refresh can never sweep a stranger's scratch file into a bot commit.
+          # A bundle is a new path under `docs/evidence/real-guest`, so it is staged here and then seen as an
+          # addition by the tool -- which owns the identity, the empty-diff refusal and the push.
+          git add -- "docs/evidence/real-guest/$short"
+          # `progress_record.py commit` refuses when there is nothing to make and takes the message from here;
+          # it does not invent the content, and the author it is given is the honest one: its token writes.
+          # A push rejected because the branch moved is fetched and rebased over, once, inside the tool, and a
+          # conflicting rebase is aborted and refused for a person to read. That sentence is what this step's
+          # `exit 2` at `e2e6deabc` bought: a human push 67 seconds ahead of it, on a walk §124's switch had
+          # rightly let finish (docs/TEST_RESULTS.md §130). Nothing here needs to know how the race is settled:
+          # the step asks for a filing, the tool owns the retry, and this job's token may only ever push what
+          # fast-forwards -- which `tests/test_tools.py` keeps closed by refusing this file the word for the
+          # other kind of push.
+          python3 tools/progress_record.py commit --apply \
+            --branch "$GITHUB_REF_NAME" \
+            --author-name "github-actions[bot]" \
+            --author-email "41898282+github-actions[bot]@users.noreply.github.com" \
+            --message "evidence: file the real-guest bundle at ${short} from run ${GITHUB_RUN_ID}"
+
+      - name: Say what the repository now holds
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## Guest evidence bundle"
+            echo
+            echo '```'
+            ls -1 docs/evidence/real-guest/ 2>/dev/null || echo "(no evidence directory in this tree)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+
   release:
     name: publish release assets
     needs: build
@@ -439,7 +1052,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: write # the only job allowed to publish
+      contents: write # the only job that may *publish*; `file-guest-evidence` above may commit, and
+      # nothing else in this workflow may write -- `tests/test_tools.py` keeps that pair closed by name
     steps:
       - name: Check out the scripts used to publish
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

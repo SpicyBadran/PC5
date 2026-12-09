@@ -1,0 +1,62 @@
+{
+  "attempt": 1,
+  "branch": "arena/5e36f38b-pc5",
+  "completed_at": "2026-12-02T05:58:10Z",
+  "conclusion": "success",
+  "event": "pull_request",
+  "head_sha": "8c70743cd8824f76cf30419d1e0290940cf01eff",
+  "jobs": [
+    {
+      "completed_at": "2026-12-02T05:48:35Z",
+      "conclusion": "success",
+      "name": "PC5.Core builds and tests cross-platform",
+      "started_at": "2026-12-02T05:47:51Z",
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 15
+    },
+    {
+      "completed_at": "2026-12-02T05:48:02Z",
+      "conclusion": "success",
+      "name": "Application structure gates (no .NET required)",
+      "started_at": "2026-12-02T05:47:51Z",
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 5
+    },
+    {
+      "completed_at": "2026-12-02T05:47:57Z",
+      "conclusion": "success",
+      "name": "which app milestones this touches",
+      "started_at": "2026-12-02T05:47:51Z",
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 5
+    },
+    {
+      "completed_at": "2026-12-02T05:51:53Z",
+      "conclusion": "success",
+      "name": "PC5.exe builds and packages on Windows",
+      "started_at": "2026-12-02T05:47:51Z",
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 19
+    },
+    {
+      "completed_at": "2026-12-02T05:58:09Z",
+      "conclusion": "success",
+      "name": "PC5.exe starts, holds and stops a real guest",
+      "started_at": "2026-12-02T05:51:56Z",
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 18
+    }
+  ],
+  "recorded_at": "2026-12-02",
+  "recorded_by": "tools/progress_record.py",
+  "run_id": 46819730932,
+  "schema": "pc5.ci/1",
+  "source": "gh api repos/{owner}/{repo}/actions/runs/46819730932/jobs?per_page=100, then /check-runs/<job id>/annotations",
+  "started_at": "2026-12-02T05:47:49Z",
+  "workflow": "windows-app.yml"
+}

@@ -1,0 +1,17 @@
+{
+  "attempt": 1,
+  "branch": "arena/5e36f38b-pc5",
+  "completed_at": "2026-12-03T06:02:38Z",
+  "conclusion": "action_required",
+  "event": "pull_request",
+  "head_sha": "6ea5ddd5d7ea95de3d8f1eb8ba9a99ae842f3bdd",
+  "jobs": [],
+  "last_seen_at": "2026-12-03T06:02:38Z",
+  "recorded_at": "2026-12-05",
+  "recorded_by": "tools/progress_record.py",
+  "run_id": 47047034368,
+  "schema": "pc5.ci/1",
+  "source": "gh api repos/{owner}/{repo}/actions/runs/47047034368/jobs?per_page=100, then /check-runs/<job id>/annotations",
+  "started_at": "2026-12-03T06:02:38Z",
+  "workflow": "windows-app.yml"
+}

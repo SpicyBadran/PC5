@@ -828,12 +828,100 @@ class DynamicDashboardTest(unittest.TestCase):
                 self.assertIn("| `", block)
 
     def test_the_pup_block_is_read_from_the_pointer(self):
+        """The tracked pointer, against constants typed here rather than read back out of the reader.
+
+        The version of this case it replaces took `facts["bytes"]` and `facts["sha256"]` from `pup_facts()`
+        and asserted that `pup_markdown()` contained them, which fails only if the renderer forgets to
+        interpolate — the facts and the expectations came from one function, so the pair agreed no matter what
+        the file said. The literals below are the tracked file's own facts (`stat -c %s`, `sha256sum`), the
+        same ones `docs/research/PS5_FIRMWARE_AND_PUP.md` quotes, and the payload figure is the number PC5 has
+        never seen.
+        """
         facts = P.pup_facts()
         block = P.pup_markdown()
         self.assertTrue(facts["pointer"])
-        self.assertIn(f"{facts['bytes']} bytes", block)
-        self.assertIn(facts["sha256"][:12], block)
+        self.assertEqual(135, facts["bytes"], "the tracked pointer's length is a fact about the file, not a "
+                                             "figure to be re-derived")
+        self.assertEqual("42ea0e5aad1361e098837d40157863c4c519f0bbc66eb03c04dbaaf339b063fb", facts["oid"])
+        self.assertEqual(1_423_697_408, facts["size"])
+        self.assertIn("a Git LFS pointer (135 bytes, `sha256 6e8f5a459551…`)", block)
+        self.assertIn("`oid 42ea0e5aad13…`, size 1,423,697,408 B", block)
         self.assertIn("UNVERIFIED", block)
+        self.assertIn("pup_format", block, "the block claims how it was produced; if the generator stops "
+                                           "delegating to the shared grammar, the sentence has to stop "
+                                           "promising it")
+
+
+class PupPointerReadingTest(unittest.TestCase):
+    """The generator that builds the README's package row must not be a second, laxer pointer grammar.
+
+    `pup_facts` used to read the pointer's lines with `startswith` and `split`: it took anything after the
+    first `:` as the object id and anything after `size ` as the size, so a non-numeric size reached `int()` in
+    the renderer and raised inside `make presentation`, a repeated declaration printed the last one, and a
+    pointer whose `size` line was missing printed no `declared object` row at all — an absent row read as a
+    file with nothing to say, which is the presence-shaped blind spot §113-§118 keep finding in this
+    subsystem. Every case below writes bytes to a scratch path and hands them in, because the failure modes
+    cannot be produced by touching the tracked file.
+    """
+
+    DIGEST = "4" * 64
+    OTHER = "1" * 64
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="pc5-pup-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def _facts(self, blob: bytes, name: str = "PS5UPDATE.PUP") -> dict:
+        path = self.dir / name
+        path.write_bytes(blob)
+        return P.pup_facts(path)
+
+    def test_a_repeated_declaration_is_refused_rather_than_printed_last(self):
+        facts = self._facts(b"version https://git-lfs.github.com/spec/v1\n"
+                            + b"oid sha256:" + self.DIGEST.encode() + b"\n"
+                            + b"oid sha256:" + self.OTHER.encode() + b"\nsize 10\n")
+        self.assertEqual("", facts["oid"], "the generator picked a side again")
+        self.assertIsNone(facts["size"])
+        self.assertIsNotNone(facts["refusal"])
+        block = P.pup_markdown(self.dir / "PS5UPDATE.PUP")
+        self.assertIn("declared object | **none**", block, "the table went back to dropping the row")
+        self.assertNotIn(self.DIGEST[:12], block, "the refused first declaration is what got printed")
+        self.assertNotIn(self.OTHER[:12], block, "the refused last declaration is what got printed")
+
+    def test_a_size_that_is_not_a_number_never_reaches_the_renderer(self):
+        """The old failure was an exception from the generator, not a sentence in the document."""
+        facts = self._facts(b"version https://git-lfs.github.com/spec/v1\n"
+                            + b"oid sha256:" + self.DIGEST.encode() + b"\nsize 10 extra\n")
+        self.assertIsNone(facts["size"])
+        self.assertIn("does not parse as a pointer", facts["refusal"])
+        block = P.pup_markdown(self.dir / "PS5UPDATE.PUP")  # this call raised ValueError before the fix
+        self.assertIn("declared object | **none**", block)
+
+    def test_a_pointer_without_a_size_line_still_occupies_its_row(self):
+        facts = self._facts(b"version https://git-lfs.github.com/spec/v1\n"
+                            + b"oid sha256:" + self.DIGEST.encode() + b"\n")
+        self.assertIsNotNone(facts["refusal"], "a marker-only file was readable as nothing, silently")
+        block = P.pup_markdown(self.dir / "PS5UPDATE.PUP")
+        self.assertEqual(1, block.count("| declared object |"),
+                         "the row has to be present when it can be filled and present when it cannot, or a "
+                         "reader cannot tell the two apart")
+
+    def test_absence_is_said_as_absence(self):
+        """The file the dashboard describes may simply not be there; that is a sentence, not a blank."""
+        facts = P.pup_facts(self.dir / "PS5UPDATE.PUP")
+        self.assertEqual(0, facts["bytes"])
+        self.assertFalse(facts["pointer"])
+        self.assertIn("is not present in this checkout", facts["refusal"])
+
+    def test_the_generator_delegates_the_grammar_instead_of_reimplementing_it(self):
+        """Pinned as text because the regression is silent: a local parse reads fine either way."""
+        source = (P.ROOT / "tools" / "presentation.py").read_text(encoding="utf-8")
+        start = source.index("def pup_facts(")
+        body = source[start:source.index("\ndef ", start + 1)]
+        self.assertIn("pup_format.parse_pointer", body, "the pointer is being parsed locally again — four "
+                                                        "readers of one grammar is already one too many")
+        for forbidden in ('.split(":", 1)', 'startswith("oid sha256:")', '.split(None, 1)'):
+            self.assertNotIn(forbidden, body, f"`{forbidden}` is the lax re-implementation this replaces")
 
 
 class StrayStatisticTest(unittest.TestCase):

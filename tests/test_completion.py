@@ -288,6 +288,139 @@ class StampTests(unittest.TestCase):
         self.assertIn("no hosted record", hosted["text"])
 
 
+
+class AppRowTests(unittest.TestCase):
+    """The `Windows application` row, which had outlived the fact it described.
+
+    The row is generated, and the generator only ever read `docs/evidence/app/` — the channel the
+    `windows app` job writes into from a run that can commit. A pull-request run cannot commit, so that
+    directory stayed empty while hosted results were being filed by hand under `docs/evidence/`, and the
+    README went on printing "`app/` is source that has never been built on Windows" over a build that had
+    succeeded. These tests pin the fallback, the precedence, and the refusal to let a hand-read record
+    masquerade as a job result.
+    """
+
+    @staticmethod
+    def _app_record(**over):
+        rec = {"schema": C.APP_SCHEMA, "run_id": 424242, "status": "passed",
+               "generated_at": "2026-11-29T00:00:00Z", "tests": {"executed": 54, "passed": 54,
+                                                                  "failed": 0},
+               "maximum_claim": "application-builds (E1)", "milestone": "M23"}
+        rec.update(over)
+        return rec
+
+    def test_the_repository_row_reads_the_dated_record(self):
+        row = C.app_summary()
+        self.assertTrue(row["available"], "the repository files dated app records")
+        self.assertEqual("verified", row["status"].split(" ")[0],
+                         "the newest dated record says the launch was verified headlessly, and the row repeats "
+                         "exactly that phrase — not `passed`, not `launched and initialized`, nothing kinder")
+        self.assertIn("VERIFIED HEADLESSLY", row["text"])
+        self.assertIn("application-builds (E1)", row["text"],
+                      "a verified launch does not move the ceiling the row prints beside it")
+        self.assertEqual("amber", row["light"],
+                         "verified without a window and with no record the job filed itself is not green, and it "
+                         "is no longer blocked — amber is the colour of a fact that still needs a person")
+        self.assertNotIn("never been built", row["text"],
+                         "the row may not assert an absence the evidence directory contradicts")
+
+    def test_a_hand_filed_record_is_never_printed_as_a_job_result(self):
+        row = C.app_summary()
+        # Not a keyword check: "hand" alone would survive deleting the sentence that matters, because
+        # "filed by hand" and "never a job result" are two halves of one claim and the second is the gate.
+        self.assertIn("docs/evidence/app/", row["text"], "the fallback has to name the channel it could not read")
+        self.assertIn("filed by hand", row["text"], "and say who filed what it did read")
+        self.assertIn("never a job result", row["text"],
+                      "and refuse to let a reading of a run be printed as though the run had certified it")
+
+    def test_precedence_is_the_machine_readable_channel(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "docs/evidence/app").mkdir(parents=True)
+        (tmp / "docs/evidence/app/424242.json").write_text(json.dumps(self._app_record()), encoding="utf-8")
+        dated = tmp / "docs/evidence/2026-11-30-app-thing"
+        dated.mkdir(parents=True)
+        (dated / "record.json").write_text(json.dumps({"level": "L", "outcome": "blocked"}), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertIn("PASSED", row["text"], "a record the job filed itself outranks a hand-filed one")
+        self.assertNotIn("dated record", row["status"])
+
+    def test_the_newest_ci_record_wins_by_generated_at_not_by_filename(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "docs/evidence/app").mkdir(parents=True)
+        old = self._app_record(run_id=111, status="failed", generated_at="2026-01-01T00:00:00Z")
+        new = self._app_record(run_id=222, status="passed", generated_at="2026-06-01T00:00:00Z")
+        # deliberately adversarial names: the newest content sits in the file that sorts first
+        # Adversarial on purpose: the *older* record sorts first by filename, so a generator that
+        # forgets to sort picks the stale one and prints a failure the repository has outgrown.
+        (tmp / "docs/evidence/app/aa.json").write_text(json.dumps(old), encoding="utf-8")
+        (tmp / "docs/evidence/app/zz.json").write_text(json.dumps(new), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertIn("PASSED", row["text"], "the newest record is the repository's claim, not the first name")
+        self.assertNotIn("FAILED", row["text"])
+
+    def test_a_dated_record_must_declare_both_fields_to_count(self):
+        tmp = Path(tempfile.mkdtemp())
+        half = tmp / "docs/evidence/2026-11-30-app-half"
+        half.mkdir(parents=True)
+        (half / "record.json").write_text(json.dumps({"level": "application-builds (E1)"}), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertFalse(row["available"], "a record with no outcome states nothing and must fill nothing")
+        self.assertIn("no record filed", row["text"])
+        self.assertNotIn("never been built", row["text"],
+                         "an empty channel is an absence of *records*, not proof that nothing was ever "
+                         "built on Windows; only a scoped sentence may claim the first")
+
+    def test_a_dated_directory_that_is_not_an_app_record_is_ignored(self):
+        tmp = Path(tempfile.mkdtemp())
+        other = tmp / "docs/evidence/2026-11-30-kernel-boot"
+        other.mkdir(parents=True)
+        (other / "record.json").write_text(json.dumps({"level": "L", "outcome": "passed"}), encoding="utf-8")
+        self.assertFalse(C.app_summary(tmp)["available"],
+                         "the fallback is scoped to app records; another subsystem's outcome is not this row")
+
+    def test_the_records_own_date_outranks_the_directory_it_was_filed_under(self):
+        tmp = Path(tempfile.mkdtemp())
+        late_but_named_early = tmp / "docs/evidence/2026-01-01-app-late"
+        early_but_named_late = tmp / "docs/evidence/2026-12-01-app-early"
+        for d, date, outcome in ((late_but_named_early, "2026-12-31", "failed"),
+                                 (early_but_named_late, "2026-01-02", "passed")):
+            d.mkdir(parents=True)
+            (d / "record.json").write_text(json.dumps({"date": date, "outcome": outcome,
+                                                       "level": "application-builds (E1)"}), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertIn("FAILED", row["text"],
+                      "the record dated 2026-12-31 is the newer claim even though its directory sorts "
+                      "first; sorting on filenames alone would print the older `passed` over it")
+        self.assertNotIn("PASSED", row["text"])
+
+    def test_the_newest_dated_record_is_the_row_not_the_first(self):
+        tmp = Path(tempfile.mkdtemp())
+        for name, outcome in (("2026-11-01-app-old", "passed"), ("2026-12-01-app-new", "failed")):
+            d = tmp / "docs/evidence" / name
+            d.mkdir(parents=True)
+            (d / "record.json").write_text(json.dumps({"level": "application-builds (E1)",
+                                                       "outcome": outcome}), encoding="utf-8")
+        row = C.app_summary(tmp)
+        self.assertIn("FAILED", row["text"], "a later record that got worse has to reach the README")
+
+    def test_the_readme_row_and_the_generator_agree(self):
+        # The defect this class exists for was a generated block that had stopped being regenerated.
+        block = (REPO / "README.md").read_text(encoding="utf-8")
+        i = block.index("<!-- pc5:completion:begin -->")
+        j = block.index("<!-- pc5:completion:end -->")
+        row = next(l for l in block[i:j].split("\n") if l.startswith("| **Windows application**"))
+        summary = C.app_summary()
+        # The whole label, not its first word: `verified headlessly` is one claim and `VERIFIED` beside a row
+        # that dropped the qualifier would pass a first-word check while printing something kinder than the
+        # record said. The generator's `status` carries " (dated record)" as provenance, which is not part of
+        # the label the row prints, so it is trimmed rather than duplicated in the expectation.
+        label = summary["status"].split(" (dated")[0].upper()
+        self.assertIn("**" + label + "**", row,
+                      "the README's Windows application row no longer prints the status the generator "
+                      "derives; a stale generated block is how `never been built` survived a green build")
+        self.assertIn(summary["file"], row,
+                      "and it has to name the record it read, or the row is an unsourced assertion")
+
 class BlockTests(unittest.TestCase):
     def setUp(self):
         self.data = roadmap()
@@ -465,6 +598,207 @@ class CheckTest(unittest.TestCase):
         release = C.release_state(data)
         self.assertTrue(release["ready"])
         self.assertFalse(release["published"], "nothing here published anything")
+
+
+class ReleaseDerivationTests(unittest.TestCase):
+    """Debt D-6: publication and tags are *derived*, and an admitted unknown is allowed.
+
+    The function used to return ``published: False`` with the note "no tag exists on this
+    history and the release job has never executed". Both halves were false — ``pc5-0.1.0``
+    exists, at a commit that is not an ancestor of ``main`` — and the dangerous part of a
+    wrong certainty is that it reads like a verified negative forever. These tests pin the
+    replacement: read the record, read the tag store, and say ``unknown`` when neither speaks.
+    """
+
+    def setUp(self):
+        self.data = roadmap()
+        self.root = Path(tempfile.mkdtemp())
+        (self.root / "docs/evidence/ci").mkdir(parents=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def file_record(self, conclusion, run_id=901, assets=None):
+        job = {"name": "publish release assets", "conclusion": conclusion}
+        if assets is not None:
+            job["assets"] = assets
+        record = {"schema": C.CI_SCHEMA, "run_id": run_id, "conclusion": "success",
+                  "head_sha": "0" * 40, "completed_at": "2026-11-28T00:00:00Z",
+                  "jobs": [{"name": "build and verify", "conclusion": "success"}, job]}
+        (self.root / "docs/evidence/ci" / f"{run_id}.json").write_text(json.dumps(record))
+
+    def test_an_unfiled_record_leaves_publication_unknown_rather_than_false(self):
+        release = C.release_state(self.data, self.root)
+        self.assertIsNone(release["published"], "no record means no answer, not a negative one")
+        self.assertEqual(release["publication"], "unknown")
+        self.assertIn("publication unknown", release["note"])
+
+    def test_a_skipped_publish_job_is_a_true_negative_about_that_run(self):
+        self.file_record("skipped")
+        release = C.release_state(self.data, self.root)
+        self.assertIs(release["published"], False)
+        self.assertIn("was `skipped`", release["note"])
+
+    def test_a_successful_publish_job_is_reported_as_published(self):
+        """The old hardcoding could not have said this at all, which was the bug's other half."""
+        self.file_record("success", assets=3)
+        release = C.release_state(self.data, self.root)
+        self.assertIs(release["published"], True)
+        self.assertEqual(release["publication"], "published")
+        self.assertIn("3 asset(s)", release["note"])
+        block = C.markdown(C.compute(self.data), C.verified_at(C.load_records()), release,
+                           C.hosted_summary())
+        self.assertNotIn("nothing published", block, "a published release must not be "
+                           "described as an absence because a constant once said so")
+
+    def test_a_tag_on_the_off_history_is_named_instead_of_denied(self):
+        repo = Path(tempfile.mkdtemp())
+        try:
+            def git(*args):
+                return subprocess.run(("git", "-C", str(repo)) + args, capture_output=True,
+                                      text=True, check=True)
+            git("init", "-q", "-b", "main")
+            (repo / "a.txt").write_text("one\n")
+            git("add", "a.txt")
+            git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "one")
+            # The tagged commit lives on another branch only: `main` moved on without it,
+            # which is the shape PC5's own pc5-0.1.0 tag has.
+            git("checkout", "-qb", "side")
+            (repo / "b.txt").write_text("two\n")
+            git("add", "b.txt")
+            git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "two")
+            git("tag", "pc5-0.0.9")
+            git("checkout", "-q", "main")
+
+            facts = C.tag_facts(repo)
+            self.assertTrue(facts["available"])
+            self.assertIn("pc5-0.0.9", facts["names"])
+            self.assertEqual(facts["on_history"], [], "the tag sits on the side branch only")
+            self.assertTrue(facts["off_history"][0].startswith("pc5-0.0.9 at `"))
+
+            release = C.release_state(self.data, repo)
+            self.assertIn("none on this history", release["ambient"])
+            self.assertNotIn("no tag exists", release["ambient"])
+            self.assertNotIn("tag", release["note"].lower(),
+                             "the committed row read a ref again (§127's whole point)")
+        finally:
+            shutil.rmtree(repo, ignore_errors=True)
+
+    def _git(self, repo, *args):
+        return subprocess.run(("git", "-C", str(repo)) + args, capture_output=True, text=True,
+                              check=True)
+
+    def _repo_with_tags(self, names, workflow=True, globs='["v*", "pc5-*"]'):
+        """A throwaway repository on one commit, tagged with `names`, and optionally a publish workflow.
+
+        Everything else about it is empty on purpose: this case is about which tags the release row
+        is willing to name, and a commit graph with two branches would only add a second variable.
+        """
+        repo = Path(tempfile.mkdtemp())
+        try:
+            self._git(repo, "init", "-q", "-b", "main")
+            if workflow:
+                flow = repo / ".github/workflows"
+                flow.mkdir(parents=True)
+                (flow / "build.yml").write_text(f'on:\n  push:\n    branches: ["**"]\n    tags: {globs}\n'
+                                                f'\njobs:\n  publish:\n    steps: []\n', encoding="utf-8")
+            (repo / "a.txt").write_text("one\n")
+            self._git(repo, "add", "a.txt")
+            self._git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "one")
+            for name in names:
+                self._git(repo, "tag", name)
+        except Exception:
+            shutil.rmtree(repo, ignore_errors=True)
+            raise
+        return repo
+
+    def test_a_non_release_tag_is_counted_and_not_offered_as_a_release(self):
+        """Campaign 31 pushed `recovery-*` tags as restore points, and the release row listed them as candidates.
+
+        The row is generated, so it was not *wrong* about the tag store — it read `git tag --list`
+        faithfully. It was wrong about which question it was answering: `Release readiness` is the
+        line the publish job speaks to, and the only thing in this repository that says what a tag
+        has to look like to publish is `on.push.tags` in `.github/workflows/build.yml`. So that is
+        where the pattern comes from, parsed rather than copied, and a tag outside it is counted and
+        named as not-release-evidence instead of being listed where a reader looks for releases.
+        Nothing is dropped: a row that hid a tag could hide one that mattered.
+        """
+        self.assertTrue(C.publish_tag_globs(C.ROOT), "the globs can no longer be read out of "
+                        "`build.yml`; the parser and the trigger have drifted, and the row has "
+                        "started saying `not classified` about the real repository")
+        repo = self._repo_with_tags(["pc5-0.0.9", "recovery-campaign31e-abc1234"])
+        try:
+            facts = C.tag_facts(repo)
+            self.assertTrue(facts["classified"])
+            self.assertEqual(["v*", "pc5-*"], facts["globs"])
+            self.assertEqual(2, len(facts["names"]))
+            self.assertEqual(1, len(facts["release_on_history"]),
+                             "the release-shaped tag is not the one being listed")
+            self.assertEqual(["recovery-campaign31e-abc1234"], facts["other"])
+            self.assertEqual(2, facts["names"].__len__(), "both tags are still in `names`")
+            self.assertEqual(2, len(facts["on_history"]),
+                             "every tag on this history is still counted — the row's filter is about "
+                             "which one it *names as a release*, not about what exists")
+
+            # §127 moved the census out of the generated row, so the derivation is asserted where the
+            # census now lives — `ambient`, the live report's text — and `note` is asserted *not* to
+            # carry it. Same facts, same discrimination, different field: the test that "a restore
+            # point is not offered as a release" is only worth keeping if it keeps checking it.
+            release = C.release_state(self.data, repo)
+            self.assertIn("1 release-shaped: pc5-0.0.9", release["ambient"])
+            self.assertIn("1 tag(s) outside the publish globs are not release evidence",
+                          release["ambient"])
+            self.assertNotIn("recovery-campaign31e-abc1234 at `", release["ambient"],
+                             "a restore point is being offered where a release is expected")
+            self.assertNotIn("tag", release["note"].lower(),
+                            "the committed row is reading the clone again; §127 is the measurement")
+            self.assertTrue(release["note"].startswith(("nothing published", "published:",
+                                                        "publication unknown")),
+                            f"the row no longer speaks about publication at all: {release['note']}")
+
+            # A `v*` tag is release-shaped too, and a repo with no workflow to read says so.
+            v = self._repo_with_tags(["v9.9.0"])
+            try:
+                self.assertIn("1 release-shaped: v9.9.0",
+                              C.release_state(self.data, v)["ambient"])
+                self.assertNotIn("v9.9.0", C.release_state(self.data, v)["note"])
+            finally:
+                shutil.rmtree(v, ignore_errors=True)
+            # And the file, not a copy inside this tool, decides: widen the trigger's pattern in the
+            # fixture's `build.yml` and the same tag changes class. Without this clause the behaviour
+            # could be a hardcoded list and every other assertion here would still pass.
+            widened = self._repo_with_tags(["pc5-0.0.9"], globs='["v*"]')
+            try:
+                wide_facts = C.tag_facts(widened)
+                self.assertEqual(["pc5-0.0.9"], wide_facts["other"],
+                                 "the workflow says only `v*` publishes, so a `pc5-` tag is not "
+                                 "release-shaped here — which is proof the pattern was read")
+                self.assertEqual(1, len(wide_facts["on_history"]))
+            finally:
+                shutil.rmtree(widened, ignore_errors=True)
+
+            blind = self._repo_with_tags(["pc5-0.0.9", "recovery-x"], workflow=False)
+            try:
+                blind_facts = C.tag_facts(blind)
+                self.assertFalse(blind_facts["classified"])
+                self.assertIn("release shapes not classified",
+                              C.release_state(self.data, blind)["ambient"],
+                              "an unreadable workflow must be admitted, not treated as `no release tags`")
+                self.assertEqual(2, len(blind_facts["release_on_history"]),
+                                 "the degradation is `list everything as today did`, not `hide some`")
+            finally:
+                shutil.rmtree(blind, ignore_errors=True)
+        finally:
+            shutil.rmtree(repo, ignore_errors=True)
+
+    def test_a_checkout_without_git_says_so_rather_than_claiming_absence(self):
+        bare = Path(tempfile.mkdtemp())
+        try:
+            facts = C.tag_facts(bare)
+            self.assertFalse(facts["available"])
+            self.assertIn("git could not be asked", facts["reason"])
+        finally:
+            shutil.rmtree(bare, ignore_errors=True)
 
 
 class SyncTests(unittest.TestCase):
@@ -751,6 +1085,86 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("workflow_dispatch: {}", self.body)
 
 
+class AmbientRefIndependenceTests(unittest.TestCase):
+    """A generated document must be a function of the tree, not of the clone that rendered it (§127).
+
+    Three claims, and they are separable enough that each has its own case. (1) The census the row
+    used to print is reproduced on a fixture repository with two tags and then with twenty, and the
+    row's text does not move. (2) The real repository's committed row contains no census clause at
+    all, which is what makes `test_the_shipped_repository_is_clean` a check of the tree rather than
+    of the tags a machine happens to have fetched. (3) The census still exists and is still
+    classified — it is printed by `tools/completion.py tags`, with a sentence saying it describes
+    this clone. Deleting the information would have been the wrong fix: a recovery anchor beside a
+    release tag in one list is precisely the confusion §31's campaign had to be told apart.
+    """
+
+    def setUp(self):
+        self.data = C.load_roadmap(REPO / "docs/architecture/roadmap.json")
+
+    def _repo_with_tags(self, names):
+        repo = Path(tempfile.mkdtemp())
+        try:
+            C._run_git(repo, "init", "-q", "-b", "main") if hasattr(C, "_run_git") else None
+            subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True,
+                           capture_output=True)
+            (repo / ".github/workflows").mkdir(parents=True)
+            (repo / ".github/workflows/build.yml").write_text(
+                'on:\n  push:\n    tags: ["v*", "pc5-*"]\n', encoding="utf-8")
+            (repo / "a.txt").write_text("one\n", encoding="utf-8")
+            for cmd in (["add", "a.txt"], ["-c", "user.email=t@t", "-c", "user.name=t",
+                                            "commit", "-qm", "one"]):
+                subprocess.run(["git", "-C", str(repo)] + cmd, check=True, capture_output=True)
+            for name in names:
+                subprocess.run(["git", "-C", str(repo), "tag", name], check=True, capture_output=True)
+        except Exception:
+            shutil.rmtree(repo, ignore_errors=True)
+            raise
+        self.addCleanup(shutil.rmtree, repo, True)
+        return repo
+
+    def test_the_release_row_does_not_move_when_ambient_refs_do(self):
+        bare = C.release_state(self.data, self._repo_with_tags([]))["note"]
+        some = C.release_state(self.data, self._repo_with_tags(["pc5-9.9.9"]))["note"]
+        many = C.release_state(self.data,
+                               self._repo_with_tags(["pc5-9.9.9", "v8.8.8"]
+                                                    + [f"recovery-campaign33-{i}" for i in range(18)]))["note"]
+        self.assertEqual(bare, some, "one ambient tag changed a committed row")
+        self.assertEqual(some, many, "nineteen ambient tags changed a committed row")
+        self.assertNotIn("tag", bare.lower(), "the word should not appear in the row at all")
+
+    def test_the_census_is_still_reported_and_still_classified(self):
+        repo = self._repo_with_tags(["pc5-9.9.9"] + [f"recovery-campaign33-{i}" for i in range(3)])
+        out = subprocess.run([sys.executable, "-B", str(REPO / "tools/completion.py"), "tags",
+                              "--root", str(repo)], capture_output=True, text=True, check=True)
+        self.assertIn("4 tag(s) here", out.stdout)
+        self.assertIn("1 release-shaped: pc5-9.9.9", out.stdout)
+        self.assertIn("3 tag(s) outside the publish globs are not release evidence", out.stdout)
+        self.assertIn("ambient refs in this clone", out.stdout,
+                      "the report has to say what it is a report of")
+
+    def test_the_committed_row_carries_no_census_clause(self):
+        """Both generated pages, not just the one with the longer label.
+
+        `README.md` calls the row `Release readiness` and `docs/ABOUT.md` calls it `Release`, and the
+        invariant is the same for each: a committed table must not contain a sentence that only a
+        particular clone can reproduce. So the census string is banned from both documents outright,
+        and the release row is separately required to still say what publication actually did.
+        """
+        found = 0
+        for document in ("README.md", "docs/ABOUT.md"):
+            text = (REPO / document).read_text(encoding="utf-8")
+            self.assertNotIn("tag(s) here", text,
+                             f"{document} is quoting a clone's refs into a committed table")
+            rows = [line for line in text.splitlines() if "Release readiness" in line or
+                    "| **Release** |" in line]
+            self.assertTrue(rows, f"{document} lost its release row entirely")
+            for row in rows:
+                self.assertIn("publish", row, "the row stopped naming the mechanism it is about")
+                found += 1
+        self.assertEqual(found, len([1 for d in ("README.md", "docs/ABOUT.md")
+                                     for line in (REPO / d).read_text(encoding="utf-8").splitlines()
+                                     if "Release readiness" in line or "| **Release** |" in line]))
+
 class WorkflowStructureTests(unittest.TestCase):
     """A workflow that does not parse is a red run with no jobs, no log, and no clue.
 
@@ -820,6 +1234,131 @@ class WorkflowStructureTests(unittest.TestCase):
         found = sorted((REPO / ".github/workflows").glob("*.yml"))
         self.assertTrue(found, "no workflow files in the tree: this gate has stopped guarding")
         return found
+    def test_a_job_that_was_cancelled_at_its_budget_records_the_observation_and_leaves_headroom(self):
+        """A timeout is not a verdict, and a budget set from nothing keeps producing them.
+
+        At `5701c42d1` the `build and verify` job of the push run was cancelled by its own
+        `timeout-minutes: 30` after 30m16s, while the pull-request twin of the same commit cleared the identical
+        steps in 24m46s. Neither row says anything about the change -- `build.yml` had not been edited, only
+        documentation -- and the pair is exactly the failure mode this file keeps meeting: a number that was
+        chosen once and never re-derived, here in the workflow rather than in prose. So the budget is now held to
+        two rules at once. The job that has been seen to time out carries its observation in the comment above the
+        budget (`observed job time: …Xm Ys…`), and the budget leaves at least five minutes over the slower of the
+        durations quoted there. Deleting the comment is red, because a budget with no recorded measurement beside
+        it is the thing that produced the ambiguous pair; lowering `timeout-minutes` below the observation plus
+        the margin is red, because that is the edit that quietly turns a green suite into a cancelled run.
+        """
+        text = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        start = text.index("    name: build and verify")
+        head = text[start:text.index("steps:", start)]
+        budget = re.search(r"^\s*timeout-minutes: (\d+)\s*$", head, re.M)
+        self.assertIsNotNone(budget, "the job has no job-level timeout-minutes line in the shape this gate can read")
+        note_at = re.search(r"^[ \t]*#.*observed job time:", head, re.M)
+        self.assertIsNotNone(note_at,
+                             "the budget lost the observation that justified it: the cancelled push twin and the "
+                             "green pull-request twin are the only evidence of what this job actually costs")
+        # The whole comment block, not the one line the phrase happens to sit on. A measurement quoted on the
+        # next line is the same measurement, and a gate that read only the first line would let the block grow
+        # past the budget in prose while the number stayed unchecked -- which is how a budget ends up being a
+        # guess with a citation under it.
+        block = []
+        for line in head[note_at.start():].splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("#"):
+                break
+            block.append(stripped.lstrip("#").strip())
+        seen = [int(m.group(1)) + int(m.group(2)) / 60 for m in
+                 re.finditer(r"(\d+)m(\d+)s", " ".join(block))]
+        self.assertTrue(seen, f"no `Xm Ys` duration in the observation: {' '.join(block)[:120]!r}")
+        self.assertLessEqual(2, len(seen),
+                             "the observation quotes one duration, and one duration cannot show whether the "
+                             "budget is headroom or a coin flip; the pair (or triple) of readings is the point")
+        worst = max(seen)
+        self.assertGreaterEqual(int(budget.group(1)), worst + 5,
+                                f"a {budget.group(1)}-minute budget over an observed {worst:.1f} minutes is a "
+                                "verdict waiting to be cancelled by runner speed")
+
+    def test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict(self):
+        """Cancellation is how this repository lost three hosted readings, and the fix is one word.
+
+        `concurrency.cancel-in-progress: true` on a per-ref group means a push to a branch kills the walk already
+        running on that branch. Cheap for a build, expensive for an evidence model: a cancelled run loses every
+        step that had not started, and the reporting steps that name a failure are by construction at the end --
+        `if: failure()` after the suite. `1faa85421` lost a pair that way with no tally printed at all,
+        `3c677c077`'s pull-request twin was filed as `cancelled`, and at `a53785762` the run was cut mid-walk by
+        this campaign's own push. What survives a cancellation is what a *finished* step already filed -- that
+        last head kept `Ran 1809 tests in 749.978s` -- so the loss is uneven and easy to underestimate, which is
+        the reason the switch is gated instead of commented (§124 has the measurement and the correction of a
+        rule this file's comment used to overstate). The rule is gated across all three workflows rather than in one,
+        because a rule about one file is a rule the other two can quietly violate: `build.yml` must not cancel,
+        `progress.yml` (whose job is a commit) must not cancel, and `windows-app.yml` must keep having no
+        concurrency block at all -- the shape that has never lost an app verdict, and adding a group there needs
+        to survive the same argument this one did.
+        """
+        build = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        cut = build.index("concurrency:")
+        block = build[cut:build.index("\njobs:", cut)]
+        # Settings only, comments removed: the comment above the switch *quotes* the value it forbids, to say
+        # why it is forbidden, and a gate that matched prose would be reading the explanation instead of the
+        # configuration. §122 met this same trap one cycle earlier, in `tools/app_evidence.py`, and wrote it
+        # down; it arrived here anyway, which is the argument for gating it rather than remembering it.
+        setting = "\n".join(line for line in block.splitlines() if not line.lstrip().startswith("#"))
+        self.assertIn("cancel-in-progress: false", setting,
+                      "the build workflow can cancel an in-flight host suite again; three verdicts are the "
+                      "receipts, and §124 is the finding")
+        self.assertNotIn("cancel-in-progress: true", setting, "both spellings in one block means someone re-added "
+                                                              "the line GitHub's parser keeps")
+        progress = (REPO / ".github/workflows/progress.yml").read_text(encoding="utf-8")
+        self.assertIn("cancel-in-progress: false", progress,
+                      "the filing workflow may no longer cancel itself either, and it is the precedent this "
+                      "change was written against rather than invented for")
+        app_lines = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8").splitlines()
+        app = "\n".join(line for line in app_lines if not line.lstrip().startswith("#"))
+        self.assertNotIn("cancel-in-progress", app,
+                         "`windows-app.yml` grew a cancellation switch; if a concurrency group is wanted there it "
+                         "has to carry the same `false` and the same reason, not a bare `group`")
+
+    def test_a_red_host_suite_still_files_its_own_tally(self):
+        """The step that reports the suite must not be aborted by the suite it reports.
+
+        `Host tool tests` runs under the workflow's `set -eu` with `pipefail`, so while the discovery pipe was
+        unguarded a red suite ended the step *before* the `tail -n 3` annotation and the job-summary block. At
+        `91fae4494` that is exactly what happened: the job concluded `failure`, `tools/ci_triage.py`'s walk still
+        named the failing case from the later reporting step, and the `Ran N` line plus the skip-reason list —
+        the two things that turn "a test failed" into "which environment differed" — were never emitted. The
+        order is now: capture the status, emit the notice, write the summary, re-raise. Gating it on order rather
+        than on prose is deliberate: any of the four edits that undo the fix (deleting `exit $status`, moving the
+        notice above the `\|\|`, dropping the capture) puts a number back in front of a verdict.
+        """
+        text = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        step = text[text.index("- name: Host tool tests"):]
+        step = step[:step.index("\n      - name:")]
+        # The last one is quoted in the step's own comment, so the anchors are the lines as code: a mark that
+        # matches prose would order the step by what it explains rather than what it runs.
+        marks = ("\n          python3 -m unittest discover",
+                 "\n          python3 tools/host_tally.py",
+                 '>> "$GITHUB_STEP_SUMMARY"', "\n          exit $status")
+        # The reporter is a tool with tests, so the step is only allowed to *call* it. `tail -n 3`
+        # published the last three lines of a log that ends in test stdout, and a whole-log
+        # `grep -E "^(Ran |OK|FAILED)"` paired one leg's count with another leg's verdict; both are
+        # banned by name because both are one keystroke away and both were live in this file (§127).
+        self.assertNotIn("tail -n 3 build/logs/host.log", step,
+                         "the tally is being read from the end of a log again")
+        self.assertNotIn('grep -E "^(Ran |OK|FAILED)" build/logs/host.log', step,
+                         "the summary is pairing counts and verdicts independently again")
+        where = [step.index(m) for m in marks]
+        self.assertEqual(sorted(where), where,
+                         "the tally or the summary has moved in front of the suite, or the exit code is re-raised "
+                         "before both are filed: on a red `Host tool tests` a reader would get the failure and no "
+                         "count again — the four lines must read: run, report, report, exit")
+        self.assertIn("set -eu", step, "the step stopped asserting under the shell that aborts on a failed pipe, "
+                                       "which is the half that makes the capture load-bearing")
+        run = [line for line in step.splitlines() if "unittest discover -s tests" in line]
+        self.assertEqual(1, len(run), "the suite is invoked from more than one line, so the ordering above "
+                                      "describes one of them and the other can abort the step alone")
+        self.assertTrue(run[0].rstrip().endswith("|| status=$?"),
+                        f"the discovery line does not capture its status, so a red suite aborts the step and the "
+                        f"reporting lines below it are dead code again: {run[0].strip()}")
 
     def test_no_workflow_repeats_a_key_inside_one_mapping(self):
         for path in self.workflows():
@@ -1001,6 +1540,799 @@ class CommitIdentityTests(unittest.TestCase):
                       "the author must be the actor whose token performs the write")
 
 
+
+class FilingPushRetryTests(unittest.TestCase):
+    """What the filing job does when the branch moves under it, on real repositories.
+
+    `File the guest evidence bundle in the repository` died at `e2e6deabc` with `exit 2` from
+    `tools/progress_record.py commit --apply`, forty-five seconds after a human push had moved the branch
+    (§130). The step's own guard was right to refuse to force, and wrong to have no other answer: the
+    bundle it could not file is the evidence the record is built from. These cases run against a real bare
+    `origin` and real clones, because the behaviour under test is git's response to a moved tip and no
+    mock of that would distinguish a rejection from a failure to authenticate.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.no_config = mock.patch.dict(
+            os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+        self.origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)],
+                       check=True, capture_output=True, text=True)
+        self.a = self.clone("a")
+        self.seed(self.a)
+        self.b = self.clone("b")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def clone(self, name):
+        dest = self.tmp / name
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(dest)], check=True,
+                       capture_output=True, text=True)
+        return dest
+
+    def seed(self, work):
+        (work / "docs" / "evidence" / "ci").mkdir(parents=True, exist_ok=True)
+        (work / "README.md").write_text("base\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=work, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=Seed", "-c", "user.email=seed@example.invalid",
+                        "commit", "-q", "-m", "base"], cwd=work, check=True,
+                       capture_output=True, text=True)
+        subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=work,
+                       check=True, capture_output=True, text=True)
+
+    def origin_log(self, count):
+        out = subprocess.run(["git", "--git-dir", str(self.origin), "log", "--format=%s",
+                              f"-{count}", "main"], capture_output=True, text=True, check=True)
+        return out.stdout.splitlines()
+
+    def write_and_commit(self, work, path, text, who):
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
+        (work / path).write_text(text, encoding="utf-8")
+        with self.no_config:
+            return R.commit_update(f"evidence: file the bundle from {who}", root=work,
+                                   dry_run=False, push=True, branch="main",
+                                   author_name=who, author_email=f"{who}@example.invalid")
+
+    def test_a_moved_tip_is_rebased_over_and_the_filing_lands(self):
+        self.write_and_commit(self.b, "docs/evidence/ci/901.json", "from b\n", "BotB")
+        outcome = self.write_and_commit(self.a, "docs/evidence/ci/900.json", "from a\n", "BotA")
+        self.assertTrue(outcome["committed"], outcome["reason"])
+        self.assertTrue(outcome["pushed"], "the rejection was not retried at all")
+        self.assertTrue(outcome["rebased"], "the fix is the rebase; a push that happened to win a race "
+                                           "proves nothing about one that lost it")
+        self.assertEqual(2, outcome["push_attempts"], "the retry is bounded at one rebase")
+        head = subprocess.run(["git", "--git-dir", str(self.origin), "rev-parse", "main"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(head, outcome["sha"],
+                         "the tool reported the sha of a commit it had already rewritten: a rebase "
+                         "changes the id, and the reader would have gone looking for a commit that "
+                         "exists nowhere")
+        # Read the bare origin itself, not a clone's remote-tracking ref: `origin/main` in `b` is only
+        # as current as the last thing `b` did, which would test the wrong repository.
+        tip = self.origin_log(3)
+        self.assertEqual("evidence: file the bundle from BotA", tip[0])
+        self.assertEqual("evidence: file the bundle from BotB", tip[1],
+                         "our commit went on top of theirs, not beside it: a force would have dropped "
+                         "the other filing, and the file it carried is the point of the job")
+        files = subprocess.run(["git", "--git-dir", str(self.origin), "ls-tree", "-r", "--name-only",
+                                "main"], capture_output=True, text=True, check=True).stdout
+        for path in ("docs/evidence/ci/900.json", "docs/evidence/ci/901.json"):
+            self.assertIn(path, files, f"{path} was overwritten by the rebase")
+
+    def test_a_conflicting_move_is_aborted_and_refused(self):
+        self.write_and_commit(self.b, "docs/evidence/ci/900.json", "theirs\n", "BotB")
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            self.write_and_commit(self.a, "docs/evidence/ci/900.json", "ours\n", "BotA")
+        message = str(caught.exception)
+        self.assertIn("conflicts", message)
+        self.assertIn("aborted", message)
+        self.assertFalse((self.a / ".git" / "rebase-merge").exists(),
+                         "a refused rebase left the repository mid-rebase: the next step in the same job "
+                         "would then be operating on a tree git is half-way through rewriting")
+        head = subprocess.run(["git", "log", "--format=%s", "-1", "HEAD"], cwd=self.a,
+                              capture_output=True, text=True).stdout.strip()
+        self.assertEqual("evidence: file the bundle from BotA", head,
+                         "the refusal rewrote local history on its way out; it pushes nothing and "
+                         "changes nothing it was not asked to")
+        origin_head = self.origin_log(1)[0]
+        self.assertEqual("evidence: file the bundle from BotB", origin_head)
+
+    def test_a_failure_that_is_not_a_rejection_is_raised_as_it_arrived(self):
+        dead = self.tmp / "not-a-repo.git"
+        dead.mkdir()
+        subprocess.run(["git", "remote", "set-url", "origin", str(dead / "missing")], cwd=self.a,
+                       check=True, capture_output=True, text=True)
+        (self.a / "docs" / "evidence" / "ci" / "900.json").write_text("ours\n", encoding="utf-8")
+        with self.no_config:
+            with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+                R.commit_update("evidence: file the bundle", root=self.a, dry_run=False, push=True,
+                                branch="main", author_name="BotA", author_email="a@example.invalid")
+        message = str(caught.exception)
+        self.assertIn("missing", message, "the remote's own words were replaced by ours")
+        self.assertIn("exit", message, "the refusal lost git's exit status, which is the only part of an "
+                                        "unreachable remote that says what happened")
+        # A non-rejection must stop at the push: not a `fetch`, not a `rebase`, not a second attempt. Without
+        # this line the case is satisfied by *any* second command's exit status, and a REJECTION pattern
+        # widened to match every failure survives — which is the one mutation that turns a refused filing
+        # into a tool quietly rebasing over an authentication problem.
+        for attempted in ("fetch", "rebase"):
+            self.assertNotIn(attempted, message.lower(),
+                             f"a remote that was never reached was treated as a race and retried with "
+                             f"`git {attempted}`; the answer to an unreadable origin is the origin's own "
+                             f"message, not a second round")
+        self.assertNotIn("2 time(s)", message, "a general failure was retried, so the sentence a reader "
+                                               "gets is about a race that never happened — and this case "
+                                               "stays green under a REJECTION pattern widened to match "
+                                               "anything unless it says so here")
+        self.assertNotIn("rebase", message.lower(), "an unreachable remote was retried as if it were a "
+                                                    "race; the two failures need opposite answers and "
+                                                    "only one of them is worth a second attempt")
+
+    def test_a_tip_that_already_carries_the_content_says_so_instead_of_claiming_a_push(self):
+        """The rebase drops a patch that is already upstream, so there is nothing to push.
+
+        A filing job that reaches this state has *achieved* its purpose — the bundle is on the branch — and a
+        tool that answered `pushed: true` would send the next reader to look for a commit that was never made.
+        `git rebase` drops an already-applied patch silently, which is the whole reason this branch exists in
+        the code rather than being assumed.
+        """
+        text = "identical evidence\n"
+        self.write_and_commit(self.b, "docs/evidence/ci/900.json", text, "BotB")
+        # The same bytes, committed independently by the loser of the race: same patch, different parent.
+        outcome = self.write_and_commit(self.a, "docs/evidence/ci/900.json", text, "BotA")
+        self.assertTrue(outcome["rebased"], "the case is about what a rebase decides, so it has to have rebased")
+        self.assertTrue(outcome["already_upstream"],
+                        "the tool reported a push it did not perform")
+        self.assertIn("nothing was pushed", outcome["reason"])
+        tip = self.origin_log(1)[0]
+        self.assertEqual("evidence: file the bundle from BotB", tip,
+                         "a dropped patch was pushed anyway, which cannot happen and must be said rather "
+                         "than trusted")
+
+    def test_the_bound_is_two_attempts_and_then_a_named_refusal(self):
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\necho 'rejected: this origin refuses every ref update' >&2\nexit 1\n",
+                        encoding="utf-8")
+        hook.chmod(0o755)
+        (self.a / "docs" / "evidence" / "ci" / "900.json").write_text("ours\n", encoding="utf-8")
+        with self.no_config:
+            with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+                R.commit_update("evidence: file the bundle", root=self.a, dry_run=False, push=True,
+                                branch="main", author_name="BotA", author_email="a@example.invalid")
+        message = str(caught.exception)
+        self.assertIn("2 time(s)", message)
+        self.assertIn("artifact", message, "a bounded retry that does not say where the evidence still "
+                                           "lives leaves the next person searching the run for it")
+
+
+    def test_a_ref_the_remote_lacks_is_refused_not_created(self) -> None:
+        """The recovery may move a branch; it may never bring one into existence.
+
+        `branch` arrives from a workflow input, and `git push origin HEAD:refs/heads/<name>` *creates* what
+        it cannot fast-forward. A mistyped name, or a run triggered on a tag, would then publish a new
+        branch under an automation's identity -- an action this job has no authority to take, and one no
+        later reader would describe as a filing. So the remote is consulted first.
+        """
+        self.write_and_commit(self.b, "docs/evidence/ci/901.json", "from b\n", "BotB")
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main-typo", "Bot", "bot@example.invalid",
+                        paths=["docs/evidence/ci/901.json"])
+        self.assertIn("does not create branches", str(caught.exception))
+        listed = subprocess.run(["git", "--git-dir", str(self.origin), "rev-parse", "--verify",
+                                "-q", "refs/heads/main-typo"], capture_output=True, text=True,
+                               check=False)
+        self.assertNotEqual(0, listed.returncode,
+                            "the refusal still created the ref, which makes the guard decorative")
+
+    def test_an_unreadable_remote_stays_the_remote_own_error(self) -> None:
+        """Three answers, so a broken URL is never reported as a missing branch.
+
+        `git ls-remote --exit-code` is silent about *why* it failed: the ref is absent, or the remote cannot
+        be read. Reading the second as the first would replace "does not appear to be a git repository" with
+        a confident statement that the branch does not exist -- a new wrong fact invented to dodge an old one,
+        and the kind of wording a reader acts on.
+        """
+        broken = self.tmp / "broken"
+        subprocess.run(["git", "-c", "init.defaultBranch=main", "init", "-q", str(broken)],
+                       check=True, capture_output=True, text=True)
+        subprocess.run(["git", "remote", "add", "origin", str(self.tmp / "nowhere.git")], cwd=broken,
+                       check=True, capture_output=True, text=True)
+        self.assertEqual("unreadable", R.remote_branch_state(broken, "main"))
+        (broken / "f.txt").write_text("x\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=broken, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=B", "-c", "user.email=b@example.invalid",
+                        "commit", "-q", "-m", "work"], cwd=broken, check=True,
+                       capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(broken, "main", "B", "b@example.invalid", paths=["f.txt"])
+        self.assertIn("does not appear to be a git repository", str(caught.exception),
+                      "the remote's own complaint was overwritten by ours")
+
+    def test_already_upstream_is_a_compared_claim_not_an_inference(self) -> None:
+        """"Nothing left to push" has two causes, and only one of them means the evidence is filed.
+
+        A rebase drops a commit whose patch is already upstream, and it drops an empty one for the same
+        price. The old code reported either as `already_upstream`, which is how a run goes green while the
+        bundle it meant to file was never staged -- a false record is worse than a red run, because the red
+        one is looked at. So each path is compared blob-for-blob against the new tip, and a path the commit
+        never changed is refused outright.
+        """
+        ci = self.a / "docs" / "evidence" / "ci"
+        ci.mkdir(parents=True, exist_ok=True)
+        # A staged nothing at all yet names a file as filed: the list and the commit disagree.
+        (ci / "902.json").write_text("nobody staged me\n", encoding="utf-8")
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "--allow-empty", "-m", "evidence: nothing at all"], cwd=self.a,
+                       check=True, capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main", "BotA", "a@example.invalid",
+                        paths=["docs/evidence/ci/does-not-exist.json"])
+        self.assertIn("unchanged by HEAD", str(caught.exception))
+        # The real false-positive shape: a commit whose patch the moved tip already carries, so the rebase
+        # drops it and the only honest answer is "already upstream" -- *provided the bytes are compared*.
+        subprocess.run(["git", "reset", "-q", "--hard", "HEAD^"], cwd=self.a, check=True,
+                       capture_output=True, text=True)
+        self.write_and_commit(self.b, "docs/evidence/ci/901.json", "from b\n", "BotB")
+        subprocess.run(["git", "merge", "-q", "--ff-only", "origin/main"], cwd=self.a, check=False,
+                       capture_output=True, text=True)
+        (ci / "903.json").write_text("ours, and theirs\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.a, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "-m", "evidence: file a path the tip lacks"], cwd=self.a,
+                       check=True, capture_output=True, text=True)
+        # The tip does not carry 903.json, so this is a real filing: it goes through, not through the
+        # already-upstream door.
+        outcome = R.push_head(self.a, "main", "BotA", "a@example.invalid",
+                              paths=["docs/evidence/ci/903.json"])
+        self.assertTrue(outcome["pushed"], outcome)
+        self.assertFalse(outcome.get("already_upstream"),
+                         "a path the new tip does not carry was called already upstream")
+        # And the vacuous moment: the tip really does carry the patch, the rebase drops the commit, and this
+        # caller named no path to compare. `already_upstream` would then be a claim about an empty list --
+        # the one answer that turns "nothing was staged" into "the evidence is on the branch".
+        self.write_and_commit(self.b, "docs/evidence/ci/905.json", "from b\n", "BotB")
+        (ci / "905.json").write_text("from b\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.a, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "-m", "evidence: bytes the tip already had"], cwd=self.a,
+                       check=True, capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main", "BotA", "a@example.invalid", paths=[])
+        self.assertIn("nothing was staged", str(caught.exception),
+                      "a filing with no paths at all was reported as already carried by the branch")
+
+    def rewrite_origin_through(self, work, message):
+        """Replace `main` on the shared origin with an orphan commit from `work`, dropping the seed.
+
+        Only the test force-pushes, and only to a bare repository in a temporary directory: the point is to
+        hand `push_head` a branch whose tip no longer contains the commit the filing sits on top of, which is
+        the state a rebase cannot answer and a force flag could overwrite.
+        """
+        subprocess.run(["git", "-c", "user.name=Rewriter", "-c", "user.email=rewrite@example.invalid",
+                        "checkout", "-q", "--orphan", "rewrite"], cwd=work, check=True,
+                       capture_output=True, text=True)
+        (work / "README.md").write_text("rewritten\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=work, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=Rewriter", "-c", "user.email=rewrite@example.invalid",
+                        "commit", "-q", "-m", message], cwd=work, check=True,
+                       capture_output=True, text=True)
+        subprocess.run(["git", "push", "-q", "-f", "origin", "HEAD:refs/heads/main"], cwd=work, check=True,
+                       capture_output=True, text=True)
+
+    def commit_on(self, work, path, text, who):
+        """Commit a filing on `work` and push nothing: the push is the thing under test."""
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
+        (work / path).write_text(text, encoding="utf-8")
+        with self.no_config:
+            R.commit_update(f"evidence: file the bundle from {who}", root=work, dry_run=False, push=False,
+                            branch="main", author_name=who, author_email=f"{who}@example.invalid")
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=work, capture_output=True, text=True,
+                              check=True).stdout.strip()
+
+    def test_a_rewritten_origin_is_refused_and_its_history_is_left_alone(self) -> None:
+        """Campaign 33's R4 gap, closed at the level of the outcome: the remote keeps the rewrite.
+
+        The seed is replaced on origin by `b`, so `a`'s filing commit no longer descends from anything the
+        branch holds. `push_head` must refuse -- and, this being the safety property rather than a report,
+        origin must still be holding the rewritten commit afterwards, with our filing nowhere on it. Under the
+        R4 mutation that adds `--force` to the push, the very first push wins, the ancestor guard is never
+        consulted, and `git log main` on origin answers with our history instead of the human's: red here.
+        """
+        subprocess.run(["git", "pull", "-q", "origin", "main"], cwd=self.b, check=True,
+                       capture_output=True, text=True)
+        head = self.commit_on(self.a, "docs/evidence/ci/900.json", "from a\n", "BotA")
+        self.rewrite_origin_through(self.b, "rewritten by a human")
+        with self.assertRaises(R.ActionError) as caught:
+            R.push_head(self.a, "main", "BotA", "bot@example.invalid",
+                        paths=["docs/evidence/ci/900.json"])
+        self.assertIn("does not contain", str(caught.exception))
+        self.assertEqual(self.origin_log(1), ["rewritten by a human"],
+                         "the tool overwrote a rewritten branch instead of refusing it")
+        inside = subprocess.run(["git", "--git-dir", str(self.origin), "merge-base", "--is-ancestor",
+                                 head, "main"], capture_output=True, text=True, check=False)
+        self.assertNotEqual(0, inside.returncode,
+                            "the filing commit is on a branch that never asked for it")
+
+    def test_a_rewritten_origin_is_refused_even_when_a_lease_would_have_performed(self) -> None:
+        """The sharper half of the same scenario: knowledge is not permission.
+
+        Here `a` has fetched, so its remote-tracking ref *matches* origin exactly -- the one condition
+        `--force-with-lease` exists to satisfy, and the reason Campaign 33's R4 mutant survived: with a stale
+        tracking ref the lease fails on its own and no test can tell the flag's absence from its presence.
+        Fetched and lease-satisfiable, the tool must still refuse, because a branch that dropped our parent is
+        not a race to rebase over. Adding `--force-with-lease` to the push reddens this case and is the
+        evidence that the pair of them, not a grep for the flag, is what holds the property.
+        """
+        subprocess.run(["git", "pull", "-q", "origin", "main"], cwd=self.b, check=True,
+                       capture_output=True, text=True)
+        head = self.commit_on(self.a, "docs/evidence/ci/900.json", "from a\n", "BotA")
+        self.rewrite_origin_through(self.b, "rewritten while a watched")
+        subprocess.run(["git", "fetch", "-q", "--no-tags", "origin",
+                        "+refs/heads/main:refs/remotes/origin/main"], cwd=self.a, check=True,
+                       capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:
+            R.push_head(self.a, "main", "BotA", "bot@example.invalid",
+                        paths=["docs/evidence/ci/900.json"])
+        self.assertIn("does not contain", str(caught.exception))
+        self.assertEqual(self.origin_log(1), ["rewritten while a watched"])
+        self.assertEqual("refs/remotes/origin/main", subprocess.run(
+            ["git", "for-each-ref", "--format=%(refname)", "refs/remotes/origin/main"], cwd=self.a,
+            capture_output=True, text=True, check=True).stdout.strip())
+        inside = subprocess.run(["git", "--git-dir", str(self.origin), "merge-base", "--is-ancestor",
+                                 head, "main"], capture_output=True, text=True, check=False)
+        self.assertNotEqual(0, inside.returncode)
+
+    def test_a_policy_refusal_is_not_mistaken_for_a_race(self) -> None:
+        """`! [rejected]` is git's word for every refused update; a race is only one of them.
+
+        GitHub's branch protection answers a push with `remote: error: GH006: Protected branch update
+        failed` *inside* a `! [rejected]` line, which is the same shape as "someone pushed first". Reading
+        only the word `rejected` spends the retry rebasing over a policy that has nothing to do with
+        ordering, and reports `was rejected 2 time(s)` where the remote had already stated the reason -- a
+        diagnosis invented from a classification, on a job whose whole duty is to report what happened.
+        """
+        counter = self.origin / "hook-count"
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\nn=$(cat '%s' 2>/dev/null || echo 0)\necho $((n+1)) > '%s'\n"
+                        "echo 'remote: error: GH006: Protected branch update failed for refs/heads/main.' "
+                        ">&2\nexit 1\n" % (counter, counter), encoding="utf-8")
+        hook.chmod(0o755)
+        (self.a / "docs" / "evidence" / "ci" / "900.json").parent.mkdir(parents=True, exist_ok=True)
+        (self.a / "docs" / "evidence" / "ci" / "900.json").write_text("ours\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.a, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "-m", "evidence: file the bundle"], cwd=self.a, check=True,
+                       capture_output=True, text=True)
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main", "BotA", "a@example.invalid",
+                        paths=["docs/evidence/ci/900.json"])
+        message = str(caught.exception)
+        self.assertIn("GH006", message, "the remote's own sentence was replaced by ours")
+        self.assertIn("a rebase cannot change", message)
+        self.assertNotIn("2 time(s)", message,
+                         "a policy was retried as if it were a race")
+        self.assertEqual("1", counter.read_text(encoding="utf-8").strip(),
+                         "the push was attempted twice against a refusal that could not change")
+
+    def test_a_tip_that_dropped_our_base_is_not_a_race_to_rebase_over(self) -> None:
+        """Filing rebases onto a branch that still contains the commit the run was built from.
+
+        A rewritten history and an ordinary race look identical from the client: both arrive as a rejected
+        non-fast-forward. The recovery for a race is to put our commit on top; done onto a rewrite, that
+        publishes a filing whose ancestry is fiction -- the run id and commit sha in `bundle.json` would
+        point at a build the branch never contained. So ancestry is checked after the fetch, and a tip that
+        does not contain our base aborts nothing and pushes nothing.
+        """
+        filed = self.write_and_commit(self.a, "docs/evidence/ci/900.json", "from a\n", "BotA")
+        self.assertTrue(filed["pushed"])
+        # B replaces the branch with an orphan: one commit, none of A's history in it.
+        orphan = self.tmp / "orphan"
+        subprocess.run(["git", "-c", "init.defaultBranch=main", "init", "-q", str(orphan)], check=True,
+                       capture_output=True, text=True)
+        (orphan / "docs").mkdir()
+        (orphan / "docs" / "rewritten.md").write_text("new line of history\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=orphan, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotB", "-c", "user.email=b@example.invalid",
+                        "commit", "-q", "-m", "evidence: a rewritten tip"], cwd=orphan, check=True,
+                       capture_output=True, text=True)
+        subprocess.run(["git", "push", "-q", "--force", str(self.origin), "HEAD:refs/heads/main"],
+                       cwd=orphan, check=True, capture_output=True, text=True)
+        (self.a / "docs" / "evidence" / "ci" / "903.json").parent.mkdir(parents=True, exist_ok=True)
+        (self.a / "docs" / "evidence" / "ci" / "903.json").write_text("from a again\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.a, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=BotA", "-c", "user.email=a@example.invalid",
+                        "commit", "-q", "-m", "evidence: file after the rewrite"], cwd=self.a, check=True,
+                       capture_output=True, text=True)
+        before = self.origin_log(1)[0]
+        with self.assertRaises(R.ActionError) as caught:  # type: ignore[attr-defined]
+            R.push_head(self.a, "main", "BotA", "a@example.invalid",
+                        paths=["docs/evidence/ci/903.json"])
+        self.assertIn("does not contain", str(caught.exception))
+        self.assertEqual(before, self.origin_log(1)[0], "the refusal still moved the branch")
+
+
+class HostedRowOrderTests(unittest.TestCase):
+    """Which filed record the two CI rows speak for, when several workflows file into one directory.
+
+    `docs/evidence/ci/` holds `build` and `windows app` records alike, ordered by when they finished, and the
+    `windows app` ones arrive minutes earlier. Two rows used to follow that order blindly: the Hosted CI row
+    could render an application run as the project's suite verdict (with the test count silently gone, because
+    that workflow prints no `Ran N` line), and the Release-readiness row degraded from a read fact -- "the
+    `publish release assets` job was `skipped`" -- to "publication unknown", because the newest record happened
+    to be from a workflow that has no such job. Both rows now name what they read (docs/TEST_RESULTS.md §132).
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.dir = self.tmp / "docs" / "evidence" / "ci"
+        self.dir.mkdir(parents=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def file(self, run_id, workflow, completed_at, jobs, host_tests=None, conclusion="success",
+             head_sha="0" * 40):
+        record = {"schema": "pc5.ci/1", "run_id": run_id, "workflow": workflow,
+                  "event": "push", "branch": "arena/x", "head_sha": head_sha,
+                  "conclusion": conclusion, "started_at": completed_at, "completed_at": completed_at,
+                  "jobs": jobs}
+        if host_tests:
+            record["host_tests"] = host_tests
+        (self.dir / f"{run_id}.json").write_text(json.dumps(record), encoding="utf-8")
+
+    def test_a_later_application_run_does_not_become_the_suite_verdict(self) -> None:
+        self.file(10, "build.yml", "2026-12-02T05:00:00Z",
+                  [{"name": "build and verify", "conclusion": "success"}],
+                  {"ran": 1857, "result": "OK", "skipped": 13}, head_sha="a" * 40)
+        self.file(11, "windows-app.yml", "2026-12-02T06:00:00Z",
+                  [{"name": "PC5.exe builds and packages on Windows", "conclusion": "success"}],
+                  head_sha="b" * 40)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(10, summary["run_id"], "the newest record is not the one holding the suite")
+        self.assertIn("1857 host tests OK", summary["text"], summary["text"])
+        self.assertIn("windows app", summary["text"],
+                      "the later run has to be visible, or the row hides a measurement that happened")
+        self.assertIn("`windows app`", summary["text"])
+
+    def test_both_sides_of_the_later_run_comparison_read_the_same_field_chain(self) -> None:
+        """The figure's own instant is taken through `_when` too, or an older record is announced as later.
+
+        A figure with no completion is not hypothetical: a tallied record filed mid-flight (the shape §136 forced)
+        has `completed_at: null` and a `last_seen_at`. If the comparison used `completed_at` for the figure and the
+        chain for the candidates, the figure would sit at the epoch and every other record would be reported as
+        arriving after it -- a row that invents sequence out of one asymmetric line of code.
+        """
+        figure = {"schema": "pc5.ci/1", "run_id": 30, "workflow": "build.yml", "event": "push",
+                  "branch": "arena/x", "head_sha": "e" * 40, "conclusion": "in_progress",
+                  "started_at": "2026-12-02T07:00:00Z", "completed_at": None,
+                  "last_seen_at": "2026-12-02T09:00:00Z", "jobs": [],
+                  "host_tests": {"ran": 1907, "result": "OK", "skipped": 13}}
+        (self.dir / "30.json").write_text(json.dumps(figure), encoding="utf-8")
+        self.file(31, "windows-app.yml", "2026-12-02T08:00:00Z",
+                  [{"name": "PC5.exe builds and packages on Windows", "conclusion": "success"}],
+                  head_sha="f" * 40)
+        older = json.loads((self.dir / "31.json").read_text(encoding="utf-8"))
+        older["completed_at"] = None
+        older["last_seen_at"] = "2026-12-02T08:00:00Z"
+        (self.dir / "31.json").write_text(json.dumps(older), encoding="utf-8")
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(30, summary["run_id"], "the tallied record is the figure even mid-flight")
+        self.assertNotIn("\u00b7", summary["text"],
+                         "a record that ended before the figure was last seen is not a later run: " + summary["text"])
+
+    def test_a_record_with_no_completion_still_sorts_after_the_older_figure(self) -> None:
+        """Nulling `completed_at` for a run in flight must not slide it to the bottom of the ordering.
+
+        The row's later-run clause is the only place a reader learns that something followed the figure, and that
+        clause is chosen by sort order. Sorting on `completed_at` alone would treat `null` as the epoch, drop the
+        unfinished record behind the tallied one, and let the row report an older run as the last word -- so the key
+        falls back to `last_seen_at`, then `started_at`, all of them fields of the filed file and none a live read.
+        """
+        self.file(20, "build.yml", "2026-12-02T05:00:00Z",
+                  [{"name": "build and verify", "conclusion": "success"}],
+                  {"ran": 1907, "result": "OK", "skipped": 13}, head_sha="c" * 40)
+        in_flight = {"schema": "pc5.ci/1", "run_id": 21, "workflow": "build.yml", "event": "push",
+                     "branch": "arena/x", "head_sha": "d" * 40, "conclusion": "in_progress",
+                     "started_at": "2026-12-02T09:05:38Z", "completed_at": None,
+                     "last_seen_at": "2026-12-02T09:10:20Z", "jobs": []}
+        (self.dir / "21.json").write_text(json.dumps(in_flight), encoding="utf-8")
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(20, summary["run_id"], "an unfinished record must not become the figure")
+        self.assertIn("1907 host tests OK", summary["text"], summary["text"])
+        self.assertIn("in_progress", summary["text"],
+                      "the run still going has to be named, or the row hides that something followed")
+
+    def test_the_later_run_clause_is_a_claim_about_time_and_workflow(self) -> None:
+        """Three orders, three sentences, none of them invented.
+
+        `later` is the row's only way of admitting that a faster workflow filed something after the suite. The
+        first version took "the next record in the directory", which is *older* whenever the newest record is
+        itself the build one -- and a row about a run that finished earlier is not a caveat, it is a false
+        statement. A later build record is also not worth naming: it is the same measurement, superseded.
+        """
+        self.file(30, "build.yml", "2026-12-02T05:00:00Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1870, "result": "OK", "skipped": 13}, head_sha="c" * 40)
+        self.file(31, "build.yml", "2026-12-02T06:00:00Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1871, "result": "OK", "skipped": 13}, head_sha="d" * 40)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(31, summary["run_id"], "the newest build record is the figure")
+        self.assertNotIn("finished later", summary["text"],
+                         "a later run of the *same* workflow is a newer measurement, not a second event")
+        self.assertIn("1871", summary["text"])
+
+    def test_an_earlier_application_run_is_not_reported_as_happening_after(self) -> None:
+        self.file(32, "windows-app.yml", "2026-12-02T05:00:00Z",
+                  [{"name": "app", "conclusion": "success"}], head_sha="e" * 40)
+        self.file(33, "build.yml", "2026-12-02T06:00:00Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1872, "result": "OK", "skipped": 13}, head_sha="f" * 40)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(33, summary["run_id"])
+        self.assertNotIn("finished later", summary["text"], summary["text"])
+        self.assertIsNone(summary["later_run"])
+
+    def test_a_cancelled_run_that_filed_nothing_is_named_and_not_adopted(self) -> None:
+        """The newest build record is not the same thing as the newest build *measurement*.
+
+        Filed for real at `95543bc`: a push run cancelled with zero jobs, twelve minutes after the run that
+        measured 1896. Read as the figure it would have replaced the number with an apology about a tally, and
+        a reader would have lost the suite result to a scheduling event -- the mirror image of the row's other
+        hazard, where a fast application run used to become the verdict. So the row takes the newest tallied
+        build record and names the newer empty one.
+        """
+        self.file(50, "build.yml", "2026-12-02T07:14:18Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1888, "result": "OK", "skipped": 13}, head_sha="a1" * 20)
+        self.file(51, "build.yml", "2026-12-02T07:35:13Z", [], conclusion="cancelled",
+                  head_sha="b2" * 20)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(50, summary["run_id"], "a run with no jobs is not the project's CI verdict")
+        self.assertEqual("green", summary["light"])
+        self.assertIn("1888 host tests OK", summary["text"])
+        self.assertIn("a later `build` run", summary["text"], summary["text"])
+        self.assertIn("carrying no suite tally", summary["text"])
+        self.assertEqual(1, summary["later_count"])
+
+    def test_several_later_runs_are_counted_as_well_as_named(self) -> None:
+        """Naming only the newest of several would be a row that under-reports its own staleness."""
+        self.file(52, "build.yml", "2026-12-02T07:00:00Z", [{"name": "b", "conclusion": "success"}],
+                  {"ran": 1890, "result": "OK", "skipped": 13}, head_sha="c3" * 20)
+        self.file(53, "windows-app.yml", "2026-12-02T07:20:00Z",
+                  [{"name": "app", "conclusion": "success"}], head_sha="d4" * 20)
+        self.file(54, "build.yml", "2026-12-02T07:40:00Z", [], conclusion="action_required",
+                  head_sha="e5" * 20)
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(52, summary["run_id"])
+        self.assertEqual(2, summary["later_count"])
+        self.assertIn("2 later runs, the newest a `build` run", summary["text"], summary["text"])
+        self.assertNotIn("a later `build` run", summary["text"],
+                         "one-at-a-time phrasing for two records is a count that hides a record")
+
+    def test_untallied_build_records_are_reported_as_the_only_thing_filed(self) -> None:
+        """When nothing has a tally, say that -- do not quietly adopt the newest empty run's shape."""
+        self.file(55, "build.yml", "2026-12-02T08:00:00Z", [], conclusion="cancelled", head_sha="f6" * 20)
+        summary = C.hosted_summary(self.tmp)
+        self.assertIn("no suite tally in any filed build record", summary["text"], summary["text"])
+        self.assertEqual("amber", summary["light"])
+        self.assertIn("CANCELLED", summary["text"])
+
+    def test_a_record_written_before_the_workflow_key_exists_is_still_the_figure(self) -> None:
+        """Backwards compatibility has to have a case, or it is a guess about the past.
+
+        `workflow` entered the record with §131's parser, so a record predating it names no workflow at all,
+        and `hosted_summary` reads such a record as a build run. The measured census behind the clause: all 16
+        committed records in `docs/evidence/ci/` carry the key (`grep -L '"workflow"'` returns nothing), so
+        the clause is not carrying a legacy file that exists today -- it is what keeps a record that ever loses
+        the key (written by hand, or by a `record` call whose API response had no `name`) from silently
+        stopping being the figure the row reports. Which is a behaviour, and a behaviour needs a case.
+        """
+        (self.dir / "9.json").write_text(json.dumps({"schema": "pc5.ci/1", "run_id": 9, "event": "push",
+                                                      "branch": "arena/x", "head_sha": "9" * 40,
+                                                      "conclusion": "success", "started_at": "2026-11-01T00:00:00Z",
+                                                      "completed_at": "2026-11-01T00:00:00Z",
+                                                      "host_tests": {"ran": 1748, "result": "OK", "skipped": 14},
+                                                      "jobs": []}), encoding="utf-8")
+        # ...so the fixture has to put the application run *after* the old build record. Make it the older of
+        # the two and `next((r for r in runs if _is_build(r)), runs[0])` still lands on the build record by
+        # way of its fallback, and the clause stays invisible: the first version of this case did exactly
+        # that, and the mutation survived it. A case no deletion can redden is a comment with an assert in it.
+        self.file(40, "windows-app.yml", "2026-12-01T00:00:00Z", [{"name": "app", "conclusion": "success"}])
+        summary = C.hosted_summary(self.tmp)
+        self.assertEqual(9, summary["run_id"], "a record with no `workflow` key is not a stranger to be skipped")
+        self.assertIn("1748 host tests OK", summary["text"], summary["text"])
+
+    def test_a_zero_job_build_record_says_there_is_no_tally(self) -> None:
+        """The cancelled-and-filed case, which the row reaches whenever a filing dies before its suite.
+
+        `docs/evidence/ci/` holds two of these (`46813983500`, `46813988526`): a build run cancelled with zero
+        jobs, whose record therefore has no `host_tests` at all. The row must say the tally is missing rather
+        than fall back to the "no hosted record filed" wording -- the record *is* filed, and the light has to
+        stay amber for the cancellation, or the row would report a healthy-looking run that never ran.
+        """
+        self.file(41, "build.yml", "2026-12-02T08:00:00Z", [], conclusion="cancelled")
+        summary = C.hosted_summary(self.tmp)
+        self.assertIn("no suite tally", summary["text"], summary["text"])
+        self.assertIn("CANCELLED", summary["text"])
+        self.assertEqual("amber", summary["light"])
+        self.assertNotIn("no hosted record filed", summary["text"])
+
+    def test_a_build_record_without_a_tally_says_so(self) -> None:
+        """Pre-§131 records carry `ran` and no verdict; the row must not render that as a mystery mark."""
+        self.file(12, "build.yml", "2026-12-02T07:00:00Z",
+                  [{"name": "build and verify", "conclusion": "success"}], {"ran": 1848})
+        summary = C.hosted_summary(self.tmp)
+        self.assertIn("no verdict line", summary["text"], summary["text"])
+        self.assertIn("1848", summary["text"])
+        self.assertNotIn("?", summary["text"],
+                         "a question mark is not a statement of what was missing")
+
+    def test_publication_is_read_from_the_record_that_can_see_it(self) -> None:
+        publish = {"name": "publish release assets", "conclusion": "skipped"}
+        self.file(20, "build.yml", "2026-12-02T05:00:00Z",
+                  [{"name": "build and verify", "conclusion": "success"}, publish])
+        self.file(21, "windows-app.yml", "2026-12-02T06:00:00Z",
+                  [{"name": "PC5.exe builds and packages on Windows", "conclusion": "success"}])
+        facts = C.publication_facts(self.tmp)
+        self.assertEqual("not published", facts["state"], facts)
+        self.assertEqual(20, facts["run_id"], "a workflow with no publish job was read as an absence of data")
+        self.assertIn("was `skipped`", facts["reason"])
+
+    def test_a_directory_of_records_with_no_publish_job_is_an_explicit_unknown(self) -> None:
+        self.file(22, "windows-app.yml", "2026-12-02T06:00:00Z",
+                  [{"name": "PC5.exe builds and packages on Windows", "conclusion": "success"}])
+        facts = C.publication_facts(self.tmp)
+        self.assertEqual("unknown", facts["state"])
+        self.assertIn("1 filed record(s)", facts["reason"],
+                      "the row has to say how many records it read and found nothing in")
+
+
+class TipCarriesFilingTests(unittest.TestCase):
+    """The proof behind `already_upstream`, read straight off the repository.
+
+    `push_head()` enters its already-upstream answer on a *signal* -- a rebase that leaves
+    `rev-list --count origin/B..HEAD` at zero -- and `tip_carries_filing()` is the *proof* that turns that
+    signal into a claim about bytes. Under the one production caller the proof is provably redundant, and
+    §132 states the argument: `git rebase` drops a commit only when applying it leaves no diff, so a whole
+    dropped commit means every path it named already holds exactly those bytes at the tip. The function is
+    tested directly anyway, for two reasons. A hand-run `commit --apply` builds its own path list, so the
+    redundancy is a property of one caller and not of this function; and the state a reader most fears --
+    the branch carries something *similar* and the tool calls it a filing -- is decided here, not by the
+    signal. Deleting the comparison reddens this class, which is the mutation §131 recorded as surviving.
+
+    Real blobs in a real bare repository, because "the tip carries it" is a statement about git objects.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True,
+                       capture_output=True, text=True)
+        self.work = self.tmp / "work"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.work)], check=True,
+                       capture_output=True, text=True)
+        (self.work / "README.md").write_text("base\n", encoding="utf-8")
+        (self.work / "docs" / "evidence").mkdir(parents=True, exist_ok=True)
+        self.publish("base")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, path, text):
+        target = self.work / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def publish(self, message, push=True):
+        subprocess.run(["git", "add", "-A"], cwd=self.work, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                        "commit", "-q", "-m", message], cwd=self.work, check=True,
+                       capture_output=True, text=True)
+        if push:
+            subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=self.work,
+                           check=True, capture_output=True, text=True)
+            subprocess.run(["git", "fetch", "-q", "origin"], cwd=self.work, check=True,
+                           capture_output=True, text=True)
+
+    def amend(self, message):
+        subprocess.run(["git", "add", "-A"], cwd=self.work, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                        "commit", "-q", "--amend", "-m", message], cwd=self.work, check=True,
+                       capture_output=True, text=True)
+
+    def intended(self, *paths):
+        return {path: R._blob(self.work, "HEAD", path) for path in paths}
+
+    def test_the_tip_carrying_the_exact_blob_is_a_filing(self) -> None:
+        self.write("docs/evidence/ci/900.json", "bundle\n")
+        self.publish("evidence: file the bundle")
+        self.assertEqual([], R.tip_carries_filing(self.work, "main",
+                                                  self.intended("docs/evidence/ci/900.json")),
+                         "a filing the branch holds byte for byte was reported as missing")
+
+    def test_a_path_the_tip_lacks_is_never_already_upstream(self) -> None:
+        """One commit, two files, and the branch only knows one of them.
+
+        The amend puts both paths into a single commit that the remote has never seen, which is the shape a
+        caller gets when its list describes the commit correctly and the branch still disagrees about part of
+        it -- precisely the disagreement `already_upstream` must not be allowed to paper over.
+        """
+        self.write("docs/evidence/ci/900.json", "bundle\n")
+        self.publish("evidence: file one bundle")
+        self.write("docs/evidence/ci/901.json", "a second bundle\n")
+        self.amend("evidence: file both bundles")
+        self.assertEqual(["docs/evidence/ci/901.json"],
+                         R.tip_carries_filing(self.work, "main",
+                                              self.intended("docs/evidence/ci/900.json",
+                                                            "docs/evidence/ci/901.json")))
+
+    def test_a_similar_patch_is_not_the_same_bytes(self) -> None:
+        """The near-miss: same lines, different whitespace, so the tip holds something *like* the filing.
+
+        This is the state `already_upstream` must never describe. Git's 3-way merge does not treat the two as
+        equal (measured on git 2.39: a whitespace-only divergence conflicts rather than dropping the commit),
+        and a reader told "already upstream" about a bundle whose digest differs from the branch's would go
+        looking for a `bundle.json` that does not exist. The blob ids here differ by construction, so the
+        refusal is about content, not about a string comparison the test could accidentally satisfy.
+        """
+        self.write("docs/evidence/ci/900.json", "a\n  b\n")
+        self.publish("evidence: two spaces")
+        ours = "a\n\tb\n"
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.work, input=ours,
+                              capture_output=True, text=True, check=True).stdout.strip()
+        self.assertNotEqual(R._blob(self.work, "origin/main", "docs/evidence/ci/900.json"), blob,
+                            "the fixture collapsed both contents to one object")
+        self.assertEqual(["docs/evidence/ci/900.json"],
+                         R.tip_carries_filing(self.work, "main", {"docs/evidence/ci/900.json": blob}),
+                         "a whitespace variant at the tip satisfied the proof")
+
+    def test_a_deletion_the_branch_already_applied_is_carried(self) -> None:
+        """An intended blob of "" is a removal, and it is carried when the tip has no such path."""
+        self.write("docs/evidence/ci/902.json", "temporary\n")
+        self.publish("evidence: file, to be removed")
+        (self.work / "docs" / "evidence" / "ci" / "902.json").unlink()
+        self.publish("evidence: remove it")
+        self.assertEqual([], R.tip_carries_filing(self.work, "main", {"docs/evidence/ci/902.json": ""}))
+
+    def test_a_deletion_the_branch_has_not_applied_is_not_carried(self) -> None:
+        self.write("docs/evidence/ci/900.json", "bundle\n")
+        self.publish("evidence: file it")
+        (self.work / "docs" / "evidence" / "ci" / "900.json").unlink()
+        self.publish("evidence: remove it locally", push=False)
+        self.assertEqual(["docs/evidence/ci/900.json"],
+                         R.tip_carries_filing(self.work, "main", {"docs/evidence/ci/900.json": ""}),
+                         "a removal the branch has not made was reported as carried")
+
+    def test_the_proof_and_the_signal_agree_on_a_real_race(self) -> None:
+        """End to end: the tip moves onto the same bytes, and the refusal does NOT fire.
+
+        The other direction of the same relationship. Two clones, a real push order, and the filing that
+        arrives second finds its own patch already upstream -- the signal says "nothing to push" and the
+        proof says "carried", and `push_head()` is allowed to say `already_upstream` with the paths it
+        checked. Both halves are asserted together because the defect this class guards is a disagreement
+        between them, whichever way it falls.
+        """
+        other = self.tmp / "other"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(other)], check=True,
+                       capture_output=True, text=True)
+        (other / "docs" / "evidence" / "ci" / "903.json").parent.mkdir(parents=True, exist_ok=True)
+        (other / "docs" / "evidence" / "ci" / "903.json").write_text("theirs\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=other, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-c", "user.name=O", "-c", "user.email=o@example.invalid",
+                        "commit", "-q", "-m", "evidence: the same filing, first"], cwd=other, check=True,
+                       capture_output=True, text=True)
+        subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=other, check=True,
+                       capture_output=True, text=True)
+        self.write("docs/evidence/ci/903.json", "theirs\n")
+        outcome = R.commit_update("evidence: file the same bytes a second time", root=self.work,
+                                  dry_run=False, branch="main",
+                                  author_name="T", author_email="t@example.invalid")
+        self.assertTrue(outcome["pushed"], outcome["reason"])
+        self.assertTrue(outcome["already_upstream"], outcome)
+        self.assertEqual(["docs/evidence/ci/903.json"], outcome["verified_paths"])
+        self.assertEqual([], R.tip_carries_filing(self.work, "main",
+                                                  self.intended("docs/evidence/ci/903.json")))
+
+
 class RecordToolTests(unittest.TestCase):
     """Part 11, as a runnable cycle: the fixtures are synthetic, the code path is real."""
 
@@ -1028,10 +2360,61 @@ class RecordToolTests(unittest.TestCase):
 
     def test_a_verified_run_is_recorded_with_its_real_tally(self):
         record = R.build_record(self.run, self.jobs)
-        self.assertEqual(record["host_tests"], {"ran": 1227, "result": "OK", "skipped": 13})
+        # The record carries the verdict *and* the line it was read from, with the job that published it:
+        # a number without its sentence cannot be put beside the API by a reader who has only the file.
+        self.assertEqual(record["host_tests"], {
+            "ran": 1227, "seconds": 485.35, "result": "OK", "skipped": 13,
+            "annotation": "Ran 1227 tests in 485.350s / OK (skipped=13)",
+            "job": "build and verify"})
         self.assertEqual(record["conclusion"], "success")
         publish = [j for j in record["jobs"] if j["name"] == "publish release assets"][0]
         self.assertEqual(publish["conclusion"], "skipped", "a skipped job must stay skipped")
+
+    def test_the_published_one_line_verdict_is_read_as_a_pair(self) -> None:
+        """The shape the API really returns, not the shape a log has.
+
+        `tools/host_tally.py --github` publishes the count and the verdict as ONE annotation
+        (`Ran 1853 tests in 508.048s / OK (skipped=13)`), and GitHub files it in `message` with `body`
+        null. The record tool read annotations with its own two patterns -- `"Ran "` in the text, the text
+        *starting* with `OK` -- which matched a hand-made two-annotation fixture and matched nothing real:
+        every record the hosted filing job wrote carried `ran` and no verdict, and the published dashboard
+        rendered `1853 host tests ?`. Measured against run `46814124622`, whose annotation this is.
+        """
+        jobs = [{"id": 1, "name": "build and verify", "conclusion": "success", "steps": [],
+                 "annotations": [{"annotation_level": "notice", "path": ".github", "start_line": 2650,
+                                  "body": None,
+                                  "message": "Ran 1853 tests in 508.048s / OK (skipped=13)"}]}]
+        tests = R.build_record(self.run, jobs)["host_tests"]
+        self.assertEqual(1853, tests["ran"])
+        self.assertEqual("OK", tests.get("result"), "the verdict was lost again")
+        self.assertEqual(13, tests.get("skipped"))
+        self.assertEqual(508.048, tests["seconds"])
+        self.assertEqual(".github:2650", tests["annotation_path"])
+        self.assertEqual("Ran 1853 tests in 508.048s / OK (skipped=13)", tests["annotation"])
+
+    def test_a_count_with_no_verdict_is_recorded_as_a_gap(self) -> None:
+        """"Ran N" alone is not a pass, and the record says so instead of saying nothing.
+
+        The other half of the same defect: a run whose suite died between the count and the verdict used to
+        produce a record that looked merely unfinished. `gap` keeps the reason, so a reader of the
+        dashboard sees a stated hole rather than a number to be read generously.
+        """
+        jobs = [{"id": 1, "name": "build and verify", "conclusion": "success", "steps": [],
+                 "annotations": [{"annotation_level": "notice", "message": "Ran 12 tests in 0.501s"}]}]
+        tests = R.build_record(self.run, jobs)["host_tests"]
+        self.assertEqual(12, tests["ran"])
+        self.assertNotIn("result", tests, "a verdict was invented for a run that printed none")
+        self.assertIn("no status line", tests["gap"], tests)
+
+    def test_a_failed_verdict_keeps_its_details(self) -> None:
+        """`FAILED (failures=2)` is recorded as failed, with the numbers, not as a bare count."""
+        jobs = [{"id": 1, "name": "build and verify", "conclusion": "failure", "steps": [],
+                 "annotations": [{"annotation_level": "notice",
+                                  "message": "Ran 1853 tests in 508.048s / FAILED (failures=2)"}]}]
+        tests = R.build_record(self.run, jobs)["host_tests"]
+        self.assertEqual("FAILED", tests["result"])
+        self.assertEqual("failures=2", tests["details"],
+                         "the count without its failure list reads like a pass one grep away")
 
     def test_a_cancelled_run_is_recorded_as_cancelled(self):
         run = dict(self.run, conclusion="cancelled", status="completed")
@@ -1039,6 +2422,33 @@ class RecordToolTests(unittest.TestCase):
         record = R.build_record(run, jobs)
         self.assertEqual(record["conclusion"], "cancelled")
         self.assertEqual(record["jobs"][0]["steps_failed"], 0)  # steps were not run, not failed
+
+    def test_a_runner_ceiling_is_not_recorded_as_a_failing_step(self):
+        """A step the runner killed is counted where a reader will not mistake it for a broken test.
+
+        Two live `windows app` guest jobs on 2026-12-02 each ended with one step `cancelled` after the 40-minute
+        job ceiling, and the shipped counter lumped `cancelled` and `timed_out` into `steps_failed` -- so the filed
+        record said a step had failed when no step failed. Both counts are asserted here in both directions: the
+        ceiling case must not read as a failure, and a real failure must not be softened into a cancellation.
+        """
+        stalled = [dict(self.jobs[0], conclusion="cancelled",
+                        steps=[{"conclusion": "success"}] * 12 + [{"conclusion": "cancelled"}]
+                              + [{"conclusion": "skipped"}] * 5)]
+        record = R.build_record(dict(self.run, status="completed", conclusion="cancelled"), stalled)
+        self.assertEqual(record["jobs"][0]["steps_failed"], 0,
+                         "a job killed by the runner's ceiling has no failing step")
+        self.assertEqual(record["jobs"][0]["steps_cancelled"], 1)
+        self.assertEqual(record["jobs"][0]["steps_skipped"], 5)
+        self.assertEqual(record["jobs"][0]["steps_success"], 12)
+        self.assertEqual(record["conclusion"], "cancelled")
+        # and the mirror: a step that genuinely failed is still a failure, not a cancellation
+        broken = [dict(self.jobs[0], conclusion="failure",
+                       steps=[{"conclusion": "success"}] * 6 + [{"conclusion": "failure"},
+                                                                {"conclusion": "timed_out"}])]
+        record = R.build_record(dict(self.run, status="completed", conclusion="failure"), broken)
+        self.assertEqual(record["jobs"][0]["steps_failed"], 1)
+        self.assertEqual(record["jobs"][0]["steps_cancelled"], 1,
+                         "`timed_out` belongs with the ceiling, not with a test that returned non-zero")
 
     def test_the_record_is_written_once_and_stable(self):
         record = R.build_record(self.run, self.jobs)
@@ -1061,6 +2471,26 @@ class RecordToolTests(unittest.TestCase):
         # and the policy refuses to publish from it
         self.assertEqual(R.decide(str(record["conclusion"]), ["kernel64/x.c"], True)["action"],
                          "refuse")
+
+    def test_an_unfinished_run_owns_no_completion_timestamp(self):
+        """A run that has not ended cannot have a completion, and the record has to say so in its fields.
+
+        `test_a_run_that_has_not_finished_is_never_drawn_as_green` already holds the verdict line; this one is about
+        the *timestamps*, because the API's `updated_at` is a last-write stamp and the shipped record put it in
+        `completed_at` regardless. A reader who subtracts `started_at` from that gets a duration for a run with no
+        end -- which is not hypothetical: a live record filed mid-flight on 2026-12-02 read 09:05:38Z to
+        09:10:20Z, five minutes of a suite that takes thirty, and the run it described was still going.
+        """
+        run = dict(self.run, status="in_progress", conclusion=None)
+        record = R.build_record(run, self.jobs)
+        self.assertIsNone(record["completed_at"], "a completion was invented out of an `updated_at`")
+        self.assertEqual(record["last_seen_at"], self.run["updated_at"])
+        self.assertEqual(record["started_at"], self.run["run_started_at"])
+        self.assertEqual(record["conclusion"], "in_progress")
+        # a finished run keeps the completion it really has, and the stamp keeps its own name beside it
+        done = R.build_record(self.run, self.jobs)
+        self.assertEqual(done["completed_at"], self.run["updated_at"])
+        self.assertEqual(done["last_seen_at"], self.run["updated_at"])
 
     def test_the_guard_refuses_a_progress_commit(self):
         self.assertFalse(R.guard("docs: refresh the progress dashboard at 0123456", "")["proceed"])
