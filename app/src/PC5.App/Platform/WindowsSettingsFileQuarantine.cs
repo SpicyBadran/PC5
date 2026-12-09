@@ -13,21 +13,17 @@ namespace Pc5.App.Platform;
 /// The parser's read handle permits delete sharing so this implementation can rename the open file. A path-only
 /// <see cref="File.Move(string, string)"/> could therefore move a replacement installed after parsing. Instead,
 /// this opens the current source with delete access and no delete sharing, compares its volume/file id with the
-/// parse handle, then renames that same handle relative to an open parent-directory handle. A changed or
-/// reparse-point source is refused; the replacement is never moved as though it were the parsed bytes.
+/// parse handle, then renames that same handle to a non-overwriting, fully-qualified quarantine path. A changed
+/// or reparse-point source is refused; the replacement is never moved as though it were the parsed bytes.
 /// </remarks>
 internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
 {
     private const uint DeleteAccess = 0x00010000;
     private const uint FileReadAttributes = 0x00000080;
-    private const uint FileAddFile = 0x00000002;
     private const uint ShareRead = 0x00000001;
-    private const uint ShareWrite = 0x00000002;
-    private const uint ShareDelete = 0x00000004;
     private const uint OpenExisting = 3;
     private const uint FileAttributeNormal = 0x00000080;
     private const uint FileFlagOpenReparsePoint = 0x00200000;
-    private const uint FileFlagBackupSemantics = 0x02000000;
     private const int FileRenameInfo = 3;
     private const int ErrorFileExists = 80;
     private const int ErrorAlreadyExists = 183;
@@ -83,16 +79,7 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
                 return SettingsQuarantineMoveResult.SourceChanged;
             }
 
-            using var directoryHandle = CreateFileW(directory, FileAddFile | FileReadAttributes,
-                ShareRead | ShareWrite | ShareDelete, IntPtr.Zero, OpenExisting,
-                FileFlagBackupSemantics, IntPtr.Zero);
-            if (directoryHandle.IsInvalid)
-            {
-                LastFailure = $"CreateFileW(destination directory) failed with Win32 error {Marshal.GetLastWin32Error()}";
-                return SettingsQuarantineMoveResult.Failed;
-            }
-
-            var result = RenameHandleWithoutOverwrite(fileHandle, directoryHandle, name, destination, out var failure);
+            var result = RenameHandleWithoutOverwrite(fileHandle, destination, out var failure);
             LastFailure = failure;
             return result;
         }
@@ -106,11 +93,10 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
     }
 
     private static SettingsQuarantineMoveResult RenameHandleWithoutOverwrite(
-        SafeFileHandle fileHandle, SafeFileHandle directoryHandle, string destinationName, string destinationPath,
-        out string? failure)
+        SafeFileHandle fileHandle, string destinationPath, out string? failure)
     {
         failure = null;
-        var fileName = Encoding.Unicode.GetBytes(destinationName);
+        var fileName = Encoding.Unicode.GetBytes(destinationPath);
         var rootDirectoryOffset = IntPtr.Size;
         var fileNameLengthOffset = rootDirectoryOffset + IntPtr.Size;
         var fileNameOffset = fileNameLengthOffset + sizeof(uint);
@@ -121,16 +107,13 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
         try
         {
             // FILE_RENAME_INFO begins with BOOLEAN ReplaceIfExists, HANDLE RootDirectory, DWORD
-            // FileNameLength, then the UTF-16 filename. The name is relative to the open parent handle.
+            // FileNameLength, then the UTF-16 filename. A null RootDirectory requires a fully-qualified path.
             Marshal.WriteInt32(buffer, 0, 0);
-            Marshal.WriteIntPtr(buffer, rootDirectoryOffset, directoryHandle.DangerousGetHandle());
+            Marshal.WriteIntPtr(buffer, rootDirectoryOffset, IntPtr.Zero);
             Marshal.WriteInt32(buffer, fileNameLengthOffset, fileName.Length);
             Marshal.Copy(fileName, 0, IntPtr.Add(buffer, fileNameOffset), fileName.Length);
 
             var moved = SetFileInformationByHandle(fileHandle, FileRenameInfo, buffer, checked((uint)bufferLength));
-            // RootDirectory is embedded as a raw handle in FILE_RENAME_INFO rather than passed as a P/Invoke
-            // argument, so keep its SafeFileHandle alive until the native call has consumed the buffer.
-            GC.KeepAlive(directoryHandle);
             if (moved)
             {
                 return SettingsQuarantineMoveResult.Moved;
