@@ -5,8 +5,9 @@ namespace Pc5.Core.Configuration;
 ///
 /// Two rules, both load-bearing: a settings file never stores a path to proprietary Sony
 /// firmware as a claim that the firmware exists (it stores a path, and the path is checked
-/// at use time and reported honestly), and an unreadable file is not silently replaced --
-/// it is reported, backed up, and the defaults are used so the application still starts.
+/// at use time and reported honestly), and settings that cannot be read or parsed are not
+/// silently replaced -- this launch fails, and defaults are available only on a later launch
+/// after a malformed file has been quarantined or a missing file is observed.
 /// </summary>
 public sealed record Pc5Settings
 {
@@ -77,11 +78,20 @@ public sealed record Pc5Settings
     /// state is <c>not_requested</c> — which is the honest answer and the reason this field may not be given
     /// a value derived from the file it is meant to check. A settings file that carried a digest computed from
     /// whatever happens to be on disk would be a verification of nothing, and would look identical in the
-    /// report to a real one. This is the same rule <see cref="GuestImageRecord"/> and
-    /// <see cref="SystemImageIntake"/> are built on: the configuration names an expectation, and the
-    /// measurement decides whether it holds.
+    /// report to a real one. <see cref="FirmwareExpectedSizeBytes"/> optionally adds the independently sourced
+    /// payload byte count; it requires this digest and is compared without being inferred from the file.
+    /// This is the same rule <see cref="GuestImageRecord"/> and <see cref="SystemImageIntake"/> are built on:
+    /// the configuration names an expectation, and the measurement decides whether it holds.
     /// </remarks>
     public string? FirmwareExpectedSha256 { get; init; }
+
+    /// <summary>
+    /// Optional expected payload size in bytes. This is a separate declaration from the digest and must come
+    /// from the same trusted source; it is never inferred from <see cref="FirmwarePath"/>. When the configured
+    /// path is an LFS pointer, this is compared with the pointer's claimed payload size, not with the pointer
+    /// text's on-disk length.
+    /// </summary>
+    public long? FirmwareExpectedSizeBytes { get; init; }
 
     /// <summary>Log verbosity: Trace, Debug, Info, Warn or Error.</summary>
     public string LogLevel { get; init; } = "Info";
@@ -111,7 +121,7 @@ public sealed record Pc5Settings
         var colon = text.IndexOf(':');
         if (colon >= 0)
         {
-            if (!text[..colon].Trim().Equals("sha256", StringComparison.OrdinalIgnoreCase))
+            if (!text[..colon].Equals("sha256", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -149,6 +159,17 @@ public sealed record Pc5Settings
             problems.Add("firmwareExpectedSha256 is neither 64 hex digits nor a `sha256:<64 hex>` pair, so it "
                 + "is not a SHA-256 expectation anything in this build could honour; a digest labelled as "
                 + "another algorithm is a different claim, not a shorter form of this one");
+        }
+
+        if (FirmwareExpectedSizeBytes is < 0)
+        {
+            problems.Add("firmwareExpectedSizeBytes cannot be negative");
+        }
+
+        if (FirmwareExpectedSizeBytes is not null && !IsExpectedDigestShape(FirmwareExpectedSha256))
+        {
+            problems.Add("firmwareExpectedSizeBytes requires a valid firmwareExpectedSha256; a byte count alone "
+                + "cannot establish payload identity");
         }
 
         if (GuestMemoryMiB < 128 || GuestMemoryMiB > 32768)

@@ -36,7 +36,7 @@ public sealed class LifecycleViewModel
 
     public IReadOnlyList<StateChange> History => host.Machine.History;
 
-    public FirmwareArtifactReport Firmware => FirmwareArtifactProbe.Describe(host.Settings.FirmwarePath);
+    public FirmwareArtifactReport Firmware => FirmwareArtifactProbe.DescribePresence(host.Settings.FirmwarePath);
 
     public async Task<string> RefreshCapabilitiesAsync()
     {

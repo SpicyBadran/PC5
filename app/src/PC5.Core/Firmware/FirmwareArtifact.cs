@@ -18,16 +18,22 @@ public enum FirmwareArtifactStatus
     /// <summary>The file is a Git LFS pointer; the payload it names is not here.</summary>
     PointerOnly,
 
-    /// <summary>A payload exists but could not be read (permissions, sharing, IO error).</summary>
+    /// <summary>A payload exists but could not be fully read (permissions, sharing, IO error).</summary>
     Unreadable,
 
-    /// <summary>A payload was hashed, with nothing declared to compare it against.</summary>
+    /// <summary>A payload was hashed, with no declaration supplied to compare it against.</summary>
     PresentUncompared,
 
-    /// <summary>A payload was hashed; it is not the object the repository's pointer declares.</summary>
+    /// <summary>A payload is present, but this caller or the hash ceiling did not request a full-file digest.</summary>
+    PresentHashNotComputed,
+
+    /// <summary>A payload was hashed; its digest is not the object id the declaration names.</summary>
     PresentHashDiffers,
 
-    /// <summary>A payload was hashed and matches the declared object id.</summary>
+    /// <summary>The digest matches, but the payload byte count differs from the declaration.</summary>
+    PresentSizeDiffers,
+
+    /// <summary>A payload's digest and byte count match the supplied declaration.</summary>
     PresentHashMatches,
 }
 
@@ -146,11 +152,20 @@ public sealed record FirmwareArtifactReport
     public required FirmwareArtifactStatus Status { get; init; }
     public string? Detail { get; init; }
 
-    /// <summary>Bytes on disk that PC5 actually read. For a pointer, the pointer's own length.</summary>
+    /// <summary>Bytes PC5 actually read. This may be a bounded prefix when no full hash was computed.</summary>
     public long? ReadBytes { get; init; }
+
+    /// <summary>Length reported by the opened file handle; for pointer text, the pointer's own length.</summary>
+    public long? FileLengthBytes { get; init; }
+
+    /// <summary>Full-file hash ceiling when hashing was refused because the payload is too large.</summary>
+    public long? HashCeilingBytes { get; init; }
 
     /// <summary>The size the pointer declares, when this is a pointer. Not a measurement of payload.</summary>
     public long? DeclaredPayloadBytes { get; init; }
+
+    /// <summary>Whether a complete payload read matched the declared size; null when no such comparison occurred.</summary>
+    public bool? DeclaredSizeMatches { get; init; }
 
     public string? ComputedSha256 { get; init; }
     public string? DeclaredSha256 { get; init; }
@@ -172,9 +187,16 @@ public sealed record FirmwareArtifactReport
         };
         if (Detail is not null) lines.Add($"detail          : {Detail}");
         if (ReadBytes is { } read) lines.Add($"bytes read      : {read}");
+        if (FileLengthBytes is { } length) lines.Add($"file length     : {length}");
+        if (HashCeilingBytes is { } ceiling) lines.Add($"hash ceiling    : {ceiling}");
         if (DeclaredPayloadBytes is { } declared)
         {
             lines.Add($"declared payload: {declared} bytes (a pointer's claim, not a measurement)");
+        }
+
+        if (DeclaredSizeMatches is { } sizeMatches)
+        {
+            lines.Add($"declared size   : {(sizeMatches ? "matches" : "differs from")} the measured payload");
         }
 
         if (ComputedSha256 is not null) lines.Add($"sha256          : {ComputedSha256}");
@@ -194,10 +216,37 @@ public sealed record FirmwareArtifactReport
 /// </summary>
 public static class FirmwareArtifactProbe
 {
-    /// <summary>The SLB2 outer-container marker public format reports describe.</summary>
+    /// <summary>The largest complete file this probe hashes; shared with the container integrity reader.</summary>
+    public const long MaxHashBytes = PupContainer.MaxHashBytes;
+
+    /// <summary>The SLB2 outer-container marker public reports describe.</summary>
     public static readonly ReadOnlyMemory<byte> Slb2Magic = new byte[] { 0x53, 0x4C, 0x42, 0x32 };
 
+    /// <summary>
+    /// Describe the file at <paramref name="path"/> and, when supplied, compare it with the expected
+    /// declaration. A full-file digest is computed only when the file fits <see cref="MaxHashBytes"/>.
+    /// </summary>
     public static FirmwareArtifactReport Describe(string? path, LfsPointer? declared = null)
+    {
+        if (declared is not null && !IsValidExpectedDeclaration(declared))
+        {
+            throw new ArgumentException(
+                "the expected LFS object must have a 64-digit SHA-256 oid and a non-negative size",
+                nameof(declared));
+        }
+
+        return DescribeCore(path, declared, computePayloadHash: true);
+    }
+
+    /// <summary>
+    /// Classify whether the configured path is absent, pointer text, unreadable, or present without hashing a
+    /// payload. Intended for the app's presence-only row; configured digest and size expectations belong to the
+    /// separate, bounded <see cref="PupContainer.VerifyIntegrity"/> finding.
+    /// </summary>
+    public static FirmwareArtifactReport DescribePresence(string? path) =>
+        DescribeCore(path, declared: null, computePayloadHash: false);
+
+    private static FirmwareArtifactReport DescribeCore(string? path, LfsPointer? declared, bool computePayloadHash)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -210,7 +259,171 @@ public static class FirmwareArtifactProbe
             };
         }
 
-        if (!File.Exists(path))
+        const int ReadBufferSize = 81920;
+        var prefix = new byte[PupContainer.PointerTextLimit];
+        var prefixLength = 0;
+        long fileLength;
+        try
+        {
+            // One read handle supplies the prefix, pointer verdict, file length and (when allowed) the digest.
+            // The UI's presence-only path stops after the prefix; it must not hash a 1.4 GB package just to
+            // redraw a row whose configured comparison is reported separately.
+            using var read = File.OpenRead(path);
+            fileLength = read.Length;
+            var prefixTarget = checked((int)Math.Min(fileLength, (long)prefix.Length));
+            while (prefixLength < prefixTarget)
+            {
+                var count = read.Read(prefix, prefixLength, prefixTarget - prefixLength);
+                if (count == 0)
+                {
+                    break;
+                }
+
+                prefixLength += count;
+            }
+
+            if (prefixLength != prefixTarget)
+            {
+                return new FirmwareArtifactReport
+                {
+                    Path = path,
+                    Status = FirmwareArtifactStatus.Unreadable,
+                    Detail = $"the opened file reported {fileLength} bytes but yielded only {prefixLength} prefix bytes",
+                    ReadBytes = prefixLength,
+                    FileLengthBytes = fileLength,
+                    NotProven = "anything requiring a complete read: a complete file read was not established",
+                };
+            }
+
+            if (fileLength <= PupContainer.PointerTextLimit)
+            {
+                using var pointerBytes = new MemoryStream(prefix, 0, prefixLength, writable: false);
+                using var reader = new StreamReader(pointerBytes, System.Text.Encoding.UTF8,
+                    detectEncodingFromByteOrderMarks: true);
+                var text = reader.ReadToEnd();
+                if (LfsPointer.TryParse(text, out var pointer, out _) && pointer is not null)
+                {
+                    var matchesDeclared = declared is null
+                        || (string.Equals(pointer.Sha256Oid, declared.Sha256Oid, StringComparison.OrdinalIgnoreCase)
+                            && pointer.Size == declared.Size);
+                    return new FirmwareArtifactReport
+                    {
+                        Path = path,
+                        Status = FirmwareArtifactStatus.PointerOnly,
+                        Detail = matchesDeclared
+                            ? "a Git LFS pointer naming an object that is not present here"
+                            : $"a Git LFS pointer that does not match the repository's declared object ({declared})",
+                        ReadBytes = prefixLength,
+                        FileLengthBytes = fileLength,
+                        DeclaredPayloadBytes = pointer.Size,
+                        DeclaredSha256 = pointer.Sha256Oid,
+                        NotProven = "that the named object exists in any store, or that it could ever be retrieved",
+                    };
+                }
+            }
+
+            var magic = prefixLength >= Slb2Magic.Length
+                ? System.Text.Encoding.ASCII.GetString(prefix, 0, Slb2Magic.Length)
+                : null;
+            var looksLikeSlb2 = magic is not null && magic == "SLB2";
+            if (!computePayloadHash || fileLength > MaxHashBytes)
+            {
+                var detail = !computePayloadHash
+                    ? "a file is present; this presence-only probe read a bounded prefix and did not compute a full-file digest"
+                    : $"the file is {fileLength} bytes and the hash ceiling is {MaxHashBytes} bytes; "
+                        + "a full-file digest was not computed";
+                return new FirmwareArtifactReport
+                {
+                    Path = path,
+                    Status = FirmwareArtifactStatus.PresentHashNotComputed,
+                    Detail = detail,
+                    ReadBytes = prefixLength,
+                    FileLengthBytes = fileLength,
+                    HashCeilingBytes = computePayloadHash ? MaxHashBytes : null,
+                    DeclaredPayloadBytes = declared?.Size,
+                    DeclaredSha256 = declared?.Sha256Oid,
+                    ContainerMagic = magic ?? $"(short: {prefixLength} bytes)",
+                    NotProven = computePayloadHash
+                        ? "that this file matches the expected digest or size; the full file was not hashed"
+                        : "that any expected digest matches this file; this presence-only finding did not hash it",
+                };
+            }
+
+            read.Position = 0;
+            var buffer = new byte[ReadBufferSize];
+            long readBytes = 0;
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            while (readBytes < fileLength)
+            {
+                var requested = checked((int)Math.Min(buffer.Length, fileLength - readBytes));
+                var count = read.Read(buffer, 0, requested);
+                if (count == 0)
+                {
+                    break;
+                }
+
+                hasher.AppendData(buffer, 0, count);
+                readBytes = checked(readBytes + count);
+            }
+
+            if (readBytes != fileLength || read.Length != fileLength)
+            {
+                return new FirmwareArtifactReport
+                {
+                    Path = path,
+                    Status = FirmwareArtifactStatus.Unreadable,
+                    Detail = $"the opened file changed or yielded {readBytes} of its initially reported "
+                        + $"{fileLength} bytes; no complete digest comparison was made",
+                    ReadBytes = readBytes,
+                    FileLengthBytes = fileLength,
+                    NotProven = "anything requiring a complete read: a complete file read was not established",
+                };
+            }
+
+            var sha256 = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+            var hashMatches = declared is not null
+                && string.Equals(sha256, declared.Sha256Oid, StringComparison.OrdinalIgnoreCase);
+            bool? sizeMatches = declared is null ? null : readBytes == declared.Size;
+            var status = declared is null
+                ? FirmwareArtifactStatus.PresentUncompared
+                : !hashMatches
+                    ? FirmwareArtifactStatus.PresentHashDiffers
+                    : sizeMatches is false
+                        ? FirmwareArtifactStatus.PresentSizeDiffers
+                        : FirmwareArtifactStatus.PresentHashMatches;
+
+            return new FirmwareArtifactReport
+            {
+                Path = path,
+                Status = status,
+                Detail = status switch
+                {
+                    FirmwareArtifactStatus.PresentHashDiffers => sizeMatches is false
+                        ? $"the measured digest differs from the declaration, and {readBytes} bytes were read while "
+                            + $"the declared payload size is {declared!.Size}; treat this as an unrelated file"
+                        : "the measured digest differs from the object id the declaration names; treat this as an unrelated file",
+                    FirmwareArtifactStatus.PresentSizeDiffers =>
+                        $"the measured digest matches the declaration, but the payload has {readBytes} bytes and "
+                            + $"the declaration says {declared!.Size}; the declared object is not established",
+                    FirmwareArtifactStatus.PresentHashMatches =>
+                        $"the measured digest and {readBytes} payload bytes match the declaration; the outer container marker is "
+                            + (looksLikeSlb2 ? "SLB2" : magic ?? "unreadable"),
+                    FirmwareArtifactStatus.PresentUncompared =>
+                        $"a payload was read and hashed; no declaration was supplied to compare it against; "
+                            + $"the outer container marker is {(looksLikeSlb2 ? "SLB2" : magic ?? "unreadable")}",
+                    _ => $"a payload was read and hashed; the outer container marker is {(looksLikeSlb2 ? "SLB2" : magic ?? "unreadable")}",
+                },
+                ReadBytes = readBytes,
+                FileLengthBytes = fileLength,
+                ComputedSha256 = sha256,
+                DeclaredSha256 = declared?.Sha256Oid,
+                DeclaredPayloadBytes = declared?.Size,
+                DeclaredSizeMatches = sizeMatches,
+                ContainerMagic = magic ?? $"(short: {prefixLength} bytes)",
+                NotProven = "package version, completeness, authenticity, or that anything inside it can execute",
+            };
+        }
+        catch (FileNotFoundException)
         {
             return new FirmwareArtifactReport
             {
@@ -220,97 +433,33 @@ public static class FirmwareArtifactProbe
                 NotProven = "that the package is anywhere reachable, or that it exists at all",
             };
         }
-
-        byte[] head;
-        long length;
-        string sha256;
-        try
+        catch (DirectoryNotFoundException)
         {
-            length = new FileInfo(path).Length;
-            using var read = File.OpenRead(path);
-            head = new byte[Math.Min(4, length)];
-            _ = read.Read(head);
-            read.Position = 0;
-            sha256 = Convert.ToHexString(SHA256.HashData(read)).ToLowerInvariant();
+            return new FirmwareArtifactReport
+            {
+                Path = path,
+                Status = FirmwareArtifactStatus.Absent,
+                Detail = "no file at the configured path",
+                NotProven = "that the package is anywhere reachable, or that it exists at all",
+            };
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                             or ArgumentException or NotSupportedException
+                                             or System.Security.SecurityException)
         {
             return new FirmwareArtifactReport
             {
                 Path = path,
                 Status = FirmwareArtifactStatus.Unreadable,
                 Detail = exception.Message,
-                NotProven = "anything: the file was not read",
+                NotProven = "anything requiring a complete read: a complete file read was not established",
             };
         }
-
-        var text = TryReadText(path, length);
-        if (text is not null && LfsPointer.TryParse(text, out var pointer, out _) && pointer is not null)
-        {
-            var matchesDeclared = declared is null || pointer.Sha256Oid == declared.Sha256Oid;
-            return new FirmwareArtifactReport
-            {
-                Path = path,
-                Status = FirmwareArtifactStatus.PointerOnly,
-                Detail = matchesDeclared
-                    ? "a Git LFS pointer naming an object that is not present here"
-                    : $"a Git LFS pointer that does not match the repository's declared object ({declared})",
-                ReadBytes = length,
-                DeclaredPayloadBytes = pointer.Size,
-                DeclaredSha256 = pointer.Sha256Oid,
-                NotProven = "that the named object exists in any store, or that it could ever be retrieved",
-            };
-        }
-
-        var magic = head.Length == Slb2Magic.Length
-            ? System.Text.Encoding.ASCII.GetString(head.ToArray())
-            : null;
-        var looksLikeSlb2 = magic is not null && magic == "SLB2";
-        var status = declared is null
-            ? FirmwareArtifactStatus.PresentUncompared
-            : sha256 == declared.Sha256Oid
-                ? FirmwareArtifactStatus.PresentHashMatches
-                : FirmwareArtifactStatus.PresentHashDiffers;
-
-        return new FirmwareArtifactReport
-        {
-            Path = path,
-            Status = status,
-            Detail = status switch
-            {
-                FirmwareArtifactStatus.PresentHashDiffers =>
-                    "the bytes here are not the bytes the repository's pointer declares; treat them as an unrelated file",
-                FirmwareArtifactStatus.PresentUncompared =>
-                    "a payload was read and hashed; nothing was declared to compare it against",
-                _ => $"a payload was read and hashed; the outer container marker is {(looksLikeSlb2 ? "the reported SLB2" : magic ?? "unreadable")}",
-            },
-            ReadBytes = length,
-            ComputedSha256 = sha256,
-            DeclaredSha256 = declared?.Sha256Oid,
-            DeclaredPayloadBytes = declared?.Size,
-            ContainerMagic = magic ?? $"(short: {head.Length} bytes)",
-            NotProven = "package version, completeness, authenticity, or that anything inside it can execute",
-        };
     }
 
-    /// <summary>
-    /// A pointer is small text; a payload is not. Reading at most 4 KiB keeps this probe from
-    /// pulling a gigabyte package into memory just to decide which of the two it is.
-    /// </summary>
-    private static string? TryReadText(string path, long length)
+    private static bool IsValidExpectedDeclaration(LfsPointer declared)
     {
-        if (length is <= 0 or > 4096)
-        {
-            return null;
-        }
-
-        try
-        {
-            return File.ReadAllText(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        var oid = declared.Sha256Oid;
+        return declared.Size >= 0 && oid is { Length: 64 } && oid.All(Uri.IsHexDigit);
     }
 }

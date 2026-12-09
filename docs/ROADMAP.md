@@ -21,10 +21,10 @@ evidence path exists.
 |---|---|---|
 | 1 | PC5 boots on qualified PC hardware | **emulated only** — SeaBIOS and real OVMF firmware; no physical machine yet (`M1`) |
 | 2 | PC5 controls the required hardware through its own architecture | partial: PCI/ACPI inventory, ATA PIO, PS/2, FAT32; 64-bit local APIC xAPIC bring-up, exception capture, a PIT-calibrated TSC and MADT CPU enumeration (no interrupt delivery, no preemption, no secondary-CPU bring-up); no NVMe, USB (`M2`, `M2a`, `M2b`) |
-| 3 | Core platform services work | not started for the platform (`M3`, `M2c`, `M2d`, `M7`); PC5's own application-side contracts are written but uncompiled (`M24`) |
+| 3 | Core platform services work | not started for the platform (`M3`, `M2c`, `M2d`, `M7`); M24 remains `in_progress` pending its acceptance criteria. Build/test evidence applies only to the exact SHA that ran, and generic-guest execution is not Sony OS compatibility. The pre-push API snapshot and its date boundary are recorded in [`docs/TEST_RESULTS.md` §145.18](TEST_RESULTS.md). |
 | 4 | PS5 execution and system-software interfaces exist and are experimentally validated | **partial** — the platform contract, evidence registry and ten PC5-authored interfaces exist and pass 261 conformance checks (`M10`, acceptance met); no console-side behaviour is modelled yet (`M11`–`M16`) |
 | 5 | Genuine system-software compatibility | **blocked** — the authenticity boundary (`M17`) and a lawful input (`M18`) |
-| 6 | Platform experience | not started as a console experience (`M4`, `M5`), `M20` blocked; the *application* surface `M23` is `in_progress` — source exists, no Windows build has ever run |
+| 6 | Platform experience | not started as a console experience (`M4`, `M5`), `M20` blocked; the *application* surface `M23` remains `in_progress` pending real Windows desktop evidence. A successful build, test suite, headless launch, and verified artifact must each be tied to the exact source SHA; none alone demonstrates a navigable window or user interaction. No interactive acceptance is recorded here. |
 
 Nothing above level 1 is claimed, and level 1 itself is claimed only for
 emulators. The evidence classes for each level are fixed in `roadmap.json`
@@ -110,10 +110,21 @@ one appeared there.
 
 ## 6. Next tasks, in dependency order
 
-1. **`M23` — the first runnable `PC5.exe`.** The tree exists; the *record* does not. Run
-   the `windows app` workflow on a Windows runner, take the SDK and Windows App SDK
-   versions from the run that resolved them, and file the derived record so the README row
-   stops saying "no record filed". Until then the application dimension is source, not E1.
+1. **`M23` — interactive `PC5.exe` acceptance.** A prior-audit note attributes workflow-dispatch
+   run `48192866680` to committed SHA `0214fcee5f3bd67337c85a1ffe497e520316398f` and reports
+   a 280,576-byte `PC5.exe`, SHA-256
+   `EEBC90525C03F48966399067069BFE06BD6A52276EB2524CBF1B2C1604F5A231`, and 285/285 tests.
+   The prior audit entry is dated `2026-11-16` but records run/commit timestamps from `2026-12-08`–
+   `2026-12-09`; §145.18 records the trusted session date, sandbox clock output, and a separate live
+   pre-push API query. The query reported those dispatch states at the committed base SHA; it did not
+   revalidate old test-count/hash annotations or inspect historical artifact bytes. Even if accurate,
+   the recorded self-check was headless and did not establish a navigable window, user interaction, or
+   restart behavior. For every candidate revision, verify the exact-SHA Windows/.NET build and tests,
+   then download and independently inspect its Windows artifact before using the interactive desktop
+   procedure in [`docs/engineering/WINDOWS_VALIDATION.md`](engineering/WINDOWS_VALIDATION.md).
+   Reconcile all seven M23 criteria, including navigation/state transitions, settings restart and
+   corrupt-file handling, and clean shutdown. Keep `M23` `in_progress` until the criteria are
+   demonstrated on a real Windows desktop.
 2. **`M1` — physical boot.** One machine from the qualification list, BIOS and
    UEFI, serial logs committed. Everything above level 1 is emulated until this
    exists.
@@ -135,9 +146,12 @@ one appeared there.
 
 * It does not put a look-alike interface on the critical path and call it
   progress: `M4` is level 6, owned by WS13, and explicitly not the destination.
-  The same rule binds `M23`: the window being buildable is level-1 evidence about
-  the application, and the graph records it as `in_progress` with an empty
-  `evidence[]` until a Windows run exists.
+  The same rule binds `M23`: the Windows build, unit tests and headless self-check
+  are evidence about the application, not proof of a navigable window. A separate
+  Windows-run generic Linux guest check is not Sony execution. `M23` remains
+  `in_progress`; its evidence paths do not waive the unmet interactive acceptance
+  criteria. The pre-patch exact-tip audit and its evidence limits are recorded in
+  [`docs/TEST_RESULTS.md` §145.14](TEST_RESULTS.md).
 * It does not schedule level 5 as if a prerequisite existed: `M17`–`M21` are
   `blocked` with named blockers, not `in_progress` with optimistic dates.
 * It does not allow an experimental component to gate a release (ADR-021), and it

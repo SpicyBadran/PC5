@@ -57,9 +57,10 @@ VERDICT_TO_ENUM = {
     pup_format.UNREADABLE: "Unreadable",
 }
 
-#: The five integrity states and the C# enum member naming the same decision, for the same reason: the
-#: generator refuses to emit a state with no counterpart rather than dropping the comparison silently.
-#: The names map to themselves in PascalCase, which `PupCrossLanguageTests` re-derives as a second check.
+#: The five integrity states emitted by the Python fixture and the matching C# enum members. The generator
+#: refuses to emit a fixture state with no counterpart rather than dropping a comparison silently. C# also
+#: has InvalidExpectation and Unavailable for app-side input/read failures that the Python CLI refuses or
+#: handles outside this generated fixture vocabulary. The names map to PascalCase, re-derived by the tests.
 INTEGRITY_TO_ENUM = {
     "not_requested": "NotRequested",
     "not_computed": "NotComputed",
@@ -126,6 +127,9 @@ def cases() -> list[tuple[str, bytes]]:
     huge_count = bytearray(mkpup.build_2013([("A.BIN", b"A" * 512)]))
     huge_count[0x0C:0x10] = (pup_format.MAX_ENTRIES + 1).to_bytes(4, "little")
     add(("huge_count_2013", bytes(huge_count) + bytes(0x400)))
+    wrapped_count = bytearray(mkpup.build_2013([("A.BIN", b"A" * 512)]))
+    wrapped_count[0x0C:0x10] = (0xFFFFFFFF).to_bytes(4, "little")
+    add(("uint32_max_count_2013", bytes(wrapped_count)))
     short_blocks = bytearray(mkpup.build_2013([("A.BIN", b"A" * 512)]))
     # One 512-byte block cannot hold a header, a table and an entry: the arithmetic that rejects this
     # is the only thing standing between a small hostile file and a "readable table" verdict.
@@ -133,6 +137,9 @@ def cases() -> list[tuple[str, bytes]]:
     add(("short_blocks_2013", bytes(short_blocks)))
 
     add(("ok_2026", mkpup.build_2026([(0x1000, b"K" * 2048, 5), (0x4000, b"V" * 1024, 0)])))
+    too_wide_data_size = bytearray(mkpup.build_2026([(0x100, b"A" * 4096, 0)]))
+    too_wide_data_size[0x18:0x20] = (1 << 63).to_bytes(8, "little")
+    add(("data_size_above_int64_2026", bytes(too_wide_data_size)))
     # The opaque case keeps a 4 KiB payload: the reader only calls a region ciphertext-shaped when
     # there are at least OPAQUE_MIN_BYTES of it to measure, and that floor is part of what is pinned.
     add(("opaque_2026", mkpup.build_2026([(0x100, b"A" * 4096, 0)], opaque=True)))

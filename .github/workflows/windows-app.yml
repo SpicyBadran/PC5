@@ -779,20 +779,45 @@ jobs:
           python tools/app_evidence.py --name-failures build\app-trx\core-windows.trx
           exit 0
 
-      # The publish step was removed rather than translated. `dotnet publish -p:PublishProfile=Default`
-      # had already been deleted from this file as an invented flag, and its replacement was only
-      # ever a second attempt at the same targets -- so it would have needed the same
-      # discovered-MSBuild treatment to reach the same place. What M23 asks for is PC5.exe, and a
-      # build produces it; a *published folder* is an installation question, which is M29's, and
-      # M29 owns a signing identity that deliberately does not live in this repository. The hash
-      # step therefore reads the build output, and says which directory it read.
+      # The user-facing Windows test build is a direct-launch folder, not an MSIX: it contains the
+      # self-contained .NET and Windows App SDK output, a README, and exact run/source/toolchain
+      # provenance. M29 still owns package identity, signing, and MSIX distribution.
+      - name: Publish the self-contained direct-launch Windows test build
+        if: success()
+        env:
+          PC5_MSBUILD: ${{ steps.pri-toolset.outputs.msbuild }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publishDir = Join-Path $env:GITHUB_WORKSPACE 'build/app-publish'
+          $publishOutputPath = $publishDir.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+          New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
+          Set-Location app
+          $publishArgs = @(
+            'src\PC5.App\PC5.App.csproj',
+            '/t:Publish',
+            '/p:Configuration=Release',
+            '/p:Platform=x64',
+            '/p:RuntimeIdentifier=win-x64',
+            '/p:SelfContained=true',
+            ("/p:PublishDir=" + $publishOutputPath),
+            '/v:minimal'
+          )
+          & $env:PC5_MSBUILD @publishArgs *>&1 |
+            Tee-Object -FilePath ..\build\logs\pc5-app-publish.log
+          $status = $LASTEXITCODE
+          Set-Location ..
+          python tools/ci_annotations.py --in build/logs/pc5-app-publish.log --limit 25 --status $status
+          if ($status -ne 0) { exit $status }
+          $publishedExe = Join-Path $publishDir 'PC5.exe'
+          if (-not (Test-Path -LiteralPath $publishedExe -PathType Leaf)) {
+            "::error::MSBuild Publish exited 0 but did not produce build/app-publish/PC5.exe"
+            exit 1
+          }
+          "::notice::self-contained publish output: $publishedExe"
 
-      # The deliverable assertion, and it is allowed to fail. A step that prints "NOT PRODUCED"
-      # and exits 0 turns M23's own title into a log line nobody can read: the artifact zip is served
-      # from a blob host this sandbox and many reviewers cannot reach (verified again at run
-      # `46160858859`, where a 10 MB `pc5-app-windows` artifact exists but `…/artifacts/<id>/zip`
-      # 302s to `productionresultssa18.blob.core.windows.net`, which fails TLS). So the fact is
-      # filed as an annotation, which the API does return, and the absence is an error.
+      # The deliverable assertion, and it is allowed to fail: a green compile without the named
+      # executable or its runtime files is not a downloadable test build.
       - name: Confirm the deliverable is named PC5.exe and hash what was produced
         # `success()`, not `always()`: the claim this step makes is "a green build produced the
         # executable M23 is named for", which is only a claim after a green build. On a red build the
@@ -801,21 +826,110 @@ jobs:
         if: success()
         shell: pwsh
         run: |
-          $roots = @('build/app-publish', 'app/src/PC5.App/bin')
-          $found = @()
-          foreach ($r in $roots) {
-            if (Test-Path $r) { $found += @(Get-ChildItem -Path $r -Recurse -Filter PC5.exe -ErrorAction SilentlyContinue) }
-          }
-          if ($found.Count -eq 0) {
-            "::error::PC5.exe was not found under $($roots -join ' or '), so this run does not satisfy M23 whatever step 8 said: a successful MSBuild invocation that produced no executable is a packaging question, not a build verdict"
+          $publishDir = Join-Path $env:GITHUB_WORKSPACE 'build/app-publish'
+          $publishRoot = [IO.Path]::GetFullPath($publishDir).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          $found = @(Get-ChildItem -LiteralPath $publishDir -Recurse -File -Filter PC5.exe -ErrorAction SilentlyContinue)
+          if ($found.Count -ne 1) {
+            "::error::expected exactly one PC5.exe in the self-contained publish output, found $($found.Count); this run has no unambiguous direct-launch deliverable"
             exit 1
           }
           $exe = $found[0]
-          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
-          $dir = $exe.DirectoryName
+          $dir = [IO.Path]::GetFullPath($exe.DirectoryName).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          if (-not $dir.Equals($publishRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            "::error::PC5.exe was not at the root of the published runtime folder: $($exe.FullName)"
+            exit 1
+          }
+          $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
+          $bundle = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build'
+          New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+          $runtimeFiles = @(Get-ChildItem -LiteralPath $dir -Force -Recurse -File)
+          if (-not ($runtimeFiles | Where-Object { $_.Name -eq 'PC5.exe' })) {
+            "::error::the published runtime directory has no PC5.exe to bundle"
+            exit 1
+          }
+          foreach ($file in $runtimeFiles) {
+            $relative = [IO.Path]::GetRelativePath($dir, $file.FullName)
+            $target = Join-Path $bundle $relative
+            $targetDirectory = Split-Path -Parent $target
+            New-Item -ItemType Directory -Force -Path $targetDirectory | Out-Null
+            Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+          }
+          $bundleExe = Join-Path $bundle 'PC5.exe'
+          $bundleHash = (Get-FileHash -LiteralPath $bundleExe -Algorithm SHA256).Hash
+          if (-not $bundleHash.Equals($hash, [StringComparison]::OrdinalIgnoreCase)) {
+            "::error::the bundled PC5.exe hash differs from the published executable; refusing to name it as this run's build"
+            exit 1
+          }
           $lines = Get-ChildItem -Recurse $dir -Include *.exe,*.msix,*.appx,*.pri |
             ForEach-Object { "{0,-12} {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0,12), $_.Name }
           $lines | Tee-Object -FilePath build/app-hashes.txt
+
+          $os = Get-CimInstance Win32_OperatingSystem
+          Set-Location app
+          $dotnetVersion = (& dotnet --version | Out-String).Trim()
+          Set-Location ..
+          $msbuildVersion = (& $env:PC5_MSBUILD -version -nologo 2>&1 | Out-String).Trim()
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $readme = @"
+          PC5 Windows x64 test build
+          ===========================
+          This is an unsigned, unpackaged, self-contained test build. Extract the entire folder and keep all files together.
+
+          Launch: open PowerShell in this folder and run .\PC5.exe
+          Source commit: $env:GITHUB_SHA
+          Workflow run: $env:GITHUB_RUN_ID (attempt $env:GITHUB_RUN_ATTEMPT)
+          Workflow URL: $runUrl
+          PC5.exe size: $($exe.Length) bytes
+          PC5.exe SHA-256: $hash
+          Toolchain and runner details: provenance.json
+          File checksums: SHA256SUMS.txt (runtime files; README and provenance are excluded)
+
+          This is a PC5 development test build. No Sony firmware is included. Genuine Sony PS5 operating-system execution is not demonstrated.
+          It is not an MSIX installer and does not carry package identity or a signature.
+          "@
+          $readme | Set-Content -LiteralPath (Join-Path $bundle 'README.txt') -Encoding utf8
+          $provenance = [ordered]@{
+            artifactName = 'pc5-windows-test-build'
+            sourceCommitSha = $env:GITHUB_SHA
+            workflowName = $env:GITHUB_WORKFLOW
+            workflowRunId = $env:GITHUB_RUN_ID
+            workflowRunAttempt = $env:GITHUB_RUN_ATTEMPT
+            workflowRunUrl = $runUrl
+            capturedUtc = [DateTime]::UtcNow.ToString('o')
+            runnerImageOS = $env:ImageOS
+            runnerImageVersion = $env:ImageVersion
+            runnerName = $env:RUNNER_NAME
+            runnerArchitecture = $env:RUNNER_ARCH
+            windowsProductName = $os.Caption
+            windowsVersion = $os.Version
+            windowsBuildNumber = $os.BuildNumber
+            dotnetSdkVersion = $dotnetVersion
+            visualStudioMsbuildPath = $env:PC5_MSBUILD
+            visualStudioMsbuildVersion = $msbuildVersion
+            targetFramework = 'net8.0-windows10.0.19041.0'
+            runtimeIdentifier = 'win-x64'
+            deployment = 'self-contained, unpackaged test build'
+            executable = [ordered]@{
+              relativePath = 'PC5.exe'
+              sizeBytes = (Get-Item -LiteralPath $bundleExe).Length
+              sha256 = $bundleHash
+            }
+          }
+          $provenance | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $bundle 'provenance.json') -Encoding utf8
+          $checksums = @(Get-ChildItem -LiteralPath $bundle -Recurse -File |
+            Where-Object { $_.Name -notin @('README.txt', 'provenance.json', 'SHA256SUMS.txt') } |
+            ForEach-Object {
+              $relative = [IO.Path]::GetRelativePath($bundle, $_.FullName)
+              $relative = $relative.Replace([IO.Path]::DirectorySeparatorChar, '/')
+              "{0}  {1}" -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $relative
+            })
+          if (-not ($checksums | Where-Object { $_ -match '  PC5\.exe$' })) {
+            "::error::SHA256SUMS.txt does not include the published PC5.exe"
+            exit 1
+          }
+          $checksums | Set-Content -LiteralPath (Join-Path $bundle 'SHA256SUMS.txt') -Encoding ascii
+          "::notice::Windows test-build bundle staged: $bundle; run $runUrl; full executable SHA-256 $bundleHash"
+
           # One annotation per fact a reader cannot get from the artifact: where the file is, how
           # big it is, and its hash. `::error::`/`::notice::` are workflow commands, so the message
           # body must not contain `%` or a newline; hashes and paths cannot contain either, and
@@ -1791,6 +1905,15 @@ jobs:
             build/logs
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Upload the direct-launch Windows test build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc5-windows-test-build
+          path: build/pc5-windows-test-build/
+          if-no-files-found: error
+          retention-days: 90
 
       # The limit of a CI job: it can build and hash a binary, it cannot see a
       # window. This step keeps that gap in the run output rather than in a

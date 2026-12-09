@@ -291,6 +291,22 @@ public static class PupCrossLanguageFixture
             "4548e805bd897bedec6e7294274474cbbc667632228fb84768e5d6872f805929",
             PupIntegrityState.Match),
         new(
+            "uint32_max_count_2013",
+            Blob(
+                "H4sIAAAAAAACAwv2cTJiZICA/0DAxIAKwHJIgo56Tp5+DKNguADHUTCiAQCmhzwWAAQAAA=="),
+            1024L,
+            PupContainerVerdict.TableUnreadable,
+            1.04,
+            976,
+            Array.Empty<string>(),
+            null,
+            null,
+            Array.Empty<PupTableEntry>(),
+            null,
+            "c0e7a3ee1e591970e7ede5084c38e25285087847936d4c0d78ae889989ded99a",
+            "c0e7a3ee1e591970e7ede5084c38e25285087847936d4c0d78ae889989ded99a",
+            PupIntegrityState.Match),
+        new(
             "short_blocks_2013",
             Blob(
                 "H4sIAAAAAAACAwv2cTJiZIAARihGBmA+E4LvqOfk6ccwCoYLcBwFIxoAAAadQXYABAAA"),
@@ -328,6 +344,24 @@ public static class PupCrossLanguageFixture
             "796ebf53d83115f00f19abcedbd6e987a8617b3c515ba696e2270d6f840fde95",
             null,
             PupIntegrityState.NotComputed),
+        new(
+            "data_size_above_int64_2026",
+            Blob(
+                string.Concat(
+                "H4sIAAAAAAACA+3KsQ2AIBRAwa8TOIpxA6ntWIjRiSEUsAHkrnnNy196jmj+3jEoMevzNfUMFvQC",
+                "AAAA26uqmbuaABIAAA==")),
+            4608L,
+            PupContainerVerdict.TableUnreadable,
+            0.483,
+            4560,
+            Array.Empty<string>(),
+            null,
+            null,
+            Array.Empty<PupTableEntry>(),
+            null,
+            "a1f4eb60463ed17e682535c8618018dfe4edee3f70154d196684e0bee2e749a3",
+            "a1f4eb60463ed17e682535c8618018dfe4edee3f70154d196684e0bee2e749a3",
+            PupIntegrityState.Match),
         new(
             "opaque_2026",
             Blob(

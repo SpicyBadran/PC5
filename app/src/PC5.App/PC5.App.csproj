@@ -55,10 +55,13 @@
     <UseWinUI>true</UseWinUI>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <!-- `None` is the unpackaged mode the Windows App SDK documents for exactly this case.
-         A launch on a clean machine therefore needs the runtime installed, which is written into
-         docs/engineering/WINDOWS_VALIDATION.md section 1 as a prerequisite rather than left as a
-         footnote here. -->
+    <!-- Include the .NET runtime in the direct-launch Windows test build as well as the Windows App SDK. -->
+    <SelfContained>true</SelfContained>
+    <!-- `None` is unpackaged mode: M23 launches the built PC5.exe directly and does not
+         register an MSIX or AppxManifest. WindowsAppSDKSelfContained below selects the
+         self-contained deployment mode; whether this output actually starts on a clean Windows
+         host remains a manual measurement in docs/engineering/WINDOWS_VALIDATION.md §1b, not a
+         conclusion drawn from this property alone. -->
     <WindowsPackageType>None</WindowsPackageType>
     <!-- One property, one dialog, and the stack that produced it.
 

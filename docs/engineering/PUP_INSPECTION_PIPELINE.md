@@ -39,19 +39,25 @@ the payload itself stays outside the repository, as `.gitignore`'s `firmware/` e
 
 `PC5.exe` asks the three questions it is allowed to ask, separately, in its host-capability report:
 
-* `genuine-ps5-system-software-input` — `FirmwareArtifactProbe.Describe(settings.FirmwarePath)`: is the
-  configured path a pointer, an unreadable payload, a payload that differs from the declaration, or a
-  payload that matches it. Each state now gets its own meaning line; until this cycle the finding printed
-  one constant sentence for all six, and constructed the probe with `null`, so a packaged app with a real
-  1.4 GB package at its configured path reported that nothing was configured.
-* `ps5-container-structure` — `PupContainer.Probe`: the bounded structural verdict from the same bytes,
+* `genuine-ps5-system-software-input` — `FirmwareArtifactProbe.DescribePresence(settings.FirmwarePath)`: a
+  presence-only classification from a bounded prefix. It can report absent, pointer text, an unreadable path,
+  or a present file; it does **not** hash the payload or consume the settings expectation. An ordinary file is
+  `PresentHashNotComputed` in this row, and the row stays unknown rather than equating presence with genuine
+  Sony provenance.
+* `ps5-container-structure` — `PupContainer.Probe`: the bounded structural verdict from the same path,
   with the layouts it is consistent with and the entropy that decided an opaque table.
-* `ps5-container-integrity` — `PupContainer.VerifyIntegrity(path, settings.FirmwareExpectedSha256, probe)`:
-  whether the bytes at the path hash to what the *configuration* said they would, in one of five states —
-  `not_requested`, `not_computed`, `not_a_payload`, `match`, `mismatch` — with the state's own ceiling
-  printed as the finding's limit. Added in Campaign 31, because the API had existed since Campaign 30 with
-  thirty-four tests and no caller: a reachable API is a different thing from a shipped one, and the
-  hosted self-check (`integrity-finding-is-wired-and-bounded`) is now what holds the two together.
+* `ps5-container-integrity` — `PupContainer.VerifyIntegrity(path, settings.FirmwareExpectedSha256, probe,
+  expectedPayloadBytes: settings.FirmwareExpectedSizeBytes)`: whether a complete payload read hashes to the
+  configured SHA-256 and, when supplied, matches the independent expected byte count. The app's default full-file
+  hash ceiling is 64 MiB, shared with `FirmwareArtifactProbe.Describe`; a caller may explicitly raise the
+  `PupContainer.VerifyIntegrity` limit, but the Windows host probe uses the default. Files above that limit are
+  `not_computed` and are not represented as matched or mismatched. The integrity finding has seven states —
+  `not_requested`,
+  `not_computed`, `not_a_payload`, `match`, `mismatch`, `invalid_expectation`, and `unavailable` — with its own
+  ceiling printed as the finding's limit. The Python fixture covers the five shared states; malformed
+  expectations and incomplete reads are app-side refusals with dedicated C# tests. The integrity API has
+  existed since Campaign 30; Campaign 31 added its production caller, which the hosted self-check
+  (`integrity-finding-is-wired-and-bounded`) holds to the same ceiling.
 
 They are three rows on purpose. Input present, structure readable and bytes-as-expected are different facts,
 and a user who sees them merged will read "verified" as "bootable" — which is the sentence the readiness
@@ -71,10 +77,11 @@ Three rules make the third row more than a string in a report:
   A mismatch is a statement about bytes; here the true statement is that nobody wrote a digest down. The
   CLI takes the opposite route on purpose, reporting `mismatch` beside a digest it can still recompute,
   because a diagnostic must print what it measured and the user is holding the file.
-* **The three "no comparison happened" states stay three.** All of them print `unknown`, so the sentence
-  beside them is the only thing that distinguishes "nobody asked", "this build declines to hash past
-  `--max-hash-bytes`" and "these bytes are a pointer, not a payload". `WindowsHostProbe` writes one meaning
-  arm per enum member, and a local gate parses the enum declaration to refuse a sixth state without one.
+* **The five "no comparison happened" states stay distinct.** All of them print `unknown`, so the sentence
+  beside them distinguishes "nobody asked", "the file exceeds the hash ceiling", "these bytes are pointer
+  text", "the configured expectation is invalid", and "a complete read could not be established".
+  `WindowsHostProbe` writes one meaning arm per enum member, and a local gate parses the declaration so a
+  newly added state cannot arrive without its own sentence.
 
 Neither finding touches the XAML layer, and that is deliberate: no local tool can compile the UI, so this
 campaign extended the report the app writes to its own `Reports` directory and the self-check that runs
@@ -146,11 +153,15 @@ different leniency:
    to a default inherits a claim about a file it never opened.
 10. an integrity finding is a separate record from a container verdict, and it may not be softened by a
     match. `not_a_payload` exists so that a pointer whose declared object id equals what the caller expected
-    is filed as an agreement between two strings with its own ceiling; `not_computed` names the bound it hit
-    and the flag that raises it; and neither state may grow a `computed_sha256`, because the number would be
-    about 135 bytes of pointer text and would be read as a gigabyte's digest. `MAX_HASH_BYTES` is a parameter
-    in both readers precisely so that a *refusal* can be put through the cross-language table, rather than
-    asserted by whichever reader happens to own the test.
+    remains a declaration-only finding; when an expected payload size is configured, the pointer's size claim
+    is compared separately and still cannot verify the missing bytes. For an opened payload, `match` requires
+    the expected SHA-256 and, when supplied, the independent expected payload byte count. The optional
+    `firmwareExpectedSizeBytes` setting must be non-negative and paired with a valid `firmwareExpectedSha256`;
+    it is never inferred from the path being checked. `not_computed` names the bound it hit and the flag that
+    raises it; neither that state nor `not_a_payload` may grow a `computed_sha256`, because the number would be
+    about 135 bytes of pointer text or unread payload and could be mistaken for the object's digest.
+    `MAX_HASH_BYTES` is a parameter in both readers precisely so that a *refusal* can be put through the
+    cross-language table, rather than asserted by whichever reader happens to own the test.
 
 ## 5. What a report says when nothing is there
 

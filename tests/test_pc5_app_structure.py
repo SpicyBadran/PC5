@@ -699,7 +699,8 @@ def APP_WINDOWS_EVIDENCE():
 
     A claim ban that stops at `app/` has a hole exactly where the temptation is: the one document
     that could say "it works on Windows" because a runner said "it *built* on Windows". The CI job's
-    own title is `PC5.exe builds and packages on Windows`, and no part of that job packages anything.
+    own title is `PC5.exe builds and packages on Windows`; it publishes a self-contained direct-launch
+    folder, but does not create an MSIX, package identity, or signed installer.
     """
     d = REPO / "docs/evidence/2026-11-28-app-windows-build"
     return [f for f in sorted(d.iterdir()) if f.is_file()] if d.is_dir() else []
@@ -809,6 +810,80 @@ class DimensionTests(unittest.TestCase):
         self.assertIsNotNone(reference, "the workflow must name the procedure for what it cannot prove")
         self.assertTrue((REPO / "docs" / "engineering" / reference.group(1)).is_file(),
                         f"docs/engineering/{reference.group(1)} is cited but missing")
+
+    def test_the_windows_workflow_publishes_a_provenanced_direct_launch_bundle(self):
+        project = (SHELL / "PC5.App.csproj").read_text(encoding="utf-8")
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("<SelfContained>true</SelfContained>", project,
+                      "the direct-launch output must carry the .NET runtime, not depend on a machine install")
+        for required in (
+            "- name: Publish the self-contained direct-launch Windows test build",
+            "'/t:Publish'",
+            "'/p:SelfContained=true'",
+            "- name: Confirm the deliverable is named PC5.exe and hash what was produced",
+            "build/pc5-windows-test-build",
+            "README.txt",
+            "provenance.json",
+            "SHA256SUMS.txt",
+            "sourceCommitSha = $env:GITHUB_SHA",
+            "workflowRunId = $env:GITHUB_RUN_ID",
+            "visualStudioMsbuildVersion = $msbuildVersion",
+            "- name: Upload the direct-launch Windows test build",
+            "name: pc5-windows-test-build",
+            "retention-days: 90",
+        ):
+            self.assertIn(required, workflow,
+                          f"the Windows artifact is missing the required delivery/provenance part {required!r}")
+
+    def test_the_manual_windows_procedure_matches_the_unpacked_app_and_its_claim_ceiling(self):
+        """Human validation must launch the artifact M23 actually builds and expect the claim it actually makes."""
+        project = (SHELL / "PC5.App.csproj").read_text(encoding="utf-8")
+        guide = (REPO / "docs" / "engineering" / "WINDOWS_VALIDATION.md").read_text(encoding="utf-8")
+        readme = (REPO / "app" / "README.md").read_text(encoding="utf-8")
+        ledger = (REPO / "docs" / "TEST_RESULTS.md").read_text(encoding="utf-8")
+        guide_flat = " ".join(guide.split())
+        followup_start = ledger.index("### 145.14 Exact-tip API audit")
+        followup = ledger[followup_start:]
+
+        self.assertIn("<WindowsPackageType>None</WindowsPackageType>", project)
+        self.assertIn("<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>", project)
+        self.assertNotIn("Add-AppxPackage", guide,
+                         "M23 produces an unpackaged executable without AppxManifest.xml; launch PC5.exe directly")
+        self.assertIn("Start-Process -FilePath $exePath", guide)
+        self.assertIn("WindowsPackageType=None", guide)
+        self.assertIn("Microsoft.Component.MSBuild", guide)
+        self.assertIn("Invoke-Checked -FilePath $msbuild", guide)
+        self.assertNotIn("'build', 'src/PC5.App/PC5.App.csproj'", guide,
+                         "the documented Windows app build must use the workflow's PRI-capable Visual Studio MSBuild")
+        self.assertIn("settings.json.bad", guide,
+                      "the human procedure must cover M23's corrupt-settings quarantine criterion")
+        self.assertIn("the PC5 application exists; no guest has been started", guide)
+        self.assertIn("would be an overclaim", guide,
+                      "the test-backend must never be instructed to claim a generic guest")
+        self.assertNotIn("future-dated", guide,
+                         "the guide must describe chronology relative to the prior audit entry, not the present")
+        self.assertIn("timestamps postdate that audit entry", guide)
+        self.assertIn("live GitHub API query in this review", guide_flat)
+        self.assertIn("no historical artifact was inspected", followup)
+        self.assertNotIn("future-dated", followup,
+                         "the follow-up must not call 2026-12-08/09 future relative to the 2026-11-16 audit date")
+        self.assertIn("postdate the audit entry", followup)
+        self.assertIn("unverified prior-audit metadata", followup)
+        for evidence in ("Start-Transcript", "Get-ComputerInfo", "winver", "Get-FileHash",
+                         "WaitForExit(10000)", "ExitCode", "screen recording", "no fixed byte-size baseline",
+                         "Non-developer route", "not required to extract or launch `pc5-windows-test-build`",
+                         "no SDK or Git required", "pc5-windows-test-build", "provenance.json",
+                         "SHA256SUMS.txt", "Extract All…", "full commit SHA",
+                         "postdate that audit entry", "unverified prior-audit metadata",
+                         "Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256",
+                         "no page/tab navigation surface", "settings.json.bad.1",
+                         "corrupt-settings launch is expected to fail", "separate subsequent launch",
+                         "do not call the first launch recovered"):
+            self.assertIn(evidence, guide,
+                          f"the interactive procedure is missing required evidence or a correct failure boundary: {evidence}")
+        self.assertIn("unpackaged and", readme)
+        self.assertNotIn("x64, MSIX", readme,
+                         "the README must not move M29 packaging into M23")
 
 
 class RecordingTests(unittest.TestCase):
@@ -977,19 +1052,21 @@ class LaunchRecordTests(unittest.TestCase):
         for gate in data["gates_added"]:
             self.assertIn(gate["gate"].split("::")[-1], readme,
                           f"{gate['gate']} is in the JSON and not in the prose")
-        # ... and a *number* in the prose is held to the same standard as the JSON it describes. The table of
-        # gates in this record carried its own case counts, and nothing compared them to `gates_added`, so
-        # three rows went stale the way only a checked figure can: silently, and while every gate was green.
-        # A regex over the row rather than a parser of the table, because the row shape is the contract here.
-        rows = dict(re.findall(r"^\| `(tests/[^`]+)`[^|]*\| (\d+) \|", readme, re.M))
+        # ... and a *number* in the prose is held to the same standard as the JSON it describes. README keeps
+        # several chronological snapshots of the same gate, so a historical row must not be rewritten to the
+        # current count. Require at least one row for each gate to match the current registry; otherwise a new
+        # case can land in source and JSON while every prose count remains stale.
+        rows = {}
+        for gate_name, count in re.findall(r"^\| `(tests/[^`]+)`[^|]*\| (\d+) \|", readme, re.M):
+            rows.setdefault(gate_name, []).append(count)
         for gate in data["gates_added"]:
             self.assertIn(gate["gate"], rows,
                           f"the gate table has no row for `{gate['gate']}`; a gate in the JSON with no row in "
                           "the prose is a gate no reader of this record will find")
-            self.assertEqual(str(gate["cases"]), rows[gate["gate"]],
-                             f"{gate['gate']} is recorded as {gate['cases']} cases in the JSON and "
-                             f"{rows[gate['gate']]} in the prose table — bump the table when the cases move, "
-                             "which is the step that produced the drift this check now refuses")
+            self.assertIn(str(gate["cases"]), rows[gate["gate"]],
+                          f"{gate['gate']} is recorded as {gate['cases']} cases in the JSON, but its prose "
+                          f"snapshots are {rows[gate['gate']]}; add a current row when the cases move, while "
+                          "preserving older snapshots")
         for line in data["not_proven"]:
             subject = line.split(":")[0].replace("that ", "").split(" ")[0]
             if len(subject) > 5:
@@ -1478,12 +1555,13 @@ class PupContainerGateTests(unittest.TestCase):
     COMPOSITION = REPO / "app" / "src" / "PC5.App" / "App.xaml.cs"
     PY_FORMAT = REPO / "tools" / "pup_format.py"
     TESTS_CS = REPO / "app" / "tests" / "PC5.Core.Tests" / "PupContainerTests.cs"
+    FIRMWARE_TESTS_CS = REPO / "app" / "tests" / "PC5.Core.Tests" / "FirmwareArtifactTests.cs"
     MAKEFILE = REPO / "Makefile"
 
     @classmethod
     def setUpClass(cls):
         for path in (cls.CONTAINER, cls.ARTIFACT, cls.FIXTURE, cls.PROBE, cls.COMPOSITION, cls.PY_FORMAT,
-                     cls.TESTS_CS, cls.SELFCHECK, cls.SETTINGS):
+                     cls.TESTS_CS, cls.FIRMWARE_TESTS_CS, cls.SELFCHECK, cls.SETTINGS):
             if not path.exists():
                 raise unittest.SkipTest(f"{path.relative_to(cls.REPO)} is not in the checkout")
         cls.container = cls.CONTAINER.read_text(encoding="utf-8")
@@ -1493,6 +1571,7 @@ class PupContainerGateTests(unittest.TestCase):
         cls.composition = cls.COMPOSITION.read_text(encoding="utf-8")
         cls.py_format = cls.PY_FORMAT.read_text(encoding="utf-8")
         cls.tests_cs = cls.TESTS_CS.read_text(encoding="utf-8")
+        cls.firmware_tests_cs = cls.FIRMWARE_TESTS_CS.read_text(encoding="utf-8")
         cls.selfcheck = cls.SELFCHECK.read_text(encoding="utf-8")
         cls.settings = cls.SETTINGS.read_text(encoding="utf-8")
 
@@ -1513,6 +1592,35 @@ class PupContainerGateTests(unittest.TestCase):
         self.assertEqual({"Absent", "Unreadable"}, declared - emitted,
                          "verdicts no generated case reaches and no filesystem case claims: "
                          + ", ".join(sorted(declared - emitted - {"Absent", "Unreadable"})))
+
+    def test_unsigned_header_counts_and_sizes_cannot_wrap_into_readable_tables(self):
+        """C# must range-check unsigned format fields before narrowing them to signed report fields.
+
+        A UINT32_MAX entry count became -1 when cast to `int`; the positive-only guard then skipped its loop and
+        could accept an empty table. A UINT64 data size above Int64.MaxValue similarly became negative and
+        bypassed the file-length check. The Python reader rejects both values, so generated parity cases and
+        source gates pin the unsigned checks without claiming to have run the C# tests here.
+        """
+        slb2_start = self.container.index("private static PupContainerReport InspectSlb2")
+        slb2_end = self.container.index("private static IReadOnlyList<PupTableEntry>? Read2013", slb2_start)
+        slb2 = self.container[slb2_start:slb2_end]
+        read2013_start = self.container.index("private static IReadOnlyList<PupTableEntry>? Read2013")
+        read2026_start = self.container.index("private static IReadOnlyList<PupTableEntry>? Read2026", read2013_start)
+        read2013 = self.container[read2013_start:read2026_start]
+        read2026_end = self.container.index("private static bool IsPlausibleName", read2026_start)
+        read2026 = self.container[read2026_start:read2026_end]
+
+        self.assertIn("var declaredCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian", slb2)
+        self.assertIn("var countValue = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian", read2013)
+        self.assertIn("var countValue = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian", read2026)
+        self.assertIn("if (countValue == 0 || countValue > MaxEntries)", read2013)
+        self.assertIn("if (countValue == 0 || countValue > MaxEntries)", read2026)
+        self.assertIn("dataSize > (ulong)fileSize", read2026,
+                      "a UInt64 container length must be compared unsigned before any signed conversion")
+        self.assertIn('"uint32_max_count_2013"', self.fixture,
+                      "the generated parity table does not exercise a count that wraps when cast to Int32")
+        self.assertIn('"data_size_above_int64_2026"', self.fixture,
+                      "the generated parity table does not exercise a UInt64 container size above Int64.MaxValue")
 
     def test_the_two_filesystem_verdicts_are_the_ones_the_blob_table_cannot_reach(self):
         """The exemption above is checked against the C# case that grants it.
@@ -1543,9 +1651,11 @@ class PupContainerGateTests(unittest.TestCase):
             re.search(r"MAX_HASH_BYTES = (\d+) << (\d+)", self.py_format).group(2))
         csharp = re.search(r"MaxHashBytes = (\d+)L? << (\d+)", self.container)
         self.assertIsNotNone(csharp, "the C# hash ceiling is no longer a shift this gate can read")
-        self.assertEqual(python, int(csharp.group(1)) << int(csharp.group(2)),
-                         "the two readers now refuse to hash at different sizes, which means one of them "
-                         "reports a verdict the other calls a comparison")
+        shared_ceiling = int(csharp.group(1)) << int(csharp.group(2))
+        self.assertEqual(python, shared_ceiling,
+                         "the Python and container readers now refuse to hash at different sizes")
+        self.assertIn("public const long MaxHashBytes = PupContainer.MaxHashBytes;", self.artifact,
+                      "the standalone firmware artifact hasher could bypass the container reader's full-file hash bound")
         self.assertIn("max_hash_bytes: int = MAX_HASH_BYTES", self.py_format,
                       "the Python ceiling is no longer a parameter, so the fixture's small-ceiling case "
                       "would be testing a bound nobody can set")
@@ -1574,26 +1684,85 @@ class PupContainerGateTests(unittest.TestCase):
         """
         self.assertRegex(self.composition,
                          r"new Platform\.WindowsHostProbe\(\s*settings\.FirmwarePath,\s*"
-                         r"settings\.FirmwareExpectedSha256\)",
-                         "the probe is constructed without the configured path again")
+                         r"settings\.FirmwareExpectedSha256,\s*settings\.FirmwareExpectedSizeBytes\)",
+                         "the probe is constructed without the configured path or expected size again")
         registered = self.composition.index("new Platform.WindowsHostProbe(")
         settings_line = self.composition.index("Services.Register(settings);")
         self.assertLess(settings_line, registered, "the probe is built before the settings object exists")
-        self.assertIn("FirmwareArtifactProbe.Describe(FirmwarePath)", self.probe,
-                      "the input finding no longer measures the path the probe was given")
+        self.assertIn("FirmwareArtifactProbe.DescribePresence(FirmwarePath)", self.probe,
+                      "the input row must classify the configured path without hashing it a second time")
+        self.assertNotIn("FirmwareArtifactProbe.Describe(FirmwarePath)", self.probe,
+                         "a full file hash is redundant here; configured expectations belong to the integrity row")
+        view_model = (self.REPO / "app" / "src" / "PC5.App" / "ViewModels" / "LifecycleViewModel.cs").read_text(
+            encoding="utf-8")
+        self.assertIn("FirmwareArtifactProbe.DescribePresence(host.Settings.FirmwarePath)", view_model,
+                      "the window's redraw path must not hash a payload just to render its presence status")
+        self.assertNotIn("FirmwareArtifactProbe.Describe(host.Settings.FirmwarePath)", view_model,
+                         "the view model bypasses the bounded integrity finding with a full hash")
         self.assertNotIn("Describe(null)", self.probe, "a literal null is back where a measurement belongs")
 
     def test_the_firmware_meaning_is_composed_from_the_measurement(self):
         """Every artifact status has to have its own sentence, or one status is reported as another.
 
-        The previous code printed one constant for all six states, which is how "nothing configured" could
-        be said about a directory holding a real package. Parsing the enum from the file it is declared in
-        is what makes this gate fail when someone adds a seventh status without saying what it means.
+        The previous code printed one constant for all states, which is how "nothing configured" could be
+        said about a directory holding a real package. The input row is now presence-only: hashing belongs to
+        the separate integrity finding, and both paths share an explicit ceiling. Parsing the enum from the
+        file it is declared in makes this gate fail when someone adds another status without saying what it means.
         """
         statuses = self._enum_members(self.artifact, "public enum FirmwareArtifactStatus", "\n}")
         self.assertGreaterEqual(len(statuses), 6, "the artifact enum has no members to check")
         missing = [name for name in sorted(statuses) if f"FirmwareArtifactStatus.{name} =>" not in self.probe]
         self.assertEqual([], missing, "statuses with no meaning line in the app: " + ", ".join(missing))
+        # Keep the xUnit cases visible in a runnable source gate on hosts without dotnet. This does not execute
+        # the C# tests; it prevents a missing positive/negative fixture while Windows/.NET execution is unavailable.
+        for case in (
+            "AReadablePayloadMatchesAValidExpectedSha256AndCarriesMeasuredEvidence",
+            "AMatchingDigestWithTheWrongDeclaredSizeIsNotReportedAsTheExpectedObject",
+            "AnInvalidExpectedHashOrPointerIsRejectedBeforeItCanBecomeAMatchOrMismatch",
+            "AValidLfsPointerRemainsPointerOnlyEvenWhenItsExpectedOidMatches",
+            "AFullFileAboveTheSharedHashCeilingIsNotHashedOrReportedAsCompared",
+            "PresenceOnlyClassificationReadsAPrefixWithoutHashingThePayload",
+            "AFileThatCannotBeOpenedIsUnreadableAndNeverHashMatched",
+            "BytesThatAreNotTheDeclaredObjectAreNamedAsUnrelated",
+            "AMissingFileIsAbsentAndSaysSoWithoutSpeculation",
+        ):
+            self.assertIn(f"public void {case}()", self.firmware_tests_cs,
+                          f"the firmware probe's C# fixture case is missing: {case}")
+        self.assertIn("Assert.Equal(FirmwareArtifactStatus.PresentHashMatches, report.Status)",
+                      self.firmware_tests_cs)
+        self.assertIn("Assert.Equal(FirmwareArtifactStatus.PresentHashNotComputed, report.Status)",
+                      self.firmware_tests_cs)
+        self.assertIn("Assert.Equal(PupContainer.MaxHashBytes, FirmwareArtifactProbe.MaxHashBytes)",
+                      self.firmware_tests_cs)
+        self.assertIn("Assert.Throws<ArgumentException>", self.firmware_tests_cs)
+        self.assertIn("FileShare.None", self.firmware_tests_cs)
+        self.assertIn("File.SetUnixFileMode(path, UnixFileMode.None)", self.firmware_tests_cs)
+        self.assertIn("new LfsPointer(digest.ToUpperInvariant(), payload.LongLength)", self.firmware_tests_cs,
+                      "valid uppercase SHA-256 declarations must compare as the same digest")
+        describe = self.artifact[self.artifact.index("public static FirmwareArtifactReport Describe"):]
+        expected_guard = describe.index("IsValidExpectedDeclaration(declared)")
+        file_open = describe.index("File.OpenRead(path)")
+        self.assertLess(expected_guard, file_open,
+                        "an invalid expected pointer reaches file access before the declaration is refused")
+        self.assertIn("string.Equals(sha256, declared.Sha256Oid, StringComparison.OrdinalIgnoreCase)", describe,
+                      "valid uppercase SHA-256 must not be misreported as a mismatch")
+        self.assertIn("readBytes == declared.Size", describe,
+                      "the LFS declaration includes an expected payload byte count, not only an oid")
+        self.assertIn("pointer.Size == declared.Size", describe,
+                      "pointer-only agreement must compare both declaration fields without claiming payload bytes")
+        self.assertIn("FirmwareArtifactStatus.PresentSizeDiffers", describe,
+                      "a matching digest must not hide a contradictory declared byte count")
+        self.assertIn("DeclaredSizeMatches = sizeMatches", describe,
+                      "the report must carry the measured size comparison explicitly")
+        self.assertIn("IncrementalHash.CreateHash(HashAlgorithmName.SHA256)", describe)
+        self.assertIn("readBytes = checked(readBytes + count)", describe,
+                      "the report must count bytes actually read, not a pre-read FileInfo.Length")
+        self.assertIn("new MemoryStream(prefix, 0, prefixLength", describe,
+                      "pointer parsing must use the same bytes as the digest rather than reopening the path")
+        self.assertNotIn("File.ReadAllText(path)", describe,
+                         "pointer classification must not reopen a path that may now name different bytes")
+        self.assertIn("catch (FileNotFoundException)", describe)
+        self.assertIn("catch (DirectoryNotFoundException)", describe)
 
     def test_the_container_dimension_is_added_and_separate(self):
         """Structure must not be folded into availability: they are different questions with different ceilings."""
@@ -1630,10 +1799,11 @@ class PupContainerGateTests(unittest.TestCase):
                       "about the same file gets to disagree with the first")
         self.assertIn("FirmwareExpectedSha256", self.probe,
                       "the expectation no longer reaches the call from configuration")
-        self.assertIn("PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container)",
+        self.assertIn("PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container,",
                       self.probe,
-                      "the integrity call is no longer the three arguments this gate was written against: "
-                      "update the gate and the probe together, in one change")
+                      "the integrity call no longer uses the configured path, digest and shared container probe")
+        self.assertIn("expectedPayloadBytes: FirmwareExpectedSizeBytes", self.probe,
+                      "the independently configured payload size no longer reaches the integrity API")
         self.assertIn("NotProven = integrity.Ceiling", self.probe,
                       "the finding prints an invented caveat instead of the ceiling the integrity record "
                       "carries, which is the substitution the record exists to prevent")
@@ -1677,10 +1847,72 @@ class PupContainerGateTests(unittest.TestCase):
                       "the validator is declared but not called by `Problems()`")
         self.assertIn("settings.FirmwareExpectedSha256", self.composition,
                       "the composition no longer passes the configured expectation to the probe")
+        self.assertIn("FirmwareExpectedSizeBytes", self.settings,
+                      "the expected payload size is not persisted as an independent settings field")
+        self.assertIn("FirmwareExpectedSizeBytes", self.probe,
+                      "the Windows probe has no route for the expected payload size")
+        self.assertIn("firmwareExpectedSizeBytes", self.settings,
+                      "size validation does not name the JSON setting a user would edit")
         self.assertRegex(self.composition,
-                         r"new Platform\.WindowsHostProbe\(\s*settings\.FirmwarePath,\s*settings\.FirmwareExpectedSha256\s*\)",
-                         "the probe is constructed without the expectation again, which is how the finding "
-                         "becomes permanently `not_requested` no matter what a user configures")
+                         r"new Platform\.WindowsHostProbe\(\s*settings\.FirmwarePath,\s*"
+                         r"settings\.FirmwareExpectedSha256,\s*settings\.FirmwareExpectedSizeBytes\s*\)",
+                         "the probe is constructed without the digest/size expectation again")
+        verify_start = self.container.index("public static PupIntegrityReport VerifyIntegrity")
+        verify_end = self.container.index("/// <summary>Both forms the callers use for one digest,", verify_start)
+        verifier = self.container[verify_start:verify_end]
+        self.assertIn("Pc5Settings.IsExpectedDigestShape(expectedOid)", verifier,
+                      "the production hasher must refuse an invalid label before opening or hashing bytes")
+        self.assertIn("PupIntegrityState.InvalidExpectation", verifier)
+        self.assertIn("expectedPayloadBytes is < 0", verifier,
+                      "negative expected sizes must be refused before opening or hashing bytes")
+        self.assertIn("ExpectedPayloadBytes = expectedPayloadBytes", verifier,
+                      "the report must preserve the independent size expectation")
+        self.assertIn("MeasuredPayloadSizeMatches = measuredSizeMatches", verifier,
+                      "a digest match must not hide an expected-size mismatch")
+        self.assertIn("hashedBytes == expectedPayloadBytes.Value", verifier,
+                      "the payload size contract must use bytes actually consumed by the complete hash")
+        self.assertIn("var matched = digestMatches && measuredSizeMatches is not false", verifier,
+                      "a digest-only match must not bypass a configured expected size")
+        self.assertIn("DeclaredPayloadSizeMatches = declaredSizeMatches", verifier,
+                      "pointer size agreement must remain a declaration-only comparison")
+        self.assertIn("currentSize == expectedPayloadBytes.Value", verifier,
+                      "pointer size comparison must use its payload claim, not pointer-text length")
+        self.assertIn("AnExpectedPayloadSizeIsCheckedAlongsideTheDigestAndCannotStandAlone", self.tests_cs,
+                      "the explicit expected-size regression cases are missing")
+        self.assertIn("text.StartsWith(sha256Prefix, StringComparison.OrdinalIgnoreCase)", self.container,
+                      "normalization must remove only the accepted SHA-256 prefix, never an arbitrary algorithm label")
+        self.assertIn("AnInvalidDigestLabelCannotBeStrippedIntoASha256Match", self.tests_cs,
+                      "the observable regression case for a false SHA-256 match is missing")
+        self.assertIn('$"sha256 :{digest}"', self.tests_cs,
+                      "whitespace before the digest-label colon must stay refused")
+        self.assertIn('$"sha256: {digest}"', self.tests_cs,
+                      "whitespace after the digest-label colon must stay refused")
+        self.assertIn("AFileRemovedAfterTheProbeBecomesUnavailableInsteadOfThrowingOrClaimingAHash", self.tests_cs,
+                      "the observable disappearance-between-probe-and-hash case is missing")
+        self.assertIn("PointerReplacementBetweenProbeAndHashIsNeverReportedAsAPayloadMatch", self.tests_cs,
+                      "the observable pointer replacement race case is missing")
+        self.assertIn("IsExactPointerText(pointerPrefix.AsSpan(0, prefixLength)", verifier,
+                      "the current opened bytes must be classified before they can become a payload hash match")
+        self.assertIn("new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)", verifier,
+                      "integrity length and hash must come from one read-only handle that denies ordinary writers")
+        self.assertNotIn("new FileInfo(path).Length", verifier,
+                         "a path-based length read can describe different bytes from the opened hash stream")
+        self.assertIn("while (bytesHashed < length)", verifier,
+                      "hashing must stop at the opened handle's initial length, even if a concurrent writer appends")
+        self.assertIn("var requested = checked((int)Math.Min(buffer.Length, length - bytesHashed));", verifier,
+                      "each hash read must be capped by the remaining bytes under the configured ceiling")
+        self.assertIn("var hashedBytes = stream.Position", verifier,
+                      "the report must count the bytes actually consumed by the hash")
+        self.assertIn("var finalLength = stream.Length", verifier,
+                      "a length change during hashing must not be reported as a complete comparison")
+        self.assertIn("finalLength != length", verifier,
+                      "the integrity result must refuse a file whose length changed while the bounded read ran")
+        self.assertNotIn("SHA256.HashData(stream)", verifier,
+                         "the stream-wide helper can read appended bytes beyond the configured hash ceiling")
+        self.assertIn("PupIntegrityState.InvalidExpectation => null", self.probe,
+                      "an invalid expected digest must stay unknown, not become a mismatch or match")
+        self.assertIn("PupIntegrityState.Unavailable => null", self.probe,
+                      "an I/O failure must stay unknown, not escape into a false comparison")
 
     def test_a_pointer_that_disagrees_with_itself_is_refused_in_both_readers(self):
         """The C# pointer reader may be lenient about order, but it must not be lenient about contradiction.
@@ -1733,6 +1965,8 @@ class PupContainerGateTests(unittest.TestCase):
         body = self.settings[start:i + 1]
 
         self.assertIn("IndexOf(':')", body, "the prefix is no longer located, so a label cannot be tested")
+        self.assertNotIn("text[..colon].Trim()", body,
+                         "a space before the colon passes the shape check but fails normalization as a false mismatch")
         self.assertIn('"sha256"', body, "the prefix is stripped instead of read: any algorithm's digest would "
                                         "be adopted as this field's, and the report would print a comparison "
                                         "against digits its caller labelled otherwise")
@@ -2346,6 +2580,13 @@ class CompatibilityReadinessGateTests(unittest.TestCase):
 
 
 class LaunchEvidenceTests(unittest.TestCase):
+    # Historical evidence keeps the case names that existed when it was recorded. A renamed current
+    # assertion is connected here rather than rewriting the evidence artifact as though it were rerun.
+    CASE_NAME_ALIASES = {
+        "test_the_csharp_integrity_enum_and_the_python_states_are_one_to_one":
+            "test_the_python_integrity_states_map_to_csharp_and_local_refusals_are_explicit",
+    }
+
     @staticmethod
     def step_body(text, name):
         """One step's `run:` block, found by step name.
@@ -3711,6 +3952,8 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>", proj,
                       "the run's own dialog asked to install the runtime; this is the property that makes that "
                       "question not exist")
+        self.assertIn("<SelfContained>true</SelfContained>", proj,
+                      "the downloadable direct-launch test build must carry the .NET runtime too")
         self.assertIn("Do you want to install a compatible Windows App Runtime now?", proj,
                       "the correction has to quote the sentence it answers")
         self.assertIn("46265659235", proj, "and name the run that read it")
@@ -3825,9 +4068,10 @@ class LaunchEvidenceTests(unittest.TestCase):
             # leaves the number right, and this branch did exactly that to this test's own sibling. The names are
             # the invariant a compensating error cannot cancel.
             if "case_names" in gate:
-                self.assertEqual(sorted(gate["case_names"]), found,
+                expected_names = sorted(self.CASE_NAME_ALIASES.get(name, name) for name in gate["case_names"])
+                self.assertEqual(expected_names, found,
                                  f"{gate['gate']} and the file disagree about which cases exist: "
-                                 f"{sorted(set(gate['case_names']) ^ set(found))}")
+                                 f"{sorted(set(expected_names) ^ set(found))}")
 
     def test_the_launch_step_cannot_claim_a_window(self):
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
@@ -4582,6 +4826,74 @@ class GuestEvidenceTests(unittest.TestCase):
                       "and it has to exercise the relative shape the builder actually writes, since every other "
                       "record in that file is absolute -- which is why the defect survived twenty-one runs")
 
+
+
+class SettingsStartupSourceTests(unittest.TestCase):
+    """Pin the real composition path for corrupt settings without pretending to run WinUI on Linux.
+
+    The core tests exercise the malformed-file result; this source-level check makes sure normal `OnLaunched`
+    still routes that result through its production catch-and-rethrow rather than activating a window or silently
+    converting a failed first launch into a recovery claim. A Windows desktop run remains separate evidence.
+    """
+
+    REPO = Path(__file__).resolve().parents[1]
+
+    def test_corrupt_settings_abort_normal_startup_before_window_activation(self):
+        settings = (self.REPO / "app" / "src" / "PC5.Core" / "Configuration" / "SettingsStore.cs").read_text(
+            encoding="utf-8")
+        quarantine = (self.REPO / "app" / "src" / "PC5.App" / "Platform" / "WindowsSettingsFileQuarantine.cs").read_text(
+            encoding="utf-8")
+        settings_tests = (self.REPO / "app" / "tests" / "PC5.Core.Tests" / "SettingsAndLogTests.cs").read_text(
+            encoding="utf-8")
+        app = (self.REPO / "app" / "src" / "PC5.App" / "App.xaml.cs").read_text(encoding="utf-8")
+        main_window = (self.REPO / "app" / "src" / "PC5.App" / "MainWindow.xaml.cs").read_text(
+            encoding="utf-8")
+        catch_start = settings.index("catch (JsonException exception)")
+        malformed = settings[catch_start:settings.index("if (loaded is null)", catch_start)]
+        launched = app[app.index("protected override void OnLaunched"):app.index("public sealed class HostComposition")]
+
+        self.assertIn("throw new Pc5Exception(", malformed,
+                      "a malformed settings file must be an explicit configuration failure")
+        self.assertIn("application startup aborted", malformed,
+                      "the settings log must describe the failed launch, not claim defaults were used")
+        self.assertNotIn("defaults used", malformed,
+                         "a refused launch cannot report that the application started on defaults")
+        self.assertIn("QuarantineCorruptSettings(stream)", malformed,
+                      "quarantine must remain bound to the open handle whose bytes failed JSON parsing")
+        self.assertIn("ArgumentNullException.ThrowIfNull(fileQuarantine)", settings,
+                      "the core must not silently fall back to a path-only Windows quarantine implementation")
+        self.assertRegex(main_window,
+                         r"new Pc5\.Core\.Configuration\.SettingsStore\(\s*"
+                         r"new WindowsSettingsFileQuarantine\(\),",
+                         "the settings save path must satisfy the new explicit Windows quarantine constructor")
+        self.assertIn("SameFile(parsedInfo, currentInfo)", quarantine,
+                      "Windows must reject a replacement pathname before quarantine")
+        self.assertIn("FileFlagOpenReparsePoint", quarantine,
+                      "Windows quarantine must open the source reparse point itself rather than follow it")
+        self.assertIn("FileAttributeReparsePoint", quarantine,
+                      "Windows quarantine must refuse a source carrying the reparse-point attribute")
+        self.assertIn("SetFileInformationByHandle(fileHandle, FileRenameInfo", quarantine,
+                      "Windows quarantine must rename the checked handle rather than re-resolve the source path")
+        self.assertIn("WindowsQuarantineDoesNotMoveAReplacementInsteadOfTheParsedFile", settings_tests,
+                      "the Windows pathname-replacement regression case is missing")
+        self.assertIn("WindowsQuarantineRefusesASettingsFileThatIsAReparsePoint", settings_tests,
+                      "the Windows reparse-point refusal regression case is missing")
+        self.assertIn('$"sha256 :{Oid}"', settings_tests,
+                      "whitespace before the digest-label colon needs a settings regression case")
+        self.assertIn('$"sha256: {Oid}"', settings_tests,
+                      "whitespace after the digest-label colon needs a settings regression case")
+        self.assertIn("new WindowsSettingsFileQuarantine()", launched,
+                      "normal app startup must inject the Windows identity-bound quarantine")
+        self.assertEqual(2, app.count("new WindowsSettingsFileQuarantine()"),
+                         "headless and interactive startup must use the same Windows quarantine implementation")
+        load = launched.index("new SettingsStore(new WindowsSettingsFileQuarantine(),")
+        activation = launched.index("window.Activate();")
+        self.assertLess(load, activation,
+                        "the application activates its window before the production settings load completes")
+        failure = launched[launched.index("catch (Exception exception)", load):]
+        self.assertIn('log?.Error("app.003"', failure)
+        self.assertIn("throw;", failure,
+                      "OnLaunched must not swallow the settings exception and misreport a successful launch")
 
 
 if __name__ == "__main__":

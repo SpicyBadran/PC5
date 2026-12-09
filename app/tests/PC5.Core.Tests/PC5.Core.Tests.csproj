@@ -3,7 +3,9 @@
   <!-- Behaviour tests for PC5.Core. These run on any .NET 8 host, which is why they are the
        cross-platform half of the validation story: they prove the lifecycle, configuration,
        logging and firmware-reading logic, and they prove nothing about WinUI, packaging or
-       execution on Windows. The pinned versions below are what a first restore must resolve;
+       execution on Windows. One linked, platform-only quarantine adapter has an OS-gated
+       pathname-replacement test; its Windows branch runs only on Windows. The pinned versions
+       below are what a first restore must resolve;
        if a restore fails, the version is corrected here from the API's own listing rather
        than guessed a second time. -->
   <PropertyGroup>
@@ -23,6 +25,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PC5.Core\PC5.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compile the small Windows quarantine adapter into this otherwise portable test assembly so its
+         handle-identity regression can execute on Windows without referencing the WinUI app project. -->
+    <Compile Include="..\..\src\PC5.App\Platform\WindowsSettingsFileQuarantine.cs"
+             Link="Platform\WindowsSettingsFileQuarantine.cs" />
   </ItemGroup>
 
 </Project>

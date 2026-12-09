@@ -1,6 +1,7 @@
 using System;
 using Microsoft.UI.Xaml;
 using Pc5.App.Diagnostics;
+using Pc5.App.Platform;
 using Pc5.App.ViewModels;
 using Pc5.Core.Configuration;
 using Pc5.Core.Diagnostics;
@@ -95,7 +96,8 @@ public sealed partial class App : Application
         {
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Pc5Paths.LogFile())!);
             log = new FileLog(Pc5Paths.LogFile(), LogLevel.Debug);
-            var settings = new SettingsStore(System.IO.Path.GetDirectoryName(settingsPath), log).Load();
+            var settings = new SettingsStore(new WindowsSettingsFileQuarantine(),
+                System.IO.Path.GetDirectoryName(settingsPath), log).Load();
             var host = new HostComposition(log, settings);
             Host = host;
             host.Log.Info("app.004", $"headless {(guestBoot ? "guest boot" : "self-check")} requested; "
@@ -142,7 +144,8 @@ public sealed partial class App : Application
         {
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Pc5Paths.LogFile())!);
             log = new FileLog(Pc5Paths.LogFile(), LogLevel.Debug);
-            var settings = new SettingsStore(System.IO.Path.GetDirectoryName(settingsPath), log).Load();
+            var settings = new SettingsStore(new WindowsSettingsFileQuarantine(),
+                System.IO.Path.GetDirectoryName(settingsPath), log).Load();
             Host = new HostComposition(log, settings);
             Host.Log.Info("app.001", $"PC5 launched; settings read from {settingsPath}");
 
@@ -198,7 +201,8 @@ public sealed class HostComposition
         // packaged app that *had* a package configured still said none was configured. A report that
         // cannot see the setting is not a conservative report, it is a blind one.
         Services.Register<IHostCapabilityProbe>(
-            new Platform.WindowsHostProbe(settings.FirmwarePath, settings.FirmwareExpectedSha256));
+            new Platform.WindowsHostProbe(settings.FirmwarePath, settings.FirmwareExpectedSha256,
+                settings.FirmwareExpectedSizeBytes));
     }
 
     /// <summary>The guest this process could run — an image, a marker and a serial path, all from the builder's own

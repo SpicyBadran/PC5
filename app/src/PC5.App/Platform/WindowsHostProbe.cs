@@ -21,10 +21,12 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
     /// configured for this process", which the findings below report as themselves rather than as an
     /// absence of firmware.
     /// </summary>
-    public WindowsHostProbe(string? firmwarePath = null, string? firmwareExpectedSha256 = null)
+    public WindowsHostProbe(string? firmwarePath = null, string? firmwareExpectedSha256 = null,
+        long? firmwareExpectedSizeBytes = null)
     {
         FirmwarePath = firmwarePath;
         FirmwareExpectedSha256 = firmwareExpectedSha256;
+        FirmwareExpectedSizeBytes = firmwareExpectedSizeBytes;
     }
 
     /// <summary>The path this probe will look at, exactly as configured. Never guessed, never defaulted.</summary>
@@ -36,6 +38,9 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
     /// <c>not_requested</c> instead of always having a verdict.
     /// </summary>
     public string? FirmwareExpectedSha256 { get; }
+
+    /// <summary>The independently configured payload byte count, if present; never inferred from the file.</summary>
+    public long? FirmwareExpectedSizeBytes { get; }
 
     public string Id => "windows-host";
 
@@ -175,35 +180,40 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
     }
 
     /// <summary>
-    /// Whether the *input* is here, in the only sense this host can measure: identity against the object
-    /// the repository's pointer declares. Nothing in this finding is about the input's contents, and the
-    /// meaning line is now composed from the measurement instead of asserting a constant, because a
-    /// report that said "nothing configured" while a 1.4 GB package sat at the configured path was not
-    /// cautious, it was wrong.
+    /// The input-presence row is deliberately not an integrity comparison. It classifies the configured path
+    /// from a bounded prefix without hashing a potentially multi-gigabyte payload; configured digest and size
+    /// expectations are reported by the separate container-integrity finding below.
     /// </summary>
     private CapabilityFinding FirmwareInput()
     {
-        var report = FirmwareArtifactProbe.Describe(FirmwarePath);
+        var report = FirmwareArtifactProbe.DescribePresence(FirmwarePath);
         return new CapabilityFinding
         {
             Name = "genuine-ps5-system-software-input",
-            Supported = report.Status == FirmwareArtifactStatus.PresentHashMatches ? true : null,
-            Evidence = $"firmware probe status: {report.Status}; path: {report.Path ?? "(none)"}",
+            // Presence and a user-supplied expectation do not establish genuine Sony provenance.
+            Supported = null,
+            Evidence = $"firmware probe status: {report.Status}; path: {report.Path}; "
+                + $"detail: {report.Detail ?? "(none)"}; bytes-read={report.ReadBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}; "
+                + $"file-length={report.FileLengthBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}",
             Meaning = report.Status switch
             {
                 FirmwareArtifactStatus.Absent => "nothing is configured, or the configured path does not exist",
                 FirmwareArtifactStatus.PointerOnly =>
-                    "the tracked path holds a Git LFS pointer: a payload of that size is declared, and is not here",
-                FirmwareArtifactStatus.Unreadable => "a payload exists and could not be read by this process",
+                    "the configured path holds Git LFS pointer text: its payload size is only a declaration, and those payload bytes are not here",
+                FirmwareArtifactStatus.Unreadable => "the configured path exists, but a complete read could not be established",
                 FirmwareArtifactStatus.PresentUncompared =>
-                    "a payload was read and hashed, with nothing declared to compare it against",
+                    "a payload was hashed without a declaration supplied to this row; any configured digest/size expectation is reported separately",
+                FirmwareArtifactStatus.PresentHashNotComputed =>
+                    "a file is present, but this bounded presence row did not compute a full-file digest; configured comparisons are reported separately",
                 FirmwareArtifactStatus.PresentHashDiffers =>
-                    "the bytes at the configured path are not the object the repository declares: an unrelated file",
+                    "the bytes at the configured path do not have the supplied declaration's SHA-256",
+                FirmwareArtifactStatus.PresentSizeDiffers =>
+                    "the digest matches the supplied declaration, but the measured byte count differs from its declared payload size",
                 FirmwareArtifactStatus.PresentHashMatches =>
-                    "the payload the repository declares is present, byte for byte, and nothing beyond that",
+                    "the payload's digest and measured byte count match the supplied declaration, and nothing beyond that",
                 _ => "unknown",
             },
-            NotProven = "that any such package is obtainable lawfully, or that its contents could execute",
+            NotProven = "that the file is genuine Sony system software, that a configured digest is authenticated, or that any contents could execute",
         };
     }
 
@@ -241,14 +251,15 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
     /// Three findings, three ceilings, on purpose. The input row answers "is the payload here", the
     /// structure row answers "is the table legible", and this row answers "do these bytes hash to what was
     /// declared" — and the last of those is the one a reader most often mistakes for the other two, which
-    /// is why the pointer case is reported as an agreement between two strings with its own ceiling rather
-    /// than as a verification. The probe's container verdict is passed in rather than recomputed, so the
+    /// is why the pointer case reports digest and optional size agreement between declarations with its own
+    /// ceiling rather than as a verification. The probe's container verdict is passed in rather than recomputed, so the
     /// refusal to call a pointer a payload is the *same* refusal the structure row already made.
     /// </remarks>
     private CapabilityFinding ContainerIntegrity()
     {
         var container = PupContainer.Probe(FirmwarePath ?? string.Empty);
-        var integrity = PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container);
+        var integrity = PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container,
+            expectedPayloadBytes: FirmwareExpectedSizeBytes);
         return new CapabilityFinding
         {
             Name = "ps5-container-integrity",
@@ -257,14 +268,15 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
                 PupIntegrityState.Match => true,
                 PupIntegrityState.Mismatch => false,
 
-                // `not_requested`, `not_computed` and `not_a_payload` are all "this host has not compared the
-                // bytes", and rendering any of them as `no` would be a claim in the other direction: a
-                // pointer file is not a failed payload, it is a payload nobody has. Written out one state at
-                // a time rather than as a default, so a sixth state added to the library has to be decided
-                // here before the report can print it — the rule `FirmwareInput` follows for its own enum.
+                // Refusal and no-comparison states stay unknown rather than becoming `no`: a pointer file is
+                // not a failed payload, and an invalid expectation is not a mismatch. Written out one state at
+                // a time rather than as a default, so every state added to the library has to be decided here
+                // before the report can print it — the rule `FirmwareInput` follows for its own enum.
                 PupIntegrityState.NotRequested => null,
                 PupIntegrityState.NotComputed => null,
                 PupIntegrityState.NotAPayload => null,
+                PupIntegrityState.InvalidExpectation => null,
+                PupIntegrityState.Unavailable => null,
                 _ => null,
             },
             Evidence = $"state={integrity.State.ToString().ToLowerInvariant()}; "
@@ -273,8 +285,12 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
                 + $"computed={(integrity.ComputedSha256 is null ? "not computed" : integrity.ComputedSha256)}; "
                 + $"hashed-bytes={(integrity.HashedBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0")}; "
                 + $"size-bytes={(integrity.SizeBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none")}; "
+                + $"expected-payload-bytes={(integrity.ExpectedPayloadBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none")}; "
+                + $"measured-size-matches={(integrity.MeasuredPayloadSizeMatches is null ? "n/a" : integrity.MeasuredPayloadSizeMatches.Value ? "yes" : "no")}; "
+                + $"declared-payload-bytes={(integrity.DeclaredPayloadBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none")}; "
+                + $"declared-size-matches={(integrity.DeclaredPayloadSizeMatches is null ? "n/a" : integrity.DeclaredPayloadSizeMatches.Value ? "yes" : "no")}; "
                 + $"hash-ceiling-bytes={(integrity.HashCeilingBytes ?? PupContainer.MaxHashBytes).ToString(System.Globalization.CultureInfo.InvariantCulture)}; "
-                + $"declaration-agrees={(integrity.DeclarationAgrees is null ? "n/a" : integrity.DeclarationAgrees.Value ? "yes" : "no")}",
+                + $"declared-oid-matches={(integrity.DeclarationAgrees is null ? "n/a" : integrity.DeclarationAgrees.Value ? "yes" : "no")}",
             Meaning = IntegrityMeaning(integrity.State, integrity.Detail),
             NotProven = integrity.Ceiling,
         };
@@ -282,22 +298,26 @@ public sealed class WindowsHostProbe : IHostCapabilityProbe
 
     /// <summary>
     /// What each integrity state means for the user, said before the library's own sentence and not instead
-    /// of it. The framing matters per state because the three "no comparison happened" states look alike in a
-    /// summary and mean different things to a person holding a file: nobody expected anything, this build
-    /// declined to hash it, and the file is a pointer whose payload is elsewhere.
+    /// of it. The framing matters because refusal states can look alike in a summary while meaning different
+    /// things: nobody supplied an expectation, this build declined to hash, the path holds pointer text, an
+    /// expectation is malformed, or the bytes could not be read completely.
     /// </summary>
     private static string IntegrityMeaning(PupIntegrityState state, string detail) =>
         state switch
         {
-            PupIntegrityState.Match => $"the bytes at the configured path were hashed and equal the expectation: {detail}",
+            PupIntegrityState.Match => $"the bytes at the configured path were hashed and satisfy the configured digest and any expected size: {detail}",
             PupIntegrityState.Mismatch =>
-                $"the bytes at the configured path were hashed and are not the expected ones: {detail}",
+                $"the bytes at the configured path were hashed but do not satisfy every configured digest/size expectation: {detail}",
             PupIntegrityState.NotRequested =>
                 $"nothing was configured as the expectation, so nothing was compared: {detail}",
             PupIntegrityState.NotComputed =>
                 $"the file is larger than this build hashes, so no digest of it exists here: {detail}",
             PupIntegrityState.NotAPayload =>
-                $"the file is a Git LFS pointer, so the only two things compared were strings: {detail}",
+                $"the file is a Git LFS pointer, so only its declared digest and optional payload size were compared with expectations: {detail}",
+            PupIntegrityState.InvalidExpectation =>
+                $"the configured digest/size expectation is invalid or incomplete, so no integrity comparison was made: {detail}",
+            PupIntegrityState.Unavailable =>
+                $"the expected bytes could not be read completely, so no integrity comparison was made: {detail}",
             _ => $"the reader reached a state the application has no sentence for: {detail}",
         };
 

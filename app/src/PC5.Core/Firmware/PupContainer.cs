@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Pc5.Core.Configuration;
 
 namespace Pc5.Core.Firmware;
 
@@ -105,7 +106,7 @@ public sealed record PupContainerReport
 }
 
 /// <summary>
-/// How the bytes at a path relate to a digest somebody expected. Five states, because four of them mean
+/// How the bytes at a path relate to a digest somebody expected. Seven states, because five of them mean
 /// "no comparison happened", and collapsing them is how <c>integrity: verified</c> would become free.
 /// </summary>
 public enum PupIntegrityState
@@ -128,8 +129,14 @@ public enum PupIntegrityState
     /// <summary>The bytes at this path hash to the expected digest. Identity, and nothing beyond it.</summary>
     Match,
 
-    /// <summary>The bytes at this path hash to something else.</summary>
+    /// <summary>The complete payload read fails the expected digest or configured size contract.</summary>
     Mismatch,
+
+    /// <summary>The supplied digest/size expectation is malformed or incomplete, so no comparison was attempted.</summary>
+    InvalidExpectation,
+
+    /// <summary>The expected bytes could not be opened and read completely, so no comparison was attempted.</summary>
+    Unavailable,
 }
 
 /// <summary>The integrity finding, kept off <see cref="PupContainerReport"/> so a match cannot soften a verdict.</summary>
@@ -144,15 +151,34 @@ public sealed record PupIntegrityReport
 
     public string? ExpectedSha256 { get; init; }
 
+    /// <summary>The independently configured payload byte count, when supplied with an expected digest.</summary>
+    public long? ExpectedPayloadBytes { get; init; }
+
     public string? ComputedSha256 { get; init; }
 
     public long? HashedBytes { get; init; }
 
+    /// <summary>Whether a complete payload read had the configured expected byte count; null if not compared.</summary>
+    public bool? MeasuredPayloadSizeMatches { get; init; }
+
+    /// <summary>
+    /// Whether an LFS pointer's declared payload byte count matches the configured expectation. This compares
+    /// declaration fields only and never verifies payload bytes.
+    /// </summary>
+    public bool? DeclaredPayloadSizeMatches { get; init; }
+
+    /// <summary>Measured bytes at the path, or the pointer file's own size; never the pointer's payload claim.</summary>
     public long? SizeBytes { get; init; }
+
+    /// <summary>The payload size declared by a Git LFS pointer, when the current bytes are pointer text.</summary>
+    public long? DeclaredPayloadBytes { get; init; }
 
     public long? HashCeilingBytes { get; init; }
 
-    /// <summary>Set only for <see cref="PupIntegrityState.NotAPayload"/>: do the two strings agree?</summary>
+    /// <summary>
+    /// Set only for <see cref="PupIntegrityState.NotAPayload"/>: does the pointer's declared SHA-256 oid match
+    /// the expected digest? The optional payload-size comparison is carried separately.
+    /// </summary>
     public bool? DeclarationAgrees { get; init; }
 
     public required string Detail { get; init; }
@@ -203,22 +229,39 @@ public static class PupContainer
     public const string Layout2026 = "slb2-2026";
 
     /// <summary>
-    /// Compare the bytes at <paramref name="path"/> with <paramref name="expectedOid"/>, given the verdict
-    /// <see cref="Probe"/> already reached. Read-only, bounded by <see cref="MaxHashBytes"/>.
+    /// Compare the bytes at <paramref name="path"/> with <paramref name="expectedOid"/> and, when supplied,
+    /// <paramref name="expectedPayloadBytes"/>, given the verdict <see cref="Probe"/> already reached. Read-only,
+    /// bounded by <see cref="MaxHashBytes"/>.
     /// </summary>
     /// <remarks>
-    /// The probe is an argument rather than something recomputed here so that the refusal to hash a pointer
-    /// is the *same* refusal the verdict already made, not a second opinion about the same file: two readers
-    /// of one file that can disagree about whether it was opened is the drift this subsystem keeps being
-    /// caught in. A bare hex digest and a <c>sha256:&lt;hex&gt;</c> form are the same expectation; anything
-    /// else is compared as given, and a comparison against a string that is not a sha256 can only ever be a
-    /// mismatch.
+    /// The probe is passed so an absent, unreadable, or pointer-only verdict remains a refusal. For a file that
+    /// may be hashed, pointer grammar and the digest are checked against one opened stream, so a path replacement
+    /// cannot turn pointer text into a payload match. A bare 64-digit hex digest and a <c>sha256:&lt;hex&gt;</c>
+    /// form are the only accepted digest expectations. An invalid label, malformed digest, negative size, or
+    /// size without a digest is reported as <see cref="PupIntegrityState.InvalidExpectation"/> before a path is
+    /// opened; it must never be normalized into a valid-looking SHA-256 comparison. The settings contract may
+    /// also carry an independently sourced expected payload byte count; a PUP pointer's declared payload size
+    /// is reported separately and never represented as a measurement of bytes at this path. When
+    /// <paramref name="expectedPayloadBytes"/> is
+    /// supplied, it must be non-negative and paired with a valid expected digest. A payload match then requires
+    /// the full read to satisfy both expectations; for pointer text, the size check is only against its claim.
     /// </remarks>
     public static PupIntegrityReport VerifyIntegrity(string path, string? expectedOid, PupContainerReport probe,
-        long maxHashBytes = MaxHashBytes)
+        long maxHashBytes = MaxHashBytes, long? expectedPayloadBytes = null)
     {
         if (string.IsNullOrWhiteSpace(expectedOid))
         {
+            if (expectedPayloadBytes is not null)
+            {
+                return new PupIntegrityReport
+                {
+                    State = PupIntegrityState.InvalidExpectation,
+                    ExpectedPayloadBytes = expectedPayloadBytes,
+                    Detail = "an expected payload size requires a valid expected SHA-256 digest; no bytes were compared",
+                    Ceiling = CeilingIntegrityInvalidExpectation,
+                };
+            }
+
             return new PupIntegrityReport
             {
                 State = PupIntegrityState.NotRequested,
@@ -227,54 +270,220 @@ public static class PupContainer
             };
         }
 
+        if (!Pc5Settings.IsExpectedDigestShape(expectedOid) || expectedPayloadBytes is < 0)
+        {
+            var detail = !Pc5Settings.IsExpectedDigestShape(expectedOid)
+                ? "the configured expected value is not a valid SHA-256 digest"
+                : "the configured expected payload size cannot be negative";
+            return new PupIntegrityReport
+            {
+                State = PupIntegrityState.InvalidExpectation,
+                ExpectedSha256 = expectedOid.Trim(),
+                ExpectedPayloadBytes = expectedPayloadBytes,
+                Detail = detail + "; no bytes were compared",
+                Ceiling = CeilingIntegrityInvalidExpectation,
+            };
+        }
+
         var expected = Normalise(expectedOid);
+        if (probe.Verdict is PupContainerVerdict.Absent or PupContainerVerdict.Unreadable)
+        {
+            return new PupIntegrityReport
+            {
+                State = PupIntegrityState.Unavailable,
+                ExpectedSha256 = expected,
+                ExpectedPayloadBytes = expectedPayloadBytes,
+                Detail = $"the structure probe did not establish readable bytes ({probe.Verdict}); "
+                    + "no integrity comparison was made",
+                Ceiling = CeilingIntegrityUnavailable,
+            };
+        }
+
         if (probe.Verdict == PupContainerVerdict.PointerOnly)
         {
             var declared = Normalise(probe.DeclaredSha256 ?? string.Empty);
+            var declaredSizeMatches = expectedPayloadBytes is null
+                ? (bool?)null
+                : probe.DeclaredPayloadBytes == expectedPayloadBytes;
             return new PupIntegrityReport
             {
                 State = PupIntegrityState.NotAPayload,
                 ExpectedSha256 = expected,
+                ExpectedPayloadBytes = expectedPayloadBytes,
                 DeclarationAgrees = declared.Length > 0 && declared == expected,
                 SizeBytes = probe.SizeBytes,
+                DeclaredPayloadBytes = probe.DeclaredPayloadBytes,
+                DeclaredPayloadSizeMatches = declaredSizeMatches,
                 Detail = "the file at this path is a Git LFS pointer: its bytes are the pointer text, and the "
                     + "declared object id names bytes that are not here, so no comparison of *these* bytes to "
-                    + "that digest is possible",
+                    + "that digest is possible" + (expectedPayloadBytes is null
+                        ? string.Empty
+                        : $"; its declared payload size {(probe.DeclaredPayloadBytes?.ToString(CultureInfo.InvariantCulture) ?? "none")} "
+                            + $"does {(declaredSizeMatches is true ? string.Empty : "not ")}match the configured "
+                            + $"{expectedPayloadBytes.Value.ToString(CultureInfo.InvariantCulture)} bytes"),
                 Ceiling = CeilingIntegrityNotAPayload,
             };
         }
 
-        var length = new FileInfo(path).Length;
-        if (length > maxHashBytes)
+        try
         {
-            return new PupIntegrityReport
+            // Derive both the size and digest from one opened handle. FileInfo.Length before opening
+            // followed by a second path lookup can describe a different file, and FileShare.ReadWrite
+            // lets a concurrent writer change the bytes while the hash is in progress. On Windows this
+            // share mode refuses an active writer; the byte count below still verifies a complete read.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var length = stream.Length;
+            if (length > maxHashBytes)
             {
-                State = PupIntegrityState.NotComputed,
-                ExpectedSha256 = expected,
-                SizeBytes = length,
-                HashCeilingBytes = maxHashBytes,
-                Detail = $"the file is {length.ToString(CultureInfo.InvariantCulture)} bytes and the hash ceiling "
-                    + $"is {maxHashBytes.ToString(CultureInfo.InvariantCulture)}; raise the ceiling to hash it anyway",
-                Ceiling = CeilingIntegrityNotComputed,
-            };
-        }
+                return new PupIntegrityReport
+                {
+                    State = PupIntegrityState.NotComputed,
+                    ExpectedSha256 = expected,
+                    ExpectedPayloadBytes = expectedPayloadBytes,
+                    SizeBytes = length,
+                    HashCeilingBytes = maxHashBytes,
+                    Detail = $"the file is {length.ToString(CultureInfo.InvariantCulture)} bytes and the hash ceiling "
+                        + $"is {maxHashBytes.ToString(CultureInfo.InvariantCulture)}; raise the ceiling to hash it anyway",
+                    Ceiling = CeilingIntegrityNotComputed,
+                };
+            }
 
-        using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-        {
-            var digest = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-            var matched = digest == expected;
+            var pointerPrefix = new byte[checked((int)Math.Min(length, PointerTextLimit))];
+            var prefixLength = 0;
+            while (prefixLength < pointerPrefix.Length)
+            {
+                var count = stream.Read(pointerPrefix, prefixLength, pointerPrefix.Length - prefixLength);
+                if (count == 0)
+                {
+                    break;
+                }
+
+                prefixLength += count;
+            }
+
+            if (prefixLength == pointerPrefix.Length
+                && IsExactPointerText(pointerPrefix.AsSpan(0, prefixLength), out var currentOid, out var currentSize))
+            {
+                var declaredSizeMatches = expectedPayloadBytes is null
+                    ? (bool?)null
+                    : currentSize == expectedPayloadBytes.Value;
+                return new PupIntegrityReport
+                {
+                    State = PupIntegrityState.NotAPayload,
+                    ExpectedSha256 = expected,
+                    ExpectedPayloadBytes = expectedPayloadBytes,
+                    DeclarationAgrees = string.Equals(currentOid, expected, StringComparison.OrdinalIgnoreCase),
+                    SizeBytes = length,
+                    DeclaredPayloadBytes = currentSize,
+                    DeclaredPayloadSizeMatches = declaredSizeMatches,
+                    Detail = "the opened file is a Git LFS pointer: its bytes are the pointer text, and the "
+                        + "declared object id names bytes that are not here, so no comparison of *these* bytes to "
+                        + "that digest is possible" + (expectedPayloadBytes is null
+                            ? string.Empty
+                            : $"; its declared payload size {currentSize.ToString(CultureInfo.InvariantCulture)} "
+                                + $"does {(declaredSizeMatches is true ? string.Empty : "not ")}match the configured "
+                                + $"{expectedPayloadBytes.Value.ToString(CultureInfo.InvariantCulture)} bytes"),
+                    Ceiling = CeilingIntegrityNotAPayload,
+                };
+            }
+
+            if (probe.SizeBytes is { } probedSize && probedSize != length)
+            {
+                return new PupIntegrityReport
+                {
+                    State = PupIntegrityState.Unavailable,
+                    ExpectedSha256 = expected,
+                    ExpectedPayloadBytes = expectedPayloadBytes,
+                    SizeBytes = length,
+                    Detail = $"the opened file length {length.ToString(CultureInfo.InvariantCulture)} differs from "
+                        + $"the structure probe's {probedSize.ToString(CultureInfo.InvariantCulture)} bytes; "
+                        + "no paired integrity comparison was made",
+                    Ceiling = CeilingIntegrityUnavailable,
+                };
+            }
+
+            stream.Position = 0;
+            var buffer = new byte[81920];
+            long bytesHashed = 0;
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            while (bytesHashed < length)
+            {
+                var requested = checked((int)Math.Min(buffer.Length, length - bytesHashed));
+                var count = stream.Read(buffer, 0, requested);
+                if (count == 0)
+                {
+                    break;
+                }
+
+                hasher.AppendData(buffer, 0, count);
+                bytesHashed = checked(bytesHashed + count);
+            }
+
+            var hashedBytes = stream.Position;
+            var finalLength = stream.Length;
+            if (bytesHashed != length || hashedBytes != length || finalLength != length)
+            {
+                var detail = bytesHashed != length || hashedBytes != length
+                    ? $"the opened file yielded {hashedBytes.ToString(CultureInfo.InvariantCulture)} bytes "
+                        + $"after reporting an initial length of {length.ToString(CultureInfo.InvariantCulture)}"
+                    : $"the opened file length changed from {length.ToString(CultureInfo.InvariantCulture)} to "
+                        + $"{finalLength.ToString(CultureInfo.InvariantCulture)} during the read";
+                return new PupIntegrityReport
+                {
+                    State = PupIntegrityState.Unavailable,
+                    ExpectedSha256 = expected,
+                    ExpectedPayloadBytes = expectedPayloadBytes,
+                    SizeBytes = hashedBytes,
+                    Detail = detail + "; no complete integrity comparison was made",
+                    Ceiling = CeilingIntegrityUnavailable,
+                };
+            }
+
+            var digest = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+
+            var measuredSizeMatches = expectedPayloadBytes is null
+                ? (bool?)null
+                : hashedBytes == expectedPayloadBytes.Value;
+            var digestMatches = string.Equals(digest, expected, StringComparison.OrdinalIgnoreCase);
+            var matched = digestMatches && measuredSizeMatches is not false;
+            var detail = !digestMatches
+                ? $"the {hashedBytes.ToString(CultureInfo.InvariantCulture)} bytes at this path hash to {digest}, "
+                    + $"not the expected {expected}"
+                    + (measuredSizeMatches is false
+                        ? $"; the measured size also differs from the configured {expectedPayloadBytes!.Value.ToString(CultureInfo.InvariantCulture)} payload bytes"
+                        : string.Empty)
+                : measuredSizeMatches is false
+                    ? $"the {hashedBytes.ToString(CultureInfo.InvariantCulture)} bytes hash to the expected {digest}, "
+                        + $"but their measured size differs from the configured {expectedPayloadBytes!.Value.ToString(CultureInfo.InvariantCulture)} payload bytes"
+                    : $"the {hashedBytes.ToString(CultureInfo.InvariantCulture)} bytes at this path hash to {digest}"
+                        + (expectedPayloadBytes is null
+                            ? string.Empty
+                            : $" and match the configured {expectedPayloadBytes.Value.ToString(CultureInfo.InvariantCulture)} payload bytes");
             return new PupIntegrityReport
             {
                 State = matched ? PupIntegrityState.Match : PupIntegrityState.Mismatch,
                 ExpectedSha256 = expected,
+                ExpectedPayloadBytes = expectedPayloadBytes,
                 ComputedSha256 = digest,
-                HashedBytes = length,
-                SizeBytes = length,
-                Detail = matched
-                    ? $"the {length.ToString(CultureInfo.InvariantCulture)} bytes at this path hash to {digest}"
-                    : $"the {length.ToString(CultureInfo.InvariantCulture)} bytes at this path hash to {digest}, "
-                        + $"not the expected {expected}",
+                HashedBytes = hashedBytes,
+                MeasuredPayloadSizeMatches = measuredSizeMatches,
+                SizeBytes = hashedBytes,
+                Detail = detail,
                 Ceiling = CeilingIntegrityMatched,
+            };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                             or ArgumentException or NotSupportedException
+                                             or System.Security.SecurityException)
+        {
+            return new PupIntegrityReport
+            {
+                State = PupIntegrityState.Unavailable,
+                ExpectedSha256 = expected,
+                ExpectedPayloadBytes = expectedPayloadBytes,
+                Detail = $"the expected bytes could not be opened and read ({exception.GetType().Name}); "
+                    + "no integrity comparison was made",
+                Ceiling = CeilingIntegrityUnavailable,
             };
         }
     }
@@ -283,13 +492,13 @@ public static class PupContainer
     private static string Normalise(string value)
     {
         var text = value.Trim();
-        var colon = text.IndexOf(':');
-        if (colon >= 0)
+        const string sha256Prefix = "sha256:";
+        if (text.StartsWith(sha256Prefix, StringComparison.OrdinalIgnoreCase))
         {
-            text = text[(colon + 1)..];
+            text = text[sha256Prefix.Length..];
         }
 
-        return text.Trim().ToLowerInvariant();
+        return text.ToLowerInvariant();
     }
 
     /// <summary>Read a bounded prefix of <paramref name="path"/> and inspect it. Never opens for writing.</summary>
@@ -424,7 +633,7 @@ public static class PupContainer
         // not fit in this file" needs no layout chosen first. It is measured from the earliest table
         // start either layout uses, because a layout-agnostic verdict may only use facts every layout
         // shares; the older layout's records begin 16 bytes before the newer one's.
-        var declaredCount = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(0x0C));
+        var declaredCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(0x0C));
         var earliestTable = Math.Min(Header2013Size, FileTableOffset);
         var tableBytes = (long)earliestTable + (long)declaredCount * RecordSize;
         if (declaredCount > 0 && declaredCount <= MaxEntries && fileSize < tableBytes)
@@ -522,14 +731,15 @@ public static class PupContainer
     private static IReadOnlyList<PupTableEntry>? Read2013(ReadOnlySpan<byte> head, long fileSize, out string? problem)
     {
         problem = null;
-        var count = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(0x0C));
+        var countValue = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(0x0C));
         var totalBlocks = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(0x10));
-        if (count == 0 || count > MaxEntries)
+        if (countValue == 0 || countValue > MaxEntries)
         {
-            problem = $"entry count {count.ToString(CultureInfo.InvariantCulture)} is outside 1..{MaxEntries.ToString(CultureInfo.InvariantCulture)}";
+            problem = $"entry count {countValue.ToString(CultureInfo.InvariantCulture)} is outside 1..{MaxEntries.ToString(CultureInfo.InvariantCulture)}";
             return null;
         }
 
+        var count = (int)countValue;
         if ((long)totalBlocks * Block > fileSize)
         {
             problem = $"declared {totalBlocks.ToString(CultureInfo.InvariantCulture)} blocks is " +
@@ -617,22 +827,23 @@ public static class PupContainer
     private static IReadOnlyList<PupTableEntry>? Read2026(ReadOnlySpan<byte> head, long fileSize, out string? problem)
     {
         problem = null;
-        var count = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(0x0C));
+        var countValue = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(0x0C));
         var headerSize = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(head.Slice(0x10));
         var dataSize = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(head.Slice(0x18));
-        if (count == 0 || count > MaxEntries)
+        if (countValue == 0 || countValue > MaxEntries)
         {
-            problem = $"entry count {count.ToString(CultureInfo.InvariantCulture)} is outside 1..{MaxEntries.ToString(CultureInfo.InvariantCulture)}";
+            problem = $"entry count {countValue.ToString(CultureInfo.InvariantCulture)} is outside 1..{MaxEntries.ToString(CultureInfo.InvariantCulture)}";
             return null;
         }
 
+        var count = (int)countValue;
         if (headerSize != FileTableOffset)
         {
             problem = $"header size {headerSize.ToString(CultureInfo.InvariantCulture)} is not the {FileTableOffset:X} the table starts at";
             return null;
         }
 
-        if ((long)dataSize > fileSize)
+        if (fileSize < 0 || dataSize > (ulong)fileSize)
         {
             problem = $"declares a {dataSize.ToString(CultureInfo.InvariantCulture)}-byte container in a " +
                       $"{fileSize.ToString(CultureInfo.InvariantCulture)}-byte file";
@@ -746,15 +957,21 @@ public static class PupContainer
     public const string CeilingIntegrityNotRequested =
         "the comparison was never asked for: these bytes have not been checked against anything";
 
+    public const string CeilingIntegrityInvalidExpectation =
+        "no integrity comparison was attempted because the configured digest/size expectation is invalid or incomplete";
+
+    public const string CeilingIntegrityUnavailable =
+        "the expected bytes could not be opened and read completely, so no integrity comparison was made";
+
     public const string CeilingIntegrityNotComputed =
-        "the bytes exist at this path and were not hashed; nothing about them is established";
+        "the bytes exist at this path and were not hashed; no content identity is established";
 
     /// <summary>The ceiling on a pointer whose declared id equals what the caller expected.</summary>
     public const string CeilingIntegrityNotAPayload =
-        "an agreement between two strings here means the pointer names the digest that was expected; it is "
-        + "not a verification of any payload";
+        "the pointer's oid and payload-size fields describe an object, not the bytes here; agreement with "
+        + "expectations is not a verification of any payload";
 
-    /// <summary>The ceiling on bytes that did hash to what the caller expected.</summary>
+    /// <summary>The ceiling on a complete payload read compared with its configured expectations.</summary>
     public const string CeilingIntegrityMatched =
         "a digest identifies these bytes and nothing else: not what they contain, not who produced them, "
         + "not whether they run";

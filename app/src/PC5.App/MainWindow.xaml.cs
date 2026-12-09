@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Pc5.App.Platform;
 using Pc5.App.ViewModels;
 
 namespace Pc5.App;
@@ -38,8 +39,9 @@ public sealed partial class MainWindow : Window
         ClaimLine.Text = $"this build may claim: {Pc5.Core.Versioning.BuildInfo.BuildEvidenceCeiling} " +
                         $"(application builds). {Pc5.Core.Versioning.BuildInfo.TruthStatement}.\n" +
                         $"this session observed: {viewModel.Observation}";
-        FirmwareLine.Text = $"firmware input: {viewModel.Firmware.Status}" +
-                            (viewModel.Firmware.DeclaredPayloadBytes is { } size ? $" (declared {size} bytes)" : string.Empty);
+        var firmware = viewModel.Firmware;
+        FirmwareLine.Text = $"firmware input: {firmware.Status}" +
+                            (firmware.DeclaredPayloadBytes is { } size ? $" (declared {size} bytes)" : string.Empty);
         History.Text = string.Join(Environment.NewLine,
             viewModel.History.Select(change => $"{change.Utc:HH:mm:ss.fff}  {change.From} -> {change.To}  ({change.Reason})"));
         Log.Text = viewModel.LogTail();
@@ -67,7 +69,9 @@ public sealed partial class MainWindow : Window
         Capabilities.Text = await Run("writing settings", () => Task.Run(() =>
         {
             new Pc5.Core.Configuration.SettingsStore(
-                System.IO.Path.GetDirectoryName(Pc5.Core.Configuration.Pc5Paths.SettingsFile())).Save(viewModel.Settings);
+                new WindowsSettingsFileQuarantine(),
+                System.IO.Path.GetDirectoryName(Pc5.Core.Configuration.Pc5Paths.SettingsFile()))
+                .Save(viewModel.Settings);
             return $"settings written for backend {viewModel.Settings.Backend}";
         }));
         Redraw();

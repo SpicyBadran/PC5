@@ -158,15 +158,30 @@ public sealed class PupContainerTests : IDisposable
         var probe = PupContainer.Probe(path);
         Assert.Equal(PupContainerVerdict.PointerOnly, probe.Verdict);
 
-        var agreed = PupContainer.VerifyIntegrity(path, "sha256:" + new string('a', 64), probe);
+        var agreed = PupContainer.VerifyIntegrity(path, "sha256:" + new string('a', 64), probe,
+            expectedPayloadBytes: 512);
         Assert.Equal(PupIntegrityState.NotAPayload, agreed.State);
         Assert.True(agreed.DeclarationAgrees);
+        Assert.Equal(512L, agreed.ExpectedPayloadBytes);
+        Assert.True(agreed.DeclaredPayloadSizeMatches);
+        Assert.Equal(new FileInfo(path).Length, agreed.SizeBytes);
+        Assert.Equal(512L, agreed.DeclaredPayloadBytes);
+        Assert.Null(agreed.MeasuredPayloadSizeMatches);
         Assert.Null(agreed.ComputedSha256);
         Assert.Equal(PupContainer.CeilingIntegrityNotAPayload, agreed.Ceiling);
 
-        var disagreed = PupContainer.VerifyIntegrity(path, "sha256:" + new string('b', 64), probe);
+        var wrongDeclaredSize = PupContainer.VerifyIntegrity(path, "sha256:" + new string('a', 64), probe,
+            expectedPayloadBytes: 513);
+        Assert.Equal(PupIntegrityState.NotAPayload, wrongDeclaredSize.State);
+        Assert.True(wrongDeclaredSize.DeclarationAgrees);
+        Assert.False(wrongDeclaredSize.DeclaredPayloadSizeMatches);
+        Assert.Null(wrongDeclaredSize.ComputedSha256);
+
+        var disagreed = PupContainer.VerifyIntegrity(path, "sha256:" + new string('b', 64), probe,
+            expectedPayloadBytes: 512);
         Assert.Equal(PupIntegrityState.NotAPayload, disagreed.State);
         Assert.False(disagreed.DeclarationAgrees);
+        Assert.True(disagreed.DeclaredPayloadSizeMatches);
     }
 
     [Fact]
@@ -193,6 +208,130 @@ public sealed class PupContainerTests : IDisposable
 
         Assert.Equal(PupIntegrityState.NotRequested, PupContainer.VerifyIntegrity(path, null, probe).State);
         Assert.Equal(PupIntegrityState.NotRequested, PupContainer.VerifyIntegrity(path, "   ", probe).State);
+    }
+
+    [Fact]
+    public void AnExpectedPayloadSizeIsCheckedAlongsideTheDigestAndCannotStandAlone()
+    {
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "synthetic-sized-expectation.PUP");
+        var bytes = Encoding.UTF8.GetBytes("synthetic payload with an independently known size\n");
+        File.WriteAllBytes(path, bytes);
+        var probe = PupContainer.Probe(path);
+        var digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+        var matched = PupContainer.VerifyIntegrity(path, digest, probe,
+            expectedPayloadBytes: bytes.LongLength);
+        Assert.Equal(PupIntegrityState.Match, matched.State);
+        Assert.Equal(digest, matched.ComputedSha256);
+        Assert.Equal(bytes.LongLength, matched.ExpectedPayloadBytes);
+        Assert.Equal(bytes.LongLength, matched.HashedBytes);
+        Assert.True(matched.MeasuredPayloadSizeMatches);
+
+        var wrongSize = PupContainer.VerifyIntegrity(path, digest, probe,
+            expectedPayloadBytes: bytes.LongLength + 1);
+        Assert.Equal(PupIntegrityState.Mismatch, wrongSize.State);
+        Assert.Equal(digest, wrongSize.ComputedSha256);
+        Assert.False(wrongSize.MeasuredPayloadSizeMatches);
+        Assert.Contains("measured size differs", wrongSize.Detail, StringComparison.Ordinal);
+
+        var sizeWithoutDigest = PupContainer.VerifyIntegrity(path, null, probe,
+            expectedPayloadBytes: bytes.LongLength);
+        Assert.Equal(PupIntegrityState.InvalidExpectation, sizeWithoutDigest.State);
+        Assert.Equal(bytes.LongLength, sizeWithoutDigest.ExpectedPayloadBytes);
+        Assert.Null(sizeWithoutDigest.ComputedSha256);
+        Assert.Contains("requires a valid expected SHA-256", sizeWithoutDigest.Detail, StringComparison.Ordinal);
+
+        var negativeSize = PupContainer.VerifyIntegrity(path, digest, probe, expectedPayloadBytes: -1);
+        Assert.Equal(PupIntegrityState.InvalidExpectation, negativeSize.State);
+        Assert.Null(negativeSize.ComputedSha256);
+        Assert.Contains("cannot be negative", negativeSize.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnInvalidDigestLabelCannotBeStrippedIntoASha256Match()
+    {
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "synthetic-invalid-expectation.PUP");
+        var bytes = Encoding.UTF8.GetBytes("synthetic test bytes only\n");
+        File.WriteAllBytes(path, bytes);
+        var probe = PupContainer.Probe(path);
+        var digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+        foreach (var invalid in new[]
+                 {
+                     $"sha1:{digest}", $"md5:{digest}", $"sha256 :{digest}", $"sha256: {digest}",
+                     digest[..63],
+                     "sha256:" + new string('g', 64),
+                 })
+        {
+            var report = PupContainer.VerifyIntegrity(path, invalid, probe);
+
+            Assert.Equal(PupIntegrityState.InvalidExpectation, report.State);
+            Assert.Equal(invalid, report.ExpectedSha256);
+            Assert.Null(report.ComputedSha256);
+            Assert.Null(report.HashedBytes);
+            Assert.Contains("not a valid SHA-256", report.Detail, StringComparison.Ordinal);
+            Assert.Equal(PupContainer.CeilingIntegrityInvalidExpectation, report.Ceiling);
+        }
+
+        var invalidAgainstMissingPath = PupContainer.VerifyIntegrity(
+            path + ".missing", $"sha1:{digest}", probe);
+        Assert.Equal(PupIntegrityState.InvalidExpectation, invalidAgainstMissingPath.State);
+        Assert.Null(invalidAgainstMissingPath.ComputedSha256);
+
+        var validUppercase = PupContainer.VerifyIntegrity(path, $"SHA256:{digest.ToUpperInvariant()}", probe);
+        Assert.Equal(PupIntegrityState.Match, validUppercase.State);
+        Assert.Equal(digest, validUppercase.ComputedSha256);
+    }
+
+    [Fact]
+    public void PointerReplacementBetweenProbeAndHashIsNeverReportedAsAPayloadMatch()
+    {
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "replaced-by-pointer.PUP");
+        File.WriteAllText(path, "initial synthetic bytes\n");
+        var probe = PupContainer.Probe(path);
+        Assert.Equal(PupContainerVerdict.NotAPup, probe.Verdict);
+
+        var pointerText = "version https://git-lfs.github.com/spec/v1\n"
+            + "oid sha256:" + new string('a', 64) + "\nsize 512\n";
+        File.WriteAllText(path, pointerText);
+        var pointerDigest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pointerText)))
+            .ToLowerInvariant();
+
+        var report = PupContainer.VerifyIntegrity(path, pointerDigest, probe, expectedPayloadBytes: 512);
+
+        Assert.Equal(PupIntegrityState.NotAPayload, report.State);
+        Assert.False(report.DeclarationAgrees);
+        Assert.True(report.DeclaredPayloadSizeMatches);
+        Assert.Null(report.MeasuredPayloadSizeMatches);
+        Assert.Equal(Encoding.UTF8.GetByteCount(pointerText), report.SizeBytes);
+        Assert.Equal(512L, report.DeclaredPayloadBytes);
+        Assert.Null(report.ComputedSha256);
+        Assert.Null(report.HashedBytes);
+        Assert.Equal(PupContainer.CeilingIntegrityNotAPayload, report.Ceiling);
+    }
+
+    [Fact]
+    public void AFileRemovedAfterTheProbeBecomesUnavailableInsteadOfThrowingOrClaimingAHash()
+    {
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "removed-after-probe.PUP");
+        var bytes = Encoding.UTF8.GetBytes("synthetic file removed after probe\n");
+        File.WriteAllBytes(path, bytes);
+        var probe = PupContainer.Probe(path);
+        var expected = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        File.Delete(path);
+
+        var report = PupContainer.VerifyIntegrity(path, expected, probe);
+
+        Assert.Equal(PupIntegrityState.Unavailable, report.State);
+        Assert.Equal(expected, report.ExpectedSha256);
+        Assert.Null(report.ComputedSha256);
+        Assert.Null(report.HashedBytes);
+        Assert.Contains("could not be opened and read", report.Detail, StringComparison.Ordinal);
+        Assert.Equal(PupContainer.CeilingIntegrityUnavailable, report.Ceiling);
     }
 
     [Fact]
@@ -315,14 +454,23 @@ public sealed class PupContainerTests : IDisposable
             }
         }
 
-        // The integrity states are the same kind of claim, so the table has to carry them too: a case whose
-        // comparison the Python reader declined must reach the C# reader as declined, not as a row that
-        // silently stopped asserting.
+        // The generated table carries the five integrity states shared with the Python reader. Two additional
+        // C# findings are app-side refusals (malformed persisted expectations and incomplete file reads), not
+        // states the Python fixture emits. Their dedicated tests below exercise those branches; keep the exact
+        // difference explicit so a new state cannot slip past either the generated cases or that review.
         var integrityCovered = PupCrossLanguageFixture.Cases.Select(c => c.IntegrityState).ToHashSet();
-        foreach (var state in Enum.GetValues<PupIntegrityState>())
+        var appOnlyStates = new HashSet<PupIntegrityState>
         {
-            Assert.True(integrityCovered.Contains(state), $"no generated case reaches integrity state {state}");
+            PupIntegrityState.InvalidExpectation,
+            PupIntegrityState.Unavailable,
+        };
+        foreach (var state in Enum.GetValues<PupIntegrityState>().Except(appOnlyStates))
+        {
+            Assert.True(integrityCovered.Contains(state), $"no generated case reaches shared integrity state {state}");
         }
+
+        Assert.True(appOnlyStates.SetEquals(Enum.GetValues<PupIntegrityState>().Except(integrityCovered)),
+            "the cross-language fixture and C#-only refusal states do not account for the complete enum");
     }
 
     public static IEnumerable<object[]> GeneratedCaseNames() =>

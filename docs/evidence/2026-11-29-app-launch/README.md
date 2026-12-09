@@ -3773,7 +3773,7 @@ the file does not hold is a number from memory.
 
 | Gate | Cases | Host | Verdict |
 |---|---|---|---|
-| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 16 | `python3`, no .NET | passed; proved by mutation — two cases went red when the app probe was reverted to `Describe(null)` and when the container finding was deleted, both returned on restore |
+| `tests/test_pc5_app_structure.py::PupContainerGateTests` | 17 | `python3`, no .NET | the earlier mutation proof still covers the probe wiring; the current patch adds a source-only UInt32-count/UInt64-size guard tied to synthetic fixtures. This does not compile C# or establish exact-SHA Windows CI |
 | `tests/test_pc5_app_structure.py::CompatibilityReadinessGateTests` | 7 | `python3`, no .NET | passed; four went red against a doctored matrix (a raised ceiling, an invented evidence path, a `derived` boot flag, a dropped next-dependency) and all seven returned from the pre-mutation copy |
 | `tests/test_pup_format.py::CrossLanguageAgreement` | 6 | `python3`, no .NET |
 | `tests/test_pup_format.py::CeilingTests` | 6 | `python3`, no .NET | passed; four mutations (the wrapper, a map row, the `try`, the C# branch) each turned at least one of the five red, against a control leg that mutated nothing and stayed green passed; re-renders both committed fixtures and byte-compares them, and it is the gate that failed for real at 136 KiB against the app tree's per-file size limit |

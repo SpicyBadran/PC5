@@ -290,6 +290,26 @@ class ContainerReaderCases(_Scratch):
             with self.subTest(label):
                 self.assertIn("entry count", problem)
 
+    def test_uint32_max_entry_count_is_not_narrowed_to_a_negative_value(self) -> None:
+        header = bytearray(0x4000)
+        header[0:4] = pup_format.SLB2_MAGIC
+        header[0x0C:0x10] = (0xFFFFFFFF).to_bytes(4, "little")
+        report = self.inspect("uint32-max-count.PUP", bytes(header))
+        self.assertEqual(pup_format.TABLE_UNREADABLE, report["verdict"])
+        self.assertEqual([], report["layouts_consistent"])
+        for label, problem in report["problems"].items():
+            with self.subTest(label):
+                self.assertIn("entry count 4294967295", problem)
+
+    def test_uint64_data_size_above_int64_max_is_refused(self) -> None:
+        image = bytearray(mkpup.build_2026([(0x100, b"A" * 4096, 0)]))
+        image[0x18:0x20] = (1 << 63).to_bytes(8, "little")
+        report = self.inspect("uint64-data-size.PUP", bytes(image))
+        self.assertEqual(pup_format.TABLE_UNREADABLE, report["verdict"])
+        self.assertNotIn("slb2-2026", report["layouts_consistent"])
+        self.assertIn("declares a 9223372036854775808-byte container",
+                      report["problems"]["slb2-2026"])
+
     def test_overlapping_entries_are_refused(self) -> None:
         """Two records pointing at the same bytes are a corrupt table, not two files."""
         image = bytearray(mkpup.build_2026([(0x100, b"A" * 4096, 0), (0x200, b"B" * 4096, 0)]))
@@ -559,7 +579,7 @@ class CeilingTests(_Scratch):
 
 
 class IntegrityTests(_Scratch):
-    """The ten states, told apart by whether a comparison of bytes was possible at all.
+    """The five Python states, told apart by whether a comparison of bytes was possible at all.
 
     `integrity: verified` is the phrase that would be worth faking, so these tests are written to make it
     expensive: a match requires bytes that were read, and three of the five states are there to say that no
@@ -702,7 +722,9 @@ class IntegrityTests(_Scratch):
         for expectation, should_refuse in ((digest, False), ("sha256:" + digest, False),
                                            ("SHA256:" + digest.upper(), False),
                                            ("sha1:" + digest, True), ("md5:" + digest, True),
-                                           (":" + digest, True), (digest[:63], True), ("sha256:", True)):
+                                           ("sha256 :" + digest, True), ("sha256: " + digest, True),
+                                           (":" + digest, True),
+                                           (digest[:63], True), ("sha256:", True)):
             with self.subTest(expectation=expectation):
                 out.unlink(missing_ok=True)
                 done = subprocess.run([sys.executable, str(script), "--input", path, "--json-out", str(out),
@@ -732,8 +754,9 @@ class IntegrityTests(_Scratch):
                                   "a legal expectation is now refused, which will read as a broken tool "
                                   "rather than a broken claim")
         for refused in ("sha1:" + digits, "sha1:" + "0" * 40, "md5:" + digits, ":" + digits,
-                        "sha256:" + digits[:63], "sha256:" + digits + "0", "the real one", "sha256:",
-                        "sha256:" + digits + ":extra"):
+                        "sha256 :" + digits, "sha256: " + digits,
+                        "sha256:" + digits[:63], "sha256:" + digits + "0",
+                        "the real one", "sha256:", "sha256:" + digits + ":extra"):
             with self.subTest(refused=refused):
                 self.assertIsNotNone(pup_format.expect_oid_problem(refused),
                                      "the boundary stopped refusing this, and the report would call it a "
@@ -812,6 +835,14 @@ class WiringCoverageTests(_Scratch):
                       "the property is gone, or has become a type that cannot express 'nobody configured it'")
         self.assertNotIn("FirmwareExpectedSha256 { get; init; } =", settings,
                          "the expectation now has a default, which is a claim the settings file invented")
+        self.assertIn("public long? FirmwareExpectedSizeBytes { get; init; }", settings,
+                      "the independently sourced expected payload size is not persisted")
+        self.assertNotIn("FirmwareExpectedSizeBytes { get; init; } =", settings,
+                         "an expected payload size must never be invented by a default")
+        self.assertIn("FirmwareExpectedSizeBytes is < 0", settings,
+                      "negative expected payload sizes must be rejected at the settings boundary")
+        self.assertIn("requires a valid firmwareExpectedSha256", settings,
+                      "an expected size alone must not be presented as payload integrity")
         self.assertIn("IsExpectedDigestShape(FirmwareExpectedSha256)", settings,
                       "`Problems()` no longer refuses a malformed expectation, so one would reach the report "
                       "as a statement about bytes")
@@ -825,10 +856,12 @@ class WiringCoverageTests(_Scratch):
 
         self.assertRegex(composition,
                          r"new Platform\.WindowsHostProbe\(\s*settings\.FirmwarePath,\s*"
-                         r"settings\.FirmwareExpectedSha256\s*\)",
-                         "the composition no longer passes the configured expectation to the probe")
-        self.assertIn("PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container)",
+                         r"settings\.FirmwareExpectedSha256,\s*settings\.FirmwareExpectedSizeBytes\s*\)",
+                         "the composition no longer passes the configured digest and size expectation to the probe")
+        self.assertIn("PupContainer.VerifyIntegrity(FirmwarePath ?? string.Empty, FirmwareExpectedSha256, container,",
                       probe, "the probe's integrity call no longer uses the configured expectation")
+        self.assertIn("expectedPayloadBytes: FirmwareExpectedSizeBytes", probe,
+                      "the independently configured expected size no longer reaches the integrity API")
         self.assertIn('"ps5-container-integrity"', self_check,
                       "the self-check no longer holds this wiring to a ceiling, which leaves the finding "
                       "unproven anywhere but a hosted run")
@@ -949,23 +982,28 @@ class CrossLanguageAgreement(_Scratch):
         self.assertEqual(sorted(set(pup_fixture.VERDICT_TO_ENUM.values())), sorted(set(members)),
                          "the C# verdict enum and the Python verdict set are no longer one-to-one")
 
-    def test_the_csharp_integrity_enum_and_the_python_states_are_one_to_one(self) -> None:
-        """The five integrity states are a shared vocabulary, and a lost member is a lost comparison.
+    def test_the_python_integrity_states_map_to_csharp_and_local_refusals_are_explicit(self) -> None:
+        """The generated comparison vocabulary is shared; app-only refusal states are reviewed separately.
 
-        A verdict enum has a table of cases to keep it honest; the integrity enum's cases are generated too,
-        so the risk is one side adding a state and the other silently never asserting it. The enum is read
-        out of the C# source and compared with the generator's own mapping, which is the only place the two
-        names are reconciled.
+        The Python fixture exercises the five integrity states shared with C#. PC5 has two additional
+        fail-closed findings: InvalidExpectation for malformed persisted configuration, and Unavailable when
+        the path cannot be read completely after probing. The Python CLI rejects malformed expectations before
+        it emits a report, and its generated fixture does not model filesystem races, so those two C# states
+        do not belong in the cross-language fixture map. Requiring the exact difference keeps a new state from
+        silently escaping either the generated cases or an explicit review of this boundary.
         """
         source = (REPO / "app" / "src" / "PC5.Core" / "Firmware" / "PupContainer.cs").read_text(encoding="utf-8")
         start = source.index("public enum PupIntegrityState")
         body = source[start:source.index("\n}", start)]
         members = set(re.findall(r"^(?:\s{4})(\w+)[,;]?$", body, re.M))
+        shared = set(pup_fixture.INTEGRITY_TO_ENUM.values())
         self.assertGreaterEqual(len(members), 5, "no members parsed; this test stopped checking anything")
-        self.assertEqual(sorted(set(pup_fixture.INTEGRITY_TO_ENUM.values())), sorted(members),
-                         "the C# integrity enum and the Python integrity states are no longer one-to-one")
-        self.assertEqual(sorted(members), sorted("".join(w.capitalize() for w in s.split("_"))
-                                                 for s in pup_fixture.INTEGRITY_TO_ENUM),
+        self.assertTrue(shared.issubset(members),
+                        f"a Python fixture state no longer maps to C#: {sorted(shared - members)}")
+        self.assertEqual({"InvalidExpectation", "Unavailable"}, members - shared,
+                         "new C#-only integrity states need an explicit Python boundary or review decision")
+        self.assertEqual(sorted(shared), sorted("".join(w.capitalize() for w in s.split("_"))
+                                                for s in pup_fixture.INTEGRITY_TO_ENUM),
                          "a state stopped mapping to its own PascalCase name, which is the derivation "
                          "PupCrossLanguageTests relies on")
 

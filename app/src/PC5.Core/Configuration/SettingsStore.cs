@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Pc5.Core.Errors;
@@ -40,9 +41,9 @@ public static class Pc5Paths
 ///
 /// Save is atomic (temp file then move), so a power loss mid-write cannot leave a
 /// half-written settings file that the next launch reads as configuration. A file that
-/// cannot be parsed is preserved with a .bad suffix and reported: the application starts on
-/// defaults, and the log says that it did, because quietly discarding someone's settings is
-/// how a diagnostics tool loses the right to be trusted.
+/// cannot be parsed is moved to a non-overwriting .bad name (with a numeric suffix when
+/// needed), then this launch is refused. The original is preserved, and a later launch can
+/// use defaults only after the corrupt settings file has been moved out of the way.
 /// </summary>
 public sealed class SettingsStore
 {
@@ -56,11 +57,14 @@ public sealed class SettingsStore
     };
 
     private readonly ILog? log;
+    private readonly ISettingsFileQuarantine fileQuarantine;
 
-    public SettingsStore(string? directory = null, ILog? log = null)
+    public SettingsStore(ISettingsFileQuarantine fileQuarantine, string? directory = null, ILog? log = null)
     {
+        ArgumentNullException.ThrowIfNull(fileQuarantine);
         DirectoryPath = directory ?? Pc5Paths.Root();
         this.log = log;
+        this.fileQuarantine = fileQuarantine;
     }
 
     /// <summary>The directory holding settings.json. Named to avoid shadowing System.IO.Directory.</summary>
@@ -70,40 +74,72 @@ public sealed class SettingsStore
 
     public Pc5Settings Load()
     {
-        if (!File.Exists(FilePath))
+        FileStream stream;
+        try
         {
-            log?.Debug("cfg.001", $"no settings file at {FilePath}; using defaults");
-            return new Pc5Settings();
+            // Keep the opened file handle through parsing and quarantine. The Windows composition injects
+            // a service that opens the current path with delete access, compares its file id to this parse
+            // handle, then renames the checked handle itself; FileShare.Delete is needed for that operation.
+            // A path-only File.Move here could quarantine a replacement instead of the bytes parsed above.
+            stream = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        }
+        catch (FileNotFoundException)
+        {
+            return DefaultsForMissingFile();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return DefaultsForMissingFile();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                             or ArgumentException or NotSupportedException
+                                             or System.Security.SecurityException)
+        {
+            throw CreateSettingsReadFailure(exception);
         }
 
         Pc5Settings? loaded;
-        try
+        using (stream)
         {
-            loaded = JsonSerializer.Deserialize<Pc5Settings>(File.ReadAllText(FilePath), Json);
-        }
-        catch (JsonException exception)
-        {
-            var quarantined = FilePath + ".bad";
+            string text;
             try
             {
-                if (File.Exists(quarantined))
-                {
-                    File.Delete(quarantined);
-                }
-
-                File.Move(FilePath, quarantined);
+                using var reader = new StreamReader(
+                    stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+                text = reader.ReadToEnd();
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                                 or System.Security.SecurityException)
             {
-                // Quarantine is best-effort; the refusal below is the part that matters.
+                throw CreateSettingsReadFailure(exception);
             }
 
-            log?.Error("cfg.002", $"settings file unreadable ({exception.Message}); defaults used, original kept at {quarantined}");
-            throw new Pc5Exception(
-                Pc5ErrorCategory.Configuration,
-                $"the settings file at {FilePath} is not valid JSON: {exception.Message}",
-                $"fix or delete {quarantined}, then re-run; PC5 started on defaults and changed nothing",
-                exception);
+            try
+            {
+                loaded = JsonSerializer.Deserialize<Pc5Settings>(text, Json);
+            }
+            catch (JsonException exception)
+            {
+                var quarantined = QuarantineCorruptSettings(stream);
+                var disposition = quarantined is null
+                    ? $"quarantine did not complete; inspect {FilePath} and its .bad siblings "
+                        + "because the final location is unknown"
+                    : $"the corrupt file was preserved at {quarantined}";
+                log?.Error("cfg.002",
+                    $"settings file contains invalid JSON ({exception.Message}); application startup aborted; "
+                    + disposition);
+
+                var nextStep = quarantined is null
+                    ? $"inspect {FilePath} and its .bad siblings; repair or move any settings file found, then re-run; "
+                        + "this launch failed before defaults could be used"
+                    : $"review {quarantined}; restore a repaired file as {FilePath} "
+                        + "or leave it quarantined, then re-run; this launch failed before defaults could be used";
+                throw new Pc5Exception(
+                    Pc5ErrorCategory.Configuration,
+                    $"the settings file at {FilePath} is not valid JSON: {exception.Message}",
+                    nextStep,
+                    exception);
+            }
         }
 
         if (loaded is null)
@@ -119,6 +155,52 @@ public sealed class SettingsStore
         }
 
         return loaded;
+    }
+
+    private Pc5Settings DefaultsForMissingFile()
+    {
+        log?.Debug("cfg.001", $"no settings file at {FilePath}; using defaults");
+        return new Pc5Settings();
+    }
+
+    private Pc5Exception CreateSettingsReadFailure(Exception exception)
+    {
+        log?.Error("cfg.002",
+            $"settings file could not be read ({exception.Message}); application startup aborted; "
+            + "no quarantine was attempted");
+        return new Pc5Exception(
+            Pc5ErrorCategory.Configuration,
+            $"the settings file at {FilePath} could not be read: {exception.Message}",
+            $"restore read access to {FilePath} or move it manually, then re-run; "
+            + "this launch failed before defaults could be used",
+            exception);
+    }
+
+    /// <summary>
+    /// Move malformed settings to the first available quarantine name through the injected
+    /// non-overwriting service. An occupied file or directory is preserved and the next
+    /// numbered sibling is tried instead.
+    /// </summary>
+    private string? QuarantineCorruptSettings(FileStream parsedStream)
+    {
+        for (var suffix = 0; ; suffix++)
+        {
+            var quarantined = suffix == 0
+                ? FilePath + ".bad"
+                : FilePath + $".bad.{suffix}";
+            var result = fileQuarantine.TryMoveOpenedFile(parsedStream, FilePath, quarantined);
+            if (result == SettingsQuarantineMoveResult.Moved)
+            {
+                return quarantined;
+            }
+
+            if (result != SettingsQuarantineMoveResult.DestinationExists)
+            {
+                return null;
+            }
+
+            // Never replace an earlier quarantine; keep searching for an unused name.
+        }
     }
 
     public void Save(Pc5Settings settings)

@@ -97,17 +97,16 @@ TRUNCATED = "present-pup-truncated"
 #: carries the same strings for the app's report, and `PupContainerGateTests` compares them byte for byte.
 #: A ceiling that lives in one reader and not the other is a warning a user can miss depending on which
 #: half of PC5 answered them.
-#: The three integrity ceilings, held as constants for the same reason the verdict ceilings are: the app's
-#: log line and this analyst's JSON field are read by two people who must not have to reconcile two
-#: wordings. They are *not* the verdict ceilings — an integrity finding bounds a comparison, not a format,
-#: and keeping the two sets apart is what stops "the digest matched" from borrowing the authority of a
-#: sentence about containers.
+#: Integrity ceilings, held as constants for the same reason the verdict ceilings are: the app's log line
+#: and this analyst's JSON field are read by two people who must not have to reconcile two wordings. They are
+#: *not* the verdict ceilings — an integrity finding bounds a comparison, not a format, and keeping the two
+#: sets apart stops "the digest matched" from borrowing the authority of a sentence about containers.
 INTEGRITY_CEILING_NOT_REQUESTED = ("the comparison was never asked for: these bytes have not been checked "
                                    "against anything")
-INTEGRITY_CEILING_NOT_COMPUTED = ("the bytes exist at this path and were not hashed; nothing about them is "
+INTEGRITY_CEILING_NOT_COMPUTED = ("the bytes exist at this path and were not hashed; no content identity is "
                                   "established")
-INTEGRITY_CEILING_NOT_A_PAYLOAD = ("an agreement between two strings here means the pointer names the digest "
-                                   "that was expected; it is not a verification of any payload")
+INTEGRITY_CEILING_NOT_A_PAYLOAD = ("the pointer's oid and payload-size fields describe an object, not the bytes "
+                                   "here; agreement with expectations is not a verification of any payload")
 #: Shared by `match` and `mismatch`: in both cases a digest was computed over real bytes, and what it
 #: establishes stops there. A separate sentence for a mismatch would invite the reading that a *failed*
 #: comparison says more about the payload than a successful one.
@@ -170,10 +169,10 @@ def expect_oid_problem(expect_oid: str | None) -> str | None:
     text = expect_oid.strip()
     head, colon, tail = text.partition(":")
     if colon:
-        if head.strip().lower() != "sha256":
+        if head.lower() != "sha256":
             return (f"--expect-oid is labelled `{head.strip() or '(empty)'}`, but the only digest this tool "
                     "computes is SHA-256; pass bare hex or `sha256:<hex>`")
-        text = tail.strip()
+        text = tail
     if len(text) != 64 or any(character not in "0123456789abcdefABCDEF" for character in text):
         return ("--expect-oid is neither 64 hex digits nor a `sha256:<64 hex>` pair, so it could never be "
                 "compared against anything")
