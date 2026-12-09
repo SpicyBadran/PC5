@@ -423,7 +423,7 @@ public static class PupContainer
             var finalLength = stream.Length;
             if (bytesHashed != length || hashedBytes != length || finalLength != length)
             {
-                var detail = bytesHashed != length || hashedBytes != length
+                var readFailureDetail = bytesHashed != length || hashedBytes != length
                     ? $"the opened file yielded {hashedBytes.ToString(CultureInfo.InvariantCulture)} bytes "
                         + $"after reporting an initial length of {length.ToString(CultureInfo.InvariantCulture)}"
                     : $"the opened file length changed from {length.ToString(CultureInfo.InvariantCulture)} to "
@@ -434,7 +434,7 @@ public static class PupContainer
                     ExpectedSha256 = expected,
                     ExpectedPayloadBytes = expectedPayloadBytes,
                     SizeBytes = hashedBytes,
-                    Detail = detail + "; no complete integrity comparison was made",
+                    Detail = readFailureDetail + "; no complete integrity comparison was made",
                     Ceiling = CeilingIntegrityUnavailable,
                 };
             }
