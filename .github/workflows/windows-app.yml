@@ -824,6 +824,8 @@ jobs:
         # job is already red at that step, and the evidence and upload steps below keep `always()` so
         # the logs still arrive.
         if: success()
+        env:
+          PC5_MSBUILD: ${{ steps.pri-toolset.outputs.msbuild }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
