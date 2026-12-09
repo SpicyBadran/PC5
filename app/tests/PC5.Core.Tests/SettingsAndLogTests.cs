@@ -203,6 +203,8 @@ public class SettingsAndLogTests : IDisposable
         Assert.True(result == SettingsQuarantineMoveResult.Moved,
             $"expected Moved, received {result}: {quarantine.LastFailure ?? "no native failure was recorded"}");
         Assert.False(File.Exists(settingsPath));
+        var siblings = string.Join(", ", Directory.EnumerateFileSystemEntries(directory).Select(Path.GetFileName));
+        Assert.True(File.Exists(quarantinePath), $"the renamed handle was not found at the destination; siblings: {siblings}");
         Assert.Equal(original, File.ReadAllBytes(quarantinePath));
     }
 

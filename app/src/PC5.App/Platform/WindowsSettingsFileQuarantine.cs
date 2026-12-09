@@ -97,15 +97,17 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
     {
         failure = null;
         var fileName = Encoding.Unicode.GetBytes(destinationPath);
-        var rootDirectoryOffset = IntPtr.Size;
-        var fileNameLengthOffset = rootDirectoryOffset + IntPtr.Size;
+        var rootDirectoryOffset = Marshal.OffsetOf<FileRenameInfoHeader>(nameof(FileRenameInfoHeader.RootDirectory)).ToInt32();
+        var fileNameLengthOffset = Marshal.OffsetOf<FileRenameInfoHeader>(nameof(FileRenameInfoHeader.FileNameLength)).ToInt32();
         var fileNameOffset = fileNameLengthOffset + sizeof(uint);
-        // Leave room beyond the variable filename bytes for the native structure's WCHAR[1] member and
-        // trailing alignment. The length field still describes only the UTF-16 filename itself.
-        var bufferLength = checked(fileNameOffset + fileName.Length + IntPtr.Size);
+        // FileName is NUL-terminated even though FileNameLength excludes that terminator. Zero the native buffer
+        // first so its final WCHAR is NUL and any structure padding is deterministic.
+        var bufferLength = Math.Max(Marshal.SizeOf<FileRenameInfoHeader>(),
+            checked(fileNameOffset + fileName.Length + sizeof(char)));
         var buffer = Marshal.AllocHGlobal(bufferLength);
         try
         {
+            Marshal.Copy(new byte[bufferLength], 0, buffer, bufferLength);
             // FILE_RENAME_INFO begins with BOOLEAN ReplaceIfExists, HANDLE RootDirectory, DWORD
             // FileNameLength, then the UTF-16 filename. A null RootDirectory requires a fully-qualified path.
             Marshal.WriteInt32(buffer, 0, 0);
@@ -138,6 +140,14 @@ internal sealed class WindowsSettingsFileQuarantine : ISettingsFileQuarantine
         left.VolumeSerialNumber == right.VolumeSerialNumber
         && left.FileIndexHigh == right.FileIndexHigh
         && left.FileIndexLow == right.FileIndexLow;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileRenameInfoHeader
+    {
+        public uint ReplaceIfExists;
+        public IntPtr RootDirectory;
+        public uint FileNameLength;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeFileTime
