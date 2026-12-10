@@ -129,22 +129,22 @@ function Test-ManifestPath {
         [Parameter(Mandatory = $true)][string]$RelativePath
     )
 
-    if ([string]::IsNullOrWhiteSpace($RelativePath)
-        -or $RelativePath.Length -gt $script:MaximumManifestPathCharacters
-        -or $RelativePath.Contains('\')
-        -or $RelativePath.Contains(':')
-        -or [System.IO.Path]::IsPathRooted($RelativePath)) {
+    if ([string]::IsNullOrWhiteSpace($RelativePath)) {
+        throw "Unsafe checksum-manifest path: '$RelativePath'"
+    }
+    if ($RelativePath.Length -gt $script:MaximumManifestPathCharacters -or $RelativePath.Contains('\') -or $RelativePath.Contains(':') -or [System.IO.Path]::IsPathRooted($RelativePath)) {
         throw "Unsafe checksum-manifest path: '$RelativePath'"
     }
 
     $segments = $RelativePath.Split('/')
     foreach ($segment in $segments) {
-        if ([string]::IsNullOrWhiteSpace($segment)
-            -or $segment.Length -gt 255
-            -or $segment -in @('.', '..')
-            -or $segment.EndsWith('.')
-            -or $segment.EndsWith(' ')
-            -or $segment -match '(?i)^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|CLOCK\$|COM[1-9\u00B9\u00B2\u00B3]|LPT[1-9\u00B9\u00B2\u00B3])(?:[ .].*|$)') {
+        if ([string]::IsNullOrWhiteSpace($segment)) {
+            throw "Unsafe checksum-manifest path segment in '$RelativePath'"
+        }
+        if ($segment.Length -gt 255 -or $segment -in @('.', '..') -or $segment.EndsWith('.') -or $segment.EndsWith(' ')) {
+            throw "Unsafe checksum-manifest path segment in '$RelativePath'"
+        }
+        if ($segment -match '(?i)^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|CLOCK\$|COM[1-9\u00B9\u00B2\u00B3]|LPT[1-9\u00B9\u00B2\u00B3])(?:[ .].*|$)') {
             throw "Unsafe checksum-manifest path segment in '$RelativePath'"
         }
 
@@ -223,40 +223,37 @@ function Read-AndVerifyArtifact {
     if ($provenance.workflowName -isnot [string] -or $provenance.workflowName -cne 'windows app') {
         throw 'provenance.json does not identify the Windows app workflow'
     }
-    if ($provenance.workflowRunId -isnot [string]
-        -or $provenance.workflowRunId -notmatch '^[1-9][0-9]{0,18}$') {
+    if ($provenance.workflowRunId -isnot [string] -or $provenance.workflowRunId -notmatch '^[1-9][0-9]{0,18}$') {
         throw 'provenance.json workflowRunId must be a positive decimal JSON string'
     }
+
     $runAttemptText = $provenance.workflowRunAttempt
     if ($runAttemptText -isnot [string] -or $runAttemptText -notmatch '^[1-9][0-9]{0,9}$') {
         throw 'provenance.json workflowRunAttempt must be a positive decimal JSON string'
     }
     $runAttemptValue = [long]0
-    if (-not [long]::TryParse($runAttemptText, [System.Globalization.NumberStyles]::None,
-            [System.Globalization.CultureInfo]::InvariantCulture, [ref]$runAttemptValue)
-        -or $runAttemptValue -gt 2147483647) {
+    if (-not [long]::TryParse($runAttemptText, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$runAttemptValue) -or $runAttemptValue -gt 2147483647) {
         throw 'provenance.json workflowRunAttempt is outside the supported positive integer range'
     }
-    if (-not [string]::Equals($provenance.workflowRunId, $ExpectedRunId,
-            [System.StringComparison]::Ordinal)) {
+    if (-not [string]::Equals($provenance.workflowRunId, $ExpectedRunId, [System.StringComparison]::Ordinal)) {
         throw "Artifact workflow run id mismatch: expected $ExpectedRunId, found $($provenance.workflowRunId)"
     }
     if ($runAttemptValue -ne $ExpectedRunAttempt) {
         throw "Artifact workflow run attempt mismatch: expected $ExpectedRunAttempt, found $runAttemptText"
     }
-    if ($provenance.runtimeIdentifier -isnot [string]
-        -or $provenance.deployment -isnot [string]
-        -or $provenance.runtimeIdentifier -cne 'win-x64'
-        -or $provenance.deployment -cne 'self-contained, unpackaged test build') {
+    if ($provenance.runtimeIdentifier -isnot [string] -or $provenance.deployment -isnot [string] -or $provenance.runtimeIdentifier -cne 'win-x64' -or $provenance.deployment -cne 'self-contained, unpackaged test build') {
         throw 'The artifact is not the expected self-contained, unpackaged win-x64 test build'
     }
-    if ($null -eq $provenance.executable -or $provenance.executable -is [string]
-        -or $provenance.executable -is [System.Array]
-        -or $provenance.executable.relativePath -isnot [string]
-        -or $provenance.executable.relativePath -cne 'PC5.exe'
-        -or $provenance.executable.sha256 -isnot [string]
-        -or $provenance.executable.sha256 -notmatch '^[0-9A-Fa-f]{64}$'
-        -or $null -eq $provenance.executable.sizeBytes) {
+    if ($null -eq $provenance.executable -or $provenance.executable -is [string] -or $provenance.executable -is [System.Array]) {
+        throw 'provenance.json does not identify one PC5.exe with a full SHA-256 and positive integer size'
+    }
+    if ($provenance.executable.relativePath -isnot [string] -or $provenance.executable.relativePath -cne 'PC5.exe') {
+        throw 'provenance.json does not identify one PC5.exe with a full SHA-256 and positive integer size'
+    }
+    if ($provenance.executable.sha256 -isnot [string] -or $provenance.executable.sha256 -notmatch '^[0-9A-Fa-f]{64}$') {
+        throw 'provenance.json does not identify one PC5.exe with a full SHA-256 and positive integer size'
+    }
+    if ($null -eq $provenance.executable.sizeBytes) {
         throw 'provenance.json does not identify one PC5.exe with a full SHA-256 and positive integer size'
     }
 
@@ -272,15 +269,12 @@ function Read-AndVerifyArtifact {
     }
     $executableSizeBytes = [long]0
     $sizeText = [System.Convert]::ToString($executableSizeValue, [System.Globalization.CultureInfo]::InvariantCulture)
-    if (-not [long]::TryParse($sizeText, [System.Globalization.NumberStyles]::None,
-            [System.Globalization.CultureInfo]::InvariantCulture, [ref]$executableSizeBytes)
-        -or $executableSizeBytes -le 0) {
+    if (-not [long]::TryParse($sizeText, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$executableSizeBytes) -or $executableSizeBytes -le 0) {
         throw 'provenance.json executable sizeBytes must be a positive integer size within the signed 64-bit range'
     }
 
     $actualExecutableHash = (Get-FileHash -LiteralPath $executable.FullName -Algorithm SHA256).Hash
-    if (-not [string]::Equals($actualExecutableHash, [string]$provenance.executable.sha256,
-            [System.StringComparison]::OrdinalIgnoreCase)) {
+    if (-not [string]::Equals($actualExecutableHash, [string]$provenance.executable.sha256, [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "PC5.exe differs from provenance.json: expected $($provenance.executable.sha256), measured $actualExecutableHash"
     }
     if ([long]$executable.Length -ne $executableSizeBytes) {
@@ -305,8 +299,7 @@ function Read-AndVerifyArtifact {
     $checksumLines = [System.Collections.Generic.List[string]]::new()
     for ($lineIndex = 0; $lineIndex -lt $rawChecksumLines.Length; $lineIndex++) {
         $line = $rawChecksumLines[$lineIndex]
-        $isFinalLineTerminator = ($lineIndex -eq ($rawChecksumLines.Length - 1)
-            -and $line.Length -eq 0 -and $manifestText.EndsWith("`n", [System.StringComparison]::Ordinal))
+        $isFinalLineTerminator = ($lineIndex -eq ($rawChecksumLines.Length - 1) -and $line.Length -eq 0 -and $manifestText.EndsWith("`n", [System.StringComparison]::Ordinal))
         if ($isFinalLineTerminator) {
             continue
         }
@@ -350,12 +343,11 @@ function Read-AndVerifyArtifact {
     if (-not $manifestPaths.Contains('PC5-Windows-Acceptance.ps1')) {
         throw 'SHA256SUMS.txt does not cover the acceptance harness itself'
     }
-    if (-not [string]::Equals($actualExecutableHash, $expectedHashes['PC5.exe'],
-            [System.StringComparison]::OrdinalIgnoreCase)) {
+    if (-not [string]::Equals($actualExecutableHash, $expectedHashes['PC5.exe'], [System.StringComparison]::OrdinalIgnoreCase)) {
         throw 'PC5.exe hash differs from its SHA256SUMS.txt entry'
     }
-    if (-not [string]::Equals((Get-FileHash -LiteralPath $acceptancePath -Algorithm SHA256).Hash,
-            $expectedHashes['PC5-Windows-Acceptance.ps1'], [System.StringComparison]::OrdinalIgnoreCase)) {
+    $actualAcceptanceHash = (Get-FileHash -LiteralPath $acceptancePath -Algorithm SHA256).Hash
+    if (-not [string]::Equals($actualAcceptanceHash, $expectedHashes['PC5-Windows-Acceptance.ps1'], [System.StringComparison]::OrdinalIgnoreCase)) {
         throw 'The acceptance harness hash differs from its SHA256SUMS.txt entry'
     }
 
@@ -369,8 +361,7 @@ function Read-AndVerifyArtifact {
     $actualRuntimePaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($file in $artifactFiles) {
         $relativePath = $file.FullName.Substring($rootPrefix.Length).Replace('\', '/')
-        $isRootMetadata = [string]::Equals($file.DirectoryName, $Root,
-            [System.StringComparison]::OrdinalIgnoreCase) -and $metadataNames.Contains($file.Name)
+        $isRootMetadata = [string]::Equals($file.DirectoryName, $Root, [System.StringComparison]::OrdinalIgnoreCase) -and $metadataNames.Contains($file.Name)
         if ($isRootMetadata) {
             continue
         }
@@ -414,8 +405,7 @@ function Assert-ArtifactStillVerified {
         -ExpectedRunId ([string]$Artifact.Provenance.workflowRunId) `
         -ExpectedRunAttempt ([int]$Artifact.Provenance.workflowRunAttempt)
     foreach ($field in @('ExecutableSha256', 'ProvenanceSha256', 'ChecksumManifestSha256', 'ReadmeSha256')) {
-        if (-not [string]::Equals([string]$Artifact.$field, [string]$fresh.$field,
-                [System.StringComparison]::OrdinalIgnoreCase)) {
+        if (-not [string]::Equals([string]$Artifact.$field, [string]$fresh.$field, [System.StringComparison]::OrdinalIgnoreCase)) {
             throw "The verified bundle changed after initial verification ($field differs); refusing to launch PC5.exe"
         }
     }
@@ -476,8 +466,10 @@ function Read-ScreenshotEvidence {
     if ([string]::IsNullOrWhiteSpace($name)) {
         return [pscustomobject]@{ status = 'not_provided'; relativePath = $null; sha256 = $null }
     }
-    if ([System.IO.Path]::GetFileName($name) -cne $name
-        -or [System.IO.Path]::GetExtension($name).ToLowerInvariant() -notin @('.png', '.jpg', '.jpeg')) {
+    if ([System.IO.Path]::GetFileName($name) -cne $name) {
+        return [pscustomobject]@{ status = 'invalid_filename'; relativePath = $null; sha256 = $null }
+    }
+    if ([System.IO.Path]::GetExtension($name).ToLowerInvariant() -notin @('.png', '.jpg', '.jpeg')) {
         return [pscustomobject]@{ status = 'invalid_filename'; relativePath = $null; sha256 = $null }
     }
 
@@ -746,17 +738,16 @@ function Invoke-CorruptSettingsCheck {
         originalSettingsStillExists = $originalStillExists
         collisionSentinelSha256Before = $sentinelHash
         collisionSentinelSha256After = $sentinelAfterHash
-        collisionSentinelPreserved = [string]::Equals($sentinelHash, [string]$sentinelAfterHash,
-            [System.StringComparison]::OrdinalIgnoreCase)
+        collisionSentinelPreserved = [string]::Equals($sentinelHash, [string]$sentinelAfterHash, [System.StringComparison]::OrdinalIgnoreCase)
         logContainsConfigurationQuarantine = $logText.Contains('cfg.002')
         logContainsHeadlessInitializationFailure = $logText.Contains('app.005')
     }
 
-    $result.verdict = if ($result.processStarted -and -not $timedOut -and $exitCode -eq 3
-        -and $quarantineExists -and [string]::Equals($inputHash, [string]$quarantineHash,
-            [System.StringComparison]::OrdinalIgnoreCase)
-        -and -not $originalStillExists -and $result.collisionSentinelPreserved
-        -and $result.logContainsConfigurationQuarantine -and $result.logContainsHeadlessInitializationFailure) {
+    $processEndedWithExpectedCode = $result.processStarted -and -not $timedOut -and $exitCode -eq 3
+    $quarantineMatchesInput = [string]::Equals($inputHash, [string]$quarantineHash, [System.StringComparison]::OrdinalIgnoreCase)
+    $quarantineAndSentinelPreserved = $quarantineExists -and $quarantineMatchesInput -and -not $originalStillExists -and $result.collisionSentinelPreserved
+    $expectedFailureLogged = $result.logContainsConfigurationQuarantine -and $result.logContainsHeadlessInitializationFailure
+    $result.verdict = if ($processEndedWithExpectedCode -and $quarantineAndSentinelPreserved -and $expectedFailureLogged) {
         'measured-pass-for-this-disposable-Windows-home'
     }
     else {
@@ -814,9 +805,9 @@ if ([string]::IsNullOrWhiteSpace($EvidenceParent)) {
 
 $rootPrefix = Get-RootPrefix -Root $artifactRoot
 $evidenceParentFull = [System.IO.Path]::GetFullPath($EvidenceParent)
-if ([string]::Equals($evidenceParentFull.TrimEnd('\'), $artifactRoot.TrimEnd('\'),
-        [System.StringComparison]::OrdinalIgnoreCase)
-    -or $evidenceParentFull.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+$evidenceParentIsArtifactRoot = [string]::Equals($evidenceParentFull.TrimEnd('\'), $artifactRoot.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)
+$evidenceParentIsInsideArtifact = $evidenceParentFull.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)
+if ($evidenceParentIsArtifactRoot -or $evidenceParentIsInsideArtifact) {
     throw 'Evidence must be kept outside the downloaded artifact folder so the verified bundle remains unchanged.'
 }
 $evidenceParentFull = New-EvidenceParent -RequestedParent $evidenceParentFull
@@ -903,16 +894,12 @@ finally {
 
 $settingsPersisted = $false
 if ($primaryLaunches.Count -ge 2) {
-    $settingsPersisted = (
-        $primaryLaunches[0].settingsAfter.exists
-        -and $primaryLaunches[0].settingsAfter.validJson
-        -and $primaryLaunches[1].settingsBefore.exists
-        -and $primaryLaunches[1].settingsBefore.validJson
-        -and [string]::Equals([string]$primaryLaunches[0].settingsAfter.sha256,
-            [string]$primaryLaunches[1].settingsBefore.sha256, [System.StringComparison]::OrdinalIgnoreCase)
-        -and [string]::Equals([string]$primaryLaunches[1].settingsAfter.sha256,
-            [string]$primaryLaunches[0].settingsAfter.sha256, [System.StringComparison]::OrdinalIgnoreCase)
-    )
+    $firstSettingsAfter = $primaryLaunches[0].settingsAfter
+    $secondSettingsBefore = $primaryLaunches[1].settingsBefore
+    $secondSettingsAfter = $primaryLaunches[1].settingsAfter
+    $firstSettingsMatch = [string]::Equals([string]$firstSettingsAfter.sha256, [string]$secondSettingsBefore.sha256, [System.StringComparison]::OrdinalIgnoreCase)
+    $secondSettingsStable = [string]::Equals([string]$secondSettingsAfter.sha256, [string]$firstSettingsAfter.sha256, [System.StringComparison]::OrdinalIgnoreCase)
+    $settingsPersisted = $firstSettingsAfter.exists -and $firstSettingsAfter.validJson -and $secondSettingsBefore.exists -and $secondSettingsBefore.validJson -and $firstSettingsMatch -and $secondSettingsStable
 }
 
 $screenshots = @()

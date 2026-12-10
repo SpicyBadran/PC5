@@ -407,6 +407,8 @@ class BoundaryTests(unittest.TestCase):
         self.assertIn("Get-Content -LiteralPath $restoreLog -Tail 12", job)
         self.assertIn("Get-Content -LiteralPath $buildLog -Tail 12", job)
         self.assertIn("Get-Content -LiteralPath $testLog -Tail 12", job)
+        self.assertIn("--name-failures $trxPath --limit 10", job,
+                      "the failed TRX must name its case in a reachable check annotation; a log-tail tally is not a diagnosis")
         self.assertIn("$flat.Substring($flat.Length - 2500)", job,
                       "diagnostic annotations must stay bounded even when a compiler prints a large error")
 

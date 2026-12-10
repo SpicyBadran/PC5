@@ -325,6 +325,9 @@ jobs:
                 $failed = $true
                 $testTail = (Get-Content -LiteralPath $testLog -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "$_" }) -join ' | '
                 Report-ProjectFailure -phase 'dotnet test' -projectPath $relative -exitCode $testExit -details "$($counts | ConvertTo-Json -Compress); $testTail"
+                # The bounded log tail can omit the failing case name. Read the TRX as a separate,
+                # non-gating annotation so the check remains diagnosable even when the log blob is unreachable.
+                & python (Join-Path $repo 'tools/app_evidence.py') --name-failures $trxPath --limit 10
               }
             }
             $records.Add($record) | Out-Null
