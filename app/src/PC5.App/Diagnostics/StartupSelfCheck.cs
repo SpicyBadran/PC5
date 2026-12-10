@@ -197,6 +197,17 @@ public static class StartupSelfCheck
             var probe = host.Services.Resolve<IHostCapabilityProbe>();
             var capabilities = await probe.DetectAsync(cancellation).ConfigureAwait(false);
             var text = HostCapabilityReport.ToText(capabilities);
+            var hostCpu = capabilities.Findings.FirstOrDefault(f => f.Name == "host-cpuid-identification");
+            var guestCpu = capabilities.Findings.FirstOrDefault(f => f.Name == "cpu-features");
+            Check("host-cpuid-inventory-is-bounded",
+                hostCpu is not null
+                && hostCpu.NotProven == HostCpuInventory.Ceiling
+                && hostCpu.Evidence.Contains("process-architecture=", StringComparison.Ordinal),
+                hostCpu?.Evidence ?? "host CPUID inventory finding is missing");
+            Check("genuine-cpu-requirements-remain-unknown",
+                guestCpu is not null && guestCpu.Supported is null
+                && guestCpu.NotProven.Contains("genuine PS5", StringComparison.Ordinal),
+                guestCpu?.Evidence ?? "guest CPU requirement finding is missing");
             Check("findings-answer", capabilities.Findings.Count > 0,
                 $"{capabilities.Findings.Count} finding(s), unestablished: {capabilities.Unknowns.Count}");
             Check("unknowns-render-as-unknown",

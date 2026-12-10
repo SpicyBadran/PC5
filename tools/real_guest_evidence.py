@@ -21,23 +21,27 @@ the marker line when the emulator opened it. So the decision is made here, again
 step's exit code is this program's exit code. It refuses unless every criterion below holds, and it prints
 the criteria it could not satisfy rather than rounding them off.
 
-The criteria, in the order they are checked
-1.  **emulator executed** — its version string is recorded and it started a process the backend named.
-2.  **the emulator ran *this* guest** — the kernel version recorded in the guest image's own header appears
-    in the guest's serial output, so an unrelated boot cannot satisfy the run.
-3.  **the guest emitted its marker** — a line `PC5-GUEST-BOOT-COMPLETE nonce=<expected nonce> bootid=<uuid>`,
-    one per boot, with the nonce that was compiled into *that* image.
-4.  **the marker is the guest's, not the host's** — the `bootid` value must differ from the boot id of the
-    machine that built the image, and must not appear anywhere in the build or provisioning logs. A host
-    that never ran the guest cannot print a value it was never able to read.
-5.  **the backend observed it** — the production backend's own log carries the fixed factory id and concrete
-    implementation type, binds them to the engine id, records the serial completion, and carries the E2 sentence.
-6.  **image identity holds now** — the kernel and initramfs are re-hashed at verdict time; the record must
-    match the bytes, not the other way round.
-7.  **shutdown classified, nothing left behind** — the stop is recorded as graceful or as a kill, and no
-    emulator process survives it.
-8.  **reproducible** — at least two boots, each with a different nonce, each independently satisfying 2–4.
-9.  **the ceiling sentence is the shipped one** — and the record keeps saying what it is not.
+The twelve criteria, in the order they are checked
+1.  **emulator version recorded** — the emulator's own bounded version output names QEMU.
+2.  **the emulator ran *this* guest** — the kernel version recorded in the guest image appears in that boot's
+    serial output, so an unrelated boot cannot satisfy the run.
+3.  **the guest emitted its marker** — exactly one `PC5-GUEST-BOOT-COMPLETE nonce=<expected nonce> bootid=<uuid>`
+    line per boot, with the nonce compiled into that image.
+4.  **generic guest CPUID observed** — exactly one report per boot is bound to the same image nonce and marker
+    boot id; its vendor, maximum basic leaf, family and model match the selected QEMU `EPYC-Rome` profile
+    (AMD family 23, model 49, basic leaf `0xd`). This describes only the generic virtual CPU, not a PS5.
+5.  **the marker is the guest's, not the host's** — the `bootid` differs from the builder's boot id and does not
+    appear in the build or provisioning logs.
+6.  **guest userspace reached the payload** — the independent running notice precedes completion in every log.
+7.  **production backend observed it** — its log binds the fixed factory id to the concrete implementation,
+    records the checked QEMU profile and serial completion, and carries the exact E2 sentence; the runner's
+    process capture corroborates the PID.
+8.  **image identity holds now** — the kernel and initramfs are re-hashed at verdict time; paths, bytes, digests
+    and the explicit generic profile must match the record, not the other way round.
+9.  **shutdown classified, nothing left behind** — the stop is recorded and no emulator survives it.
+10. **reproducible** — at least two boots have distinct nonces.
+11. **generic image kind recorded** — every image is `GenericGuest` and the backend identity agrees.
+12. **no overstatement** — no artifact includes one of the forbidden claims.
 
 Exit codes: 0 all criteria met · 1 at least one unmet (the reason is printed) · 2 usage · 3 no artifacts to
 judge (NOT TESTED — the CI job turns this into a failure, because a run that examined nothing is not a pass).
@@ -61,6 +65,26 @@ BOOT_ID_TEXT_PATTERN = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F
 BOOT_ID_PATTERN = BOOT_ID_TEXT_PATTERN.encode("ascii")
 MARKER_LINE = re.compile(
     rb"^" + MARKER.encode() + rb" nonce=([0-9a-f]{16}) bootid=(" + BOOT_ID_PATTERN + rb")\r*$", re.M
+)
+QEMU_MACHINE = "q35"
+QEMU_ACCELERATOR = "tcg"
+QEMU_CPU_MODEL = "EPYC-Rome"
+QEMU_CPU_VENDOR = "AuthenticAMD"
+QEMU_CPU_FAMILY = 23
+QEMU_CPU_MODEL_NUMBER = 49
+QEMU_CPU_MAX_BASIC_LEAF = 0xD
+CPUID_REGISTER = rb"[0-9a-f]{8}"
+CPUID_TAGGED_LINE = re.compile(rb"^PC5-GUEST-CPUID(?:[ \t].*)?\r?$", re.M)
+CPUID_LINE = re.compile(
+    rb"^PC5-GUEST-CPUID nonce=([0-9a-f]{16}) bootid=(" + BOOT_ID_PATTERN + rb") "
+    rb"vendor=([A-Za-z0-9_]{12}) max_basic=(" + CPUID_REGISTER + rb") "
+    rb"leaf1_eax=(" + CPUID_REGISTER + rb") leaf1_ecx=(" + CPUID_REGISTER + rb") "
+    rb"leaf1_edx=(" + CPUID_REGISTER + rb") leaf7_eax=(" + CPUID_REGISTER + rb") "
+    rb"leaf7_ebx=(" + CPUID_REGISTER + rb") leaf7_ecx=(" + CPUID_REGISTER + rb") "
+    rb"leaf7_edx=(" + CPUID_REGISTER + rb") max_extended=(" + CPUID_REGISTER + rb") "
+    rb"ext1_eax=(" + CPUID_REGISTER + rb") ext1_ecx=(" + CPUID_REGISTER + rb") "
+    rb"ext1_edx=(" + CPUID_REGISTER + rb")\r*$",
+    re.M,
 )
 #: The payload's ordinary "userspace is running" line, spelled *independently* of the marker.
 #:
@@ -143,6 +167,17 @@ def record_string(record: dict, *path: str) -> str:
             return ""
         value = value.get(segment)
     return value if isinstance(value, str) else ""
+
+
+def decode_cpuid_signature(signature: int) -> dict[str, int]:
+    """Decode the Intel/AMD leaf-1 family/model fields without assigning them platform meaning."""
+    base_family = (signature >> 8) & 0xF
+    extended_family = (signature >> 20) & 0xFF
+    family = base_family + extended_family if base_family == 0xF else base_family
+    base_model = (signature >> 4) & 0xF
+    extended_model = (signature >> 16) & 0xF
+    model = ((extended_model << 4) | base_model) if base_family in (0x6, 0xF) else base_model
+    return {"family": family, "model": model, "stepping": signature & 0xF}
 
 
 MALFORMED_TAGGED_EVENT = "\x00malformed tagged event"
@@ -348,6 +383,74 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         kernel_version_seen = bool(kernel_banner_pattern and kernel_banner_pattern.search(raw))
         notice_match = re.search(rb"(?m)^" + re.escape(RUNNING_NOTICE.encode("ascii")) + rb"\r?$", raw)
         completion_match = MARKER_LINE.search(raw)
+        # Count the protocol tag separately from syntactically valid reports. Otherwise a valid line plus a
+        # malformed extra line would look like exactly one report because the strict parser silently skips the
+        # malformed event. One tagged line and one fully valid line are both required for this boot.
+        cpuid_tagged_lines = list(CPUID_TAGGED_LINE.finditer(raw))
+        cpuid_matches = list(CPUID_LINE.finditer(raw))
+        cpuid_report_count = len(cpuid_tagged_lines)
+        cpuid_observation = None
+        cpuid_nonce = ""
+        cpuid_boot_id = ""
+        cpuid_profile_matches = False
+        cpuid_binding_ok = False
+        if cpuid_report_count == 1 and len(cpuid_matches) == 1:
+            cpuid_match = cpuid_matches[0]
+            cpuid_nonce = cpuid_match.group(1).decode("ascii")
+            cpuid_boot_id = cpuid_match.group(2).decode("ascii")
+            cpuid_vendor = cpuid_match.group(3).decode("ascii")
+            cpuid_max_basic = int(cpuid_match.group(4), 16)
+            cpuid_registers = {
+                "leaf1_eax": cpuid_match.group(5).decode("ascii"),
+                "leaf1_ecx": cpuid_match.group(6).decode("ascii"),
+                "leaf1_edx": cpuid_match.group(7).decode("ascii"),
+                "leaf7_eax": cpuid_match.group(8).decode("ascii"),
+                "leaf7_ebx": cpuid_match.group(9).decode("ascii"),
+                "leaf7_ecx": cpuid_match.group(10).decode("ascii"),
+                "leaf7_edx": cpuid_match.group(11).decode("ascii"),
+                "max_extended": cpuid_match.group(12).decode("ascii"),
+                "ext1_eax": cpuid_match.group(13).decode("ascii"),
+                "ext1_ecx": cpuid_match.group(14).decode("ascii"),
+                "ext1_edx": cpuid_match.group(15).decode("ascii"),
+            }
+            signature = int(cpuid_registers["leaf1_eax"], 16)
+            cpu_identity = decode_cpuid_signature(signature)
+            qemu_record = boot["guest"].get("qemu", {})
+            if not isinstance(qemu_record, dict):
+                qemu_record = {}
+            qemu_profile_ok = (
+                qemu_record.get("machine") == QEMU_MACHINE
+                and qemu_record.get("accel") == QEMU_ACCELERATOR
+                and qemu_record.get("cpu") == QEMU_CPU_MODEL
+            )
+            cpuid_binding_ok = (
+                cpuid_nonce == record_nonce
+                and cpuid_boot_id.casefold() in {boot_id.casefold() for _, boot_id in decoded}
+            )
+            cpuid_profile_matches = (
+                qemu_profile_ok
+                and cpuid_vendor == QEMU_CPU_VENDOR
+                and cpuid_max_basic == QEMU_CPU_MAX_BASIC_LEAF
+                and cpu_identity["family"] == QEMU_CPU_FAMILY
+                and cpu_identity["model"] == QEMU_CPU_MODEL_NUMBER
+                and int(cpuid_registers["max_extended"], 16) >= 0x80000001
+            )
+            cpuid_observation = {
+                "nonce": cpuid_nonce,
+                "boot_id": cpuid_boot_id,
+                "vendor": cpuid_vendor,
+                "max_basic": f"{cpuid_max_basic:08x}",
+                "leaf1_eax": cpuid_registers["leaf1_eax"],
+                "identity": cpu_identity,
+                **cpuid_registers,
+                "recorded_qemu_profile": {
+                    "machine": qemu_record.get("machine"),
+                    "accel": qemu_record.get("accel"),
+                    "cpu": qemu_record.get("cpu"),
+                },
+                "profile_matches": cpuid_profile_matches,
+                "bound_to_marker": cpuid_binding_ok,
+            }
         observed.append({
             "index": index,
             "guest": boot["guest"],
@@ -362,6 +465,12 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
             "host_boot_id": host_boot_id,
             "marker_lines": [n for n, _ in decoded],
             "boot_ids": [b for _, b in decoded],
+            "cpuid_report_count": cpuid_report_count,
+            "cpuid": cpuid_observation,
+            "cpuid_nonce": cpuid_nonce,
+            "cpuid_boot_id": cpuid_boot_id,
+            "cpuid_profile_matches": cpuid_profile_matches,
+            "cpuid_binding_ok": cpuid_binding_ok,
             "kernel_version": recorded_kernel_version,
             "kernel_version_named": kernel_version_named,
             "guest_kernel_version_seen": kernel_version_seen,
@@ -418,7 +527,37 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         "means a log that was never truncated",
     ))
 
-    # 4 — the value only a running guest could print. The recorded host id has to agree with the independent
+    # 4 — one guest-side CPU snapshot, bound to the same image nonce and kernel boot id as the completion event.
+    # Its identity is checked only against the selected generic QEMU model; it says nothing about a PS5 CPU or
+    # any genuine kernel requirement. Leaf 7 and the selected extended registers are retained as raw evidence.
+    cpuid_ok = bool(observed) and all(
+        boot["cpuid_report_count"] == 1
+        and boot["cpuid_binding_ok"]
+        and boot["cpuid_profile_matches"]
+        for boot in observed
+    )
+    cpuid_detail = json.dumps([
+        {
+            "boot": boot["index"],
+            "report_count": boot["cpuid_report_count"],
+            "nonce": boot["cpuid_nonce"],
+            "boot_id": boot["cpuid_boot_id"],
+            "bound_to_marker": boot["cpuid_binding_ok"],
+            "matches_generic_qemu_profile": boot["cpuid_profile_matches"],
+            "observation": boot["cpuid"],
+        }
+        for boot in observed
+    ], sort_keys=True)
+    out.append(Criteria(
+        "generic_guest_cpuid_matches_recorded_profile",
+        cpuid_ok,
+        cpuid_detail,
+        "each boot must emit exactly one guest-side CPUID report bound to that image's nonce and marker boot id, "
+        "with the generic QEMU EPYC-Rome vendor/family/model/max-leaf fingerprint. This check characterizes only "
+        "the selected generic VM and is not a PS5 CPU requirement or compatibility result",
+    ))
+
+    # 5 — the value only a running guest could print. The recorded host id has to agree with the independent
     # host-facts capture, and a guest id must be absent from that same log. An absent capture is not an empty pass.
     forged = []
     host_ids_valid = provisioning_available
@@ -536,6 +675,21 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
                 f"{RUNTIME_BACKEND_ID!r} from {RUNTIME_BACKEND_IMPLEMENTATION}"
             )
         backend_ids.append(actual_backend_id)
+
+        profile_expected_message = (
+            f"launch platform machine={QEMU_MACHINE} accel={QEMU_ACCELERATOR} cpu={QEMU_CPU_MODEL}"
+        )
+        profile_events = event_messages(backend_log, "exec.018")
+        profile_ok = backend_available and len(profile_events) == 1 and profile_events[0][1] == profile_expected_message
+        profile_line = profile_events[0][0] if len(profile_events) == 1 else 0
+        if not backend_available:
+            profile_detail = "backend log missing or unreadable"
+        elif len(profile_events) != 1:
+            profile_detail = f"{len(profile_events)} tagged QEMU profile events"
+        elif profile_events[0][1] != profile_expected_message:
+            profile_detail = f"tagged QEMU profile is {profile_events[0][1]!r}, expected {profile_expected_message!r}"
+        else:
+            profile_detail = "recorded q35/tcg/EPYC-Rome profile logged by the production backend"
 
         record_backend_id_present = "backend_id" in boot["guest"]
         declared_backend = boot["guest"].get("backend_id")
@@ -669,12 +823,13 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         )
         corroborated = bool(pid) and during_available and has_qemu_pid(during, pid)
         order_ok = (
-            init_ok and start_ok and completion_ok and claim_ok and stop_ok
-            and valid_inits[0][0] < start_line < completion_line < claim_line < stop_line < status_line
+            init_ok and profile_ok and start_ok and completion_ok and claim_ok and stop_ok
+            and valid_inits[0][0] < profile_line < start_line < completion_line < claim_line < stop_line < status_line
         )
         if not order_ok:
             stop_detail += "; backend event order is invalid"
-        diagnostics = [detail for detail in (init_detail, start_detail, completion_detail, claim_detail) if detail]
+        diagnostics = [detail for detail in
+                       (init_detail, profile_detail, start_detail, completion_detail, claim_detail) if detail]
         if not corroborated:
             if not pid:
                 diagnostics.append("runner could not corroborate a PID because the start event was invalid")
@@ -697,6 +852,8 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
             "factory_backend_id": factory_backend_id,
             "implementation": implementation,
             "runtime_identity_ok": runtime_identity_ok,
+            "qemu_profile_ok": profile_ok,
+            "qemu_profile_detail": profile_detail,
             "pid": pid,
             "completion_quote": quote,
             "completion_matches_serial": completion_ok,
@@ -720,8 +877,8 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     production_ok = (
         bool(backend_observations) and len(backend_observations) == len(observed)
         and all(
-            run["backend_id"] and run["runtime_identity_ok"] and run["completion_matches_serial"]
-            and run["process_list_corroborated"] and run["event_order_ok"]
+            run["backend_id"] and run["runtime_identity_ok"] and run["qemu_profile_ok"]
+            and run["completion_matches_serial"] and run["process_list_corroborated"] and run["event_order_ok"]
             and run["shutdown_classified"] and run["record_backend_id_ok"]
             and run["requested_backend_id_ok"]
             for run in backend_observations
@@ -734,6 +891,7 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
         f"factory={run['factory_backend_id'] or 'unverified'}, "
         f"implementation={run['implementation'] or 'unverified'}, "
         f"runtime={'matched' if run['runtime_identity_ok'] else 'mismatched'}), "
+        f"QEMU profile={'matched' if run['qemu_profile_ok'] else 'mismatched'}, "
         f"pid {run['pid'] or 'unverified'}, "
         f"quote={'matched serial' if run['completion_matches_serial'] else 'unmatched'}, "
         f"process={'corroborated' if run['process_list_corroborated'] else 'not corroborated'}, "
@@ -774,6 +932,16 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
             if not isinstance(value, str) or not value.strip():
                 identity_ok = False
                 identity_detail.append(f"record (boot {boot['index']}): required string {field} is missing or mistyped")
+        for field, expected in (
+            ("machine", QEMU_MACHINE),
+            ("accel", QEMU_ACCELERATOR),
+            ("cpu", QEMU_CPU_MODEL),
+        ):
+            if qemu_record.get(field) != expected:
+                identity_ok = False
+                identity_detail.append(
+                    f"record (boot {boot['index']}): qemu.{field} is not the explicit generic profile {expected!r}"
+                )
         for part, qemu_key in (("kernel", "kernel"), ("initramfs", "initrd")):
             item = guest_record.get(part, {})
             if not isinstance(item, dict):
@@ -910,11 +1078,13 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     first_kernel = guest.get("kernel", {}) if isinstance(guest.get("kernel", {}), dict) else {}
     first_initramfs = guest.get("initramfs", {}) if isinstance(guest.get("initramfs", {}), dict) else {}
     first_init = guest.get("init", {}) if isinstance(guest.get("init", {}), dict) else {}
+    first_qemu = guest.get("qemu", {}) if isinstance(guest.get("qemu", {}), dict) else {}
     record.update({
         "guest": {
             "kernel": first_kernel,
             "initramfs": {key: value for key, value in first_initramfs.items() if key != "entries"},
             "init": first_init,
+            "qemu": first_qemu,
         },
         "host": guest.get("host", {}),
         "boots": observed,
@@ -932,7 +1102,9 @@ def judge(args: argparse.Namespace) -> tuple[list[Criteria], dict]:
     record["earned_level"] = "generic-guest (E2)" if earned else "application-builds (E1)"
     record["not_claimed"] = [
         "no PS5 component, service, key or firmware byte is involved in this guest; it is a Linux kernel "
-        "supplied by the runner's distribution, and the only PC5-authored part is one payload that prints a line",
+        "supplied by the runner's distribution, and the only PC5-authored part is one payload that reports and waits",
+        "the CPUID snapshot describes only the generic QEMU virtual CPU and does not establish Sony's CPU "
+        "requirements or compatibility",
         "E2 says a generic guest ran; it does not say a PlayStation does",
     ]
     return out, record

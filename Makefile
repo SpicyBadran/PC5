@@ -662,8 +662,9 @@ verify: $(ISO)
 	python3 tools/iso_manifest.py $(ISO) --output $(BUILD)/pc5.iso.manifest.json
 	python3 tools/iso_manifest.py $(ISO) --verify $(BUILD)/pc5.iso.manifest.json
 
-boot-test: $(ISO)
-	python3 tests/boot_test.py --iso $(ISO)
+boot-test: $(ISO) $(ESP_IMAGE)
+	python3 tests/boot_test.py --iso $(ISO) --esp-image $(ESP_IMAGE) \
+	  --out-dir $(BUILD)/test --json-out $(BUILD)/test/boot-evidence.json
 
 # Execute the real UEFI loader image against the stub firmware in
 # tests/uefi_stub_firmware.py.  This is not OVMF and never claims to be: it runs

@@ -412,6 +412,25 @@ public class CapabilityAndServiceTests
     }
 
     [Fact]
+    public async Task HostCpuidInventoryIsPresentButBoundedToThisProcess()
+    {
+        var capabilities = await new Pc5.Core.Diagnostics.RuntimeHostProbe().DetectAsync();
+        var finding = Assert.Single(capabilities.Findings.Where(item => item.Name == "host-cpuid-identification"));
+
+        Assert.Contains("process-architecture=", finding.Evidence, StringComparison.Ordinal);
+        Assert.Contains("host CPUID registers only", finding.NotProven, StringComparison.Ordinal);
+        Assert.Contains("generic QEMU profile", finding.NotProven, StringComparison.Ordinal);
+        Assert.Contains("genuine PS5 CPU compatibility", finding.NotProven, StringComparison.Ordinal);
+        Assert.Contains(capabilities.Unknowns, name => name == "cpu-features");
+
+        var instructionSets = Assert.Single(capabilities.Findings.Where(item => item.Name == "host-instruction-sets"));
+        Assert.False(instructionSets.Supported);
+        Assert.Contains("not passed through as the guest CPU mask", instructionSets.Meaning, StringComparison.Ordinal);
+        Assert.Contains("select a QEMU model separately", instructionSets.Meaning, StringComparison.Ordinal);
+        Assert.Contains("guest's CPUID surface", instructionSets.NotProven, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheReportNeverClaimsGuestExecution()
     {
         var capabilities = new Pc5.Core.Diagnostics.HostCapabilities

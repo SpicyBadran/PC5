@@ -123,8 +123,15 @@ one appeared there.
    then download and independently inspect its Windows artifact before using the interactive desktop
    procedure in [`docs/engineering/WINDOWS_VALIDATION.md`](engineering/WINDOWS_VALIDATION.md).
    Reconcile all seven M23 criteria, including navigation/state transitions, settings restart and
-   corrupt-file handling, and clean shutdown. Keep `M23` `in_progress` until the criteria are
-   demonstrated on a real Windows desktop.
+   corrupt-file handling, and clean shutdown. GitHub API run `48421126389` reports a successful
+   Windows-app build at the PR merge SHA, and build workflow run `48421126398` reports success with
+   host tests and generic-guest/OVMF jobs; neither is interactive desktop evidence. The Windows
+   artifact `16343337399` predates the harness; its download failed with EOF, so its executable
+   bytes were not inspected. The current Campaign 40 worktree changes remain uncommitted and have no
+   exact-SHA Windows parser, verifier-suite, bundle-verification, or C# result yet. After a new
+   artifact passes those gates, use §1c, then have a person inspect the retained evidence and reconcile all seven criteria.
+   The harness never accepts M23. Keep `M23` `in_progress` until the criteria are demonstrated on a
+   real Windows desktop.
 2. **`M1` — physical boot.** One machine from the qualification list, BIOS and
    UEFI, serial logs committed. Everything above level 1 is emulated until this
    exists.

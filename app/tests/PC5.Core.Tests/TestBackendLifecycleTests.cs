@@ -47,6 +47,25 @@ public class TestBackendLifecycleTests
     }
 
     [Fact]
+    public async Task TheSameComposedBackendCanRunTwoLifecycleAttempts()
+    {
+        var machine = new ExecutionStateMachine();
+        var backend = new Pc5TestBackend(machine, null, stepDelay: TimeSpan.Zero);
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await backend.InitializeAsync(Config($"repeat-{attempt}"));
+            await backend.StartAsync();
+            Assert.Equal(ExecutionState.Running, machine.Current);
+            await backend.StopAsync();
+            Assert.Equal(ExecutionState.Stopped, machine.Current);
+        }
+
+        Assert.Equal(2, machine.History.Count(change => change.To == ExecutionState.Running));
+        Assert.Equal(2, machine.History.Count(change => change.To == ExecutionState.Stopped));
+    }
+
+    [Fact]
     public async Task AStoppedBackendReportsNoGuestAtAll()
     {
         var backend = new Pc5TestBackend(new ExecutionStateMachine(), null, TimeSpan.Zero);

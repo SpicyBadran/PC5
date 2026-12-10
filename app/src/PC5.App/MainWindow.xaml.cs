@@ -31,6 +31,10 @@ public sealed partial class MainWindow : Window
     private void Redraw()
     {
         LifecycleLine.Text = $"state: {viewModel.State}";
+        StartButton.Content = viewModel.StartActionText;
+        StartButton.IsEnabled = viewModel.StartActionEnabled;
+        StopButton.IsEnabled = viewModel.StopActionEnabled;
+        ProbeButton.IsEnabled = viewModel.ProbeActionEnabled;
         // Two sentences, deliberately not merged. The first is the build's *ceiling* -- a limit on what any run
         // from this binary may claim. The second is what *this session* observed, and it is the engine's own
         // words, so a guest that ran is visible here and a guest that did not is not hidden. Printing only the
@@ -49,7 +53,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnProbe(object sender, RoutedEventArgs e)
     {
-        Capabilities.Text = await Run("reading host capabilities", viewModel.RefreshCapabilitiesAsync);
+        Capabilities.Text = await Run("probing host and selected-backend readiness", viewModel.RefreshCapabilitiesAsync);
     }
 
     private async void OnStart(object sender, RoutedEventArgs e)

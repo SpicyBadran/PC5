@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using Pc5.Core.Errors;
 using Pc5.Core.Firmware;
 
@@ -86,6 +87,7 @@ public sealed record SystemImageDescriptor(string Identity, string PayloadPath, 
         string? path = null;
         string? sha = null;
         long bytes = -1;
+        var hasBytes = false;
         foreach (var raw in lines.Skip(1))
         {
             var line = raw.Trim();
@@ -103,6 +105,13 @@ public sealed record SystemImageDescriptor(string Identity, string PayloadPath, 
             }
             else if (line.StartsWith("bytes ", StringComparison.Ordinal))
             {
+                if (hasBytes)
+                {
+                    error = "duplicate 'bytes' line";
+                    return false;
+                }
+
+                hasBytes = true;
                 if (!long.TryParse(line["bytes ".Length..].Trim(), out bytes) || bytes < 0)
                 {
                     error = $"bytes is not a non-negative decimal integer: {line}";
@@ -124,6 +133,11 @@ public sealed record SystemImageDescriptor(string Identity, string PayloadPath, 
         if (sha is null || sha.Length != 64 || !IsHex(sha))
         {
             error = $"'sha256' is not 64 hex digits: {sha ?? "missing"}";
+            return false;
+        }
+        if (!hasBytes)
+        {
+            error = "no 'bytes' line";
             return false;
         }
 
@@ -199,6 +213,9 @@ public sealed record SystemImageReport
 /// </summary>
 public static class SystemImageIntake
 {
+    /// <summary>The maximum descriptor size in bytes. A descriptor is a tiny manifest, not an image container.</summary>
+    public const int DescriptorTextLimit = 16 * 1024;
+
     /// <summary>
     /// Substrings that make a descriptor an intake PC5 will not perform. Kept in one list, and matched
     /// case-insensitively against the identity label and the payload file name, because the campaign's
@@ -245,18 +262,13 @@ public static class SystemImageIntake
             };
         }
 
-        string text;
-        try
-        {
-            text = File.ReadAllText(descriptorPath);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        if (!TryReadBoundedDescriptorText(descriptorPath, out var text, out var readError))
         {
             return new SystemImageReport
             {
                 Status = SystemImageStatus.MalformedDescriptor,
                 PayloadPath = descriptorPath,
-                Detail = $"descriptor could not be read: {e.GetType().Name}",
+                Detail = readError,
             };
         }
 
@@ -310,22 +322,22 @@ public static class SystemImageIntake
             return report with { Status = SystemImageStatus.PayloadAbsent, Detail = d.PayloadPath };
         }
 
-        string pointerText;
+        LfsPointer? pointer;
         try
         {
-            pointerText = File.ReadAllText(d.PayloadPath);
+            pointer = ReadBoundedPointer(d.PayloadPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return report with { Status = SystemImageStatus.PayloadUnreadable, Detail = e.GetType().Name };
         }
 
-        if (LfsPointer.TryParse(pointerText, out var pointer, out _))
+        if (pointer is not null)
         {
             return report with
             {
                 Status = SystemImageStatus.PointerOnly,
-                DeclaredBytes = pointer!.Size,
+                DeclaredBytes = pointer.Size,
                 Detail = pointer.Sha256Oid,
             };
         }
@@ -360,6 +372,87 @@ public static class SystemImageIntake
             };
         }
         return report with { Status = SystemImageStatus.Verified, ComputedSha256 = computed, ReadBytes = read };
+    }
+
+    /// <summary>Read a small descriptor through one bounded handle so a replaced/growing file cannot trigger an unbounded text allocation.</summary>
+    private static bool TryReadBoundedDescriptorText(string path, out string text, out string? error)
+    {
+        text = string.Empty;
+        error = null;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var length = stream.Length;
+            if (length > DescriptorTextLimit)
+            {
+                error = $"descriptor exceeds the {DescriptorTextLimit}-byte limit ({length} bytes)";
+                return false;
+            }
+
+            var bytes = new byte[checked((int)length)];
+            var read = 0;
+            while (read < bytes.Length)
+            {
+                var count = stream.Read(bytes, read, bytes.Length - read);
+                if (count == 0)
+                {
+                    error = $"descriptor changed during bounded read: expected {bytes.Length} bytes, read {read}";
+                    return false;
+                }
+
+                read += count;
+            }
+
+            if (stream.ReadByte() != -1 || stream.Length != length)
+            {
+                error = "descriptor changed during bounded read";
+                return false;
+            }
+
+            using var buffer = new MemoryStream(bytes, writable: false);
+            using var reader = new StreamReader(buffer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            text = reader.ReadToEnd();
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            error = $"descriptor could not be read: {exception.GetType().Name}";
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Read only the maximum pointer-text prefix when the complete file is small enough to be a pointer.
+    /// System images can be gigabytes: calling <see cref="File.ReadAllText(string)"/> on an ordinary payload
+    /// before hashing it would allocate the entire image as a string, just to discover that its first line is not
+    /// an LFS pointer. The shared pointer-text ceiling keeps that classification bounded; ordinary payloads go
+    /// straight to the streaming digest below.
+    /// </summary>
+    private static LfsPointer? ReadBoundedPointer(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var length = stream.Length;
+        if (length > PupContainer.PointerTextLimit)
+        {
+            return null;
+        }
+
+        var bytes = new byte[checked((int)length)];
+        var read = 0;
+        while (read < bytes.Length)
+        {
+            var count = stream.Read(bytes, read, bytes.Length - read);
+            if (count == 0)
+            {
+                throw new IOException($"payload changed during bounded pointer read: expected {bytes.Length} bytes, read {read}");
+            }
+
+            read += count;
+        }
+
+        using var buffer = new MemoryStream(bytes, writable: false);
+        using var reader = new StreamReader(buffer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return LfsPointer.TryParse(reader.ReadToEnd(), out var pointer, out _) ? pointer : null;
     }
 
     /// <summary>

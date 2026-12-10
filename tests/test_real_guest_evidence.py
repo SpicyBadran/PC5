@@ -43,6 +43,21 @@ MARKER = "PC5-GUEST-BOOT-COMPLETE"
 NOTICE = "PC5-GUEST-INIT-RUNNING"
 KERNEL_VERSION = "6.8.0-1003-guest"
 HOST_BOOT_ID = "11111111-2222-3333-4444-555555555555"
+QEMU_MACHINE = "q35"
+QEMU_ACCELERATOR = "tcg"
+QEMU_CPU_MODEL = "EPYC-Rome"
+CPUID_VENDOR = "AuthenticAMD"
+CPUID_SIGNATURE = "00830f10"  # QEMU EPYC-Rome: AMD display family 23, model 49
+
+
+def cpuid_line(nonce: str, boot_id: str, *, vendor: str = CPUID_VENDOR,
+               max_basic: str = "0000000d", signature: str = CPUID_SIGNATURE) -> str:
+    return (
+        f"PC5-GUEST-CPUID nonce={nonce} bootid={boot_id} vendor={vendor} max_basic={max_basic} "
+        f"leaf1_eax={signature} leaf1_ecx=00000000 leaf1_edx=00000000 "
+        "leaf7_eax=00000000 leaf7_ebx=00000000 leaf7_ecx=00000000 leaf7_edx=00000000 "
+        "max_extended=80000008 ext1_eax=00000000 ext1_ecx=00000000 ext1_edx=00000000"
+    )
 
 
 def serial_text(
@@ -57,6 +72,7 @@ def serial_text(
         banner = f"Linux version {KERNEL_VERSION} (builder@runner) #1 SMP"
         lines.append(f"[    0.000000] {banner}" if printk_timestamp else banner)
     lines.append(NOTICE)
+    lines.append(cpuid_line(nonce, boot_id))
     lines.append(f"{MARKER} nonce={nonce} bootid={boot_id}")
     return "\r\n".join(lines) + "\r\n"
 
@@ -100,7 +116,8 @@ class Fixture:
             },
             "init": {"source": "tools/guest_init.c"},
             "host": {"boot_id": HOST_BOOT_ID, "uname": "Linux 6.8.0 x86_64"},
-            "qemu": {"kernel": str(self.kernel), "initrd": str(self.initrd),
+            "qemu": {"machine": QEMU_MACHINE, "accel": QEMU_ACCELERATOR, "cpu": QEMU_CPU_MODEL,
+                     "kernel": str(self.kernel), "initrd": str(self.initrd),
                      "append": "console=ttyS0 rdinit=/init",
                      "serial": str(self.guest / "recorded-serial.log")},
         }
@@ -127,6 +144,8 @@ class Fixture:
                 f"2026-11-16T00:00:00+00:00 INFO  [exec.011] initialized backend=qemu-generic-guest factory_backend=qemu-generic-guest "
                 f"implementation=Pc5.Core.Execution.EmulatedGuestBackend "
                 f"label=EXP-BG real guest {self.nonces[index]} kind=GenericGuest\n"
+                "2026-11-16T00:00:00+00:00 INFO  [exec.018] "
+                f"launch platform machine={QEMU_MACHINE} accel={QEMU_ACCELERATOR} cpu={QEMU_CPU_MODEL}\n"
                 f"2026-11-16T00:00:01+00:00 INFO  [exec.012] emulator started pid={pid} "
                 "marker=PC5-GUEST-BOOT-COMPLETE\n"
                 f"2026-11-16T00:00:02+00:00 INFO  [exec.014] completion observed: {MARKER} "
@@ -208,10 +227,20 @@ class RealGuestEvidenceTests(unittest.TestCase):
         self.assertEqual("generic-guest (E2)", record["earned_level"])
         self.assertEqual("application-builds (E1)", record["level_before"],
                          "the record has to show the level it came from, not only the one it reached")
-        self.assertEqual(11, len(record["criteria"]),
-                         "the decider has eleven criteria; a count that drifts means one was "
+        self.assertEqual(12, len(record["criteria"]),
+                         "the decider has twelve criteria, including a nonce/boot-id-bound generic CPUID snapshot; "
+                         "a count that drifts means one was "
                          "dropped without the list of refusals being noticed")
         self.assertTrue(all(c["met"] for c in record["criteria"]))
+        self.assertTrue(all(boot["cpuid_report_count"] == 1 and boot["cpuid_binding_ok"]
+                            and boot["cpuid_profile_matches"] for boot in record["boots"]))
+        first_cpuid = record["boots"][0]["cpuid"]
+        self.assertEqual(CPUID_VENDOR, first_cpuid["vendor"])
+        self.assertEqual("0000000d", first_cpuid["max_basic"])
+        self.assertEqual({"family": 23, "model": 49, "stepping": 0}, first_cpuid["identity"])
+        self.assertEqual({"machine": QEMU_MACHINE, "accel": QEMU_ACCELERATOR, "cpu": QEMU_CPU_MODEL},
+                         first_cpuid["recorded_qemu_profile"])
+        self.assertTrue(all(run["qemu_profile_ok"] for run in record["backend"]["per_boot"]))
         # the E2 sentence itself contains the words "not PS5 execution", so the check is on the claims, not
         # on the substring: the record may disclaim, and may not assert
         self.assertIn("this is not PS5 execution", record["backend"]["e2_sentence"])
@@ -327,6 +356,7 @@ class RealGuestEvidenceTests(unittest.TestCase):
             criterion["name"] for criterion in record["criteria"] if not criterion["met"]
         })
 
+
     def test_cli_nonce_cannot_override_the_nonce_in_the_guest_image_record(self) -> None:
         fixture = Fixture(self.root)
         for path in fixture.guests:
@@ -366,6 +396,15 @@ class RealGuestEvidenceTests(unittest.TestCase):
         def missing_serial_path(record: dict) -> None:
             record["qemu"].pop("serial")
 
+        def missing_machine(record: dict) -> None:
+            record["qemu"].pop("machine")
+
+        def wrong_acceleration(record: dict) -> None:
+            record["qemu"]["accel"] = "kvm"
+
+        def wrong_cpu_model(record: dict) -> None:
+            record["qemu"]["cpu"] = "host"
+
         def float_kernel_size(record: dict) -> None:
             record["kernel"]["bytes"] = float(record["kernel"]["bytes"])
 
@@ -380,6 +419,9 @@ class RealGuestEvidenceTests(unittest.TestCase):
             ("empty-built-at", empty_built_at, "image_identity_holds"),
             ("missing-append", missing_append, "image_identity_holds"),
             ("missing-serial-path", missing_serial_path, "image_identity_holds"),
+            ("missing-machine", missing_machine, "image_identity_holds"),
+            ("wrong-acceleration", wrong_acceleration, "image_identity_holds"),
+            ("wrong-cpu-model", wrong_cpu_model, "image_identity_holds"),
             ("float-kernel-size", float_kernel_size, "image_identity_holds"),
             ("float-initramfs-size", float_initramfs_size, "image_identity_holds"),
         )
@@ -469,7 +511,7 @@ class RealGuestEvidenceTests(unittest.TestCase):
                 self.assertIn("qemu", criterion["evidence"])
 
     def test_a_malformed_extra_tagged_backend_event_is_not_ignored(self) -> None:
-        for event_id in ("exec.012", "exec.014"):
+        for event_id in ("exec.012", "exec.014", "exec.018"):
             with self.subTest(event_id=event_id):
                 fixture = Fixture(self.root / event_id.replace(".", "-"))
                 fixture.backend_log.write_text(
@@ -483,6 +525,7 @@ class RealGuestEvidenceTests(unittest.TestCase):
                 self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
                 self.assertIn("production_backend_observed_it",
                               [item["name"] for item in record["criteria"] if not item["met"]])
+
 
     def test_a_tagged_event_with_an_unknown_log_level_is_not_ignored(self) -> None:
         fixture = Fixture(self.root)
@@ -1078,7 +1121,7 @@ class RealGuestEvidenceTests(unittest.TestCase):
         fixture = Fixture(self.root)
         kept = [line for line in fixture.backend_log.read_text(encoding="utf-8").splitlines()
                 if "emulator started" not in line]
-        self.assertEqual(5, len(kept), "the fixture's per-boot backend log no longer has the shape this control edits")
+        self.assertEqual(6, len(kept), "the fixture's per-boot backend log no longer has the shape this control edits")
         fixture.backend_log.write_text("\n".join(kept) + "\n", encoding="utf-8")
         code, record = fixture.verdict(fixture.argv())
         self.assertEqual(1, code)
@@ -1133,7 +1176,10 @@ class RealGuestEvidenceTests(unittest.TestCase):
             # Bounded, because the payload prefers `/dev/ttyS0` and a host that has one would otherwise leave
             # this read waiting for a stdout that never comes: a gate that hangs is worse than a gate that
             # fails, and it is indistinguishable from one that passed at a glance at the runner.
-            printed = "\n".join(guest_image.read_lines(str(binary), 2, timeout=8.0))
+            payload_lines = guest_image.read_lines(str(binary), 3, timeout=8.0)
+            self.assertEqual(3, len(payload_lines), payload_lines)
+            self.assertTrue(payload_lines[1].startswith(f"PC5-GUEST-CPUID nonce={nonce} bootid="), payload_lines[1])
+            printed = "\n".join(payload_lines)
 
         self.assertIn(f"{MARKER} nonce={nonce} bootid=", printed, printed)
         host_id = Path("/proc/sys/kernel/random/boot_id")
@@ -1156,6 +1202,66 @@ class RealGuestEvidenceTests(unittest.TestCase):
         unmet = [c["name"] for c in record["criteria"] if not c["met"]]
         self.assertIn("marker_originated_in_the_guest", unmet,
                       f"the decider accepted a host-printed boot id as a guest's: {unmet}")
+
+
+class GenericGuestCpuEvidenceTests(unittest.TestCase):
+    """Focused E2 controls for the recorded generic CPU profile, without changing historical test ledgers."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def test_generic_guest_cpuid_report_is_required_once_and_bound_to_its_image_boot_and_model(self) -> None:
+        mutations = (
+            ("missing", lambda line, nonce, boot_id: None),
+            ("malformed-only", lambda line, nonce, boot_id: "PC5-GUEST-CPUID truncated"),
+            ("duplicate", lambda line, nonce, boot_id: line + "\n" + line),
+            ("valid-plus-malformed", lambda line, nonce, boot_id: line + "\nPC5-GUEST-CPUID truncated"),
+            ("wrong-nonce", lambda line, nonce, boot_id: line.replace(f"nonce={nonce}", "nonce=ffffffffffffffff", 1)),
+            ("wrong-boot-id", lambda line, nonce, boot_id: line.replace(boot_id, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", 1)),
+            ("wrong-vendor", lambda line, nonce, boot_id: line.replace(CPUID_VENDOR, "GenuineIntel", 1)),
+            ("wrong-family-model", lambda line, nonce, boot_id: line.replace(CPUID_SIGNATURE, "000906f2", 1)),
+            ("wrong-max-leaf", lambda line, nonce, boot_id: line.replace("max_basic=0000000d", "max_basic=00000007", 1)),
+        )
+        for label, mutate in mutations:
+            with self.subTest(cpuid_mutation=label):
+                fixture = Fixture(self.root / label)
+                for index, path in enumerate(fixture.serials):
+                    lines = path.read_text(encoding="utf-8").splitlines()
+                    cpuid_index = next(i for i, line in enumerate(lines) if line.startswith("PC5-GUEST-CPUID "))
+                    original = lines[cpuid_index]
+                    changed = mutate(original, fixture.nonces[index], fixture.boot_ids[index])
+                    if changed is None:
+                        lines.pop(cpuid_index)
+                    else:
+                        lines[cpuid_index:cpuid_index + 1] = changed.splitlines()
+                    path.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+
+                code, record = fixture.verdict(fixture.argv())
+
+                self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+                if label == "valid-plus-malformed":
+                    self.assertTrue(all(boot["cpuid_report_count"] == 2 for boot in record["boots"]),
+                                    "the count must include malformed tagged reports, not only valid matches")
+                criterion = {item["name"]: item for item in record["criteria"]}[
+                    "generic_guest_cpuid_matches_recorded_profile"]
+                self.assertFalse(criterion["met"], criterion["evidence"])
+                self.assertFalse(record["e2_earned"])
+
+    def test_production_backend_must_log_the_recorded_generic_qemu_profile(self) -> None:
+        fixture = Fixture(self.root)
+        for path in fixture.backend_logs:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn(f"cpu={QEMU_CPU_MODEL}", text)
+            path.write_text(text.replace(f"cpu={QEMU_CPU_MODEL}", "cpu=host"), encoding="utf-8")
+
+        code, record = fixture.verdict(fixture.argv())
+
+        self.assertEqual(1, code, record["_stdout"] + record["_stderr"])
+        criterion = {item["name"]: item for item in record["criteria"]}["production_backend_observed_it"]
+        self.assertFalse(criterion["met"])
+        self.assertIn("QEMU profile=mismatched", criterion["evidence"])
 
 
 def fixture_uuid() -> str:

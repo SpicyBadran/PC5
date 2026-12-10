@@ -1,0 +1,7 @@
+2026-12-10T12:45:23.8171560+00:00 INFO  [exec.011] initialized backend=qemu-generic-guest factory_backend=qemu-generic-guest implementation=Pc5.Core.Execution.EmulatedGuestBackend label=EXP-BG real guest 7c618bfd52103d07 kind=GenericGuest
+2026-12-10T12:45:23.8417191+00:00 INFO  [exec.018] launch platform machine=q35 accel=tcg cpu=EPYC-Rome
+2026-12-10T12:45:23.8434961+00:00 INFO  [exec.012] emulator started pid=5438 marker=PC5-GUEST-BOOT-COMPLETE
+2026-12-10T12:45:28.6979513+00:00 INFO  [exec.014] completion observed: PC5-GUEST-BOOT-COMPLETE nonce=7c618bfd52103d07 bootid=0eab6ea8-3446-448f-bf53-f54c1651f1c7
+2026-12-10T12:45:28.7085043+00:00 INFO  [harness.claim] a generic guest ran under qemu-generic-guest; this is not PS5 execution
+2026-12-10T12:45:28.7371942+00:00 INFO  [exec.015] guest process 5438 ended=True graceful=True stillAlive=False
+2026-12-10T12:45:28.7373996+00:00 INFO  [harness.shutdown] emulator QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20); image eda095ff9e74c5a4… as None; completion observed at 2026-12-10T12:45:28.6978942+00:00; serial tail: PC5-GUEST-BOOT-COMPLETE nonce=7c618bfd52103d07 bootid=0eab6ea8-3446-448f-bf53-f54c1651f1c7; shutdown: emulator honoured its monitor and exited

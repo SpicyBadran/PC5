@@ -60,6 +60,17 @@ public sealed record ExecutionConfiguration
     public string? FirmwarePath { get; init; }
 
     /// <summary>
+    /// Explicit QEMU guest platform for record-backed kernel/initramfs launches. These are guest-model inputs,
+    /// not measurements of the host CPU and not a statement about the genuine PS5's unpublished requirements.
+    /// The backend checks that the final argument vector carries these exact values before process creation.
+    /// </summary>
+    public string? GuestMachine { get; init; }
+
+    public string? GuestAcceleration { get; init; }
+
+    public string? GuestCpuModel { get; init; }
+
+    /// <summary>
     /// What will actually run, identified by content. A backend with no image has nothing to boot,
     /// and it says so rather than running its own process and calling that a guest.
     /// </summary>

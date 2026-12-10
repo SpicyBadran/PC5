@@ -189,27 +189,49 @@ public sealed class ProcessGuestLauncherTests
     public async Task ARealProcessTreeIsKilledAndReapedWhenTheProbeIsCancelled()
     {
         var temporary = Path.Combine(Path.GetTempPath(), "pc5-qemu-probe-child-" + Guid.NewGuid().ToString("N") + ".pid");
+        using var cancellation = new CancellationTokenSource();
+        Task<string?>? parent = null;
         try
         {
             var factory = ShellProcessFactory.ForLongRunningTree(temporary);
-            var launcher = new ProcessGuestLauncher(factory, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(2));
-            using var cancellation = new CancellationTokenSource();
-            var parent = launcher.ReadVersionAsync(Executable, cancellation.Token);
+            // Starting PowerShell plus its child can be slow on a loaded hosted Windows runner. Keep the probe
+            // deadline beyond the observation budget so this test judges cancellation cleanup, not runner load.
+            var launcher = new ProcessGuestLauncher(factory, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(2));
+            var probe = launcher.ReadVersionAsync(Executable, cancellation.Token);
+            parent = probe;
 
-            await factory.OutputObserved.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await factory.OutputObserved.Task.WaitAsync(TimeSpan.FromSeconds(20));
             Assert.True(File.Exists(temporary), "the child PID must be recorded before its version line is emitted");
             var parentPid = factory.ParentProcessId;
             var childPid = int.Parse(await File.ReadAllTextAsync(temporary), System.Globalization.CultureInfo.InvariantCulture);
 
             await cancellation.CancelAsync();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await parent);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await probe);
 
             AssertProcessExited(parentPid);
             AssertProcessExited(childPid);
         }
         finally
         {
-            File.Delete(temporary);
+            try
+            {
+                if (parent is not null)
+                {
+                    await cancellation.CancelAsync();
+                    try
+                    {
+                        await parent.WaitAsync(TimeSpan.FromSeconds(15));
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // Expected: cancellation is the signal that drives the probe's bounded kill-and-reap path.
+                    }
+                }
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
     }
 

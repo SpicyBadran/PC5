@@ -5,7 +5,7 @@ using Xunit;
 namespace Pc5.Core.Tests;
 
 /// <summary>
-/// The one CPU measurement this build can take, checked for the properties that make it usable in a report.
+/// The JIT-enabled ISA view for this process, checked separately from raw host CPUID and guest CPU requirements.
 /// </summary>
 /// <remarks>
 /// The read itself cannot be pinned to a value: whether AVX2 is enabled belongs to the host, and a test that

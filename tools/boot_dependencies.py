@@ -128,14 +128,13 @@ ROWS = [
                                 "encrypted per version",
                                 ["docs/research/PS5_FIRMWARE_AND_PUP.md"]),
         "implemented_in_pc5": ("partial",
-                               "the pointer is identified, its declared object id and size are recorded, and "
-                               "the store's response to a batch request is filed as an attestation",
-                               ["docs/evidence/2026-12-01-pup-identity/record.json",
-                                "tools/pup_identity.py"]),
+                               "this checkout's 135-byte Git LFS pointer is inspected as text; the declared "
+                               "object id and size are not measurements of payload bytes",
+                               ["PS5UPDATE.PUP", "tools/pup_identity.py", "tests/test_pup_format.py"]),
         "missing": ("named",
-                    "authorised retrieval: the blob origin refused this sandbox, and the payload has never "
-                    "been read here",
-                    ["docs/evidence/2026-12-01-pup-identity/record.json"]),
+                    "the declared 1,423,697,408-byte object is not present in this checkout; no payload byte "
+                    "was read in this audit",
+                    ["PS5UPDATE.PUP"]),
         "needs_hardware": ("no", "the obstacle is authorisation, not silicon", []),
         "needs_proprietary": ("yes",
                              "decryption needs keys PC5 does not have and will not derive",
@@ -213,15 +212,26 @@ ROWS = [
                                  "PC; the kernel's platform expectations are not public",
                                  ["docs/research/PS5_FIRMWARE_AND_PUP.md"]),
         "implemented_in_pc5": ("partial",
-                               "PC5 selects an x86-64 target and reads the instruction-set classes its own "
-                               "process may use (`HostInstructionSetSurface`, reported as "
-                               "`host-instruction-sets`); it asks the host CPU for nothing a *guest* needs, "
-                               "and it does not model the console's cores",
-                               ["app/src/PC5.Core/Diagnostics/HostInstructionSetSurface.cs",
+                               "Host CPUID (`HostCpuInventory`, `host-cpuid-identification`) and JIT-enabled ISA "
+                               "classes (`host-instruction-sets`) remain separate. Record-backed generic guests "
+                               "pin QEMU `q35`/`tcg`/`EPYC-Rome` and print nonce/boot-id-bound guest CPUID leaves; "
+                               "this is not the PS5 APU or a compatibility filter",
+                               ["app/src/PC5.Core/Diagnostics/HostCpuInventory.cs",
+                                "app/src/PC5.Core/Diagnostics/HostInstructionSetSurface.cs",
                                 "app/src/PC5.Core/Diagnostics/RuntimeHostProbe.cs",
-                                "app/src/PC5.Core/Execution/EmulatorGuestBackend.cs"]),
+                                "app/tests/PC5.Core.Tests/HostCpuInventoryTests.cs",
+                                "app/src/PC5.Core/Execution/GuestImageRecord.cs",
+                                "app/src/PC5.Core/Execution/EmulatorGuestBackend.cs",
+                                "app/tests/PC5.Core.Tests/GuestImageRecordTests.cs",
+                                "app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs",
+                                "tools/guest_image.py",
+                                "tools/guest_init.c",
+                                "tests/test_guest_image.py",
+                                "tests/test_real_guest_evidence.py",
+                                "app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs"]),
         "missing": ("named",
-                    "the kernel's own CPUID and feature expectations, which are inside the encrypted payload",
+                    "the genuine kernel's CPU feature expectations and any console-specific MSR/device contract, "
+                    "which remain inside the encrypted payload",
                     []),
         "needs_hardware": ("no",
                            "an x86-64 host can execute the family; what it cannot do is satisfy an unknown "
@@ -232,28 +242,35 @@ ROWS = [
                               "establishable without the payload",
                               []),
         "lawfully_reproducible": ("yes",
-                                  "a CPUID comparison against a published Zen 2 feature list is reproducible "
-                                  "and needs no secret",
-                                  []),
+                                  "a generic q35/TCG/EPYC-Rome VM with a third-party Linux kernel is reproducible "
+                                  "without Sony material; its CPUID is the selected virtual model, not a comparison "
+                                  "against genuine requirements",
+                                  ["tools/guest_image.py", "tools/guest_init.c"]),
         "synthetic_testable": ("yes",
-                               "a fixture kernel that requires an absent flag and one that does not, told "
-                               "apart by the same code path",
-                               []),
+                               "synthetic host CPUID providers test leaf bounds; record/argv tests pin the generic "
+                               "profile, and the native payload test checks report syntax only. QEMU guest values "
+                               "still require a QEMU run",
+                               ["app/tests/PC5.Core.Tests/HostCpuInventoryTests.cs",
+                                "app/tests/PC5.Core.Tests/GuestImageRecordTests.cs",
+                                "app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs",
+                                "tests/test_guest_image.py",
+                                "tests/test_real_guest_evidence.py"]),
         "needs_future_real_hardware_evidence": ("yes",
                                                 "running the genuine kernel is the only evidence that its "
                                                 "expectations are met",
                                                 []),
         "capability": {
-            "observed_here": "the host reports the x86-64 long mode, and this process's runtime reports the "
-                           "instruction-set classes it has enabled for itself; nothing here reports what a "
-                           "guest's CPUID would read",
-            "required_by_the_genuine_system": "unknown: the kernel's CPU requirements are inside an encrypted "
-                                              "payload PC5 has not read, so no specific flag set may be named "
-                                              "as required",
-            "gap": "the shared instruction-set family is a necessary condition and PC5 has no way to test the "
-                   "sufficient ones",
-            "forbidden_inference": "same family does not mean same platform: 'x86-64, therefore compatible' is "
-                                   "the sentence this row exists to prevent",
+            "observed_here": "host CPUID and JIT-enabled ISA classes are reported separately. A record-backed "
+                           "generic guest pins q35/TCG/EPYC-Rome and its init prints selected virtual CPUID leaves "
+                           "with the image nonce and guest boot id; the native format self-test reads the host, not "
+                           "the QEMU guest",
+            "required_by_the_genuine_system": "unknown: the genuine kernel's CPU requirements are inside an "
+                                              "encrypted payload PC5 has not read, so no flag, family or model may "
+                                              "be named as required",
+            "gap": "the generic virtual profile is explicit and observable, but no exact-branch QEMU measurement "
+                   "is established here and no comparison to the genuine kernel's unknown CPU contract exists",
+            "forbidden_inference": "q35/TCG/EPYC-Rome describes only this generic QEMU VM; neither its CPUID nor "
+                                   "the host's CPUID establishes Sony requirements or compatibility",
         },
     },
     {
@@ -462,7 +479,7 @@ def document() -> dict:
     """The machine-readable map, built from the table above and nothing else."""
     return {
         "schema": SCHEMA,
-        "generated": "2026-12-01",
+        "generated": "2026-11-16",
         "level": LEVEL,
         "purpose": ("one row per link in the PS5 boot chain, eight attributes per row, so that no reader can "
                     "convert 'this part is understood' into 'that part works' by skipping an attribute they "

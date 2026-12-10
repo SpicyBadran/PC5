@@ -800,6 +800,23 @@ class Tss64HostTests(unittest.TestCase):
             self.assertGreaterEqual(getattr(lib, f"off_{field}")(), 0)
             self.assertLess(getattr(lib, f"off_{field}")(), lib.off_size(), field)
 
+    def test_null_output_is_refused_before_pool_mutation(self):
+        lib = build()
+        pool = Pool(lib)
+        free_before = pool.stats.free
+
+        # The output pointer cannot carry a refusal reason, but it must be checked before
+        # any field write or allocation. The prior ordering dereferenced NULL before the
+        # supposed guard and crashed the caller instead of refusing safely.
+        self.assertEqual(lib.pc5_tss64_build(pool.cast, None), 0)
+        self.assertEqual(pool.stats.free, free_before)
+
+        # The other invalid input remains diagnosable when an output object exists.
+        state = Reader(lib)
+        self.assertEqual(lib.pc5_tss64_build(None, state.buffer), 0)
+        self.assertEqual(reason_of(lib, state), "no-pool")
+        self.assertEqual(state.word("frames_taken"), 0)
+
 
 class Tss64ProbeTests(unittest.TestCase):
     """The delivery probe's own judgements, driven on the host where no CPU is required.

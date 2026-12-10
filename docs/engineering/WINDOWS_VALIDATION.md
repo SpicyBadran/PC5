@@ -2,13 +2,12 @@
 
 | | |
 |---|---|
-| Status | **not executed.** Not one command below has been run by the author of `app/`: the development environment is Linux with no .NET SDK (`command -v dotnet` → absent). This document exists so that the person with a Windows 11 machine can produce the evidence, and so nobody has to guess what "it works" was supposed to mean |
-| Proves | evidence level **E1** (the application builds), **E1+** when the launch and diagnostics steps pass |
+| Status | **interactive Windows desktop acceptance remains unexecuted.** The available Linux environment has no Windows desktop and no .NET SDK; hosted builds and headless self-checks cannot show, focus, or drive the WinUI window. This document and the packaged PowerShell harness define the evidence a person on Windows must collect |
+| Proves | evidence level **E1** (the application builds), **E1+** for verified startup/diagnostics observations; interactive acceptance is reported separately and is not a new evidence-ladder level |
 | Does not prove | that a guest operating system runs, and above all that PlayStation 5 system software runs. Nothing in this procedure can produce E5 or E6 |
 | Related | [`../../app/README.md`](../../app/README.md), [`../research/VIRTUALIZATION_BACKENDS.md`](../research/VIRTUALIZATION_BACKENDS.md), [`../PROGRESS.md`](../PROGRESS.md) |
 
-**Non-developer route:** use §1b and §§4–6 with the downloaded workflow artifact; no SDK or Git is
-needed. §§2–3 are only for maintainers who are building from source.
+**Non-developer route:** use §1b and §1c with the exact-run `pc5-windows-test-build` artifact. Its packaged `PC5-Windows-Acceptance.ps1` uses Windows PowerShell already on Windows 11; no SDK, Git, compiler, or administrator rights are needed. §§2–3 are only for maintainers building from source; §§4–6 remain the manual fallback and reviewer checklist.
 
 ## 1. Prerequisites on the host
 
@@ -75,24 +74,30 @@ $exe.FullName
 Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256
 ```
 
-Compare the full source SHA in `provenance.json` to the exact SHA you were told to test and the
-workflow page. Compare all 64 hexadecimal digits—never just a short prefix or file size. Record the
+Compare the full source SHA, `workflowRunId`, and `workflowRunAttempt` in `provenance.json` with
+the exact successful workflow run you selected. Compare all 40 hexadecimal SHA digits and both run
+fields—never only a short hash prefix or file size. Record the
 ZIP's SHA-256 too if preserving the exact downloaded archive. Any mismatch means stop and report it;
 do not launch the file or relabel it as the run's build. The workflow annotation and JSON manifest
 are provenance, not substitutes for independently hashing the extracted executable.
 
-The evidence file and §145.14 preserve a prior audit dated `2026-11-16` with reported run timestamps
-from `2026-12-08`–`2026-12-09`; those timestamps postdate that audit entry and are not validated by
-chronology alone. A live GitHub API query in this review returned the old Windows/build dispatches as
-successful at committed SHA `0214fcee5f3bd67337c85a1ffe497e520316398f`, and PR #55 at that head.
-Those results do not validate the dirty patch. The old job-level test-count/hash annotations remain
-unverified prior-audit metadata, and no archive from those historical runs was inspected. The trusted
-session date and the sandbox clock's `date -u` output are both recorded in
-`docs/TEST_RESULTS.md` §145.18; do not silently reconcile that discrepancy. For
-the new patch, use only the `pc5-windows-test-build` artifact attached to its own exact-SHA Windows run.
-If that archive cannot be retrieved, report the delivery blocker instead of transferring a run identity
-to a local build. Record the new run id, exact SHA and independently measured executable digest before
-launching.
+**Campaign 37 provenance note.** Historical sections §145.14–§145.18 preserve earlier audit data and its
+date discrepancy. Their GitHub timestamps postdate the audit entry that recorded them; this chronology is
+preserved rather than reconciled. The older run hashes and test counts remain unverified prior-audit metadata; do not treat them as current. The earlier live snapshot recorded PR #55 merged at
+`147158746171b20e5c8714e514b0c12cbf5aa314` and `main` at
+`c8f3fcd8c4640ac2b595979094b2eeae91ce5e8e`; a later fresh fetch advanced `main` to
+`ccf5af293a925e1348f7c2f675b701f17eee9f40`. Windows-app run `48421126389` completed successfully at the
+merge SHA and uploaded `pc5-windows-test-build` (artifact `16343337399`, 65,177,524 bytes). Its jobs
+covered build/tests, headless startup, and a generic guest lifecycle; none showed a Windows desktop or
+genuine Sony PS5 OS execution. One bounded download attempt of that exact-main ZIP failed with `EOF`
+after redirect to `productionresultssa5.blob.core.windows.net`; the archive was not inspected and its
+executable digest was not independently measured. It predates the new acceptance harness. Build workflow
+run `48421126398` also completed successfully at that merge SHA; its filed record reports 1,977 host tests
+with 3 skipped and successful generic-guest/OVMF jobs, not desktop acceptance. Neither run validated the
+uncommitted Campaign 37 harness. For a new candidate, use only the artifact attached to the successful
+Windows-app run for its exact source SHA; if retrieval fails, report the blocker rather than substituting
+an older run or local build. The live API snapshot and timestamp provenance are recorded in
+`docs/TEST_RESULTS.md` §145.19.
 
 **What the headless self-check must print, and what it must not.** Run `PC5.exe --selfcheck
 --diagnostics` first, and read three lines before the summary: `ceiling-declared-before-use`,
@@ -103,14 +108,17 @@ app knows the difference between the highest level it may never exceed and the l
 reports both lines as passing with `level=generic-guest` in the status is the inflation back again, whatever
 the summary says; `ok=true` alone does not exclude it, which is why the detail is what you are reading.
 
-**What to prepare.** A Windows 11 x64 host (or a fresh VM of it) that has never installed the Windows
-App Runtime, never run `winget install Microsoft.WindowsAppRuntime*`, and has no PC5 on it. Use the
-`pc5-windows-test-build` artifact from one specific workflow run. Its folder includes the self-contained
-.NET and Windows App SDK output, `README.txt`, `provenance.json` and `SHA256SUMS.txt`; do not separate
-`PC5.exe` from that folder. The artifact is an unpackaged direct-launch test build, not an MSIX. For a
-local source build, §3 gives the corresponding publish command. Keep the run id, exact source SHA,
-runner/toolchain versions, archive digest and executable SHA-256 together; the hosted annotation is
-not a substitute for hashing the extracted executable.
+**What to prepare.** A Windows 11 x64 host (or a fresh disposable VM of it) and the `pc5-windows-test-build`
+artifact from one specific workflow run. Its folder contains the self-contained .NET and Windows App SDK
+output, `README.txt`, `provenance.json`, `SHA256SUMS.txt`, and—on a run built from a revision that includes
+it—`PC5-Windows-Acceptance.ps1`. Do not separate `PC5.exe` from the folder. It is an unpackaged
+direct-launch test build, not an MSIX. Keep the run id, exact source SHA, runner/toolchain versions, archive
+digest, and independently measured executable SHA-256 together; annotations do not replace local hashing.
+An existing Windows App Runtime package does not block the ordinary GUI smoke test. It only means this host
+cannot answer the separate clean-host deployment question. Do **not** uninstall runtimes or alter a personal
+machine to make a test appear clean; record the host as non-clean/unknown and use a fresh disposable VM for
+that question. `Get-AppxPackage` is only a current-user observation, not proof that a machine has never had
+a runtime installed.
 
 **The three deployment models, and how to tell them apart on the machine itself.**
 
@@ -123,8 +131,10 @@ not a substitute for hashing the extracted executable.
 **The procedure, in order.**
 
 1. `winver` and `systeminfo | findstr /B /C:"OS Name" /C:"OS Version"` — record the exact build.
-2. `Get-AppxPackage -Name *WindowsAppRuntime*` must print **nothing**. If it prints anything, the
-   host is not clean and the run proves nothing; uninstall it or use another machine.
+2. Record `Get-AppxPackage -Name *WindowsAppRuntime*` output as a current-user observation. If it prints a
+   package, this is not a clean-host deployment run; do not uninstall it. Continue the ordinary GUI acceptance
+   if appropriate, and use a fresh disposable Windows 11 VM for the clean-host question. Empty output alone
+   does not prove that the machine has never had a framework package installed.
 3. From the directory containing `PC5.exe`, record the number of runtime files and the executable
    digest with `Get-ChildItem -LiteralPath . -Recurse -File | Measure-Object` and
    `(Get-FileHash -LiteralPath .\PC5.exe -Algorithm SHA256).Hash`. Confirm the full hash against
@@ -137,18 +147,19 @@ not a substitute for hashing the extracted executable.
    `%PC5_HOME%\logs\pc5.log` (or the default `%LOCALAPPDATA%\PC5\logs` if `PC5_HOME` is unset) and
    the screenshot from the same minute. A log line `pc5.selfcheck.result ok` with no window is the
    headless result CI already has — it is not this row's answer.
-6. Close it. `Get-Process PC5` must return nothing within a few seconds; a process that lingers after
-   the window is gone is a shutdown defect and gets filed as one.
+6. Close it. Allow up to 35 seconds for the exact PID returned by `Start-Process`: the window-close
+   handler permits a bounded guest stop of up to 30 seconds. A process that remains after the bound is
+   a shutdown defect; record it and do not force-kill it before preserving evidence.
 7. Repeat the launch five times, and once after a reboot. Record each PID and each `pc5.log` size. A
    first-run-only failure that disappears on the second launch is still a failure.
-8. Then run the headless path on the same machine — `$env:PC5_HOME = "$PWD\pc5-home";
-   .\PC5.exe --diagnostics` — the switch `StartupSelfCheck.Argument` actually reads, and the one the
-   workflow passes. Both halves are then filed together: the window a person saw, and the marker line
+8. Then run the headless path with a separate disposable home — `$env:PC5_HOME = Join-Path $env:TEMP ("PC5-M23-diagnostics-" + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $env:PC5_HOME | Out-Null; .\PC5.exe --diagnostics` — the switch `StartupSelfCheck.Argument` actually reads, and the one the workflow passes. Both halves are then filed together: the window a person saw, and the marker line
    `pc5.selfcheck.result ok` in `%PC5_HOME%\logs\pc5.log`.
 
-**What each outcome means.** A window on a host where step 2 printed nothing: the self-contained
-unpackaged deployment worked on this measured host; `M23`'s clean-host line can be considered only
-with the saved screen, hash and process evidence. MSIX remains `M29`'s separate work. No window but a
+**What each outcome means.** A window on a fresh, disposable Windows 11 image whose image provenance
+and runtime-package state are documented supports a self-contained unpackaged launch on that measured
+image. An empty current-user `Get-AppxPackage` result alone is not proof of a clean host. `M23`'s
+interactive criteria still require the saved screen, hash, process and settings evidence; MSIX remains
+`M29`'s separate work. No window but a
 dialog asking to install a runtime: the published output did not satisfy its self-contained deployment
 claim — inspect both `SelfContained` and `WindowsAppSDKSelfContained` in
 `app/src/PC5.App/PC5.App.csproj`, the published folder and the exact dialog, then fix and rebuild. No
@@ -163,6 +174,71 @@ capture is a measurement, which is a lesson this project has already paid for.
 success relabelled as a window, not a "PC5 opened" that means a console printed text. The row moves
 from *unknown* only when a person has clicked the thing, and the evidence is the screenshot, the log,
 the PID list and the host's `winver`, all four.
+
+## 1c. One-command non-developer acceptance harness
+
+The workflow packages `PC5-Windows-Acceptance.ps1` beside `PC5.exe` and includes it in
+`SHA256SUMS.txt`; the Windows job uses Windows PowerShell 5.1's parser and runs the packaged script's
+`-VerifyOnly` mode against the staged bundle before upload. Use an artifact only if that file is present,
+its hash is listed, and `sourceCommitSha`, `workflowRunId` and `workflowRunAttempt` in
+`provenance.json` match the exact successful run you selected. An older artifact
+without the harness is not upgraded by this documentation: use the manual fallback below or wait
+for the exact-SHA artifact that contains it.
+
+Open ordinary, non-elevated Windows PowerShell in the extracted artifact folder. Compare `sourceCommitSha`, `workflowRunId`, and `workflowRunAttempt` in `provenance.json` with the
+selected Actions run before trusting the local manifest. Verify the harness itself before running it:
+
+```powershell
+$line = Get-Content -LiteralPath .\SHA256SUMS.txt |
+    Where-Object { $_ -match '  PC5-Windows-Acceptance\.ps1$' } | Select-Object -First 1
+if (-not $line) { throw 'The selected artifact has no acceptance-harness checksum; stop.' }
+$expectedHarnessHash = ($line -split '  ', 2)[0]
+$actualHarnessHash = (Get-FileHash -LiteralPath .\PC5-Windows-Acceptance.ps1 -Algorithm SHA256).Hash
+if ($actualHarnessHash -ne $expectedHarnessHash) { throw 'Acceptance-harness hash mismatch; stop.' }
+# Enter these three values from the selected successful Actions run, not from provenance.json alone.
+$expectedCommit = Read-Host 'Paste full sourceCommitSha from selected Actions run'
+$expectedRunId = Read-Host 'Paste workflowRunId from selected Actions run'
+$expectedRunAttempt = [int](Read-Host 'Paste workflowRunAttempt from selected Actions run')
+.\PC5-Windows-Acceptance.ps1 -ExpectedCommit $expectedCommit `
+    -ExpectedRunId $expectedRunId -ExpectedRunAttempt $expectedRunAttempt -VerifyOnly
+```
+
+After that read-only verification succeeds, run the same command without `-VerifyOnly`. The script
+checks every runtime/support file against `SHA256SUMS.txt` and `PC5.exe` against both the manifest
+and provenance. It then makes a unique evidence directory under `Desktop\PC5-Acceptance`, creates
+fresh `PC5_HOME` and corrupt-test homes inside it, and runs the visible GUI twice (first-run and
+settings restart), a bounded headless corrupt-settings/quarantine test with a collision sentinel,
+and a normal GUI launch after quarantine. It asks the human to record `yes`, `no`, or `unknown`
+for the visible content and controls; capture a screenshot showing only PC5 into the printed
+session folder. The JSON records distinguish measured file/process facts from those human
+observations.
+
+The verifier bounds the recursive file inventory, total bytes, manifest and metadata sizes, and
+manifest-path length. It rejects reparse points, manifest paths that use alternate-data-stream syntax,
+reserved Windows device names, duplicate paths and any ordinary file not covered by the manifest; it
+repeats verification before launches. It does not enumerate arbitrary NTFS streams such as the
+browser's `Zone.Identifier` mark-of-the-web stream. These SHA-256 checks detect inconsistency with the selected bundle, not publisher
+authenticity: the artifact is unsigned. The Windows workflow also runs a synthetic regression suite
+against the staged harness before upload. Its fixture executable is never run. Until an exact-SHA
+Windows run has executed the Windows PowerShell parser and regression suite, local Python source
+checks are not PowerShell validation.
+
+No SDK, Git, compiler, administrator rights, installer, runtime install/uninstall, or machine-wide
+execution-policy change is part of this procedure. The harness uses no `PC5_HOME` from a real user
+profile, does not delete its output, and does not kill a process that exceeds the 35-second GUI
+shutdown bound. It restores the caller's process-scoped `PC5_HOME` after its launch/observation
+sequence; child processes inherit the disposable value at startup, and a process that exceeds its
+wait bound may remain running. All generated files and logs are retained for review. If Windows blocks the downloaded script,
+first verify its checksum, source SHA, run ID and attempt; then, if allowed by local policy, unblock only that file
+with `Unblock-File -LiteralPath .\PC5-Windows-Acceptance.ps1`. Do not use `Bypass`, lower a
+machine-wide policy, or circumvent organization controls; if it remains blocked, stop and use the
+manual procedure.
+
+The harness reports `m23Disposition = not accepted` on every run. It cannot see pixels or operate
+the mouse, so screen observations are self-reports until a reviewer inspects the supplied screenshots,
+logs, process records and all seven roadmap criteria. A successful harness run is not M23 acceptance,
+not a new evidence-ladder level, and not guest execution. Genuine Sony PS5 operating-system execution
+remains **not demonstrated**.
 
 ## 2. Build and test
 
@@ -267,15 +343,20 @@ source/toolchain provenance separately. Set `PC5_HOME` in this same PowerShell s
 and its later restarts use the isolated validation directory.
 
 ```powershell
-$evidence = Join-Path $env:USERPROFILE ("Desktop\PC5-M23-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $evidence | Out-Null
-Start-Transcript -Path (Join-Path $evidence 'powershell-transcript.txt') -Force
+$evidenceParent = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)) 'PC5-M23-Evidence'
+if (-not (Test-Path -LiteralPath $evidenceParent -PathType Container)) {
+    New-Item -ItemType Directory -Path $evidenceParent | Out-Null
+}
+$evidence = Join-Path $evidenceParent ("run-" + [guid]::NewGuid().ToString('N'))
+if (Test-Path -LiteralPath $evidence) { throw "Evidence directory already exists; choose a new run: $evidence" }
+New-Item -ItemType Directory -Path $evidence | Out-Null
+Start-Transcript -Path (Join-Path $evidence 'powershell-transcript.txt')
 Get-ComputerInfo -Property WindowsProductName, WindowsVersion, OsBuildNumber |
     Format-List | Out-File (Join-Path $evidence 'windows-build.txt') -Encoding utf8
 winver
 # Capture the visible winver dialog to $evidence, then close it before launching PC5.
 $env:PC5_HOME = Join-Path $env:TEMP ("PC5-M23-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $env:PC5_HOME | Out-Null
+New-Item -ItemType Directory -Path $env:PC5_HOME | Out-Null
 $exePath = $exe.FullName
 Get-FileHash -LiteralPath $exePath -Algorithm SHA256 |
     Format-List | Out-File (Join-Path $evidence 'pc5-exe-sha256.txt') -Encoding utf8
@@ -299,7 +380,7 @@ The window must show, without you asking it for anything:
 | Title line | `PC5 <version> - evidence ceiling: ApplicationBuilds. genuine PlayStation 5 operating-system execution has not been demonstrated` |
 | State | `NotInitialized` before you press anything |
 | Firmware input | `Absent` (or `PointerOnly` if you point settings at the repository's pointer file) |
-| Host capabilities | populated only after **Detect host capabilities** |
+| Runtime readiness | populated only after **Probe runtime readiness**; the report includes host findings and the exact selected backend's own bounded probe, status/ceiling, and guest-record gate |
 
 If the window opens and says anything stronger than that — any wording in which a PlayStation
 is running, booted, or "supported" — that is a **defect to report**, not a success.
@@ -315,28 +396,45 @@ not waive it.
 
 Exercise every control that is present:
 
-1. **Detect host capabilities** → the pane fills with `name: yes|no|unknown`, each with an
-   `evidence`, `meaning` and `does not` line. `unknown` lines **must** remain; a machine
-   reporting no unknowns at all means a probe fabricated an answer.
-2. A report file is written under `$env:PC5_HOME\reports\host-capabilities-*.txt`;
-   verify it contains the same text the pane shows.
+1. **Probe runtime readiness** → the pane shows the host findings (`yes|no|unknown` with
+   `evidence`, `meaning`, and `does not` lines) plus the settings-selected backend id/name,
+   target description, bounded probe result, the backend-declared and probe-reported ceilings,
+   status-level and backend-identity checks, current engine state, image-record requirement/readability,
+   and any blockers. `unknown` host findings
+   must remain unknown. The preflight must state that it starts no guest and does not establish
+   a boot; a successful QEMU version probe is not generic-guest evidence.
+2. Matching text and JSON files are written under `$env:PC5_HOME\reports\runtime-readiness-*.txt`
+   and `runtime-readiness-*.json`. Verify the pane text matches the `.txt` file and the JSON
+   records `pc5.runtime-readiness/1`, blocker rows, and the same selected backend. Confirm it
+   reports no aggregate completion percentage. For a QEMU selection, the image record may be
+   readable while the kernel/initramfs bytes remain unchecked until initialization; the report
+   must not call that a successful guest start.
 3. `$env:PC5_HOME\logs\pc5.log` contains `app.001`, `ui.001`, and one line per state
-   transition with its reason. Save the report and log with the screenshot.
-4. **Start test backend** → state `Running`. The status claim must remain at
-   `ApplicationBuilds` and say `the PC5 application exists; no guest has been started`.
-   `test-backend` runs a PC5-authored workload, not a guest; `a generic guest ran under
-   test-backend` would be an overclaim. Verify the history records reasons for each accepted
-   transition.
+   transition with its reason. Save both report files and the log with the screenshot.
+4. **Start the selected operation.** The button label must change with the selected backend.
+   With the default `test-backend`, expect `Start PC5 test workload (not a guest)`; when the
+   settings select QEMU, expect `Start generic guest (not PS5)`. For the test workload, a
+   `Running` state remains E1 and must say `the PC5 application exists; no guest has been started`;
+   saying a generic guest ran under the test workload would be an overclaim. For QEMU, only the
+   guest's own completion line can establish a generic boot; record a refusal or failure as such
+   and do not substitute the workload. While a start attempt is in its selected-backend preflight or
+   `Initializing`, Start and Probe must be disabled while Stop remains enabled; stopping during preflight
+   must cancel before backend initialization or process creation. Start remains disabled through `Starting`,
+   `Running`, `Paused`, and `Stopping`, and an already-`Stopping` lifecycle must not invite a second UI stop.
+   Verify that history retains each accepted transition. Close the window during preflight, `Initializing`,
+   and an active lifecycle to exercise the bounded close-time stop; a timeout's `may survive` log is not
+   evidence of a successful stop.
 5. **Stop and process lifetime.** The history shows the declared stop path ending at `Stopped`.
    Start a continuous screen recording immediately before launch (or take timestamped screenshots
    when the window first appears and after each interaction if recording is unavailable); capture
    the visible window and button interactions and save the media under `$evidence`. Exercise
    both the **Exit** button and title-bar close on separate launches. After each close, wait up to
-   ten seconds for the exact process returned by `Start-Process`, capture its exit code/time if it
+   35 seconds for the exact process returned by `Start-Process` (the close handler allows up to 30 seconds
+   for a guest stop), capture its exit code/time if it
    exited, and record a still-running result otherwise:
 
    ```powershell
-   $exited = $process.WaitForExit(10000)
+   $exited = $process.WaitForExit(35000)
    $process.Refresh()
    $exitCode = $null
    $exitTime = $null
@@ -350,7 +448,7 @@ Exercise every control that is present:
        ExitCode = $exitCode
        ExitTimeUtc = $exitTime
    } | ConvertTo-Json | Set-Content (Join-Path $evidence ("process-exit-" + $process.Id + '.json')) -Encoding utf8
-   Get-Process PC5 -ErrorAction SilentlyContinue
+   Get-Process -Id $process.Id -ErrorAction SilentlyContinue
    ```
 
    The final command must print nothing for a clean shutdown. Do not force-kill a lingering
@@ -369,7 +467,7 @@ Exercise every control that is present:
 
    ```powershell
    $env:PC5_HOME = Join-Path $env:TEMP ("PC5-M23-corrupt-" + [guid]::NewGuid().ToString('N'))
-   New-Item -ItemType Directory -Force -Path $env:PC5_HOME | Out-Null
+   New-Item -ItemType Directory -Path $env:PC5_HOME | Out-Null
    $settingsPath = Join-Path $env:PC5_HOME 'settings.json'
    [System.IO.File]::WriteAllBytes($settingsPath, [System.Text.Encoding]::UTF8.GetBytes('{ this is not json'))
    $corruptHash = (Get-FileHash -LiteralPath $settingsPath -Algorithm SHA256).Hash

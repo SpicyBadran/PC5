@@ -199,13 +199,15 @@ class SeparationTests(unittest.TestCase):
     def test_the_real_backend_is_reused_and_no_second_emulator_path_appears(self) -> None:
         """The files allowed to construct the emulator backend, and nobody else.
 
-        The count inside each of them is not what matters — the unit suite drives the same type through a helper
-        dozens of times. What matters is that the list of *files* is closed: the application's factory, the
-        harness that earned E2, and the unit tests of the type itself. A fourth file constructing it would be a
-        second guest lifecycle competing with the tested one, which is the failure this phase's brief names.
+        The count inside each of them is not what matters — unit and readiness-preflight fixtures drive the same
+        type through a fake launcher that refuses process creation. What matters is that the list of *files* is
+        closed: the application's factory, the real-guest harness, and the two test files that exercise the backend
+        and the shared readiness report. A construction elsewhere would be a second guest lifecycle competing with
+        the tested one, which is the failure this phase's brief names.
         """
         allowed = {"app/src/PC5.Core/Execution/GuestEngineFactory.cs",
                    "app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs",
+                   "app/tests/PC5.Core.Tests/RuntimeReadinessReportTests.cs",
                    "app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs"}
         found = {str(path.relative_to(ROOT)) for path in (ROOT / "app").rglob("*.cs")
                  if re.search(r"new EmulatedGuestBackend\(", path.read_text(encoding="utf-8"))}
@@ -236,7 +238,7 @@ class CancellationAndTeardownTests(unittest.TestCase):
                       "once accepted, teardown must finish even if the Stop caller cancels")
 
     def test_the_engine_sees_the_token_on_every_step_that_can_block(self) -> None:
-        for needle in ("await engine.ProbeAsync(lifecycle.Token)",
+        for needle in ("ExecutionPreflight.CaptureAsync(engine, lifecycle.Token)",
                        "await engine.InitializeAsync(configuration, lifecycle.Token)",
                        "await engine.StartAsync(lifecycle.Token)",
                        "await Task.Delay(hold, lifecycle.Token)"):
@@ -292,13 +294,19 @@ class CancellationAndTeardownTests(unittest.TestCase):
         window = source("app", "src", "PC5.App", "MainWindow.xaml.cs")
         self.assertIn("Closed += (_, _) => host.GuestLifecycle.StopOnClose(", window)
         teardown = body(self.session, "public void StopOnClose", "private async Task<GuestSessionOutcome>")
-        self.assertIn("if (machine.Current is not (ExecutionState.Starting or ExecutionState.Running "
-                      "or ExecutionState.Paused))", " ".join(teardown.split()),
+        self.assertIn("if (!HasActiveAttempt && machine.Current is not (ExecutionState.Initializing or ExecutionState.Starting "
+                      "or ExecutionState.Running or ExecutionState.Paused or ExecutionState.Stopping))",
+                      " ".join(teardown.split()),
                       "a close with nothing running must not enter the stop path, or every window close would "
                       "write a `stopped` line about a lifecycle that never started")
         self.assertIn("may survive", teardown,
                       "an expired bound is filed as a process that may have survived, not as a stop")
         self.assertIn("will not pretend", teardown)
+        self.assertIn("catch (AggregateException exception)", teardown,
+                      "a failed teardown from the Closed handler must be logged instead of escaping the UI event")
+        self.assertIn("window-close stop failed", teardown)
+        self.assertIn("OnlyOnFaulted", teardown,
+                      "a teardown that faults after the close wait expires must remain observed")
 
 
 class ClaimAndRecordTests(unittest.TestCase):

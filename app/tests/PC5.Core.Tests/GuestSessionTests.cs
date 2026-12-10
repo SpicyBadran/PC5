@@ -58,7 +58,7 @@ public sealed class GuestSessionTests : IDisposable
         Assert.Equal(ExecutionState.Stopped, outcome.FinalStatus.State);
         Assert.Equal(ExecutionState.Stopped, session.State);
         Assert.Equal(1, engine.StopCallCount);
-        Assert.Equal(new[] { "probe", "initialize", "start-enter", "start-running", "status", "stop-enter", "stop-exit", "status" },
+        Assert.Equal(new[] { "probe", "status", "initialize", "start-enter", "start-running", "status", "stop-enter", "stop-exit", "status" },
             engine.Calls);
 
         using var record = ReadSingleRecord();
@@ -67,6 +67,161 @@ public sealed class GuestSessionTests : IDisposable
         Assert.True(root.GetProperty("teardown_completed").GetBoolean());
         Assert.Equal("Running", root.GetProperty("observed").GetProperty("state").GetString());
         Assert.Equal("Stopped", root.GetProperty("after_teardown").GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task ABackendThatAdvertisesPastItsDeclaredCeilingCannotInitializeOrStart()
+    {
+        var machine = new ExecutionStateMachine();
+        var engine = new ControlledEngine(machine)
+        {
+            AdvertisedProbeCeiling = EvidenceLevel.GenuineOsBoots,
+        };
+        using var session = Session(engine, machine);
+
+        var refusal = await Assert.ThrowsAsync<Pc5Exception>(async () => await session.StartAsync());
+
+        Assert.Equal(Pc5ErrorCategory.Internal, refusal.Category);
+        Assert.Contains("violated its declared preflight contract", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("initialize", engine.Calls);
+        Assert.DoesNotContain("start-enter", engine.Calls);
+        Assert.Equal(ExecutionState.NotInitialized, machine.Current);
+        Assert.Equal(EvidenceLevel.ApplicationBuilds, session.LastStatus?.Level);
+    }
+
+    [Fact]
+    public async Task AnInitializationExceptionCannotLeaveTheSharedStateMachineStuckInitializing()
+    {
+        var machine = new ExecutionStateMachine();
+        var engine = new ControlledEngine(machine) { ThrowFromInitialize = true };
+        using var session = Session(engine, machine);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await session.StartAsync());
+
+        Assert.Contains("injected initialization failure", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(ExecutionState.Failed, machine.Current);
+        Assert.Equal(ExecutionState.Failed, session.LastStatus?.State);
+        Assert.DoesNotContain("start-enter", engine.Calls);
+    }
+
+    [Fact]
+    public async Task NonActiveStartFailuresDoNotStopTheEngineOrStrandTheSession()
+    {
+        var machine = new ExecutionStateMachine();
+        var engine = new ControlledEngine(machine) { ThrowBeforeStartTransition = true };
+        using var session = Session(engine, machine);
+
+        var readyFailure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await session.StartAsync());
+
+        Assert.Contains("injected failure before Starting", readyFailure.Message, StringComparison.Ordinal);
+        Assert.Equal(ExecutionState.Ready, machine.Current);
+        Assert.Equal(0, engine.StopCallCount);
+        Assert.Equal(ExecutionState.Ready, session.LastStatus?.State);
+
+        engine.ThrowBeforeStartTransition = false;
+        engine.FailAfterStartingTransition = true;
+        var failedFailure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await session.StartAsync());
+
+        Assert.Contains("injected failure after Failed", failedFailure.Message, StringComparison.Ordinal);
+        Assert.Equal(ExecutionState.Failed, machine.Current);
+        Assert.Equal(0, engine.StopCallCount);
+        Assert.Equal(ExecutionState.Failed, session.LastStatus?.State);
+
+        var failedPaths = Directory.GetFiles(ReportsDirectory(), "guest-session-*.json");
+        Assert.Equal(2, failedPaths.Length);
+        foreach (var failedPath in failedPaths)
+        {
+            using var record = JsonDocument.Parse(await File.ReadAllTextAsync(failedPath));
+            var root = record.RootElement;
+            Assert.False(root.GetProperty("teardown_completed").GetBoolean());
+            Assert.True(root.TryGetProperty("current_status", out _));
+            Assert.False(root.TryGetProperty("after_teardown", out _));
+        }
+
+        engine.FailAfterStartingTransition = false;
+        Assert.Equal("the PC5 application exists; no guest has been started", await session.StartAsync());
+        await session.StopAsync();
+
+        Assert.Equal(1, engine.StopCallCount);
+        Assert.Equal(ExecutionState.Stopped, machine.Current);
+    }
+
+    [Fact]
+    public async Task StopOnCloseLogsTeardownFaultsInsteadOfThrowingFromTheClosedHandler()
+    {
+        var machine = new ExecutionStateMachine();
+        var engine = new ControlledEngine(machine);
+        var log = new MemoryLog();
+        using var session = Session(engine, machine, log);
+        await session.StartAsync();
+        engine.ThrowOnNextStop = true;
+
+        var closeFailure = await Record.ExceptionAsync(() =>
+            Task.Run(() => session.StopOnClose(TimeSpan.FromSeconds(3))));
+
+        Assert.Null(closeFailure);
+        Assert.True(log.Contains("window-close stop failed"));
+        await session.StopAsync();
+        Assert.Equal(ExecutionState.Stopped, machine.Current);
+    }
+
+    [Fact]
+    public async Task StopOnCloseCancelsASelectedEnginePreflightBeforeInitialization()
+    {
+        var machine = new ExecutionStateMachine();
+        var engine = new ControlledEngine(machine) { BlockProbe = true };
+        using var session = Session(engine, machine);
+
+        var starting = session.StartAsync();
+        await engine.ProbeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ExecutionState.NotInitialized, machine.Current);
+        Assert.True(session.HasActiveAttempt);
+
+        await Task.Run(() => session.StopOnClose(TimeSpan.FromSeconds(5))).WaitAsync(TimeSpan.FromSeconds(6));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await starting.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(ExecutionState.NotInitialized, machine.Current);
+        Assert.False(session.HasActiveAttempt);
+        Assert.Equal(0, engine.StopCallCount);
+        Assert.DoesNotContain("initialize", engine.Calls);
+    }
+
+    [Fact]
+    public async Task StopOnCloseCancelsAnInitializationInProgress()
+    {
+        var machine = new ExecutionStateMachine();
+        var engine = new ControlledEngine(machine) { BlockInitialize = true };
+        using var session = Session(engine, machine);
+
+        var starting = session.StartAsync();
+        await engine.InitializeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Run(() => session.StopOnClose(TimeSpan.FromSeconds(5))).WaitAsync(TimeSpan.FromSeconds(6));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await starting);
+
+        Assert.Equal(ExecutionState.Failed, machine.Current);
+        Assert.Equal(0, engine.StopCallCount);
+        Assert.Equal(ExecutionState.Failed, session.LastStatus?.State);
+    }
+
+    [Fact]
+    public async Task StopDuringInitializationCancelsTheAttemptWithoutStoppingAnUnstartedBackend()
+    {
+        var machine = new ExecutionStateMachine();
+        var engine = new ControlledEngine(machine) { BlockInitialize = true };
+        using var session = Session(engine, machine);
+
+        var starting = session.StartAsync();
+        await engine.InitializeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var stopping = session.StopAsync();
+
+        var stopResult = await stopping;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await starting);
+
+        Assert.Equal(ExecutionState.Failed, machine.Current);
+        Assert.Equal(0, engine.StopCallCount);
+        Assert.Equal(ExecutionState.Failed, session.LastStatus?.State);
+        Assert.Contains("stop completed with Failed", stopResult, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -560,6 +715,10 @@ public sealed class GuestSessionTests : IDisposable
 
     private sealed class ControlledEngine(ExecutionStateMachine machine) : IExecutionEngine
     {
+        private readonly TaskCompletionSource<bool> allowProbe =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<bool> allowInitialize =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource<bool> allowStart =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource<bool> allowStop =
@@ -571,7 +730,19 @@ public sealed class GuestSessionTests : IDisposable
 
         public EvidenceLevel MaximumEvidenceLevel => EvidenceLevel.ApplicationBuilds;
 
+        public bool BlockProbe { get; init; }
+
+        public bool BlockInitialize { get; init; }
+
+        public bool ThrowFromInitialize { get; init; }
+
+        public bool ThrowBeforeStartTransition { get; set; }
+
+        public bool FailAfterStartingTransition { get; set; }
+
         public bool BlockStart { get; init; }
+
+        public EvidenceLevel? AdvertisedProbeCeiling { get; init; }
 
         public bool BlockStop { get; set; }
 
@@ -585,42 +756,83 @@ public sealed class GuestSessionTests : IDisposable
 
         public List<string> Calls { get; } = new();
 
+        public TaskCompletionSource<bool> ProbeEntered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<bool> InitializeEntered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public TaskCompletionSource<bool> StartEntered { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public TaskCompletionSource<bool> StopEntered { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<HostSupportResult> ProbeAsync(CancellationToken cancellationToken = default)
+        public async Task<HostSupportResult> ProbeAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Calls.Add("probe");
-            return Task.FromResult(new HostSupportResult(true, "test host", MaximumEvidenceLevel));
+            ProbeEntered.TrySetResult(true);
+            if (BlockProbe)
+            {
+                await allowProbe.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return new HostSupportResult(
+                true, "test host", AdvertisedProbeCeiling ?? MaximumEvidenceLevel);
         }
 
-        public Task InitializeAsync(
+        public async Task InitializeAsync(
             ExecutionConfiguration configuration,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Calls.Add("initialize");
-            if (machine.Current == ExecutionState.NotInitialized)
+            machine.MoveTo(ExecutionState.Initializing, "test engine initialization entered");
+            InitializeEntered.TrySetResult(true);
+            try
             {
-                machine.MoveTo(ExecutionState.Initializing, "test engine initialized");
-                machine.MoveTo(ExecutionState.Ready, "test engine ready");
+                if (BlockInitialize)
+                {
+                    await allowInitialize.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
             }
-            else if (machine.Current is ExecutionState.Stopped or ExecutionState.Failed or ExecutionState.Blocked)
+            catch (OperationCanceledException)
             {
-                machine.MoveTo(ExecutionState.Ready, "test engine ready for another attempt");
+                if (ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))
+                {
+                    machine.MoveTo(ExecutionState.Failed, "test initialization cancelled before a workload existed");
+                }
+
+                Calls.Add("initialize-cancelled");
+                throw;
             }
 
-            return Task.CompletedTask;
+            if (ThrowFromInitialize)
+            {
+                throw new InvalidOperationException("injected initialization failure");
+            }
+
+            machine.MoveTo(ExecutionState.Ready, "test engine ready; no workload has started");
         }
 
         public async Task StartAsync(CancellationToken cancellationToken = default)
         {
             Calls.Add("start-enter");
+            if (ThrowBeforeStartTransition)
+            {
+                throw new InvalidOperationException("injected failure before Starting");
+            }
+
             machine.MoveTo(ExecutionState.Starting, "test start entered");
+            if (FailAfterStartingTransition)
+            {
+                machine.MoveTo(ExecutionState.Failed, "injected start failure after Starting");
+                throw new InvalidOperationException("injected failure after Failed");
+            }
+
             ProcessAlive = true;
             StartEntered.TrySetResult(true);
             if (BlockStart)
@@ -699,6 +911,8 @@ public sealed class GuestSessionTests : IDisposable
 
         public Task ResumeAsync(PauseHandle handle, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("resume is not used in GuestSession tests");
+
+        public void ReleaseInitialize() => allowInitialize.TrySetResult(true);
 
         public void ReleaseStart() => allowStart.TrySetResult(true);
 

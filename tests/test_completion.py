@@ -1360,6 +1360,25 @@ class WorkflowStructureTests(unittest.TestCase):
                         f"the discovery line does not capture its status, so a red suite aborts the step and the "
                         f"reporting lines below it are dead code again: {run[0].strip()}")
 
+    def test_a_successful_guest_shutdown_is_a_notice_not_a_failure_annotation(self):
+        """The hosted run `48469298095` earned E2 on both boots, yet its two ordinary `graceful=True` shutdown
+        events were emitted as `::error::` annotations. The job and its annotations disagreed. A backend event is
+        diagnostic context, not the verdict: keep it visible at notice level and reserve error annotations for the
+        evidence decider's unmet-criteria path, which must still make the step fail."""
+        text = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        start = text.index("- name: Build and boot the guest, twice, and judge it from the artifacts")
+        step = text[start:text.index("\n      - name:", start)]
+        self.assertIn('sed "s|^|::notice::boot $boot backend: |"', step,
+                      "the lifecycle event should remain readable without labelling a clean stop as a failure")
+        self.assertNotIn('sed "s|^|::error::boot $boot backend: |"', step,
+                         "successful guest shutdowns still create failure-level annotations")
+        self.assertIn("python3 tools/real_guest_evidence.py", step,
+                      "the evidence decider must continue to own the guest verdict")
+        self.assertIn("::error::EXP-BG did not earn E2", step,
+                      "a real evidence failure must still reach the Checks annotations")
+        self.assertIn("if [ \"$status\" -ne 0 ]; then", step,
+                      "the decider's failing exit code must still fail the job")
+
     def test_no_workflow_repeats_a_key_inside_one_mapping(self):
         for path in self.workflows():
             with self.subTest(workflow=path.name):

@@ -18,6 +18,7 @@
  */
 
 #include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
@@ -54,6 +55,78 @@
 #define RUNNING_NOTICE "PC5-GUEST-INIT-RUNNING\n"
 #define BOOT_ID_PATH "/proc/sys/kernel/random/boot_id"
 #define SERIAL_PATH "/dev/ttyS0"
+
+/* This is an observation from the CPU the guest sees through QEMU, not a read of the host CPU and not a PS5
+ * requirement. The experiment pins QEMU's generic EPYC-Rome model; the guest reports the raw CPUID leaves that
+ * model exposes so a later compatibility investigation has an actual guest-side baseline rather than a host
+ * inventory being silently treated as the guest's. */
+struct cpuid_words
+{
+    uint32_t eax;
+    uint32_t ebx;
+    uint32_t ecx;
+    uint32_t edx;
+};
+
+static void read_cpuid(uint32_t leaf, uint32_t subleaf, struct cpuid_words *out)
+{
+#if defined(__x86_64__) || defined(__i386__)
+    __asm__ volatile("cpuid"
+                     : "=a"(out->eax), "=b"(out->ebx), "=c"(out->ecx), "=d"(out->edx)
+                     : "a"(leaf), "c"(subleaf));
+#else
+    (void)leaf;
+    (void)subleaf;
+    out->eax = 0;
+    out->ebx = 0;
+    out->ecx = 0;
+    out->edx = 0;
+#endif
+}
+
+static void write_guest_cpuid_line(char *out, size_t cap, const char *nonce, const char *boot_id)
+{
+    struct cpuid_words basic = {0};
+    struct cpuid_words leaf1 = {0};
+    struct cpuid_words leaf7 = {0};
+    struct cpuid_words extended = {0};
+    struct cpuid_words ext1 = {0};
+    char vendor[13];
+
+    read_cpuid(0, 0, &basic);
+    memcpy(vendor, &basic.ebx, sizeof(basic.ebx));
+    memcpy(vendor + 4, &basic.edx, sizeof(basic.edx));
+    memcpy(vendor + 8, &basic.ecx, sizeof(basic.ecx));
+    vendor[12] = '\0';
+
+    if (basic.eax >= 1)
+    {
+        read_cpuid(1, 0, &leaf1);
+    }
+    if (basic.eax >= 7)
+    {
+        read_cpuid(7, 0, &leaf7);
+    }
+
+    read_cpuid(0x80000000u, 0, &extended);
+    if (extended.eax >= 0x80000001u)
+    {
+        read_cpuid(0x80000001u, 0, &ext1);
+    }
+
+    (void)snprintf(out, cap,
+                   "PC5-GUEST-CPUID nonce=%s bootid=%s vendor=%s max_basic=%08x "
+                   "leaf1_eax=%08x leaf1_ecx=%08x leaf1_edx=%08x "
+                   "leaf7_eax=%08x leaf7_ebx=%08x leaf7_ecx=%08x leaf7_edx=%08x "
+                   "max_extended=%08x ext1_eax=%08x ext1_ecx=%08x ext1_edx=%08x\n",
+                   nonce, boot_id, vendor,
+                   (unsigned int)basic.eax,
+                   (unsigned int)leaf1.eax, (unsigned int)leaf1.ecx, (unsigned int)leaf1.edx,
+                   (unsigned int)leaf7.eax, (unsigned int)leaf7.ebx, (unsigned int)leaf7.ecx,
+                   (unsigned int)leaf7.edx,
+                   (unsigned int)extended.eax,
+                   (unsigned int)ext1.eax, (unsigned int)ext1.ecx, (unsigned int)ext1.edx);
+}
 
 static int open_console(void)
 {
@@ -106,6 +179,7 @@ static void read_boot_id(char *out, size_t cap)
 int main(void)
 {
     char boot_id[128];
+    char cpu_line[640];
     char line[320];
     int fd;
 
@@ -124,6 +198,11 @@ int main(void)
     (void)write(fd, running_notice, sizeof(running_notice) - 1);
 
     read_boot_id(boot_id, sizeof(boot_id));
+
+    /* Raw CPUID is sampled by the guest process after the kernel booted. Tie it to the same nonce and kernel boot
+     * id as the completion event so the evidence reader can match the observation to one image and one boot. */
+    write_guest_cpuid_line(cpu_line, sizeof(cpu_line), PC5_GUEST_NONCE, boot_id);
+    (void)write(fd, cpu_line, strlen(cpu_line));
 
     snprintf(line, sizeof(line), "%s nonce=%s bootid=%s\n", MARKER_PREFIX, PC5_GUEST_NONCE, boot_id);
     (void)write(fd, line, strlen(line));

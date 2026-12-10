@@ -1,53 +1,54 @@
-# Agent handoff — 2026-11-28
+# Agent handoff — 2026-11-16 UTC
 
-For the next agent. Everything needed to resume is in the repository; this page says where.
+For the next agent. This is the current Campaign 61 checkout and validation handoff; it is not a milestone acceptance record. Historical run/evidence entries remain in `TEST_RESULTS.md` and the evidence ledger. This handoff corrects stale status prose only.
 
-## Objective, unchanged
-Genuine original Sony PlayStation 5 operating system executing inside `PC5.exe` on Windows 11
-([`PRODUCT_VISION.md`](PRODUCT_VISION.md), [`../AGENTS.md`](../AGENTS.md)). Do not substitute a
-theme, launcher, mock OS, or a generic VM for that objective; do not claim progress on it
-without evidence.
+## Objective and guardrails
 
-## Where the work is
-| Item | Value |
+Genuine original Sony PlayStation 5 operating-system execution inside `PC5.exe` on Windows 11 remains the product objective ([`PRODUCT_VISION.md`](PRODUCT_VISION.md), [`../AGENTS.md`](../AGENTS.md)). Do not substitute a mock shell or generic guest, weaken or skip the required guest test, or claim desktop acceptance or Sony OS execution without the corresponding evidence.
+
+## Current branch, authorization, and PR
+
+| Item | Current observation |
 |---|---|
-| Verified `main` at hand-off | `9b20228` (`docs: refresh the progress dashboard at a79df48`, the first bot-authored commit — the evidence loop is proven) |
-| Working branch | `arena/5e36f38b-pc5` |
-| Commits on it | `2e5d39f` (baseline, PUP verification, path verdicts, ADR-028…035, the README licence fix) · `c433362` (`app/`, the `windows app` dimension, `WS14` + `M22`–`M29`, ADR-036/037) · `6a83af9` (derived release state, the README app row, the licence-prose gate, probe honesty) · `b207163` (debt D-2, D-5) · `248f27e` (progress register) and this page's commit |
-| Open PR | **#55** → https://github.com/SpicyBadran/PC5/pull/55 — base `main` at `9b20228`; push this branch to it and re-read the runs per step, do not reuse an earlier verdict |
-| Merge authority | **the owner's only.** Do not merge #55, or anything else, without an explicit instruction naming the number |
-| Other open PRs | 9, on older foreign branches (#36–#39 clean against `main`; #31, #40–#43 conflict with the dashboard code #51–#54 replaced). Untouched, deliberately |
-| Working tree | clean except untracked `.arena/` (agent-local — never `git add -A`, never commit it) |
+| Working branch | `arena/5e36f38b-pc5`; remain on this branch and do not rename, switch, or force-push |
+| Last published code checkpoint | Windows script-extraction and process-tree-test correction `244a5717ed5c4f8bf155fb70bd5381016c767e42`. Its push-triggered generic-guest evidence filing automatically added `58a3893a0e00eca131bd9917ea0c66a7bad8f58f` with `docs/evidence/real-guest/244a5717e/` (25 files); that evidence-only commit was the branch/PR head at the last query, before this status-note update. The repository was fetched and fast-forwarded; no remote history was rewritten. The correction changes the Windows workflow, a source regression check, one Windows xUnit test's startup/cleanup, and status notes; no product-runtime code changed. Re-query head after this documentation publication because Actions may file another evidence-only commit. |
+| Branch-note base | `dbd7500edb1d7bc1aa2862fc1af42a6eeaa320fd` |
+| Existing publish authorization | The current Arena continuity instruction confirms the prior authorization to publish this preserved patch remains relevant. **This supersedes the prior handoff sentence “that authorization was not given.”** Commit and push only reviewed changes to the current branch; no new branch or force-push. This correction records the present authorization state and does not rewrite historical run evidence. |
+| PR #56 at the last query before this status-note update | `gh pr view 56`: `OPEN`, non-draft, unmerged, mergeable, `UNSTABLE`; head `58a3893a0e00eca131bd9917ea0c66a7bad8f58f`, base `main`; no reviews. Re-query after this documentation publication. Keep PR #56 open and unmerged. |
+| Exact-SHA Actions on code commit `244a571` | Push build run `48548719372` and PR build run `48548732046` succeeded: build/verify, genuine OVMF, and generic real-emulator guest integration passed. Push evidence filing succeeded; PR evidence filing and release-assets jobs were skipped. The 24 manifest-listed members in `docs/evidence/real-guest/244a5717e/` pass local byte/hash checks; the record earns 12/12 generic-guest E2 criteria over two Linux guest boots, explicitly not PS5 execution. Windows-app push run `48548719341` and PR run `48548732087` completed successfully: cross-platform and Windows C# project/test jobs, package/headless check, the corrected PowerShell parse gate, QEMU provisioning, and the downstream generic Linux guest harness all passed. That Windows harness exercised the packaged PC5.exe with QEMU 11.1.0 and a third-party Alpine Linux kernel; the positive case is a generic QEMU guest, while the default test-backend case and a PS5-material-record case were refused. Per the acceptance guardrail, do **not** describe this as Windows PC5.exe real-guest acceptance or Sony OS execution; it establishes no interactive Windows GUI acceptance. |
+| Last queried PR checks on evidence-only head `58a3893` | Runs `48549123199` (`build`) and `48549123403` (`windows app`) report `completed/action_required`; check-runs and `gh pr checks 56` reported zero checks. Cause unknown. Do not approve or bypass; the successful exact-code-SHA runs above are `244a571`, while `58a3893` only adds the evidence bundle. Re-query the head created by this status-note update. |
+| Legacy status endpoint | At last-queried evidence-only head `58a3893`, commit status was `pending` with zero status entries; use exact-SHA check-runs and PR queries, and do not bypass an `action_required` state. |
+| Historical PR checks on `a85db9a` | Runs `48542009865` (`build`) and `48542009790` (`windows app`) reported `completed/action_required`; the exact-SHA endpoint returned zero checks. Cause was unknown at that checkpoint. This is retained as history; the current `58a3893` head state is in the rows above. |
+| Historical legacy-status snapshot on `a85db9a` | Commit status was `pending` with zero statuses; this was superseded by later exact-SHA queries and is not the current head state. |
+| Clock note | GitHub API timestamps for the runs/PR report `2026-12-10`, later than the trusted session date `2026-11-16`. The local final boot evidence also embeds build time `2026-12-10T09:36:35Z`. Preserve both as reported artifact metadata; chronology is unresolved. Earlier `action_required`/zero-job snapshots remain historical observations, not erased by newer results. |
 
-## Verification state to re-read before doing anything
-```
-git fetch origin && git log --oneline -1 origin/main
-gh pr view 55 --json state,mergeable,mergeStateStatus,headRefOid,changedFiles,additions,deletions
-gh api repos/SpicyBadran/PC5/actions/runs/<id>/jobs --jq '.jobs[]|"\(.name): \(.status) \(.conclusion//"-") \([.steps[]?|select(.status=="completed")]|length)/\(.steps|length)"'
-python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence   # 28 OK here
-make docs-check citations-check presentation-check completion-check roadmap brand-check
-```
-Do **not** poll a ~26-minute hosted build inside one session; read its status once, at the
-start of the next, and do not infer a hang from `updated_at`.
+## Preserved patch and current worktree
 
-## Known environment limits (they shaped every status above)
-No `dotnet`, `msbuild`, `csc`, `clang`, `cmake`, `cargo`; no Windows, no hypervisor, no GPU;
-`git lfs` absent; `unicorn` absent (so 2 `test_ci_report` tests fail locally — D-8/B-7, not a
-regression). `pyyaml` installs from pypi into a venv if you need to parse workflow YAML.
+- `build/campaign61/campaign60-preserved.diff` remains the captured 31-path patch; SHA-256 `35492c370ef99fad0f7c0fd15886fdc08f62925ad1de6018856b0a78e010e5e3`.
+- The 35-path Campaign 61 patch was committed as `b6a0ccadeb8b80d1a9cb47468b626c5143bd6458`; the readiness-test wording correction was published in `9d0165f58df2ed1c400d15a8c3af21e73f820c97`. The parser-gate and process-tree-test correction was published as `244a5717ed5c4f8bf155fb70bd5381016c767e42`. Its successful generic-guest evidence filing added `58a3893a0e00eca131bd9917ea0c66a7bad8f58f` and the 25-file bundle under `docs/evidence/real-guest/244a5717e/`. The follow-up changes no product-runtime code and does not rewrite historical run evidence.
+- `TEST_RESULTS.md` keeps the prior 9d0165f failure records and adds the 244a571 outcomes separately. It also records the corrected mapping for check `149134906780` (Windows C# inventory failure) versus `149134865203` (successful structure gate), and that full job logs/artifact ZIP could not be fetched because GitHub's signed results/blob URLs returned EOF. Evidence-ledger notes 109/110 remain explicitly source-level, not hosted outcomes.
+- Review covered the application lifecycle/preflight/readiness UI, emulator reuse/orphan handling, bounded system-image intake, QEMU helper and workflow, kernel TSS guard, boot-test isolation, tests, and evidence wording. The `9d0165f` parse-gate and one Windows process-start timeout are historical failures; after the corrections, both push and PR Windows-app runs on code SHA `244a571` passed the C# jobs, packaging/headless check, PowerShell parse gate, and generic Linux QEMU guest harness. Per the guardrail, this is not Windows PC5.exe real-guest acceptance: the positive guest is generic Linux; no Sony PS5 OS or interactive Windows GUI acceptance is established.
 
-## Next three, in order
-1. **Read #55's CI per step** and post the verdict; if the app job's structural gates fail on
-   the real runner, fix what they caught, do not weaken them.
-2. **Land the first Windows run of `app/`** (`windows app` workflow): confirm `dotnet restore`
-   resolves `Microsoft.WindowsAppSDK`/`xunit` at the pinned versions, correct them from the
-   API's own listing if they do not, **pin from the successful run**, and only then move `M23`
-   from *source-only* toward E1. Never mark E1 from a Linux build of the core.
-3. **Fix B-4 (release-state derivation) and B-5 (licence gate)** in isolated commits with tests —
-   they are the two debt items where the repository currently states something false with
-   confidence. Then `docs/TRANSFORMATION_BASELINE.md`'s D-5/D-6 lines can be marked closed by
-   a dated follow-up note (do not rewrite the baseline).
+## Local validation on the dirty tree
 
-## Recovery
-`git push origin arena/5e36f38b-pc5` after every coherent unit; verify with
-`git ls-remote origin refs/heads/arena/5e36f38b-pc5`. Nothing in this sprint exists only in the
-sandbox. No history was rewritten, no tag moved, no branch deleted, nothing merged.
+- `PATH="$PWD/.venv/bin:$PATH" make BUILD=build/campaign61/final-validation test` exited 0 in **1072.597 s**. Full log and metadata: `build/campaign61/final-validation/logs/make-test-final.log` and `.meta`. The Python discovery suite ran **1,996 tests, 3 skipped**; repository checks and kernel gates passed; BIOS boot evidence passed **119/119**; stub-firmware gate passed **58/58**.
+- Latest full review rerun after extracting the lifecycle xUnit cases passed: `PATH="$PWD/.venv/bin:$PATH" make BUILD=build/campaign61/final-validation test` exited 0 in **1066 s**. The Python suite ran **1,996 tests, 3 skipped**; unit checks passed **165/165**, isolated BIOS boot evidence **119/119**, and stub-firmware checks **58/58**. Log/meta: `build/campaign61/final-validation/logs/make-test-final-review-final.log` and `.meta`. The earlier review reruns are retained as failures: `make-test-final-reviewed.log` caught an over-64-KiB C# test file, and `make-test-final-review-retry.log` caught a closed-set source gate after the partial-class split; the final split and shared fixture-helper correction resolved both.
+- The isolated BIOS gate paired `build/campaign61/final-validation/pc5.iso` with `build/campaign61/final-validation/efi.img`; the ISO/ESP `KERNEL.BIN` copies were byte-identical (67,068 bytes). ISO SHA-256: `408522b5e2fd74e58383e6d7aaf49d69949a2c7f895a1510cd0dad39da9ba5ca`. Boot JSON: `build/campaign61/final-validation/test/boot-evidence.json`.
+- Isolated `make verify` passed and the ISO manifest verified; log: `build/campaign61/final-validation/logs/make-verify-final.log`. `make stubtest64` passed **52/52**; log: `build/campaign61/final-validation/logs/make-stubtest64-final.log`.
+- After the parser-gate, Windows test-timing, and documentation edits, `make docs-check`, `make citations-check`, `python3 tools/presentation.py check`, `python3 tools/completion.py check`, `python3 tools/roadmap.py check`, and `git diff --check` passed. Docs-check validated 110 Markdown files and 50 targets; citation checking resolved 263 references across 11 documents. Focused Python suites passed: `test_pc5_app_structure.py` 168/168, `test_app_guest_lifecycle.py` 26/26, `test_qemu_version_probe.py` 20/20, and `test_completion.py` 150/150.
+- At the pre-follow-up full-review checkpoint, tree-sitter parsed **16 changed C# files** with zero syntax errors; `py_compile` passed for **8 changed Python files**; four changed XAML/project XML files parsed; both workflow YAML files passed duplicate-key parsing (five build jobs, six Windows-app jobs). The new C# test change was not compiled locally, but Windows project-inventory jobs passed on exact code SHA `244a571` in both push and PR runs (`149159663658`, `149159708625`).
+- `make ovmf-test` locally is **NOT TESTED**, not passed: QEMU and OVMF CODE/VARS are absent; the isolated report says 35 matrix rows required and none executed. Log: `build/campaign61/final-validation/logs/make-ovmf-test-final.log`.
+
+## Validation and acceptance boundary
+
+This Debian host has no .NET SDK/C# compiler, PowerShell, QEMU, OVMF, or Windows desktop. The recorded local `make test` covers Python/source gates, kernel C gates, BIOS emulation, and stub firmware; it does **not** compile C# or execute xUnit. Exact code SHA `244a571` passed push and PR build/verify, genuine OVMF, generic emulator guest integration, cross-platform and Windows C# tests, PC5.exe packaging/headless check, and the app-guest parser/provisioning/harness job. The Windows app guest exercise used PC5.exe with a generic Linux kernel under QEMU in a test harness; under the explicit acceptance guardrail it is not Windows PC5.exe real-guest acceptance. No original Sony OS or user-observed Windows GUI acceptance is established. At the last query before this status-note publication, PR head `58a3893` was evidence-only and its PR workflow runs reported `action_required` with zero checks; do not approve or bypass. The exact-code-SHA runs above remain successful; re-query the current PR state before further work.
+
+The Windows QEMU workflow pins a WinGet-manifest-derived QEMU 11.1.0 x64 installer SHA and measures the downloaded bytes before execution. The exact-code-SHA `244a571` Windows app-guest jobs (`149162136500` push, `149162609266` PR) ran the corrected PowerShell parser and provisioner; their annotations report QEMU 11.1.0 accepted and the installer digest matching the manifest. The local host did not independently fetch/measure the installer. This hosted generic-Linux harness run is not Sony PS5 OS execution or Windows PC5.exe real-guest acceptance.
+
+Canonical completion remains **23.4% (37/158 acceptance criteria; 10/43 milestones)**; M19 is blocked and M23/M24 remain in progress. No human-observed Windows 11 GUI acceptance or genuine Sony PS5 OS execution is established. `PS5UPDATE.PUP` remains a 135-byte Git LFS pointer, not firmware bytes.
+
+## Next actions
+
+1. Re-query PR #56, branch head, and exact check-runs after this status-note publication. At the preceding head `58a3893`, runs `48549123199` and `48549123403` reported `action_required` with zero checks. Do not approve or bypass workflow controls.
+2. Keep PR #56 open and unmerged. The branch's code SHA `244a571` passed the exact push/PR Windows and build workflows; `58a3893` only adds its generic-guest evidence bundle.
+3. Treat generic Linux/QEMU guest runs, OVMF, Windows packaging/headless checks, Windows app-guest harness runs, interactive GUI acceptance, and genuine Sony OS execution as distinct gates. Claim only the scope each record proves; no PS5 OS execution is established.

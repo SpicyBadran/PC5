@@ -16,6 +16,7 @@ public sealed class RuntimeHostProbe : IHostCapabilityProbe
         cancellationToken.ThrowIfCancellationRequested();
         var isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
         var memoryMiB = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024L * 1024L);
+        var cpuInventory = HostCpuInventory.Read();
 
         var findings = new List<CapabilityFinding>
         {
@@ -41,27 +42,36 @@ public sealed class RuntimeHostProbe : IHostCapabilityProbe
             {
                 Name = "cpu-features",
                 Supported = null,
-                Evidence = "not queried: PC5 exposes no CPUID surface in this build; "
-                           + HostInstructionSetSurface.Read().EvidenceLine
-                           + " is what this process can be asked instead",
-                Meaning = "unknown. A guest may depend on exact CPUID, topology or page-size behaviour, and "
-                          + "the row beside it (`host-instruction-sets`) is the nearest measurement this "
-                          + "runtime offers -- a statement about this process, not about a virtual CPU",
-                NotProven = "nothing either way -- this finding exists to record the absence of a measurement",
+                Evidence = "no comparison against genuine PS5 requirements; raw host values are reported separately in host-cpuid-identification, and the generic QEMU profile is selected independently",
+                Meaning = "unknown. The host's raw CPUID registers and the generic QEMU guest model are separate "
+                          + "observations; the genuine system's exact feature, topology, privilege and page-size "
+                          + "requirements are not known",
+                NotProven = "that any host or generic-guest CPUID value satisfies a genuine PS5 system-software requirement",
+            },
+            new()
+            {
+                Name = "host-cpuid-identification",
+                Supported = cpuInventory.Available,
+                Evidence = cpuInventory.EvidenceLine,
+                Meaning = cpuInventory.Available
+                    ? "raw CPUID leaf values were read from this host process; this is identification evidence, not compatibility"
+                    : "this process could not obtain an x86 CPUID inventory",
+                NotProven = cpuInventory.Ceiling,
             },
             new()
             {
                 Name = "host-instruction-sets",
-                // `false`, and deliberately not `null`: this is not an unmeasured row. The runtime was asked
-                // and answered, and the answer to the only question a guest would care about -- "what does
-                // CPUID report" -- is that PC5 has nothing to report it from. A `null` here would read as
-                // "run the probe later"; the measured truth is that there is no probe to run.
+                // `false`, and deliberately not `null`: this finding is about whether the host process's
+                // JIT-enabled ISA classes are used as a guest feature mask, not whether host CPUID can be read.
+                // HostCpuInventory records raw host registers separately; record-backed generic guests select
+                // their QEMU virtual CPU independently. A `null` would read as "these runtime flags were not
+                // inspected"; they are measured, and are not the guest profile.
                 Supported = false,
                 Evidence = HostInstructionSetSurface.Read().EvidenceLine,
                 Meaning = "the instruction-set classes the JIT has enabled for this process were read from "
                           + "System.Runtime.Intrinsics, which is the runtime's own decision and not a CPU "
-                          + "identification; PC5 models no CPU for a guest, so there is no feature mask here "
-                          + "for a guest to read",
+                          + "identification; these host flags are not passed through as the guest CPU mask: "
+                          + "record-backed generic guests select a QEMU model separately",
                 NotProven = HostInstructionSetSurface.Ceiling,
             },
             new()

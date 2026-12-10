@@ -684,6 +684,9 @@ jobs:
                 "failures of this job, not reasons to skip. The tool's own refusal is quoted above."
               exit 1
             fi
+            # The profile variables (PC5_GUEST_MACHINE, PC5_GUEST_ACCEL, PC5_GUEST_CPU_MODEL) come from the
+            # same image record as the kernel/initramfs hashes. The C# harness reads them into argv and the
+            # production backend logs the checked selection; do not retype a second profile in this workflow.
             eval "$(python3 tools/guest_image.py --out "$dir" --print-env)"
             # The archive gets a second reader here, one this tool did not write: `tools/guest_image.py` parses
             # its own newc output with `read_cpio_newc`, and a format that round-trips through its own author's
@@ -840,8 +843,12 @@ jobs:
             # The backend's own lines, quoted rather than summarised: the pid, the completion and the shutdown
             # classification are what the decider reads, and a reader who cannot see them cannot check it.
             if [ -f "$dir/backend.log" ]; then
+              # This quotes a lifecycle event, not a verdict: a clean graceful exit is expected on E2 success.
+              # Run 48469298095 earned 12/12 E2 while this line still emitted a failure-level annotation for
+              # each successful boot. The decider below owns the error annotation when any evidence criterion
+              # fails; labeling a normal event `error` makes the Checks UI contradict the actual job result.
               grep -E "exec\.01[2-5]|exited with code|no marker" "$dir/backend.log" \
-                | tail -1 | sed "s|^|::error::boot $boot backend: |" || true
+                | tail -1 | sed "s|^|::notice::boot $boot backend: |" || true
               cat "$dir/backend.log" >> build/logs/real-guest.log
             fi
           done

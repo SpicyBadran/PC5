@@ -4152,9 +4152,11 @@ classes the runtime will answer for, per process architecture, and `RuntimeHostP
 that PC5 has no CPUID surface to answer with. `cpu-features` keeps its null and its `not queried` sentence.
 The boot map's `cpu` row — which had claimed the host reports "the flags PC5's own guest needs" while nothing
 queried a flag, and had cited `tools/app_evidence.py` as evidence of CPU work — was narrowed to the
-measurement that exists and re-cited to the files that make it; five gate cases in `HostCpuSurfaceGateTests`
-refuse the old sentence, the old citation, a paraphrased ceiling, a measured row softened back to unknown, and
-the vector-type mistake, and all five were mutation-proved with `python3 -B`.
+measurement that exists and re-cited to the files that make it; at the `b8808e67f` checkpoint, five gate cases
+in `HostCpuSurfaceGateTests` refused the old sentence, the old citation, a paraphrased ceiling, a measured row
+softened back to unknown, and the vector-type mistake, and all five were mutation-proved with `python3 -B`.
+The table above records the later six-case inventory; these are historical counts at different heads, not a
+current test-count disagreement.
 
 **Ceiling.** `application-builds (E1)`, unchanged by thirteen cases and two heads: no CPUID value has been
 read, no guest has been given a CPU feature mask, the PUP is still a 135-byte pointer, and the genuine
@@ -4830,5 +4832,31 @@ Windows runner, which is supporting infrastructure and not the objective. Ceilin
 | `tests/test_validation.py::SummariseTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 | `tests/test_validation.py::CountsTests` | 8 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
 | `tests/test_validation.py::ReleaseMetadataTallyTests` | 4 | passed at the head that added it; every mutation §132 lists for this gate reddens a named case here |
+
+## Entry 109 — Current worktree source gates; no hosted result (2026-11-16)
+
+The current local patch bounds both descriptor decoding and LFS-pointer classification, requires one declared byte count,
+and adds large-file regressions to the storage-intake contract. It also adds one workflow assertion distinguishing a
+normal guest shutdown event from the evidence verdict. The Python source gates passed locally; the C# tests still need
+a .NET runner, and no hosted run or generic-guest execution is claimed here.
+
+| Gate | Cases | Host | Result |
+|---|---:|---|---|
+| `tests/test_pc5_app_structure.py::SystemImageIntakeGateTests` | 5 | `python3`, no .NET | passed locally; pins the 16 KiB descriptor ceiling, required unique byte count, bounded pointer classification, streamed digesting, and the large-payload xUnit regressions alongside the four existing intake contracts |
+| `tests/test_completion.py::WorkflowStructureTests` | 8 | `python3`, no .NET | passed locally; pins ordinary graceful-shutdown output at notice level while preserving the evidence judge's error annotation and failing exit path |
+
+## Entry 110 — Selected-engine readiness and lifecycle race source gate (2026-11-16)
+
+The current local patch adds a source gate for the shared selected-engine preflight, its user-facing text/JSON report,
+and the operation-specific UI controls. The selected QEMU backend remains record-gated even when the report caller
+omits both plan/load arguments. The controls now reflect an in-flight selected-engine probe before the state machine
+reaches `Initializing`; closing during that preflight cancels before backend initialization or process creation, and
+close-path stop faults are logged rather than escaping the UI event. Focused Python tests pass, including the full
+168-case application-structure suite. The C# preflight/session xUnit cases have not been compiled or run; the source
+gate establishes no Windows GUI, QEMU guest, or PS5 execution result.
+
+| Gate | Cases | Host | Result |
+|---|---:|---|---|
+| `tests/test_pc5_app_structure.py::RuntimeReadinessUiSourceTests` | 1 | `python3`, no .NET | passed locally; pins the shared selected-engine probe/status assessment, backend identity and ceiling gates, report files, and in-flight preflight/`Initializing` Start/Stop/Probe controls; C# behavior remains uncompiled |
 
 198 PR runs, 112 push twins and 2 dispatched runs, 312 entries in `record.json`, 28 of them quoting `pc5.selfcheck.result ok` (25 distinct heads) and 36 recording `process created=True` (34 distinct heads)

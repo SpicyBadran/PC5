@@ -15,8 +15,9 @@ namespace Pc5.Core.RealGuest.Tests;
 /// Every other test in this project's execution suite drives a fake launcher, which is the right thing for a
 /// contract and the wrong thing for a claim: a fake proves the rules, and only an emulator proves the boot.
 /// These cases therefore start <c>qemu-system-x86_64</c> through <see cref="ProcessGuestLauncher"/>, with a
-/// generic guest image the CI job builds and records (a distribution kernel plus a one-line payload, so the
-/// guest is not PC5-authored and the promotion rule can be satisfied honestly), and they read the completion
+/// generic guest image the CI job builds and records (a distribution kernel plus a small init payload that
+/// prints a notice, guest-visible CPUID snapshot and completion line, so the guest is not PC5-authored and the
+/// promotion rule can be satisfied honestly), and they read the completion
 /// from the serial file the guest wrote.
 /// </para>
 ///
@@ -79,6 +80,9 @@ public sealed class RealGuestBootTests
         // token after the nonce-bound prefix.
         var bootId = completion.ObservedLine[expectedLine.Length..];
         Assert.True(Guid.TryParseExact(bootId, "D", out _), $"non-canonical guest boot id: {bootId}");
+        var serial = await File.ReadAllTextAsync(workspace.Serial);
+        Assert.Contains($"PC5-GUEST-CPUID nonce={nonce} bootid={bootId} vendor=AuthenticAMD max_basic=0000000d",
+            serial, StringComparison.Ordinal);
 
         // Two lines the decider reads, both written through the backend's own log so the file is one
         // continuous record of one run: the claim, and the shutdown classification as the backend phrased it.
@@ -157,7 +161,14 @@ public sealed class RealGuestBootTests
     }
 
     // ------------------------------------------------------------------ the harness, kept deliberately small
-    private readonly record struct Workspace(string Serial, string Kernel, string Initrd, string Append);
+    private readonly record struct Workspace(
+        string Serial,
+        string Kernel,
+        string Initrd,
+        string Append,
+        string Machine,
+        string Acceleration,
+        string CpuModel);
 
     private static void RequireGate()
     {
@@ -200,7 +211,10 @@ public sealed class RealGuestBootTests
             serial,
             Variable("PC5_GUEST_KERNEL"),
             Variable("PC5_GUEST_INITRD"),
-            Environment.GetEnvironmentVariable("PC5_GUEST_APPEND") ?? string.Empty);
+            Environment.GetEnvironmentVariable("PC5_GUEST_APPEND") ?? string.Empty,
+            Variable("PC5_GUEST_MACHINE"),
+            Variable("PC5_GUEST_ACCEL"),
+            Variable("PC5_GUEST_CPU_MODEL"));
     }
 
     private static EmulatedGuestBackend Backend(Workspace workspace, bool monitorOnStdin, ILog? log)
@@ -227,7 +241,9 @@ public sealed class RealGuestBootTests
     {
         var arguments = new List<string>
         {
-            "-machine", "q35",
+            "-machine", workspace.Machine,
+            "-accel", workspace.Acceleration,
+            "-cpu", workspace.CpuModel,
             "-m", "512",
             "-kernel", workspace.Kernel,
             "-initrd", workspace.Initrd,
@@ -289,6 +305,9 @@ public sealed class RealGuestBootTests
                     System.Globalization.CultureInfo.InvariantCulture),
                 Sha256 = Variable("PC5_GUEST_INITRD_SHA256"),
             },
+            GuestMachine = Variable("PC5_GUEST_MACHINE"),
+            GuestAcceleration = Variable("PC5_GUEST_ACCEL"),
+            GuestCpuModel = Variable("PC5_GUEST_CPU_MODEL"),
             ExpectedBootLine = $"{MarkerPrefix} nonce={nonce} bootid=",
         };
     }

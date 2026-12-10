@@ -4,11 +4,15 @@ What PC5 has actually done, newest first. Entries record delivered changes with 
 or run; they do not record intentions. The generated progress figures live in the README and
 `docs/ABOUT.md`, not here.
 
-## Unreleased — on `arena/5e36f38b-pc5` (PR #55)
+## Unreleased — Campaign 40, continuing recovered Campaign 38/39 work
 
-Carried by `c433362` (the application and its dimension), `6a83af9` (derived figures),
-`b207163` (root-level debts), `2ec836b` (governing pages) and `74fa139` (this file's
-neighbours). Every item below is a delivered change on that commit; nothing here is a plan.
+The historical entries below include work from PR #55, which fresh GitHub queries report as merged at
+`147158746171b20e5c8714e514b0c12cbf5aa314`; no open PR currently exists for this head despite the
+session note saying `pr_open`. Campaign 40 preserves the recovered Campaign 38/39 changes, tightens
+malformed guest-CPUID event counting, and revalidates the local suite. The Windows harness, host-only
+CPUID inventory, and generic-QEMU profile changes remain uncommitted and have no exact-current-SHA
+Windows PowerShell, C# build, xUnit, or artifact inspection result. `M23`/`M24` status is unchanged;
+genuine Sony PS5 OS execution remains not demonstrated.
 
 Every bullet in this section carries a `§` number, and that is the only locator it has: the paragraph that
 used to introduce these entries by position — "the newest `### Added`", "the two bullets below the newest one",
@@ -32,6 +36,10 @@ entry that no run answered says so instead of being silent, which is why no comm
 ones: the commit that files them is the first thing they describe.
 
 ### Added
+- **A bounded, synthetic-tested Windows artifact verifier** (§145.20). `tools/windows/PC5-Windows-Acceptance.ps1` caps recursive entry/file/byte counts and metadata sizes, rejects reparse points, unsafe Windows paths, case-insensitive duplicates in the manifest or actual file tree, unlisted files, and non-object provenance roots; checks full source SHA/run ID/attempt provenance; and re-verifies the bundle before launch. `tests/windows/Test-PC5-Windows-Acceptance.ps1` exercises read-only success and refusal paths using synthetic bytes that are never executed; the workflow runs it against the staged harness before upload. Local Python/static gates pass, but neither Windows PowerShell parsing nor the synthetic PowerShell suite has run here.
+- **A bounded host-only CPUID inventory, not a guest CPU model** (§145.20). `HostCpuInventory` reads only x86/x64 leaves advertised by the basic/extended roots, reports raw host registers separately from JIT-enabled ISA classes, and carries an explicit no-guest/no-compatibility ceiling. `cpu-features` remains unknown for the genuine system's unpublished requirements; the generated boot-dependency map and host subsystem map now say so. Synthetic xUnit cases cover leaf bounds, decoding and unavailable architectures, but the C# has not been compiled or run in this environment.
+- **A record-bound generic QEMU CPU profile and guest-side observation, not PS5 compatibility** (§145.21). The image record selects `q35`/`tcg`/`EPYC-Rome`; the app carries and checks those exact arguments, while the initramfs payload reports selected CPUID leaves bound to the image nonce and guest boot id. The evidence parser counts malformed tagged lines as reports so a valid-plus-malformed pair cannot pass. These changes are covered by Python fixtures and source tests; no current-SHA QEMU run or genuine CPU-requirement comparison is established.
+- **A non-developer Windows acceptance harness with exact-run checks** (§145.19). `tools/windows/PC5-Windows-Acceptance.ps1` verifies the executable, the full checksum-manifest file set, and provenance for the selected source SHA, workflow run ID, and attempt before creating any evidence or launching PC5. `.github/workflows/windows-app.yml` packages and hashes the harness, then uses Windows PowerShell 5.1 to parse it and run `-VerifyOnly` against the staged bundle before upload. The interactive path uses disposable homes, retains all files, records measured process/settings facts separately from self-reported screen observations, and never kills a lingering process or marks M23 accepted. Static Python gates pass; the Windows parser/artifact-verification run remains pending.
 - **`tools/eltorito.py`, the El Torito boot catalog's one reading** (§128). Three files used to hold a meaning
   for the same 32 bytes: `tools/mkiso.py` writes the catalog, `tools/verify_iso.py` judged it with an inline
   `while offset + 64 <= SECTOR and catalog[offset] in (0x90, 0x91)` walk, `tools/iso_manifest.py` described it

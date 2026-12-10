@@ -51,6 +51,9 @@ public sealed class GuestImageRecordTests : IDisposable
         Assert.Equal(GuestKind.GenericGuest, read.Image.Kind);
         Assert.Equal(new FileInfo(read.Initramfs.Path).Length, read.Initramfs.SizeBytes);
         Assert.Equal(Sha256(read.Initramfs.Path), read.Initramfs.Sha256);
+        Assert.Equal(GuestImageRecord.QemuMachineProfile, read.QemuMachine);
+        Assert.Equal(GuestImageRecord.QemuAccelerationProfile, read.QemuAcceleration);
+        Assert.Equal(GuestImageRecord.QemuCpuModelProfile, read.QemuCpuModel);
         // The digest and size come out of the record and nowhere else, because the backend's comparison is only a
         // check if the value it compares was not produced by the same hand that is about to run the file.
         Assert.Matches("^[0-9a-f]{64}$", read.Image.Sha256);
@@ -84,6 +87,9 @@ public sealed class GuestImageRecordTests : IDisposable
         Assert.Equal(record.ExpectedBootLine, configuration.ExpectedBootLine);
         Assert.Equal(record.BootMarker, configuration.BootMarker);
         Assert.Equal(record.Initramfs, configuration.GuestInitramfs);
+        Assert.Equal(record.QemuMachine, configuration.GuestMachine);
+        Assert.Equal(record.QemuAcceleration, configuration.GuestAcceleration);
+        Assert.Equal(record.QemuCpuModel, configuration.GuestCpuModel);
     }
 
     [Fact]
@@ -100,12 +106,19 @@ public sealed class GuestImageRecordTests : IDisposable
             Path.Combine(directory, "chosen-serial.log"),
             monitorOnStdin: true);
         var line = string.Join(" ", arguments);
+        var argumentArray = arguments.ToArray();
 
         Assert.Contains("-kernel ", line, StringComparison.Ordinal);
         Assert.Contains("-initrd ", line, StringComparison.Ordinal);
         Assert.Contains("-append ", line, StringComparison.Ordinal);
         Assert.Contains("-serial file:" + Path.Combine(directory, "chosen-serial.log"), line, StringComparison.Ordinal);
         Assert.Contains("-monitor stdio", line, StringComparison.Ordinal);
+        Assert.Equal(GuestImageRecord.QemuMachineProfile,
+            argumentArray[Array.IndexOf(argumentArray, "-machine") + 1]);
+        Assert.Equal(GuestImageRecord.QemuAccelerationProfile,
+            argumentArray[Array.IndexOf(argumentArray, "-accel") + 1]);
+        Assert.Equal(GuestImageRecord.QemuCpuModelProfile,
+            argumentArray[Array.IndexOf(argumentArray, "-cpu") + 1]);
         Assert.DoesNotContain("-cdrom", line, StringComparison.Ordinal);
         Assert.DoesNotContain("pflash", line, StringComparison.Ordinal);
         // Exactly one `-serial`, and it points at the path the *caller* passed. A second one, or a default read
@@ -221,12 +234,34 @@ public sealed class GuestImageRecordTests : IDisposable
         foreach (var missing in new[]
                  {
                      "marker.nonce", "marker.expected_line", "kernel.path", "kernel.sha256", "initramfs.path",
-                     "initramfs.bytes", "initramfs.sha256", "qemu.initrd", "qemu.append", "built_at",
+                     "initramfs.bytes", "initramfs.sha256", "qemu.initrd", "qemu.append", "qemu.machine",
+                     "qemu.accel", "qemu.cpu", "built_at",
                  })
         {
             var loaded = GuestImageRecordReader.TryLoad(WriteRecord(without: missing));
             Assert.False(loaded.Succeeded, $"{missing} was removed and the record still loaded");
             Assert.Contains(loaded.Problems, problem => problem.Contains(missing, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void ARecordWithAnUnsupportedGenericQemuProfileIsRefusedByField()
+    {
+        var cases = new (string Key, string Path)[]
+        {
+            ("qemu.machine", WriteRecord(qemuMachineOverride: "pc")),
+            ("qemu.accel", WriteRecord(qemuAccelerationOverride: "kvm")),
+            ("qemu.cpu", WriteRecord(qemuCpuModelOverride: "host")),
+        };
+
+        foreach (var (key, path) in cases)
+        {
+            var loaded = GuestImageRecordReader.TryLoad(path);
+            Assert.False(loaded.Succeeded, $"unsupported `{key}` was accepted");
+            Assert.Null(loaded.Record);
+            Assert.Contains(loaded.Problems,
+                problem => problem.Contains($"`{key}`", StringComparison.Ordinal)
+                           && problem.Contains("must be", StringComparison.Ordinal));
         }
     }
 
@@ -408,7 +443,10 @@ public sealed class GuestImageRecordTests : IDisposable
         string? initrdSha256 = null,
         string? initrdSizeOverride = null,
         string? expectedLineOverride = null,
-        string? nonceOverride = null)
+        string? nonceOverride = null,
+        string? qemuMachineOverride = null,
+        string? qemuAccelerationOverride = null,
+        string? qemuCpuModelOverride = null)
     {
         var nonce = nonceOverride ?? "0123456789abcdef";
         var kernel = Path.Combine(directory, "vmlinuz-7.0.0-generic");
@@ -443,6 +481,9 @@ public sealed class GuestImageRecordTests : IDisposable
             ("qemu.kernel", Quote(qemuKernelPath)),
             ("qemu.initrd", Quote(qemuInitramfsPath)),
             ("qemu.append", "\"console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init\""),
+            ("qemu.machine", Quote(qemuMachineOverride ?? GuestImageRecord.QemuMachineProfile)),
+            ("qemu.accel", Quote(qemuAccelerationOverride ?? GuestImageRecord.QemuAccelerationProfile)),
+            ("qemu.cpu", Quote(qemuCpuModelOverride ?? GuestImageRecord.QemuCpuModelProfile)),
             ("qemu.serial", Quote(Path.Combine(directory, "serial.log"))),
         };
         if (without is not null)
