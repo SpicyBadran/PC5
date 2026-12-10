@@ -89,10 +89,11 @@
       "attributes": {
         "implemented_in_pc5": {
           "evidence": [
-            "docs/evidence/2026-12-01-pup-identity/record.json",
-            "tools/pup_identity.py"
+            "PS5UPDATE.PUP",
+            "tools/pup_identity.py",
+            "tests/test_pup_format.py"
           ],
-          "note": "the pointer is identified, its declared object id and size are recorded, and the store's response to a batch request is filed as an attestation",
+          "note": "this checkout's 135-byte Git LFS pointer is inspected as text; the declared object id and size are not measurements of payload bytes",
           "state": "partial"
         },
         "lawfully_reproducible": {
@@ -102,9 +103,9 @@
         },
         "missing": {
           "evidence": [
-            "docs/evidence/2026-12-01-pup-identity/record.json"
+            "PS5UPDATE.PUP"
           ],
-          "note": "authorised retrieval: the blob origin refused this sandbox, and the payload has never been read here",
+          "note": "the declared 1,423,697,408-byte object is not present in this checkout; no payload byte was read in this audit",
           "state": "named"
         },
         "needs_future_real_hardware_evidence": {
@@ -254,21 +255,34 @@
       "attributes": {
         "implemented_in_pc5": {
           "evidence": [
+            "app/src/PC5.Core/Diagnostics/HostCpuInventory.cs",
             "app/src/PC5.Core/Diagnostics/HostInstructionSetSurface.cs",
             "app/src/PC5.Core/Diagnostics/RuntimeHostProbe.cs",
-            "app/src/PC5.Core/Execution/EmulatorGuestBackend.cs"
+            "app/tests/PC5.Core.Tests/HostCpuInventoryTests.cs",
+            "app/src/PC5.Core/Execution/GuestImageRecord.cs",
+            "app/src/PC5.Core/Execution/EmulatorGuestBackend.cs",
+            "app/tests/PC5.Core.Tests/GuestImageRecordTests.cs",
+            "app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs",
+            "tools/guest_image.py",
+            "tools/guest_init.c",
+            "tests/test_guest_image.py",
+            "tests/test_real_guest_evidence.py",
+            "app/tests/PC5.Core.RealGuest.Tests/RealGuestBootTests.cs"
           ],
-          "note": "PC5 selects an x86-64 target and reads the instruction-set classes its own process may use (`HostInstructionSetSurface`, reported as `host-instruction-sets`); it asks the host CPU for nothing a *guest* needs, and it does not model the console's cores",
+          "note": "Host CPUID (`HostCpuInventory`, `host-cpuid-identification`) and JIT-enabled ISA classes (`host-instruction-sets`) remain separate. Record-backed generic guests pin QEMU `q35`/`tcg`/`EPYC-Rome` and print nonce/boot-id-bound guest CPUID leaves; this is not the PS5 APU or a compatibility filter",
           "state": "partial"
         },
         "lawfully_reproducible": {
-          "evidence": [],
-          "note": "a CPUID comparison against a published Zen 2 feature list is reproducible and needs no secret",
+          "evidence": [
+            "tools/guest_image.py",
+            "tools/guest_init.c"
+          ],
+          "note": "a generic q35/TCG/EPYC-Rome VM with a third-party Linux kernel is reproducible without Sony material; its CPUID is the selected virtual model, not a comparison against genuine requirements",
           "state": "yes"
         },
         "missing": {
           "evidence": [],
-          "note": "the kernel's own CPUID and feature expectations, which are inside the encrypted payload",
+          "note": "the genuine kernel's CPU feature expectations and any console-specific MSR/device contract, which remain inside the encrypted payload",
           "state": "named"
         },
         "needs_future_real_hardware_evidence": {
@@ -294,16 +308,22 @@
           "state": "partial"
         },
         "synthetic_testable": {
-          "evidence": [],
-          "note": "a fixture kernel that requires an absent flag and one that does not, told apart by the same code path",
+          "evidence": [
+            "app/tests/PC5.Core.Tests/HostCpuInventoryTests.cs",
+            "app/tests/PC5.Core.Tests/GuestImageRecordTests.cs",
+            "app/tests/PC5.Core.Tests/EmulatedGuestBackendTests.cs",
+            "tests/test_guest_image.py",
+            "tests/test_real_guest_evidence.py"
+          ],
+          "note": "synthetic host CPUID providers test leaf bounds; record/argv tests pin the generic profile, and the native payload test checks report syntax only. QEMU guest values still require a QEMU run",
           "state": "yes"
         }
       },
       "capability": {
-        "forbidden_inference": "same family does not mean same platform: 'x86-64, therefore compatible' is the sentence this row exists to prevent",
-        "gap": "the shared instruction-set family is a necessary condition and PC5 has no way to test the sufficient ones",
-        "observed_here": "the host reports the x86-64 long mode, and this process's runtime reports the instruction-set classes it has enabled for itself; nothing here reports what a guest's CPUID would read",
-        "required_by_the_genuine_system": "unknown: the kernel's CPU requirements are inside an encrypted payload PC5 has not read, so no specific flag set may be named as required"
+        "forbidden_inference": "q35/TCG/EPYC-Rome describes only this generic QEMU VM; neither its CPUID nor the host's CPUID establishes Sony requirements or compatibility",
+        "gap": "the generic virtual profile is explicit and observable, but no exact-branch QEMU measurement is established here and no comparison to the genuine kernel's unknown CPU contract exists",
+        "observed_here": "host CPUID and JIT-enabled ISA classes are reported separately. A record-backed generic guest pins q35/TCG/EPYC-Rome and its init prints selected virtual CPUID leaves with the image nonce and guest boot id; the native format self-test reads the host, not the QEMU guest",
+        "required_by_the_genuine_system": "unknown: the genuine kernel's CPU requirements are inside an encrypted payload PC5 has not read, so no flag, family or model may be named as required"
       },
       "chain_step": 5,
       "id": "cpu",
@@ -691,7 +711,7 @@
     "pup_pipeline": "docs/engineering/PUP_INSPECTION_PIPELINE.md",
     "readiness_matrix": "docs/architecture/COMPATIBILITY_READINESS.json"
   },
-  "generated": "2026-12-01",
+  "generated": "2026-11-16",
   "level": "application-builds (E1)",
   "not_a_goal_this_file_serves": "this map is not a plan with a finish line. Row 3 and row 6 are closed for the project by policy, not by difficulty, and the file would stay the same length if PC5 shipped every test in it.",
   "purpose": "one row per link in the PS5 boot chain, eight attributes per row, so that no reader can convert 'this part is understood' into 'that part works' by skipping an attribute they were never shown",

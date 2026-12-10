@@ -1,53 +1,49 @@
-# Agent handoff — 2026-11-28
+# Agent handoff — 2026-11-16 UTC
 
-For the next agent. Everything needed to resume is in the repository; this page says where.
+For the next agent. This page records the current checkout and unfinished evidence path; it is not a milestone acceptance record.
 
-## Objective, unchanged
-Genuine original Sony PlayStation 5 operating system executing inside `PC5.exe` on Windows 11
-([`PRODUCT_VISION.md`](PRODUCT_VISION.md), [`../AGENTS.md`](../AGENTS.md)). Do not substitute a
-theme, launcher, mock OS, or a generic VM for that objective; do not claim progress on it
-without evidence.
+## Objective
 
-## Where the work is
-| Item | Value |
+Genuine original Sony PlayStation 5 operating-system execution inside `PC5.exe` on Windows 11 remains the product objective ([`PRODUCT_VISION.md`](PRODUCT_VISION.md), [`../AGENTS.md`](../AGENTS.md)). Do not substitute a mock shell or generic guest, and do not claim Windows desktop acceptance or Sony OS execution without the corresponding evidence.
+
+## Current checkout and GitHub snapshot
+
+| Item | Observation |
 |---|---|
-| Verified `main` at hand-off | `9b20228` (`docs: refresh the progress dashboard at a79df48`, the first bot-authored commit — the evidence loop is proven) |
-| Working branch | `arena/5e36f38b-pc5` |
-| Commits on it | `2e5d39f` (baseline, PUP verification, path verdicts, ADR-028…035, the README licence fix) · `c433362` (`app/`, the `windows app` dimension, `WS14` + `M22`–`M29`, ADR-036/037) · `6a83af9` (derived release state, the README app row, the licence-prose gate, probe honesty) · `b207163` (debt D-2, D-5) · `248f27e` (progress register) and this page's commit |
-| Open PR | **#55** → https://github.com/SpicyBadran/PC5/pull/55 — base `main` at `9b20228`; push this branch to it and re-read the runs per step, do not reuse an earlier verdict |
-| Merge authority | **the owner's only.** Do not merge #55, or anything else, without an explicit instruction naming the number |
-| Other open PRs | 9, on older foreign branches (#36–#39 clean against `main`; #31, #40–#43 conflict with the dashboard code #51–#54 replaced). Untouched, deliberately |
-| Working tree | clean except untracked `.arena/` (agent-local — never `git add -A`, never commit it) |
+| Working branch | `arena/5e36f38b-pc5` (continue on this branch; do not rename or switch) |
+| Local `HEAD` | `ccf5af293a925e1348f7c2f675b701f17eee9f40` |
+| `origin/main` | `ccf5af293a925e1348f7c2f675b701f17eee9f40` |
+| Remote session branch | `origin/arena/5e36f38b-pc5` at `bc7745a0013502d6f4eb2e701d397fad3622c5a5` when queried |
+| PR state | Arena branch metadata says `pr_open`; the latest `gh pr list --state all --head arena/5e36f38b-pc5` returned PR #55 as `MERGED`, merge SHA `147158746171b20e5c8714e514b0c12cbf5aa314`, and no open PR. The API-reported `mergedAt` is `2026-12-09`, later than the trusted session date; retain it as metadata, not as a date inference, and re-query before any PR action. |
+| Working tree | 30 tracked files modified, 4 untracked files, none staged. Campaign 40 is reviewing and extending retained Campaign 38/39 work. Preserve the complete dirty patch and the pre-work snapshot; do not reset, clean, or stash over it. |
+| Recovery snapshot | `.agent-state/campaign40-prework-backup/`; all 11 recorded checksums passed in this continuation. |
 
-## Verification state to re-read before doing anything
-```
-git fetch origin && git log --oneline -1 origin/main
-gh pr view 55 --json state,mergeable,mergeStateStatus,headRefOid,changedFiles,additions,deletions
-gh api repos/SpicyBadran/PC5/actions/runs/<id>/jobs --jq '.jobs[]|"\(.name): \(.status) \(.conclusion//"-") \([.steps[]?|select(.status=="completed")]|length)/\(.steps|length)"'
-python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence   # 28 OK here
-make docs-check citations-check presentation-check completion-check roadmap brand-check
-```
-Do **not** poll a ~26-minute hosted build inside one session; read its status once, at the
-start of the next, and do not infer a hang from `updated_at`.
+The Arena branch note says `pr_open`; fresh GitHub queries instead report PR #55 `MERGED` and no open PR for this head. Its merge metadata is dated after the trusted session date, so it is retained as returned API metadata, not used to revise the date. No commit, push, merge, close, reopen, or new-PR operation was performed. Resolve the PR-state conflict before publishing or creating a follow-up PR.
 
-## Known environment limits (they shaped every status above)
-No `dotnet`, `msbuild`, `csc`, `clang`, `cmake`, `cargo`; no Windows, no hypervisor, no GPU;
-`git lfs` absent; `unicorn` absent (so 2 `test_ci_report` tests fail locally — D-8/B-7, not a
-regression). `pyyaml` installs from pypi into a venv if you need to parse workflow YAML.
+## Work under review
 
-## Next three, in order
-1. **Read #55's CI per step** and post the verdict; if the app job's structural gates fail on
-   the real runner, fix what they caught, do not weaken them.
-2. **Land the first Windows run of `app/`** (`windows app` workflow): confirm `dotnet restore`
-   resolves `Microsoft.WindowsAppSDK`/`xunit` at the pinned versions, correct them from the
-   API's own listing if they do not, **pin from the successful run**, and only then move `M23`
-   from *source-only* toward E1. Never mark E1 from a Linux build of the core.
-3. **Fix B-4 (release-state derivation) and B-5 (licence gate)** in isolated commits with tests —
-   they are the two debt items where the repository currently states something false with
-   confidence. Then `docs/TRANSFORMATION_BASELINE.md`'s D-5/D-6 lines can be marked closed by
-   a dated follow-up note (do not rewrite the baseline).
+- `tools/windows/PC5-Windows-Acceptance.ps1` — exact-run acceptance harness. It bounds recursive artifact inspection and file sizes, rejects reparse points, unsafe manifest paths, case-insensitive duplicates in the manifest or file tree, and non-object provenance roots; validates SHA/run/attempt provenance; accepts integral JSON size values without assuming Windows PowerShell materializes them as one specific CLR integer type; verifies exact file-set coverage; and re-verifies immediately before app launches. `-VerifyOnly` is read-only. The interactive route uses disposable homes, records human screen observations separately from measured process/file facts, retains evidence, and never marks M23 accepted.
+- `tests/windows/Test-PC5-Windows-Acceptance.ps1` and `.github/workflows/windows-app.yml` — synthetic verifier refusal/read-only regression suite, wired to test the staged copy before artifact upload. The synthetic `PC5.exe` is never executed. Unsafe-path fixtures use dummy digests and an in-bundle containment check so fixture construction does not read paths outside its temporary bundle. The test helper avoids `Path.GetRelativePath`, which is absent from Windows PowerShell 5.1's .NET Framework; both scripts are ASCII-only for that parser/runtime. Neither the PowerShell suite nor Windows PowerShell 5.1 parser has run in this sandbox.
+- `app/src/PC5.Core/Diagnostics/HostCpuInventory.cs` — bounded x86/x64 host CPUID inventory, gated by `X86Base.IsSupported` and advertised maximum leaves. The separate `host-cpuid-identification` finding is host-only; `cpu-features` remains unknown for genuine guest requirements, and `host-instruction-sets` remains a separate JIT-enabled ISA report. A separate record selects a generic QEMU model; no Sony CPU requirements or compatibility filter is added.
+- `app/tests/PC5.Core.Tests/HostCpuInventoryTests.cs`, `app/src/PC5.App/Diagnostics/StartupSelfCheck.cs`, and `app/tests/PC5.Core.Tests/SettingsAndLogTests.cs` — synthetic leaf-bound/decoding tests plus runtime-report/self-check guards. C# compilation and xUnit tests are still pending.
+- `tools/boot_dependencies.py`, `docs/architecture/PS5_BOOT_DEPENDENCIES.json`, and `docs/architecture/PS5_BOOT_DEPENDENCIES.md` — CPU row now describes bounded host CPUID and JIT measurements while preserving the unknown guest requirements; generated outputs are current. The generator's docstring defines `generated` as the as-of date for the map's claims; its explicit value is set to the trusted session date, `2026-11-16`.
+- Other affected docs include `docs/AGENT_HANDOFF.md`, `docs/CHANGELOG.md`, `docs/ROADMAP.md`, `docs/TEST_RESULTS.md`, `docs/engineering/WINDOWS_VALIDATION.md`, `docs/architecture/HOST_PS5_SUBSYSTEM_MAP.md`, and `docs/evidence/2026-11-29-app-launch/README.md` (which now distinguishes the historical five-case count from the later six-case inventory).
 
-## Recovery
-`git push origin arena/5e36f38b-pc5` after every coherent unit; verify with
-`git ls-remote origin refs/heads/arena/5e36f38b-pc5`. Nothing in this sprint exists only in the
-sandbox. No history was rewritten, no tag moved, no branch deleted, nothing merged.
+## Validation completed on the current dirty tree
+
+- `make check`: **1,966 tests, 142 skipped, zero failures**, followed by all configured gates passing: kernel unit **165/165**, PSM registry **38 claims / 4 sources**, PSM audit **64 operations / 10 interfaces**, PSM conformance **261/261**, docs **110 Markdown files / 50 make targets**, **263** commit references across 11 documents, presentation and brand checks. Existing Python resource/compiler warnings were non-fatal.
+- Focused reruns: `test_pc5_app_structure.py` **166 passed**; `tests.test_real_guest_evidence` **61 passed**; `tests.test_guest_image` **24 passed**.
+- The original no-PID assertion expected 5 trailing backend-log lines. Adding the profile event `[exec.018]` leaves 6; the expected count was corrected to 6, and the individual case plus the 61-test module passed. A further review caught that one valid CPUID report plus a malformed tagged report could evade the valid-line counter; the parser now counts tagged lines separately, with malformed-only and valid-plus-malformed regressions.
+- `python3 tools/boot_dependencies.py --check`: `boot-map: current`; changed Python files compile; `git diff --check` is clean.
+- The PowerShell workflow change has not run on Windows. The most recent successful GitHub Windows/build runs are for older SHAs whose workflow does not stage or verify this harness; no current-worktree run or package exists. One old-artifact download returned EOF from GitHub's blob host; no package contents, executable size, hash, or provenance were inspected.
+
+## Unavailable validation and acceptance boundary
+
+This sandbox has no `dotnet`, `csc`, `msbuild`, `pwsh`, Windows PowerShell, or `qemu-system-x86_64`. The C# host-inventory implementation and xUnit tests have not compiled or run; the new Windows PowerShell acceptance regression suite and packaged script parser have not run. Existing GitHub run metadata refers to older source SHAs and does not validate this dirty tree. `PS5UPDATE.PUP` remains a verified **135-byte Git LFS pointer only**, not firmware payload bytes. `M11` remains `not_started`; M23 and M24 remain `in_progress`; genuine Sony PS5 OS execution remains **not demonstrated**.
+
+## Next steps
+
+1. Preserve the current branch and all uncommitted work. The local tests are green, but perform one final `git status`, full diff review, and `git diff --check` before any publication.
+2. Resolve the live PR-state conflict first: the session note says `pr_open`, while GitHub reports #55 merged and no open PR. Do not push, create a follow-up PR, or alter PR state until the intended review path is clear.
+3. After publishing an authorized commit on the current branch, obtain a fresh exact-SHA Windows run. It must parse the packaged harness, pass its synthetic regression suite, verify the actual staged bundle before upload, and tie evidence to source SHA/run ID/attempt. Independently inspect only that run's uploaded artifact; the earlier download failure left all package contents and executable hashes unknown.
+4. Run the C# build/xUnit suite on a .NET 8 runner. For M23, use [`engineering/WINDOWS_VALIDATION.md`](engineering/WINDOWS_VALIDATION.md) on the user's Windows 11 PC without source compilation or a development SDK, then have a reviewer inspect retained screen, process, log, and settings evidence against all seven criteria. The harness never accepts M23. Do not advance M24 or claim Sony OS execution from host CPUID or generic-guest results.

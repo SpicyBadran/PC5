@@ -14,13 +14,18 @@ So the guest in this experiment cannot be PC5's kernel, PC5's loader, or PC5's I
 else's operating system. This tool therefore uses the **host distribution's Linux kernel** (by default the
 newest ``/boot/vmlinuz-*``) as the guest: a real, third-party, x86-64 kernel, version recorded, copied not
 committed, and hashed after the copy. PC5 supplies only an ``/init`` payload — the same relationship a program
-has to the OS it runs on — and the payload's job is to print one line that the host cannot know in advance.
+has to the OS it runs on — and the payload prints a running notice, a guest-side CPUID snapshot, and a completion
+line whose boot id the host cannot know in advance. QEMU is asked for a fixed `q35` + TCG + `EPYC-Rome` model;
+that is an explicit generic test profile, not the PS5's custom APU and not a claim about Sony's unpublished CPU
+requirements.
 
 The marker's origin is the hard part, and it is handled by construction rather than by assertion:
 ``tools/guest_init.c`` bakes the run nonce in at compile time (so it is a property of the *image*, not of a
 command line a nearby process could copy) and prints the *guest kernel's* boot id, which the building host
-does not have. ``tools/real_guest_evidence.py`` then requires the printed boot id to differ from the host's,
-which a host that never ran the guest cannot produce.
+does not have. The CPUID line carries that same nonce and boot id and reads registers from the guest's virtual
+CPU, not `HostCpuInventory`. ``tools/real_guest_evidence.py`` requires the printed boot id to differ from the
+host's and checks the guest signature against the selected QEMU model's documented values; this is evidence about
+the generic VM only, not PS5 compatibility.
 
 What this tool never does
 -------------------------
@@ -55,6 +60,11 @@ GUEST_DIR = ROOT / "build" / "guest"
 SOURCE = ROOT / "tools" / "guest_init.c"
 
 MARKER = "PC5-GUEST-BOOT-COMPLETE"
+# A deterministic QEMU software-emulation profile for generic guest experiments. EPYC-Rome is QEMU's generic
+# Zen-2-era server CPU model (not the PS5's custom APU); no guest requirement is inferred from this selection.
+QEMU_MACHINE = "q35"
+QEMU_ACCELERATOR = "tcg"
+QEMU_CPU_MODEL = "EPYC-Rome"
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_NOT_TESTED = 3
@@ -784,8 +794,12 @@ def build(args: argparse.Namespace) -> int:
             "uname_source": host_identity()[1],
         },
         "qemu": {
-            # The shape the C# backend builds by default, spelled out here so a reader can compare the two
-            # and so a failure in CI can say which of the two disagreed.
+            # Fixed explicitly instead of inheriting QEMU's host/version-dependent default. This is a generic
+            # software-emulation profile only: its EPYC-Rome signature is not the PS5 APU's contract and cannot
+            # reveal the genuine guest's unpublished requirements.
+            "machine": QEMU_MACHINE,
+            "accel": QEMU_ACCELERATOR,
+            "cpu": QEMU_CPU_MODEL,
             "kernel": str(copied),
             "initrd": str(gzipped),
             # No nonce on the kernel command line. The first version put it there as well, which meant the
@@ -815,6 +829,13 @@ def check(args: argparse.Namespace) -> int:
         fail(f"{record} does not exist; there is nothing to verify", EXIT_NOT_TESTED)
     data = json.loads(record.read_text(encoding="utf-8"))
     problems = []
+    qemu = data.get("qemu", {})
+    if not isinstance(qemu, dict):
+        problems.append("qemu: record value is not an object")
+    else:
+        for key, expected in (("machine", QEMU_MACHINE), ("accel", QEMU_ACCELERATOR), ("cpu", QEMU_CPU_MODEL)):
+            if qemu.get(key) != expected:
+                problems.append(f"qemu.{key}: expected the explicit generic profile {expected!r}")
     for field in ("path", "bytes", "sha256"):
         for part in ("kernel", "initramfs"):
             item = data[part]
@@ -841,7 +862,8 @@ def self_test(args: argparse.Namespace) -> int:
     A tool that builds an image no host here can boot still owes a check of its own bytes, and the checks
     worth having are the ones that catch a silently-wrong archive: field order, 4-byte alignment, the device
     number for the serial node, the payload surviving gzip, and the nonce actually present in the compiled
-    payload. Each of those is a way to produce an initramfs that parses, boots, and says nothing.
+    payload. The binary is executed natively only to check line format; any CPUID values from this self-test
+    describe the build host, not a QEMU guest, and are never filed as guest evidence.
     """
     failures: list[str] = []
     payload = b"\x7fELF fake binary\n" * 3
@@ -888,16 +910,27 @@ def self_test(args: argparse.Namespace) -> int:
                 failures.append("the compiled payload does not contain its own nonce, so the marker "
                                 "would not be a property of the image")
             # The payload is *meant* to stay alive — an init that exits makes the kernel panic, which would
-            # turn a good boot into a crash — so this reads its two lines and then checks the process is
+            # turn a good boot into a crash — so this reads its three lines and then checks the process is
             # still there, rather than waiting for an exit that must not come.
-            lines = read_lines(str(binary), 2, timeout=8.0)
-            if len(lines) < 2:
-                failures.append(f"the compiled payload printed {len(lines)} line(s), expected 2: {lines}")
-            elif not lines[1].startswith(f"{MARKER} nonce=selftest00000000 bootid="):
-                failures.append(f"the second line is not the marker the backend looks for: {lines[1]!r}")
+            lines = read_lines(str(binary), 3, timeout=8.0)
+            if len(lines) < 3:
+                failures.append(f"the compiled payload printed {len(lines)} line(s), expected 3: {lines}")
+            elif not lines[1].startswith("PC5-GUEST-CPUID nonce=selftest00000000 bootid="):
+                failures.append(f"the second line is not the guest CPUID report: {lines[1]!r}")
+            elif not re.search(r" vendor=[A-Za-z0-9_]{12} max_basic=[0-9a-f]{8} "
+                               r"leaf1_eax=[0-9a-f]{8}", lines[1]):
+                failures.append(f"the guest CPUID report is missing bounded, fixed-width register fields: {lines[1]!r}")
+            elif not lines[2].startswith(f"{MARKER} nonce=selftest00000000 bootid="):
+                failures.append(f"the third line is not the marker the backend looks for: {lines[2]!r}")
             elif MARKER in lines[0]:
                 failures.append(f"the first line contains the completion marker, so it would complete the "
                                 f"boot before the completion line exists: {lines[0]!r}")
+            else:
+                cpu_boot_id = re.search(r"bootid=([^ ]+)", lines[1])
+                completion_boot_id = re.search(r"bootid=([^ ]+)", lines[2])
+                if (cpu_boot_id is None or completion_boot_id is None
+                        or cpu_boot_id.group(1) != completion_boot_id.group(1)):
+                    failures.append("the guest CPUID and completion lines do not name the same kernel boot id")
     else:
         print("guest-image: self-test note: no compiler here, so the payload half was not exercised "
               "(recorded, not skipped silently)")
@@ -933,6 +966,9 @@ def print_env(args: argparse.Namespace) -> int:
         "PC5_GUEST_INITRD_BYTES": data["initramfs"]["bytes"],
         "PC5_GUEST_INITRD_SHA256": data["initramfs"]["sha256"],
         "PC5_GUEST_APPEND": data["qemu"]["append"],
+        "PC5_GUEST_MACHINE": data["qemu"]["machine"],
+        "PC5_GUEST_ACCEL": data["qemu"]["accel"],
+        "PC5_GUEST_CPU_MODEL": data["qemu"]["cpu"],
         "PC5_GUEST_SERIAL": data["qemu"]["serial"],
         "PC5_GUEST_NONCE": data["marker"]["nonce"],
         "PC5_GUEST_SHA256": data["kernel"]["sha256"],

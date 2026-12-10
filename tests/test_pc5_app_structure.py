@@ -827,6 +827,7 @@ class DimensionTests(unittest.TestCase):
             "SHA256SUMS.txt",
             "sourceCommitSha = $env:GITHUB_SHA",
             "workflowRunId = $env:GITHUB_RUN_ID",
+            "workflowRunAttempt = $env:GITHUB_RUN_ATTEMPT",
             "visualStudioMsbuildVersion = $msbuildVersion",
             "- name: Upload the direct-launch Windows test build",
             "name: pc5-windows-test-build",
@@ -862,19 +863,20 @@ class DimensionTests(unittest.TestCase):
                       "the test-backend must never be instructed to claim a generic guest")
         self.assertNotIn("future-dated", guide,
                          "the guide must describe chronology relative to the prior audit entry, not the present")
-        self.assertIn("timestamps postdate that audit entry", guide)
-        self.assertIn("live GitHub API query in this review", guide_flat)
+        self.assertIn("timestamps postdate the audit entry", guide)
+        self.assertIn("The earlier live snapshot recorded PR #55 merged", guide_flat)
         self.assertIn("no historical artifact was inspected", followup)
         self.assertNotIn("future-dated", followup,
                          "the follow-up must not call 2026-12-08/09 future relative to the 2026-11-16 audit date")
         self.assertIn("postdate the audit entry", followup)
         self.assertIn("unverified prior-audit metadata", followup)
         for evidence in ("Start-Transcript", "Get-ComputerInfo", "winver", "Get-FileHash",
-                         "WaitForExit(10000)", "ExitCode", "screen recording", "no fixed byte-size baseline",
+                         "WaitForExit(35000)", "ExitCode", "screen recording", "no fixed byte-size baseline",
                          "Non-developer route", "not required to extract or launch `pc5-windows-test-build`",
                          "no SDK or Git required", "pc5-windows-test-build", "provenance.json",
-                         "SHA256SUMS.txt", "Extract All…", "full commit SHA",
-                         "postdate that audit entry", "unverified prior-audit metadata",
+                         "SHA256SUMS.txt", "Extract All…", "full commit SHA", "workflowRunId",
+                         "workflowRunAttempt",
+                         "postdate the audit entry", "unverified prior-audit metadata",
                          "Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256",
                          "no page/tab navigation surface", "settings.json.bad.1",
                          "corrupt-settings launch is expected to fail", "separate subsequent launch",
@@ -884,6 +886,225 @@ class DimensionTests(unittest.TestCase):
         self.assertIn("unpackaged and", readme)
         self.assertNotIn("x64, MSIX", readme,
                          "the README must not move M29 packaging into M23")
+
+
+class WindowsAcceptanceHarnessTests(unittest.TestCase):
+    """The packaged Windows harness verifies its inputs and records evidence without claiming acceptance."""
+
+    HARNESS = REPO / "tools" / "windows" / "PC5-Windows-Acceptance.ps1"
+
+    def test_bundle_verification_is_read_only_until_the_full_manifest_passes(self):
+        script = self.HARNESS.read_text(encoding="utf-8")
+        verifier_start = script.index("function Read-AndVerifyArtifact")
+        verifier_end = script.index("function Write-NewJsonFile", verifier_start)
+        verifier = script[verifier_start:verifier_end]
+
+        for required in (
+            "provenance.json", "SHA256SUMS.txt", "PC5.exe", "PC5-Windows-Acceptance.ps1",
+            "sourceCommitSha", "workflowRunId", "workflowRunAttempt",
+            "ExpectedRunId", "ExpectedRunAttempt", "Artifact workflow run id mismatch",
+            "Artifact workflow run attempt mismatch",
+            "Get-SafeArtifactFiles", "Duplicate path in SHA256SUMS.txt",
+            "Unlisted file is present in the artifact", "actualRuntimePaths.Count -ne $manifestPaths.Count",
+            "PC5.exe hash differs from its SHA256SUMS.txt entry",
+            "The acceptance harness hash differs from its SHA256SUMS.txt entry",
+        ):
+            self.assertIn(required, verifier,
+                          f"the artifact verifier is missing an integrity or provenance check: {required}")
+
+        backslash = chr(92)
+        self.assertIn("$RelativePath.Contains('" + backslash + "')", script,
+                      "manifest paths must reject a literal Windows separator, not just a doubled slash")
+        self.assertIn(".Replace('" + backslash + "', '/')", script,
+                      "filesystem-relative paths must normalize one Windows separator to the manifest format")
+        self.assertIn("ReparsePoint", script,
+                      "all files and directories must reject reparse points before the manifest follows them")
+        verify_call = script.index("$artifact = Read-AndVerifyArtifact")
+        verify_only = script.index("if ($VerifyOnly)", verify_call)
+        windows_gate = script.index("if ($env:OS -ne 'Windows_NT' -or -not [Environment]::Is64BitOperatingSystem)", verify_only)
+        evidence_creation = script.index("New-Item -ItemType Directory -Path $evidenceDirectory", windows_gate)
+        self.assertLess(verify_call, verify_only)
+        self.assertLess(verify_only, windows_gate)
+        self.assertLess(windows_gate, evidence_creation,
+                        "verification-only mode and the platform gate must precede evidence creation or launch")
+        self.assertIn("if ($VerifyOnly) {\n    [pscustomobject]$verification | ConvertTo-Json -Depth 6\n    return", script)
+
+    def test_windows_regression_suite_exercises_the_packaged_harness_and_runs_in_ci(self):
+        test_script = REPO / "tests" / "windows" / "Test-PC5-Windows-Acceptance.ps1"
+        self.assertTrue(test_script.is_file(), "functional PowerShell regression tests must be checked in")
+        script = test_script.read_text(encoding="utf-8")
+        for case in (
+            "valid bundle passes read-only verification",
+            "wrong source SHA is rejected",
+            "wrong workflow run ID is rejected",
+            "wrong workflow attempt is rejected",
+            "array-wrapped provenance object is rejected",
+            "fractional numeric attempt is rejected",
+            "numeric run ID is rejected",
+            "fractional executable size is rejected",
+            "parent traversal in manifest is rejected",
+            "alternate data stream path is rejected",
+            "reserved Windows device path is rejected",
+            "case-insensitive duplicate manifest path is rejected",
+            "unlisted runtime file is rejected",
+            "oversized README metadata is rejected",
+            "oversized checksum manifest is rejected",
+            "modified executable is rejected",
+            "nested junction is rejected before manifest file access",
+            "root junction is rejected",
+            "VerifyOnly preserved caller environment and bundle file set",
+        ):
+            self.assertIn(case, script, f"Windows PowerShell regression suite is missing: {case}")
+        self.assertIn("synthetic bytes only; never executed", script,
+                      "verification fixtures must never launch their synthetic PC5.exe")
+        self.assertIn("function Get-TestRelativePath", script)
+        self.assertNotIn("]::GetRelativePath", script,
+                         "Windows PowerShell 5.1 runs on .NET Framework, which lacks Path.GetRelativePath")
+        digest_start = script.index("function Get-TestManifestDigest")
+        digest_end = script.index("function Write-TestManifest", digest_start)
+        digest_helper = script[digest_start:digest_end]
+        for required in ("$RelativePath.Contains(':')", "$segment -in @('.', '..')",
+                         "GetInvalidFileNameChars", "if ($unsafe)", "return ('0' * 64)",
+                         "$path.StartsWith($rootPrefix"):
+            self.assertIn(required, digest_helper,
+                          f"unsafe synthetic manifest paths must not escape the fixture writer: {required}")
+        writer_end = script.index("function New-TestBundle", digest_end)
+        manifest_writer = script[script.index("function Write-TestManifest", digest_end):writer_end]
+        self.assertIn("Get-TestManifestDigest -Bundle $Bundle -RelativePath $relativePath", manifest_writer)
+        self.assertNotIn("Get-FileHash", manifest_writer,
+                         "the writer must route unsafe fixture paths through the non-reading dummy-digest path")
+
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertEqual(2, workflow.count("      - 'tests/windows/Test-PC5-Windows-Acceptance.ps1'"),
+                         "changes to the functional Windows regression suite must trigger push and PR runs")
+        step = workflow.index("- name: Run Windows acceptance harness regression tests")
+        parse_step = workflow.index("- name: Parse and verify the packaged Windows acceptance harness")
+        upload_step = workflow.index("- name: Upload the direct-launch Windows test build")
+        self.assertLess(parse_step, step)
+        self.assertLess(step, upload_step,
+                        "functional PowerShell regressions must pass before the exact bundle is uploaded")
+        self.assertIn("build/pc5-windows-test-build/PC5-Windows-Acceptance.ps1", workflow[step:upload_step],
+                      "regressions must execute the same staged harness that the artifact contains")
+
+    def test_artifact_verifier_bounds_and_orders_untrusted_file_access(self):
+        script = self.HARNESS.read_text(encoding="utf-8")
+        verifier_start = script.index("function Read-AndVerifyArtifact")
+        verifier_end = script.index("function Assert-ArtifactStillVerified", verifier_start)
+        verifier = script[verifier_start:verifier_end]
+
+        scan = verifier.index("$artifactFiles = @(Get-SafeArtifactFiles -Root $Root)")
+        first_content_read = verifier.index("[System.IO.File]::ReadAllText($provenancePath", scan)
+        self.assertLess(scan, first_content_read,
+                        "the full reparse-point walk must finish before any manifest-named content is read")
+        for required in (
+            "MaximumArtifactEntries", "MaximumArtifactFiles", "MaximumArtifactBytes",
+            "MaximumManifestBytes", "MaximumMetadataBytes", "MaximumManifestPathCharacters",
+            "SHA256SUMS.txt must be plain ASCII", "workflowName",
+            r"provenanceText -notmatch '^\s*\{'",
+            "Case-insensitive duplicate file path is present in the artifact",
+            "if (-not $actualRuntimePaths.Add($relativePath))",
+            "[System.StringComparer]::Ordinal)",
+            "workflowRunAttempt must be a positive decimal JSON string",
+            "workflowRunId must be a positive decimal JSON string",
+            "positive integer size", "reserved Windows device path",
+            "'System.Int32'", "'System.Int64'",
+        ):
+            if required == "reserved Windows device path":
+                self.assertIn(r"COM[1-9\u00B9\u00B2\u00B3]", script)
+            else:
+                self.assertIn(required, script,
+                              f"the verifier is missing a strict schema/resource/path guard: {required}")
+        recheck = script.index("function Assert-ArtifactStillVerified")
+        gui_start = script.index("function Invoke-GuiObservation")
+        corrupt_start = script.index("function Invoke-CorruptSettingsCheck")
+        self.assertLess(recheck, gui_start)
+        self.assertLess(recheck, corrupt_start)
+        self.assertIn("$Artifact = Assert-ArtifactStillVerified -Artifact $Artifact", script[gui_start:corrupt_start])
+        self.assertIn("$Artifact = Assert-ArtifactStillVerified -Artifact $Artifact", script[corrupt_start:])
+
+    def test_gui_path_is_interactive_bounded_and_preserves_caller_state(self):
+        script = self.HARNESS.read_text(encoding="utf-8")
+        start = script.index("function Invoke-GuiObservation")
+        end = script.index("function Invoke-CorruptSettingsCheck", start)
+        gui = script[start:end]
+
+        self.assertIn("Start-Process -FilePath $Artifact.ExecutablePath", gui)
+        self.assertNotIn("-ArgumentList", gui,
+                         "visible acceptance must not accidentally launch PC5 through its headless diagnostics path")
+        self.assertIn("Read-Outcome", gui, "screen and control observations must remain human-reported")
+        self.assertIn("WaitForExit(35000)", gui,
+                      "the close observation must cover the documented bounded guest-stop interval")
+        self.assertIn("processStartAttemptUtc = $startAttemptUtc", gui)
+        self.assertIn("processStartUtc = $processStartUtc", gui)
+        self.assertIn("finally {\n    [Environment]::SetEnvironmentVariable('PC5_HOME', $originalPc5Home, 'Process')", script)
+        self.assertNotRegex(script, r"\b(?:Stop-Process|taskkill)\b|\.Kill\s*\(",
+                            "the harness must retain a lingering process as evidence, never force-terminate it")
+        self.assertIn("m23Disposition = 'not accepted by this harness", script)
+        self.assertIn("genuineSonyPs5OperatingSystemExecution = 'not demonstrated'", script)
+
+    def test_corrupt_settings_control_checks_bytes_exit_code_and_log(self):
+        script = self.HARNESS.read_text(encoding="utf-8")
+        start = script.index("function Invoke-CorruptSettingsCheck")
+        end = script.index("$artifactRoot = Get-ArtifactRoot", start)
+        check = script[start:end]
+
+        for required in (
+            "'{ invalid JSON'", "settings.json.bad", "settings.json.bad.1",
+            "collisionSentinelSha256Before", "collisionSentinelSha256After",
+            "processStartAttemptUtc = $startAttemptUtc", "processStartUtc = $processStartUtc",
+            "WaitForExit(60000)", "-and $exitCode -eq 3",
+            "[string]::Equals($inputHash, [string]$quarantineHash",
+            "collisionSentinelPreserved", "logContainsConfigurationQuarantine",
+            "logContainsHeadlessInitializationFailure",
+            "measured-pass-for-this-disposable-Windows-home",
+        ):
+            self.assertIn(required, check,
+                          f"the corrupt-settings control does not record/check {required!r}")
+        self.assertIn("if ($corruptCheck.verdict -eq 'measured-pass-for-this-disposable-Windows-home')", script)
+        self.assertIn("Purpose 'after-quarantine'", script)
+        self.assertNotIn("Remove-Item", script, "quarantine test homes and collision evidence must not be deleted")
+
+    def test_workflow_packages_checks_and_parses_the_same_harness_before_upload(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertEqual(2, workflow.count("      - 'tools/windows/PC5-Windows-Acceptance.ps1'"),
+                         "both push and pull-request path filters must run the Windows workflow for harness edits")
+        for required in (
+            "$harnessSource = Join-Path $env:GITHUB_WORKSPACE 'tools/windows/PC5-Windows-Acceptance.ps1'",
+            "Copy-Item -LiteralPath $harnessSource -Destination (Join-Path $bundle 'PC5-Windows-Acceptance.ps1')",
+            "SHA256SUMS.txt does not include the Windows acceptance harness",
+            "workflowRunAttempt = $env:GITHUB_RUN_ATTEMPT",
+            "Safe acceptance (built-in Windows PowerShell",
+            "Compare sourceCommitSha, workflowRunId and workflowRunAttempt in provenance.json with the selected Windows Actions run.",
+            "Compare the harness hash with SHA256SUMS.txt, then run it with those exact run values:",
+            "if (-not `$line) { throw 'No acceptance-harness checksum in SHA256SUMS.txt' }",
+            "`$expectedCommit = Read-Host 'Paste full sourceCommitSha from selected Actions run'",
+            "`$expectedRunId = Read-Host 'Paste workflowRunId from selected Actions run'",
+            "`$expectedRunAttempt = [int](Read-Host 'Paste workflowRunAttempt from selected Actions run')",
+            "-ExpectedCommit `$expectedCommit -ExpectedRunId `$expectedRunId -ExpectedRunAttempt `$expectedRunAttempt",
+            "- name: Parse and verify the packaged Windows acceptance harness",
+            "        shell: powershell\n        run: |",
+            "[System.Management.Automation.Language.Parser]::ParseFile",
+            "-ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $env:GITHUB_RUN_ID `\n            -ExpectedRunAttempt $env:GITHUB_RUN_ATTEMPT -ArtifactDirectory $bundle -VerifyOnly",
+        ):
+            self.assertIn(required, workflow, f"the Windows workflow is missing: {required}")
+        parse_step = workflow.index("- name: Parse and verify the packaged Windows acceptance harness")
+        upload_step = workflow.index("- name: Upload the direct-launch Windows test build")
+        self.assertLess(parse_step, upload_step,
+                        "the packaged copy must pass the real PowerShell parser and verifier before upload")
+
+    def test_runbook_keeps_integrity_and_policy_checks_ahead_of_launch(self):
+        guide = (REPO / "docs" / "engineering" / "WINDOWS_VALIDATION.md").read_text(encoding="utf-8")
+        self.assertIn("PC5-Windows-Acceptance.ps1", guide)
+        self.assertIn("Read-Host 'Paste full sourceCommitSha from selected Actions run'", guide)
+        self.assertIn("Read-Host 'Paste workflowRunId from selected Actions run'", guide)
+        self.assertIn("Read-Host 'Paste workflowRunAttempt from selected Actions run'", guide)
+        self.assertIn("-ExpectedCommit $expectedCommit `", guide)
+        self.assertIn("-ExpectedRunId $expectedRunId -ExpectedRunAttempt $expectedRunAttempt", guide)
+        self.assertIn("The harness reports `m23Disposition = not accepted` on every run", guide)
+        self.assertIn("Do not use `Bypass`", guide)
+        self.assertIn("do not uninstall it", guide,
+                      "an existing runtime is recorded, not removed to simulate a clean host")
+        self.assertIn("fresh disposable Windows 11 VM", guide)
 
 
 class RecordingTests(unittest.TestCase):
@@ -2104,14 +2325,11 @@ class PupContainerGateTests(unittest.TestCase):
 
 
 class HostCpuSurfaceGateTests(unittest.TestCase):
-    """The CPU row of the report must be a measurement, and the boot map must describe exactly that.
+    """Host CPUID and JIT flags are reported separately from unknown guest CPU requirements.
 
-    Until this cycle the map's `cpu` row said the host reports "the flags PC5's own guest needs" while the
-    shipped probe's evidence line said *not queried*, and the row's `implemented_in_pc5` evidence pointed at
-    `tools/app_evidence.py` — a file that writes ceilings and has nothing to do with a CPU. Both halves are
-    pinned here: the code that measures, and the prose that is allowed to describe it. The direction of the
-    fix matters and is part of the rule: the measurement was written, the claim was narrowed, and neither was
-    reconciled by deleting the other.
+    The gate holds the production probe, host-only CPUID reader and the boot map to their measured scope:
+    actual raw host registers may be reported, but neither they nor JIT flags can become a claim about a
+    virtual CPU or the genuine system's unpublished expectations.
     """
 
     """A sixth case, added when the graphics row was audited, applies this rule to the sibling finding in the
@@ -2126,15 +2344,19 @@ class HostCpuSurfaceGateTests(unittest.TestCase):
     SURFACE = REPO / "app" / "src" / "PC5.Core" / "Diagnostics" / "HostInstructionSetSurface.cs"
     PROBE = REPO / "app" / "src" / "PC5.Core" / "Diagnostics" / "RuntimeHostProbe.cs"
     SURFACE_TESTS = REPO / "app" / "tests" / "PC5.Core.Tests" / "HostInstructionSetSurfaceTests.cs"
+    CPU_INVENTORY = REPO / "app" / "src" / "PC5.Core" / "Diagnostics" / "HostCpuInventory.cs"
+    CPU_INVENTORY_TESTS = REPO / "app" / "tests" / "PC5.Core.Tests" / "HostCpuInventoryTests.cs"
 
     @classmethod
     def setUpClass(cls) -> None:
-        for path in (cls.SURFACE, cls.PROBE, cls.SURFACE_TESTS):
+        for path in (cls.SURFACE, cls.PROBE, cls.SURFACE_TESTS, cls.CPU_INVENTORY, cls.CPU_INVENTORY_TESTS):
             if not path.is_file():
                 raise AssertionError(f"missing file the CPU gate reads: {path.relative_to(cls.ROOT)}")
         cls.surface = cls.SURFACE.read_text(encoding="utf-8")
         cls.probe = cls.PROBE.read_text(encoding="utf-8")
         cls.surface_tests = cls.SURFACE_TESTS.read_text(encoding="utf-8")
+        cls.cpu_inventory = cls.CPU_INVENTORY.read_text(encoding="utf-8")
+        cls.cpu_inventory_tests = cls.CPU_INVENTORY_TESTS.read_text(encoding="utf-8")
         cls.map_json = json.loads((REPO / "docs" / "architecture" / "PS5_BOOT_DEPENDENCIES.json")
                                   .read_text(encoding="utf-8"))
 
@@ -2164,35 +2386,50 @@ class HostCpuSurfaceGateTests(unittest.TestCase):
         self.assertIn("NotProven = HostInstructionSetSurface.Ceiling,", self.probe,
                       "the finding prints its own paraphrase of the ceiling instead of the surface's constant")
 
-    def test_the_probe_adds_a_measured_row_without_weakening_the_unknown_one(self):
-        """Two rows, two answers: what the runtime says about this process, and that no guest CPUID exists.
-
-        `cpu-features` keeps `Supported = null` — it is the row the hosted suite asserts sits in `Unknowns`,
-        and it is the honest answer to the guest-facing question. `host-instruction-sets` is `false`, not
-        `null`, because the runtime *was* asked: writing `null` there would tell a reader to run the probe
-        later, when the truth is that PC5 has no CPUID surface to give a guest at all.
-        """
-        self.assertIn('Name = "host-instruction-sets",', self.probe)
-        self.assertIn('Name = "cpu-features",', self.probe)
-        self.assertLess(self.probe.index('Name = "cpu-features",'),
-                        self.probe.index('Name = "host-instruction-sets",'),
-                        "the measured row now prints before the unknown one, so a reader meets a number "
-                        "before the question it does not answer")
-        cpu_features = self.probe[self.probe.index('Name = "cpu-features",'):
-                                  self.probe.index('Name = "host-instruction-sets",')]
+    def test_the_probe_keeps_host_identity_generic_guest_profile_and_genuine_requirements_distinct(self):
+        """Host identity, selected generic guest CPU, and genuine requirements remain separate claims."""
+        names = ('Name = "cpu-features",',
+                 'Name = "host-cpuid-identification",',
+                 'Name = "host-instruction-sets",')
+        for name in names:
+            self.assertIn(name, self.probe)
+        self.assertEqual(sorted(self.probe.index(name) for name in names),
+                         [self.probe.index(name) for name in names],
+                         "the report order must keep the unknown requirement adjacent to its host-only evidence")
+        start = self.probe.index(names[0])
+        host_cpuid = self.probe.index(names[1])
+        host_instruction_sets = self.probe.index(names[2])
+        cpu_features = self.probe[start:host_cpuid]
+        cpuid_finding = self.probe[host_cpuid:host_instruction_sets]
+        instruction_sets = self.probe[host_instruction_sets:]
         self.assertIn("Supported = null,", cpu_features,
-                      "cpu-features stopped declaring itself unestablished, and the hosted assertion that it "
-                      "is in `Unknowns` is the thing that will break first")
-        self.assertIn("not queried: PC5 exposes no CPUID surface in this build", cpu_features,
-                      "the absence was deleted rather than bounded: the row has to keep saying there is no "
-                      "CPUID surface, even now that something else was measured")
-        measured = self.probe[self.probe.index('Name = "host-instruction-sets",'):]
-        self.assertIn("Supported = false,", measured[:900],
-                      "the measured row became `null`, which reads as 'ask me later' about a mechanism that "
-                      "does not exist")
+                      "genuine CPU requirements remain unknown even after host CPUID became measurable")
+        self.assertIn("no comparison against genuine PS5 requirements", cpu_features)
+        self.assertIn("generic QEMU profile is selected independently", cpu_features)
+        self.assertIn("Supported = cpuInventory.Available,", cpuid_finding,
+                      "host CPUID inventory availability must not be turned into compatibility")
+        self.assertIn("Evidence = cpuInventory.EvidenceLine,", cpuid_finding)
+        self.assertIn("NotProven = cpuInventory.Ceiling,", cpuid_finding)
+        self.assertIn("Supported = false,", instruction_sets[:1200],
+                      "the host JIT flags are not a guest feature mask, even though a generic model is selected separately")
+        self.assertIn("not passed through as the guest CPU mask", instruction_sets)
+        self.assertIn("record-backed generic guests select a QEMU model separately", instruction_sets)
+        for token in ("X86Base.CpuId", "maximumBasicLeaf >= 1", "maximumBasicLeaf >= 7",
+                      "maximumExtendedLeaf >= 0x80000001", "maximumExtendedLeaf >= 0x80000004",
+                      "public const string Ceiling =", "Ceiling = Ceiling,",
+                      "host-only-not-a-guest-or-compatibility-result"):
+            self.assertIn(token, self.cpu_inventory,
+                          f"host CPUID inventory is missing a bounded-read or ceiling guard: {token}")
+        for case in ("ReadsVendorAndOnlyTheBasicAndExtendedLeavesAdvertisedByTheirRoots",
+                     "AZeroMaximumLeafDoesNotCauseFeatureLeavesToBeRead",
+                     "NonX86OrUnavailableCpuidProducesNoFabricatedRegisterValues",
+                     "ActualReadIsHostScopedBoundedAndNeverClaimsPs5Compatibility"):
+            self.assertIn(case, self.cpu_inventory_tests,
+                          f"synthetic/runtime CPUID regressions are missing: {case}")
+        self.assertNotIn("genuine PS5 CPU compatibility = true", self.cpu_inventory_tests)
 
-    def test_the_boot_map_prose_describes_the_measurement_that_exists(self):
-        """The map may not claim a guest-facing flag check, and its evidence must name the file that reads."""
+    def test_the_boot_map_prose_separates_host_measurements_from_generic_guest_evidence(self):
+        """Host probes, the generic QEMU profile, and the genuine requirement gap stay distinct in the map."""
         row = self._row("cpu")
         observed = row["capability"]["observed_here"]
         row = row["attributes"]
@@ -2203,12 +2440,15 @@ class HostCpuSurfaceGateTests(unittest.TestCase):
                       "completed comparison")
         implemented = row["implemented_in_pc5"]
         self.assertTrue(any(entry.endswith("HostInstructionSetSurface.cs") for entry in implemented["evidence"]),
-                        "the row that describes the surface no longer cites it")
+                        "the JIT-enabled host ISA measurement is no longer cited")
+        self.assertTrue(any(entry.endswith("HostCpuInventory.cs") for entry in implemented["evidence"]),
+                        "the raw host CPUID measurement is no longer cited")
         self.assertNotIn("app_evidence.py", implemented["evidence"],
                          "the CPU row's evidence is back to citing the ceiling writer, which is about "
                          "evidence levels and not about a CPU")
+        self.assertIn("host-cpuid-identification", implemented["note"])
         self.assertIn("host-instruction-sets", implemented["note"],
-                      "the note no longer names the finding a reader can go and look for")
+                      "the note no longer names both distinct findings a reader can inspect")
 
     def test_the_surface_asks_the_runtime_and_not_the_vector_types(self):
         """`Vector128.IsSupported` does not exist, and only a compiler can say so — so this says it locally.
@@ -2585,6 +2825,12 @@ class LaunchEvidenceTests(unittest.TestCase):
     CASE_NAME_ALIASES = {
         "test_the_csharp_integrity_enum_and_the_python_states_are_one_to_one":
             "test_the_python_integrity_states_map_to_csharp_and_local_refusals_are_explicit",
+        "test_the_compiled_payload_carries_the_nonce_and_two_separate_lines":
+            "test_the_compiled_payload_carries_the_nonce_and_three_separate_lines",
+        "test_the_boot_map_prose_describes_the_measurement_that_exists":
+            "test_the_boot_map_prose_separates_host_measurements_from_generic_guest_evidence",
+        "test_the_probe_adds_a_measured_row_without_weakening_the_unknown_one":
+            "test_the_probe_keeps_host_identity_generic_guest_profile_and_genuine_requirements_distinct",
     }
 
     @staticmethod
@@ -4579,6 +4825,7 @@ class GuestEvidenceTests(unittest.TestCase):
             "ARecordBackedLaunchRefusesArgumentsThatPointElsewhereThanTheVerifiedKernel",
             "ARecordBackedLaunchRefusesAlternateKernelAndInitramfsSwitchesAfterVerifiedPairs",
             "ARecordBackedLaunchRefusesDuplicateKernelSwitchesEvenWhenBothNameTheVerifiedFile",
+            "ARecordBackedLaunchRefusesAnUnsupportedProfileOrAnyQemuProfileOverride",
             "ARecordBoundCompletionAcceptsOnlyItsExactNonceAndACanonicalBootId",
             "ARecordBoundCompletionRefusesAWrongNonceOrMalformedBootId",
             "ATailBoundaryCannotCreateAFalseWholeWordMarker",
@@ -4612,8 +4859,8 @@ class GuestEvidenceTests(unittest.TestCase):
             "TheRealLauncherIsHonestAboutAHostWithNoEmulator",
         ):
             self.assertIn(case, tests, f"the guest contract lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 46,
-                         "46 cases, all of them in the list above; a case that disappears is a rule that "
+        self.assertEqual(tests.count("[Fact]"), 47,
+                         "47 cases, all of them in the list above; a case that disappears is a rule that "
                          "stopped being enforced, and this file has already eaten two edits by ignoring that. "
                          "The two that arrived with the whole-word completion match are the boundary case and "
                          "the ordering case, which is what the collision in run `141641674685` needed and did "
@@ -4635,6 +4882,7 @@ class GuestEvidenceTests(unittest.TestCase):
             "ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine",
             "TheArgumentsFollowTheRecordAndNotTheCdromShapeTheOptionsDefaultTo",
             "ARecordMissingAnyHalfOfItsIdentityIsRefusedByName",
+            "ARecordWithAnUnsupportedGenericQemuProfileIsRefusedByField",
             "ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired",
             "AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance",
             "ARecordNamingPs5MaterialIsRefusedBeforeAnEmulatorIsNamed",
@@ -4655,8 +4903,8 @@ class GuestEvidenceTests(unittest.TestCase):
             "QemuCannotBePointedAtAFileOtherThanTheHashedInitramfs",
         ):
             self.assertIn(case, tests, f"the reader lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 17,
-                         "17 cases, all named above; an eighteenth is a new rule about what this reader may refuse or "
+        self.assertEqual(tests.count("[Fact]"), 18,
+                         "18 cases, all named above; a nineteenth is a new rule about what this reader may refuse or "
                          "pass on, and it has to be written down to be kept")
         for needle in ("\"the xunit fixture itself\"", "declared by the record at", "`kernel.sha256`",
                        "`kernel.bytes`"):
@@ -4826,6 +5074,69 @@ class GuestEvidenceTests(unittest.TestCase):
                       "and it has to exercise the relative shape the builder actually writes, since every other "
                       "record in that file is absolute -- which is why the defect survived twenty-one runs")
 
+
+
+class GenericGuestCpuProfileGateTests(unittest.TestCase):
+    """Keep the generic QEMU selection wired separately from host CPUID and genuine PS5 requirements."""
+
+    CORE = REPO / "app" / "src" / "PC5.Core"
+    TEST_PROJECT = REPO / "app" / "tests" / "PC5.Core.Tests"
+
+    def _read(self, path):
+        return (self.CORE / path).read_text(encoding="utf-8")
+
+    def test_generic_guest_cpu_profile_flows_from_record_to_checked_launch(self):
+        record = self._read(Path("Execution") / "GuestImageRecord.cs")
+        session = self._read(Path("Execution") / "GuestSession.cs")
+        backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
+        builder = (REPO / "tools" / "guest_image.py").read_text(encoding="utf-8")
+        real_guest = (REPO / "app" / "tests" / "PC5.Core.RealGuest.Tests" / "RealGuestBootTests.cs").read_text(
+            encoding="utf-8")
+        workflow = (REPO / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+
+        for field in ("qemu.machine", "qemu.accel", "qemu.cpu"):
+            self.assertIn(f'("{field}"', record, f"the C# reader does not require {field}")
+        for assignment in (
+            "QemuMachine = qemuMachine,",
+            "QemuAcceleration = qemuAcceleration,",
+            "QemuCpuModel = qemuCpuModel,",
+            '"-machine", QemuMachine',
+            '"-accel", QemuAcceleration',
+            '"-cpu", QemuCpuModel',
+        ):
+            self.assertIn(assignment, record, f"the image record does not preserve/launch {assignment!r}")
+        for assignment in (
+            "GuestMachine = Record.QemuMachine,",
+            "GuestAcceleration = Record.QemuAcceleration,",
+            "GuestCpuModel = Record.QemuCpuModel,",
+        ):
+            self.assertIn(assignment, session, f"the application launch plan drops {assignment!r}")
+        for guard in (
+            'ArgumentsSpecifyExactly(arguments, "machine", configuration.GuestMachine!)',
+            'ArgumentsSpecifyExactly(arguments, "accel", configuration.GuestAcceleration!)',
+            'ArgumentsSpecifyExactly(arguments, "cpu", configuration.GuestCpuModel!)',
+            '"machine" => new[] { "-machine", "--machine", "-M" }',
+            '"accel" => new[] { "-accel", "--accel" }',
+            '"cpu" => new[] { "-cpu", "--cpu" }',
+            '"-enable-kvm"',
+        ):
+            self.assertIn(guard, backend, f"the backend does not enforce {guard!r}")
+        for key, env_name in (("machine", "PC5_GUEST_MACHINE"),
+                              ("accel", "PC5_GUEST_ACCEL"),
+                              ("cpu", "PC5_GUEST_CPU_MODEL")):
+            self.assertIn(f'"{key}": QEMU_', builder)
+            self.assertIn(f'"{env_name}"', builder)
+            self.assertIn(f'Variable("{env_name}")', real_guest)
+        self.assertIn('eval "$(python3 tools/guest_image.py --out "$dir" --print-env)"', workflow,
+                      "the real-guest job must pass the recorded QEMU profile from the builder into the harness, "
+                      "not substitute another hand-maintained selection")
+        self.assertIn("PC5_GUEST_MACHINE", workflow)
+        self.assertIn("PC5_GUEST_ACCEL", workflow)
+        self.assertIn("PC5_GUEST_CPU_MODEL", workflow)
+        self.assertIn("ARecordBackedLaunchRefusesAnUnsupportedProfileOrAnyQemuProfileOverride",
+                      (self.TEST_PROJECT / "EmulatedGuestBackendTests.cs").read_text(encoding="utf-8"))
+        self.assertIn("ARecordWithAnUnsupportedGenericQemuProfileIsRefusedByField",
+                      (self.TEST_PROJECT / "GuestImageRecordTests.cs").read_text(encoding="utf-8"))
 
 
 class SettingsStartupSourceTests(unittest.TestCase):

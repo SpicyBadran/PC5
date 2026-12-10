@@ -684,6 +684,9 @@ jobs:
                 "failures of this job, not reasons to skip. The tool's own refusal is quoted above."
               exit 1
             fi
+            # The profile variables (PC5_GUEST_MACHINE, PC5_GUEST_ACCEL, PC5_GUEST_CPU_MODEL) come from the
+            # same image record as the kernel/initramfs hashes. The C# harness reads them into argv and the
+            # production backend logs the checked selection; do not retype a second profile in this workflow.
             eval "$(python3 tools/guest_image.py --out "$dir" --print-env)"
             # The archive gets a second reader here, one this tool did not write: `tools/guest_image.py` parses
             # its own newc output with `read_cpio_newc`, and a format that round-trips through its own author's

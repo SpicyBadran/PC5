@@ -284,6 +284,20 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             throw Unreachable();
         }
 
+        if (configuration.GuestInitramfs is not null
+            && (!string.Equals(configuration.GuestMachine, GuestImageRecord.QemuMachineProfile, StringComparison.Ordinal)
+                || !string.Equals(configuration.GuestAcceleration, GuestImageRecord.QemuAccelerationProfile, StringComparison.Ordinal)
+                || !string.Equals(configuration.GuestCpuModel, GuestImageRecord.QemuCpuModelProfile, StringComparison.Ordinal)))
+        {
+            await RefuseAsync(
+                Pc5ErrorCategory.Configuration,
+                "initialize refused: the record-backed guest CPU profile is missing or unsupported",
+                "carry qemu.machine, qemu.accel and qemu.cpu from the image record (q35, tcg, EPYC-Rome); "
+                + "this generic model is explicit and is never inferred from host CPUID or treated as a PS5 requirement",
+                cancellationToken).ConfigureAwait(false);
+            throw Unreachable();
+        }
+
         if (image.Kind is GuestKind.None)
         {
             await RefuseAsync(
@@ -463,6 +477,19 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
                     cancellationToken).ConfigureAwait(false);
                 throw Unreachable();
             }
+
+            if (!ArgumentsSpecifyExactly(arguments, "machine", configuration.GuestMachine!)
+                || !ArgumentsSpecifyExactly(arguments, "accel", configuration.GuestAcceleration!)
+                || !ArgumentsSpecifyExactly(arguments, "cpu", configuration.GuestCpuModel!))
+            {
+                await RefuseAsync(
+                    Pc5ErrorCategory.Configuration,
+                    "start refused: the emulator arguments do not carry exactly the image record's QEMU CPU profile",
+                    "the checked launch must contain one exact -machine, -accel and -cpu pair for q35, tcg and "
+                    + "EPYC-Rome; a host CPUID reading is not a substitute for the recorded guest model",
+                    cancellationToken).ConfigureAwait(false);
+                throw Unreachable();
+            }
         }
 
         try
@@ -494,6 +521,15 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
         try
         {
             ThrowIfBootCancellationRequested(cancellationToken);
+            if (initramfs is not null)
+            {
+                // The profile is a record-backed guest setting. It is logged from the same configuration whose
+                // arguments were checked above; it is not inferred from host capabilities or from a CPU name.
+                log?.Info("exec.018",
+                    $"launch platform machine={configuration.GuestMachine} accel={configuration.GuestAcceleration} "
+                    + $"cpu={configuration.GuestCpuModel}");
+            }
+
             started = launcher.Start(new GuestProcessSpec
             {
                 Executable = options.Executable,
@@ -1046,6 +1082,48 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
 
     private static bool IsLowerHexCharacter(char value) =>
         value is >= '0' and <= '9' or >= 'a' and <= 'f';
+
+    private static bool ArgumentsSpecifyExactly(IReadOnlyList<string> arguments, string option, string expectedValue)
+    {
+        var options = option switch
+        {
+            "machine" => new[] { "-machine", "--machine", "-M" },
+            "accel" => new[] { "-accel", "--accel" },
+            "cpu" => new[] { "-cpu", "--cpu" },
+            _ => new[] { "-" + option, "--" + option },
+        };
+        var count = 0;
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var argument = arguments[index];
+            if (argument.StartsWith(option + "=", StringComparison.Ordinal)
+                || options.Any(candidate => argument.StartsWith(candidate + "=", StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            if (option == "accel" && argument is ("-enable-kvm" or "--enable-kvm"))
+            {
+                // QEMU's legacy KVM switch is another way to request acceleration. It conflicts with the
+                // explicitly recorded TCG experiment and cannot be left beside a checked `-accel tcg` pair.
+                return false;
+            }
+
+            if (!options.Contains(argument, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            count++;
+            if (count > 1 || index + 1 >= arguments.Count
+                || !string.Equals(arguments[index + 1], expectedValue, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return count == 1;
+    }
 
     private static bool ArgumentsLoadFile(IReadOnlyList<string> arguments, string option, string expectedPath)
     {

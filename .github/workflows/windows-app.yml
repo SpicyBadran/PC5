@@ -33,6 +33,8 @@ on:
       # reason: the completion line the guest prints *is* the measurement, and it is compiled into that image.
       - 'tools/guest_image.py'
       - 'tools/guest_init.c'
+      - 'tools/windows/PC5-Windows-Acceptance.ps1'
+      - 'tests/windows/Test-PC5-Windows-Acceptance.ps1'
       - '.github/workflows/windows-app.yml'
   pull_request:
     paths:
@@ -45,6 +47,8 @@ on:
       - 'tools/qemu-probe-fixture/**'
       - 'tools/guest_image.py'
       - 'tools/guest_init.c'
+      - 'tools/windows/PC5-Windows-Acceptance.ps1'
+      - 'tests/windows/Test-PC5-Windows-Acceptance.ps1'
       - '.github/workflows/windows-app.yml'
   workflow_dispatch:
 
@@ -866,6 +870,13 @@ jobs:
             New-Item -ItemType Directory -Force -Path $targetDirectory | Out-Null
             Copy-Item -LiteralPath $file.FullName -Destination $target -Force
           }
+          $bundleStage = 'include the user acceptance harness'
+          $harnessSource = Join-Path $env:GITHUB_WORKSPACE 'tools/windows/PC5-Windows-Acceptance.ps1'
+          if (-not (Test-Path -LiteralPath $harnessSource -PathType Leaf)) {
+            "::error::the self-contained Windows acceptance harness is missing: $harnessSource"
+            exit 1
+          }
+          Copy-Item -LiteralPath $harnessSource -Destination (Join-Path $bundle 'PC5-Windows-Acceptance.ps1')
           $bundleExe = Join-Path $bundle 'PC5.exe'
           $bundleHash = (Get-FileHash -LiteralPath $bundleExe -Algorithm SHA256).Hash
           if (-not $bundleHash.Equals($hash, [StringComparison]::OrdinalIgnoreCase)) {
@@ -889,14 +900,30 @@ jobs:
           ===========================
           This is an unsigned, unpackaged, self-contained test build. Extract the entire folder and keep all files together.
 
-          Launch: open PowerShell in this folder and run .\PC5.exe
+          Launch: double-click PC5.exe; keep this complete folder together.
           Source commit: $env:GITHUB_SHA
           Workflow run: $env:GITHUB_RUN_ID (attempt $env:GITHUB_RUN_ATTEMPT)
           Workflow URL: $runUrl
           PC5.exe size: $($exe.Length) bytes
           PC5.exe SHA-256: $hash
           Toolchain and runner details: provenance.json
-          File checksums: SHA256SUMS.txt (runtime files; README and provenance are excluded)
+          File checksums: SHA256SUMS.txt (runtime/support files are covered; README, provenance and the checksum file are excluded)
+
+          Safe acceptance (built-in Windows PowerShell; no SDK, Git, administrator rights, or build tools):
+          1. Compare sourceCommitSha, workflowRunId and workflowRunAttempt in provenance.json with the selected Windows Actions run.
+          2. Compare the harness hash with SHA256SUMS.txt, then run it with those exact run values:
+             `$line = Get-Content .\SHA256SUMS.txt | Where-Object { `$_ -match '  PC5-Windows-Acceptance\.ps1$' } | Select-Object -First 1
+             if (-not `$line) { throw 'No acceptance-harness checksum in SHA256SUMS.txt' }
+             `$expectedHarnessHash = (`$line -split '  ', 2)[0]
+             `$actualHarnessHash = (Get-FileHash .\PC5-Windows-Acceptance.ps1 -Algorithm SHA256).Hash
+             if (`$actualHarnessHash -ne `$expectedHarnessHash) { throw 'Acceptance harness hash mismatch' }
+             # Supply these values from the selected Actions run; the harness compares them with provenance.json.
+             `$expectedCommit = Read-Host 'Paste full sourceCommitSha from selected Actions run'
+             `$expectedRunId = Read-Host 'Paste workflowRunId from selected Actions run'
+             `$expectedRunAttempt = [int](Read-Host 'Paste workflowRunAttempt from selected Actions run')
+             .\PC5-Windows-Acceptance.ps1 -ExpectedCommit `$expectedCommit -ExpectedRunId `$expectedRunId -ExpectedRunAttempt `$expectedRunAttempt
+          The harness verifies the complete bundle, creates a new evidence folder and disposable PC5_HOME paths, and records process/log/hash evidence plus your explicit screen observations. It never deletes test data and never marks M23 accepted by itself.
+          If Windows blocks the downloaded script, do not lower a machine-wide execution policy or use Bypass. After checking the harness hash, source SHA, run ID and attempt, unblock only this file with Unblock-File -LiteralPath .\PC5-Windows-Acceptance.ps1; if policy still prevents it, stop and use the manual procedure.
 
           This is a PC5 development test build. No Sony firmware is included. Genuine Sony PS5 operating-system execution is not demonstrated.
           It is not an MSIX installer and does not carry package identity or a signature.
@@ -930,8 +957,13 @@ jobs:
             }
           }
           $provenance | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $bundle 'provenance.json') -Encoding utf8
-          $checksums = @(Get-ChildItem -LiteralPath $bundle -Recurse -File |
-            Where-Object { $_.Name -notin @('README.txt', 'provenance.json', 'SHA256SUMS.txt') } |
+          $metadataPaths = @(
+            [IO.Path]::GetFullPath((Join-Path $bundle 'README.txt')),
+            [IO.Path]::GetFullPath((Join-Path $bundle 'provenance.json')),
+            [IO.Path]::GetFullPath((Join-Path $bundle 'SHA256SUMS.txt'))
+          )
+          $checksums = @(Get-ChildItem -LiteralPath $bundle -Recurse -File -Force |
+            Where-Object { $_.FullName -notin $metadataPaths } |
             ForEach-Object {
               $relative = [IO.Path]::GetRelativePath($bundle, $_.FullName)
               $relative = $relative.Replace([IO.Path]::DirectorySeparatorChar, '/')
@@ -939,6 +971,10 @@ jobs:
             })
           if (-not ($checksums | Where-Object { $_ -match '  PC5\.exe$' })) {
             "::error::SHA256SUMS.txt does not include the published PC5.exe"
+            exit 1
+          }
+          if (-not ($checksums | Where-Object { $_ -match '  PC5-Windows-Acceptance\.ps1$' })) {
+            "::error::SHA256SUMS.txt does not include the Windows acceptance harness"
             exit 1
           }
           $checksums | Set-Content -LiteralPath (Join-Path $bundle 'SHA256SUMS.txt') -Encoding ascii
@@ -959,6 +995,32 @@ jobs:
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding ascii -Append
           "$($exe.FullName)" | Out-File -FilePath build/app-exe-path.txt -Encoding ascii
           "::notice::hashed siblings: $($lines.Count) file(s), directory listing archived in build/app-hashes.txt"
+
+      - name: Parse and verify the packaged Windows acceptance harness
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build'
+          $path = Join-Path $bundle 'PC5-Windows-Acceptance.ps1'
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -gt 0) {
+            $details = ($parseErrors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" }) -join '; '
+            throw "Packaged Windows acceptance harness did not parse: $details"
+          }
+          & $path -ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $env:GITHUB_RUN_ID `
+            -ExpectedRunAttempt $env:GITHUB_RUN_ATTEMPT -ArtifactDirectory $bundle -VerifyOnly
+
+      - name: Run Windows acceptance harness regression tests
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundleHarness = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build/PC5-Windows-Acceptance.ps1'
+          $testScript = Join-Path $env:GITHUB_WORKSPACE 'tests/windows/Test-PC5-Windows-Acceptance.ps1'
+          & $testScript -HarnessPath $bundleHarness -TemporaryDirectory $env:RUNNER_TEMP
 
       # The step this repository was missing, and now the step that has to explain itself. Build says
       # a compiler accepted the code; tests say the library's rules hold; neither had ever said the

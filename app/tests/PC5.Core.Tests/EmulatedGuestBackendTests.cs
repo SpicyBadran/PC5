@@ -256,7 +256,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var launcher = new FakeLauncher();
         var options = Options() with
         {
-            ArgumentBuilder = _ => new[] { "-kernel", image.Path, "-initrd", initramfs.Path },
+            ArgumentBuilder = _ => RecordArguments("-kernel", image.Path, "-initrd", initramfs.Path),
         };
         var backend = new EmulatedGuestBackend(options, launcher);
         await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
@@ -283,7 +283,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
             ArgumentBuilder = _ =>
             {
                 File.WriteAllBytes(initramfs.Path, replacement);
-                return new[] { "-kernel", image.Path, "-initrd", initramfs.Path };
+                return RecordArguments("-kernel", image.Path, "-initrd", initramfs.Path);
             },
         };
         var backend = new EmulatedGuestBackend(options, launcher);
@@ -305,7 +305,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var launcher = new FakeLauncher();
         var options = Options() with
         {
-            ArgumentBuilder = _ => new[] { "-kernel", image.Path, "-initrd", elsewhere },
+            ArgumentBuilder = _ => RecordArguments("-kernel", image.Path, "-initrd", elsewhere),
         };
         var backend = new EmulatedGuestBackend(options, launcher);
         await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
@@ -348,7 +348,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
             ArgumentBuilder = _ =>
             {
                 File.WriteAllBytes(image.Path, replacement);
-                return new[] { "-kernel", image.Path, "-initrd", initramfs.Path };
+                return RecordArguments("-kernel", image.Path, "-initrd", initramfs.Path);
             },
         };
         var backend = new EmulatedGuestBackend(options, launcher);
@@ -371,7 +371,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var launcher = new FakeLauncher();
         var options = Options() with
         {
-            ArgumentBuilder = _ => new[] { "-kernel", elsewhere, "-initrd", initramfs.Path },
+            ArgumentBuilder = _ => RecordArguments("-kernel", elsewhere, "-initrd", initramfs.Path),
         };
         var backend = new EmulatedGuestBackend(options, launcher);
         await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
@@ -405,7 +405,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
             var launcher = new FakeLauncher();
             var backend = new EmulatedGuestBackend(Options() with
             {
-                ArgumentBuilder = _ => arguments,
+                ArgumentBuilder = _ => RecordArguments(arguments),
             }, launcher);
             await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
 
@@ -425,12 +425,10 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var launcher = new FakeLauncher();
         var options = Options() with
         {
-            ArgumentBuilder = _ => new[]
-            {
+            ArgumentBuilder = _ => RecordArguments(
                 "-kernel", image.Path,
                 "-kernel", image.Path,
-                "-initrd", initramfs.Path,
-            },
+                "-initrd", initramfs.Path),
         };
         var backend = new EmulatedGuestBackend(options, launcher);
         await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
@@ -441,6 +439,54 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         Assert.Contains("do not load the kernel whose digest was verified", failure.Message,
             StringComparison.Ordinal);
         Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task ARecordBackedLaunchRefusesAnUnsupportedProfileOrAnyQemuProfileOverride()
+    {
+        var image = await WriteImageAsync(GuestKind.GenericGuest);
+        var initramfs = await WriteInitramfsAsync();
+        var imageArguments = new[] { "-kernel", image.Path, "-initrd", initramfs.Path };
+        string[] WithProfile(params string[] profile) => profile.Concat(imageArguments).ToArray();
+        var invalidArguments = new[]
+        {
+            WithProfile("-accel", "tcg", "-cpu", GuestImageRecord.QemuCpuModelProfile),
+            WithProfile("-machine", "pc", "-accel", "tcg", "-cpu", GuestImageRecord.QemuCpuModelProfile),
+            WithProfile("-machine=q35", "-accel", "tcg", "-cpu", GuestImageRecord.QemuCpuModelProfile),
+            WithProfile("-machine", "q35", "-M", "pc", "-accel", "tcg", "-cpu", GuestImageRecord.QemuCpuModelProfile),
+            WithProfile("-machine", "q35", "-accel", "kvm", "-cpu", GuestImageRecord.QemuCpuModelProfile),
+            WithProfile("-machine", "q35", "-accel", "tcg", "-enable-kvm", "-cpu",
+                GuestImageRecord.QemuCpuModelProfile),
+            WithProfile("-machine", "q35", "-accel", "tcg", "-cpu", "host"),
+            WithProfile("-machine", "q35", "-accel", "tcg", "-cpu", GuestImageRecord.QemuCpuModelProfile,
+                "-cpu", GuestImageRecord.QemuCpuModelProfile),
+        };
+
+        foreach (var arguments in invalidArguments)
+        {
+            var launcher = new FakeLauncher();
+            var backend = new EmulatedGuestBackend(Options() with
+            {
+                ArgumentBuilder = _ => arguments,
+            }, launcher);
+            await backend.InitializeAsync(Config(image, guestInitramfs: initramfs));
+
+            var failure = await Assert.ThrowsAsync<Pc5Exception>(async () => await backend.StartAsync());
+
+            Assert.Equal(Pc5ErrorCategory.Configuration, failure.Category);
+            Assert.Contains("do not carry exactly the image record's QEMU CPU profile", failure.Message,
+                StringComparison.Ordinal);
+            Assert.Empty(launcher.Started);
+        }
+
+        var invalidConfiguration = Config(image, guestInitramfs: initramfs) with { GuestAcceleration = "kvm" };
+        var initializeLauncher = new FakeLauncher();
+        var initializeBackend = new EmulatedGuestBackend(Options(), initializeLauncher);
+        var initializeFailure = await Assert.ThrowsAsync<Pc5Exception>(
+            async () => await initializeBackend.InitializeAsync(invalidConfiguration));
+        Assert.Equal(Pc5ErrorCategory.Configuration, initializeFailure.Category);
+        Assert.Contains("profile is missing or unsupported", initializeFailure.Message, StringComparison.Ordinal);
+        Assert.Empty(initializeLauncher.Started);
     }
 
     [Fact]
@@ -457,7 +503,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         };
         var options = Options() with
         {
-            ArgumentBuilder = _ => new[] { "-kernel", image.Path, "-initrd", initramfs.Path },
+            ArgumentBuilder = _ => RecordArguments("-kernel", image.Path, "-initrd", initramfs.Path),
         };
         var backend = new EmulatedGuestBackend(options, launcher);
         await backend.InitializeAsync(Config(image, guestInitramfs: initramfs, expectedBootLine: expected));
@@ -482,7 +528,7 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         var launcher = new FakeLauncher { GuestLine = guestLine };
         var options = Options() with
         {
-            ArgumentBuilder = _ => new[] { "-kernel", image.Path, "-initrd", initramfs.Path },
+            ArgumentBuilder = _ => RecordArguments("-kernel", image.Path, "-initrd", initramfs.Path),
         };
         var backend = new EmulatedGuestBackend(options, launcher);
         await backend.InitializeAsync(Config(image, TimeSpan.FromMilliseconds(35), initramfs, expected));
@@ -1086,6 +1132,14 @@ public sealed class EmulatedGuestBackendTests : IDisposable
             machine);
     }
 
+    private static string[] RecordArguments(params string[] imageArguments) =>
+        new[]
+        {
+            "-machine", GuestImageRecord.QemuMachineProfile,
+            "-accel", GuestImageRecord.QemuAccelerationProfile,
+            "-cpu", GuestImageRecord.QemuCpuModelProfile,
+        }.Concat(imageArguments).ToArray();
+
     private ExecutionConfiguration Config(
         GuestImageEvidence image,
         TimeSpan? bootTimeout = null,
@@ -1098,6 +1152,9 @@ public sealed class EmulatedGuestBackendTests : IDisposable
         Label = "unit-test-guest",
         GuestImage = image,
         GuestInitramfs = guestInitramfs,
+        GuestMachine = guestInitramfs is null ? null : GuestImageRecord.QemuMachineProfile,
+        GuestAcceleration = guestInitramfs is null ? null : GuestImageRecord.QemuAccelerationProfile,
+        GuestCpuModel = guestInitramfs is null ? null : GuestImageRecord.QemuCpuModelProfile,
         BootMarker = Marker,
         ExpectedBootLine = expectedBootLine,
         BootTimeout = bootTimeout ?? TimeSpan.FromSeconds(5),

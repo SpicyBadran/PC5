@@ -4152,9 +4152,11 @@ classes the runtime will answer for, per process architecture, and `RuntimeHostP
 that PC5 has no CPUID surface to answer with. `cpu-features` keeps its null and its `not queried` sentence.
 The boot map's `cpu` row — which had claimed the host reports "the flags PC5's own guest needs" while nothing
 queried a flag, and had cited `tools/app_evidence.py` as evidence of CPU work — was narrowed to the
-measurement that exists and re-cited to the files that make it; five gate cases in `HostCpuSurfaceGateTests`
-refuse the old sentence, the old citation, a paraphrased ceiling, a measured row softened back to unknown, and
-the vector-type mistake, and all five were mutation-proved with `python3 -B`.
+measurement that exists and re-cited to the files that make it; at the `b8808e67f` checkpoint, five gate cases
+in `HostCpuSurfaceGateTests` refused the old sentence, the old citation, a paraphrased ceiling, a measured row
+softened back to unknown, and the vector-type mistake, and all five were mutation-proved with `python3 -B`.
+The table above records the later six-case inventory; these are historical counts at different heads, not a
+current test-count disagreement.
 
 **Ceiling.** `application-builds (E1)`, unchanged by thirteen cases and two heads: no CPUID value has been
 read, no guest has been given a CPU feature mask, the PUP is still a 135-byte pointer, and the genuine

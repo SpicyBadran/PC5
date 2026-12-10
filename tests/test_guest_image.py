@@ -493,6 +493,7 @@ class GuestImageTests(unittest.TestCase):
         self.assertIn(f"kernel.bytes: record says {before}, file is {before + len(b'appended')}", printed, printed)
         self.assertIn("kernel.sha256: the file no longer matches its record", printed, printed)
 
+
     def test_builder_refuses_a_nonce_the_runtime_cannot_bind_to_a_launch(self) -> None:
         kernel = self.write_kernel()
         invalid = run_tool("--out", str(self.out), "--kernel", str(kernel), "--nonce", "not-a-nonce")
@@ -530,6 +531,9 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual(str(record["initramfs"]["bytes"]), values["PC5_GUEST_INITRD_BYTES"])
         self.assertEqual(record["initramfs"]["sha256"], values["PC5_GUEST_INITRD_SHA256"])
         self.assertEqual(record["qemu"]["append"], values["PC5_GUEST_APPEND"])
+        self.assertEqual(record["qemu"]["machine"], values["PC5_GUEST_MACHINE"])
+        self.assertEqual(record["qemu"]["accel"], values["PC5_GUEST_ACCEL"])
+        self.assertEqual(record["qemu"]["cpu"], values["PC5_GUEST_CPU_MODEL"])
         for key in ("PC5_GUEST_KERNEL", "PC5_GUEST_INITRD", "PC5_GUEST_SERIAL", "PC5_GUEST_BACKEND_LOG"):
             self.assertTrue(values[key].startswith("/"), f"{key} must be absolute: `dotnet test` runs from"
                                                          " the test project's output directory, not the root")
@@ -545,10 +549,12 @@ class GuestImageTests(unittest.TestCase):
         self.assertIn("self-test OK", result.stdout)
         self.assertIn("nonce-in-binary=yes", result.stdout)
 
-    def test_the_compiled_payload_carries_the_nonce_and_two_separate_lines(self) -> None:
-        """The two properties the marker's provenance rests on, checked on the host that builds them: the
-        nonce is inside the binary (so it came from the image), and the notice ends in a newline (so the
-        marker is a line the decider's anchored regex can find, not a suffix of something else).
+    def test_the_compiled_payload_carries_the_nonce_and_three_separate_lines(self) -> None:
+        """The payload format is checked natively, without pretending the host is the selected guest CPU.
+
+        This host-side execution verifies the compiled nonce, the independent running notice, the CPUID report's
+        fixed-width syntax, and the completion line's position/newline. Its register values are a host observation
+        because the binary is being run outside QEMU; only a serial capture from the VM is a guest CPUID result.
         """
         kernel = self.write_kernel()
         self.assertEqual(0, run_tool("--out", str(self.out), "--kernel", str(kernel)).returncode)
@@ -574,10 +580,10 @@ class GuestImageTests(unittest.TestCase):
         # fail. `tools/guest_image.py` already owns the read-with-a-deadline-and-kill helper for exactly this.
         import guest_image
 
-        lines = guest_image.read_lines(str(self.root / "probe"), 2, timeout=8.0)
+        lines = guest_image.read_lines(str(self.root / "probe"), 3, timeout=8.0)
         first = lines[0] + "\n" if len(lines) > 0 else ""
-        second = lines[1] + "\n" if len(lines) > 1 else ""
-        alive = False  # `read_lines` has already stopped it; the claim below is about the printed pair
+        cpuid_line = lines[1] if len(lines) > 1 else ""
+        completion_line = lines[2] if len(lines) > 2 else ""
         self.assertEqual("PC5-GUEST-INIT-RUNNING\n", first,
                          "the notice must be its own line — the off-by-one that merged the two was the defect"
                          " that would have hidden a correct marker in a real guest's log — and it must be"
@@ -585,12 +591,26 @@ class GuestImageTests(unittest.TestCase):
                          " `PC5-GUEST-BOOT-COMPLETE` satisfies the backend's containment match and completes the"
                          " boot before the completion line exists (run `141641674685`)")
         self.assertNotIn("PC5-GUEST-BOOT-COMPLETE", first,
-                         "the first line the guest prints may not contain the completion marker, which is the"
-                         " rule the builder now enforces on the payload it wraps")
-        self.assertTrue(second.startswith("PC5-GUEST-BOOT-COMPLETE nonce=" + nonce + " bootid="), second)
-        self.assertEqual(2, len(lines), "the payload must print its two lines and stay alive: an init that "
-                                        "exits panics the kernel, and a panicked guest is not a guest "
-                                        "observable as Running. Fewer than two lines is either failure mode")
+                         "the first line the payload prints may not contain the completion marker")
+        register = r"[0-9a-f]{8}"
+        cpuid_match = re.fullmatch(
+            r"PC5-GUEST-CPUID nonce=" + re.escape(nonce)
+            + r" bootid=(\S+) vendor=[A-Za-z0-9_]{12} max_basic=" + register
+            + r" leaf1_eax=" + register + r" leaf1_ecx=" + register + r" leaf1_edx=" + register
+            + r" leaf7_eax=" + register + r" leaf7_ebx=" + register + r" leaf7_ecx=" + register
+            + r" leaf7_edx=" + register + r" max_extended=" + register
+            + r" ext1_eax=" + register + r" ext1_ecx=" + register + r" ext1_edx=" + register,
+            cpuid_line)
+        self.assertIsNotNone(cpuid_match,
+                             f"the CPUID report must carry the image nonce, boot id, vendor and fixed-width raw "
+                             f"registers in protocol order: {cpuid_line!r}")
+        completion_match = re.fullmatch(
+            re.escape("PC5-GUEST-BOOT-COMPLETE nonce=" + nonce + " bootid=") + r"(\S+)", completion_line)
+        self.assertIsNotNone(completion_match, completion_line)
+        self.assertEqual(cpuid_match.group(1), completion_match.group(1),
+                         "the CPUID observation and completion event must name the same kernel boot id")
+        self.assertEqual(3, len(lines), "the payload must print its notice, CPUID report and completion line, "
+                                        "then stay alive so init does not panic the guest")
 
     # ------------------------------------------------------------------ the format, pinned from outside
     def test_the_archive_is_read_by_an_implementation_this_file_did_not_write(self) -> None:
@@ -866,6 +886,35 @@ class GuestImageTests(unittest.TestCase):
                       "does not exist")
         self.assertIn("def compiler_command", source,
                       "one splitter, two call sites — the compile and the probe")
+
+
+class GuestImageQemuProfileTests(unittest.TestCase):
+    """Builder-profile regressions, kept distinct from the historical image-test ledger."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.out = self.root / "guest"
+
+    def write_kernel(self, name: str = "vmlinuz-6.8.0-test") -> Path:
+        path = self.root / name
+        path.write_bytes(kernel_bytes())
+        return path
+
+    def test_check_refuses_a_qemu_profile_that_drifted_from_the_builder_contract(self) -> None:
+        kernel = self.write_kernel()
+        built = run_tool("--out", str(self.out), "--kernel", str(kernel))
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        record_path = self.out / "guest-evidence.json"
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        record["qemu"]["cpu"] = "host"
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+
+        checked = run_tool("--out", str(self.out), "--check")
+
+        self.assertNotEqual(0, checked.returncode, checked.stdout + checked.stderr)
+        self.assertIn("qemu.cpu: expected the explicit generic profile 'EPYC-Rome'", checked.stderr)
 
 if __name__ == "__main__":
     unittest.main()

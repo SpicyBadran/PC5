@@ -3,27 +3,24 @@ using System.Runtime.InteropServices;
 namespace Pc5.Core.Diagnostics;
 
 /// <summary>
-/// What this process's own runtime will say about the instruction sets it has enabled — the only CPU
-/// measurement PC5 can take without a native helper, and therefore the only one whose provenance a reviewer
-/// can check on any host.
+/// What this process's own runtime will say about the instruction sets it has enabled. Raw host CPUID
+/// registers are measured separately by <see cref="HostCpuInventory"/>; neither report describes a guest CPU.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The class exists because <c>docs/architecture/PS5_BOOT_DEPENDENCIES.json</c> claims the host "reports the
-/// x86-64 long mode and the flags PC5's own guest needs", and until now nothing in the shipped application
-/// queried a flag: the report had <c>architecture-x64</c>, which is a process-bitness check, and a
-/// <c>cpu-features</c> row whose evidence line said <em>not queried</em>. A map line that describes a
-/// measurement no code performs is worse than a map line that admits a gap, so the measurement was written
-/// rather than the claim deleted.
+/// This class reports the JIT-enabled instruction-set classes for the current process. The separate
+/// <see cref="HostCpuInventory"/> captures a bounded set of raw host CPUID registers; neither measurement
+/// says which features genuine system software requires or what a virtual guest would observe. The host map
+/// and the capability report keep these statements separate so a process flag cannot become a guest claim.
 /// </para>
 /// <para>
 /// What is queried here is <see cref="System.Runtime.Intrinsics"/>: the JIT's own answer to "may this
 /// process compile code that uses AVX2". That is a property of the runtime, the OS and the CPU together, and
-/// it says nothing about a guest. The distinction is not a hedge — there is no <c>CPUID</c> instruction
-/// surface in .NET, and PC5 has no filter to inspect, so the guest-visible leaf values stay exactly as
-/// unestablished after this call as before it. The row is <c>false</c>, not <c>unknown</c>, for exactly that
-/// reason: what a guest would read from <c>CPUID</c> is not merely unmeasured here, it is something PC5 has
-/// no mechanism to provide.
+/// it says nothing about a guest. <see cref="HostCpuInventory"/> separately reads this host's raw CPUID
+/// registers; record-backed generic guests select a QEMU model independently and report guest-side leaves in
+/// their own evidence. Neither host measurement is that guest report or a genuine PS5 requirement or
+/// compatibility result. The row remains <c>false</c> for treating this process ISA view as a guest mask, not
+/// <c>unknown</c>, because the host runtime flags are measured and are not the selected virtual CPU.
 /// </para>
 /// <para>
 /// Every member below is guarded by <see cref="System.Runtime.Intrinsics.X86.X86Base.IsSupported"/> before
@@ -46,12 +43,11 @@ public static class HostInstructionSetSurface
     /// <summary>The ceiling on everything this type reports. One string, so the app, the tests and the
     /// boot map cannot each carry their own version of it.</summary>
     public const string Ceiling =
-        "what a guest would read from CPUID: PC5 exposes no CPUID surface to model, filter or compare, so "
-        + "these flags describe the process this report was written in and not any virtual CPU";
+        "host process JIT flags only: these are not the guest's CPUID surface; the generic QEMU model is "
+        + "selected separately, and neither view establishes genuine PS5 CPU requirements";
 
     /// <summary>
-    /// The snapshot, taken now. Cheap (eight static property reads) and side-effect free, so it may be called
-    /// from a capability probe on every launch.
+    /// The snapshot, taken now. Bounded and side-effect free, so it may be called from a capability probe on every launch.
     /// </summary>
     public static HostInstructionSetReport Read()
     {

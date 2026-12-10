@@ -26,6 +26,13 @@ namespace Pc5.Core.Execution;
 /// </summary>
 public sealed record GuestImageRecord
 {
+    /// <summary>The reproducible generic profile currently exercised by EXP-BG; not a PS5 hardware model.</summary>
+    public const string QemuMachineProfile = "q35";
+
+    public const string QemuAccelerationProfile = "tcg";
+
+    public const string QemuCpuModelProfile = "EPYC-Rome";
+
     /// <summary>The kernel file the emulator is pointed at, with the digest and kind the builder recorded.</summary>
     public required GuestImageEvidence Image { get; init; }
 
@@ -46,13 +53,22 @@ public sealed record GuestImageRecord
     /// <summary>Where the builder told the guest to write. The backend truncates its own serial path before start.</summary>
     public required string SerialLogPath { get; init; }
 
+    /// <summary>The QEMU machine profile explicitly selected by the image builder.</summary>
+    public required string QemuMachine { get; init; }
+
+    /// <summary>The accelerator explicitly selected for a reproducible software-emulation run.</summary>
+    public required string QemuAcceleration { get; init; }
+
+    /// <summary>The CPU model exposed to the guest; it is not inferred from host CPUID.</summary>
+    public required string QemuCpuModel { get; init; }
+
     public string BuiltAt { get; init; } = string.Empty;
 
     public string Origin { get; init; } = string.Empty;
 
     /// <summary>
-    /// The command line for the shape this record describes: a kernel and an initramfs loaded directly, one serial
-    /// file, no display, no network.
+    /// The command line for the shape this record describes: a kernel and an initramfs loaded directly, the
+    /// recorded QEMU machine, accelerator and CPU model, one serial file, no display and no network.
     ///
     /// It is spelled here rather than left to <see cref="EmulatedGuestOptions.DefaultArguments"/> because the two
     /// are deliberately different QEMU shapes: the options' default mounts the image as a <c>-cdrom</c> beside a
@@ -83,7 +99,9 @@ public sealed record GuestImageRecord
 
         var arguments = new List<string>
         {
-            "-machine", "q35",
+            "-machine", QemuMachine,
+            "-accel", QemuAcceleration,
+            "-cpu", QemuCpuModel,
             "-m", configuration.GuestMemoryMiB.ToString(CultureInfo.InvariantCulture),
             "-smp", configuration.GuestProcessors.ToString(CultureInfo.InvariantCulture),
             "-kernel", kernelPath,
@@ -156,6 +174,9 @@ public static class GuestImageRecordReader
         ("qemu.kernel", "the path the builder expects the emulator to load"),
         ("qemu.initrd", "the initramfs path the builder expects; it must name the hashed file"),
         ("qemu.append", "the kernel command line, including the console the serial log captures"),
+        ("qemu.machine", "the QEMU machine type selected for this generic guest run"),
+        ("qemu.accel", "the QEMU accelerator selected rather than inferred from the host"),
+        ("qemu.cpu", "the virtual CPU model exposed to the guest, not the host CPU inventory"),
         ("qemu.serial", "where the guest's own output was told to go"),
     };
 
@@ -276,6 +297,24 @@ public static class GuestImageRecordReader
                              + "through the `bootid=` field; a different or partial line is refused");
             }
 
+            var qemuMachine = Text(root, "qemu.machine");
+            var qemuAcceleration = Text(root, "qemu.accel");
+            var qemuCpuModel = Text(root, "qemu.cpu");
+            if (!string.Equals(qemuMachine, QemuMachineProfile, StringComparison.Ordinal))
+            {
+                problems.Add($"`qemu.machine` must be the supported generic profile `{QemuMachineProfile}`");
+            }
+
+            if (!string.Equals(qemuAcceleration, QemuAccelerationProfile, StringComparison.Ordinal))
+            {
+                problems.Add($"`qemu.accel` must be `{QemuAccelerationProfile}` so this experiment uses explicit software emulation");
+            }
+
+            if (!string.Equals(qemuCpuModel, QemuCpuModelProfile, StringComparison.Ordinal))
+            {
+                problems.Add($"`qemu.cpu` must be the selected generic model `{QemuCpuModelProfile}`; it is not inferred from host CPUID");
+            }
+
             var kind = KindOf(Text(root, "kernel.kind"));
             if (kind is GuestKind.Ps5Component or GuestKind.Ps5SystemSoftware)
             {
@@ -303,6 +342,9 @@ public static class GuestImageRecordReader
                     Initramfs = initramfs!,
                     KernelCommandLine = Text(root, "qemu.append"),
                     SerialLogPath = Text(root, "qemu.serial"),
+                    QemuMachine = qemuMachine,
+                    QemuAcceleration = qemuAcceleration,
+                    QemuCpuModel = qemuCpuModel,
                     BuiltAt = Text(root, "built_at"),
                     Origin = OriginOf(root, path),
                 },

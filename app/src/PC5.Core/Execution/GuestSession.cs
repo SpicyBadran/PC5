@@ -33,9 +33,11 @@ public sealed record GuestLaunchPlan
         GuestProcessors = settings.GuestProcessors,
         StorageDirectory = settings.StorageDirectory,
         FirmwarePath = settings.FirmwarePath,
-        // Both halves come from the record and neither is defaulted here. The image is what the builder hashed,
-        // the marker is the token the payload was compiled to print, and a plan that could substitute either would
-        // turn the backend's two verification steps into a restatement of its own input.
+        GuestMachine = Record.QemuMachine,
+        GuestAcceleration = Record.QemuAcceleration,
+        GuestCpuModel = Record.QemuCpuModel,
+        // Both image files, the marker and the virtual CPU profile come from the builder's record and neither is
+        // inferred from host CPUID. The backend checks these values against the final argv before process creation.
         GuestImage = Record.Image,
         GuestInitramfs = Record.Initramfs,
         BootMarker = Record.BootMarker,
