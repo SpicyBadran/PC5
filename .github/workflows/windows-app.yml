@@ -1031,6 +1031,17 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $bundleHarness = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build/PC5-Windows-Acceptance.ps1'
           $testScript = Join-Path $env:GITHUB_WORKSPACE 'tests/windows/Test-PC5-Windows-Acceptance.ps1'
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($testScript, [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -gt 0) {
+            foreach ($problem in $parseErrors) {
+              $line = $problem.Extent.StartLineNumber
+              $message = ($problem.Message -replace '[\r\n]+', ' ' -replace '%', '%25')
+              Write-Output "::error::Windows acceptance regression script parse failure at line ${line}: $message"
+            }
+            throw "The Windows acceptance regression script did not parse ($($parseErrors.Count) parser error(s))."
+          }
           & $testScript -HarnessPath $bundleHarness -TemporaryDirectory $env:RUNNER_TEMP
 
       # The step this repository was missing, and now the step that has to explain itself. Build says

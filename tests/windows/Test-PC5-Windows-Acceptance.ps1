@@ -59,11 +59,13 @@ function Get-TestManifestDigest {
     $unsafe = ($RelativePath.Contains('\') -or $RelativePath.Contains(':')
         -or [System.IO.Path]::IsPathRooted($RelativePath))
     foreach ($segment in $segments) {
-        if ([string]::IsNullOrWhiteSpace($segment)
-            -or $segment -in @('.', '..')
-            -or $segment.EndsWith('.')
-            -or $segment.EndsWith(' ')
-            -or $segment -match '(?i)^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|CLOCK\$|COM[1-9\u00B9\u00B2\u00B3]|LPT[1-9\u00B9\u00B2\u00B3])(?:[ .].*|$)') {
+        if ([string]::IsNullOrWhiteSpace($segment)) {
+            $unsafe = $true
+        }
+        if ($segment -in @('.', '..') -or $segment.EndsWith('.') -or $segment.EndsWith(' ')) {
+            $unsafe = $true
+        }
+        if ($segment -match '(?i)^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|CLOCK\$|COM[1-9\u00B9\u00B2\u00B3]|LPT[1-9\u00B9\u00B2\u00B3])(?:[ .].*|$)') {
             $unsafe = $true
         }
         foreach ($invalidCharacter in [System.IO.Path]::GetInvalidFileNameChars()) {

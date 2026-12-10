@@ -987,7 +987,11 @@ class WindowsAcceptanceHarnessTests(unittest.TestCase):
         self.assertLess(parse_step, step)
         self.assertLess(step, upload_step,
                         "functional PowerShell regressions must pass before the exact bundle is uploaded")
-        self.assertIn("build/pc5-windows-test-build/PC5-Windows-Acceptance.ps1", workflow[step:upload_step],
+        regression_step = workflow[step:upload_step]
+        self.assertIn("[System.Management.Automation.Language.Parser]::ParseFile($testScript", regression_step,
+                      "the regression suite itself must pass the Windows PowerShell parser before execution")
+        self.assertIn("Windows acceptance regression script parse failure", regression_step)
+        self.assertIn("build/pc5-windows-test-build/PC5-Windows-Acceptance.ps1", regression_step,
                       "regressions must execute the same staged harness that the artifact contains")
 
     def test_artifact_verifier_bounds_and_orders_untrusted_file_access(self):
