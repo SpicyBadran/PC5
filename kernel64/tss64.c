@@ -114,6 +114,12 @@ int pc5_tss64_build(struct pc5_mem64 *pool, struct pc5_tss64 *out)
     u64 i;
     u8 *tss;
 
+    /* `out` is mandatory, and cannot be used to report its own absence. Refuse before
+     * initializing state or allocating frames so a bad caller cannot turn a guard into
+     * a fault at the guard itself. */
+    if (out == 0)
+        return 0;
+
     for (i = 0; i < PC5_TSS64_FRAMES; i++)
         taken[i] = 0;
     out->tss_base = 0;
@@ -131,8 +137,6 @@ int pc5_tss64_build(struct pc5_mem64 *pool, struct pc5_tss64 *out)
         out->ist_top[i] = 0;
     }
 
-    if (out == 0)
-        return 0;
     if (pool == 0) {
         out->reason = "no-pool";
         return 0;

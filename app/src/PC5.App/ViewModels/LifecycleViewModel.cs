@@ -40,18 +40,46 @@ public sealed class LifecycleViewModel
 
     public async Task<string> RefreshCapabilitiesAsync()
     {
-        var probe = host.Services.Resolve<IHostCapabilityProbe>();
-        var capabilities = await probe.DetectAsync();
+        var report = await RuntimeReadinessReport.CaptureAsync(
+            host.Services.Resolve<IHostCapabilityProbe>(),
+            host.Services.Resolve<IExecutionEngine>(),
+            host.GuestPlan,
+            host.GuestRecordLoad).ConfigureAwait(false);
         var directory = Pc5Paths.ReportsDirectory();
         System.IO.Directory.CreateDirectory(directory);
-        var path = System.IO.Path.Combine(directory, $"host-capabilities-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt");
-        await File.WriteAllTextAsync(path, HostCapabilityReport.ToText(capabilities));
-        host.Log.Info("ui.001", $"host capability report written to {path}");
-        return await File.ReadAllTextAsync(path);
+        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff", System.Globalization.CultureInfo.InvariantCulture)
+                    + "-" + Guid.NewGuid().ToString("N");
+        var textPath = System.IO.Path.Combine(directory, $"runtime-readiness-{stamp}.txt");
+        var jsonPath = System.IO.Path.Combine(directory, $"runtime-readiness-{stamp}.json");
+        await File.WriteAllTextAsync(textPath, report.ToText()).ConfigureAwait(false);
+        await File.WriteAllTextAsync(jsonPath, report.ToJson()).ConfigureAwait(false);
+        host.Log.Info("ui.001", $"runtime readiness report written to {textPath} and {jsonPath}");
+        return $"Saved report files:\n{textPath}\n{jsonPath}\n\n{report.ToText()}";
     }
 
     /// <summary>The engine the settings selected, for a button label that cannot lie about what it starts.</summary>
     public string BackendName => host.Services.Resolve<IExecutionEngine>().DisplayName;
+
+    /// <summary>A label for the actual configured operation, not a fixed test-backend label.</summary>
+    public string StartActionText => host.Services.Resolve<IExecutionEngine>() switch
+    {
+        Pc5TestBackend => "Start PC5 test workload (not a guest)",
+        EmulatedGuestBackend => "Start generic guest (not PS5)",
+        UnsupportedBackend => "Attempt configured backend",
+        _ => "Start selected operation",
+    };
+
+    public bool StartActionEnabled => !host.GuestLifecycle.HasActiveAttempt
+        && State is not (ExecutionState.Initializing or ExecutionState.Starting
+            or ExecutionState.Running or ExecutionState.Paused or ExecutionState.Stopping);
+
+    public bool StopActionEnabled =>
+        (State is ExecutionState.Initializing or ExecutionState.Starting
+            or ExecutionState.Running or ExecutionState.Paused)
+        || (host.GuestLifecycle.HasActiveAttempt && State is not ExecutionState.Stopping);
+
+    public bool ProbeActionEnabled => !host.GuestLifecycle.HasActiveAttempt
+        && State is not (ExecutionState.Initializing or ExecutionState.Starting or ExecutionState.Stopping);
 
     /// <summary>
     /// What this session observed, in the engine's own claim sentence, or the words for having observed nothing.
@@ -68,7 +96,14 @@ public sealed class LifecycleViewModel
     /// lifecycle is entered through <see cref="Pc5.Core.Execution.GuestSession"/>, which owns the one-at-a-time gate
     /// and the cancellation, and this method keeps only what a view model is for: asking, and returning text.
     /// </summary>
-    public Task<string> StartAsync() => host.GuestLifecycle.StartAsync();
+    public Task<string> StartAsync()
+    {
+        var starting = host.GuestLifecycle.StartAsync();
+        // GuestSession registers its cancellation source before its first asynchronous probe. Notify the window now
+        // so the controls reflect that in-flight preflight even though the engine state is still NotInitialized.
+        Changed?.Invoke();
+        return starting;
+    }
 
     /// <summary>
     /// Stop the lifecycle, and report the engine's status afterwards rather than a sentence written here.

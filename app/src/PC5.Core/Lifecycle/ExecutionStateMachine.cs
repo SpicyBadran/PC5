@@ -24,8 +24,8 @@ public sealed class ExecutionStateMachine
             },
             [ExecutionState.Ready] = new[]
             {
-                ExecutionState.Starting, ExecutionState.Blocked, ExecutionState.Unsupported,
-                ExecutionState.Stopped,
+                ExecutionState.Initializing, ExecutionState.Starting, ExecutionState.Blocked,
+                ExecutionState.Unsupported, ExecutionState.Stopped,
             },
             [ExecutionState.Starting] = new[]
             {
@@ -41,11 +41,15 @@ public sealed class ExecutionStateMachine
                 ExecutionState.Running, ExecutionState.Stopping, ExecutionState.Failed,
             },
             [ExecutionState.Stopping] = new[] { ExecutionState.Stopped, ExecutionState.Failed },
-            // A terminal state may be left only toward a fresh attempt, never sideways.
-            [ExecutionState.Stopped] = new[] { ExecutionState.Ready, ExecutionState.Starting },
-            [ExecutionState.Failed] = new[] { ExecutionState.Ready, ExecutionState.Blocked },
-            [ExecutionState.Unsupported] = new[] { ExecutionState.Blocked },
-            [ExecutionState.Blocked] = new[] { ExecutionState.Ready },
+            // A terminal state may be left only toward a fresh attempt, never sideways. Re-entering Initializing
+            // lets the one composed engine own repeated sessions instead of failing on the second click merely
+            // because its prior lifecycle reached Stopped/Failed/Blocked.
+            [ExecutionState.Stopped] = new[] { ExecutionState.Initializing, ExecutionState.Ready, ExecutionState.Starting },
+            [ExecutionState.Failed] = new[] { ExecutionState.Initializing, ExecutionState.Ready, ExecutionState.Blocked },
+            // Unsupported is recoverable only when the concrete backend's next probe succeeds and explicitly moves
+            // the shared machine to Ready; an unsupported backend never does that.
+            [ExecutionState.Unsupported] = new[] { ExecutionState.Ready, ExecutionState.Blocked },
+            [ExecutionState.Blocked] = new[] { ExecutionState.Initializing, ExecutionState.Ready },
         };
 
     private readonly object Gate = new();

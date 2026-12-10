@@ -119,6 +119,8 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
     /// graceful stop is one the emulator's monitor answered, never one the backend merely attempted.</summary>
     private bool stopAcknowledged;
 
+    private bool shutdownAttempted;
+
     private int stoppedProcessId = -1;
 
     public EmulatedGuestBackend(
@@ -187,6 +189,27 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
                 EvidenceLevel.ApplicationBuilds);
         }
 
+        if (orphanSuspected)
+        {
+            return new HostSupportResult(
+                false,
+                stoppedProcessId > 0
+                    ? $"a prior emulator process (pid {stoppedProcessId}) may still be alive after teardown; refusing "
+                      + "to start another lifecycle while ownership of that process is unresolved"
+                    : "a prior emulator process may still be alive after teardown; refusing to start another lifecycle "
+                      + "while ownership of that process is unresolved",
+                EvidenceLevel.ApplicationBuilds);
+        }
+
+        if (machine.Current == ExecutionState.Unsupported)
+        {
+            // A user can install/fix the configured emulator while this window remains open. The successful
+            // bounded probe is new evidence that this backend is now available, so recover the shared machine to
+            // Ready instead of leaving every later Start permanently trapped in Unsupported until app restart.
+            machine.MoveTo(ExecutionState.Ready,
+                $"`{options.Executable}` answered the bounded --version probe ({banner}); backend is available to initialize");
+        }
+
         return new HostSupportResult(true, banner, MaximumEvidenceLevel);
     }
 
@@ -219,8 +242,27 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
 
     public async Task InitializeAsync(ExecutionConfiguration configuration, CancellationToken cancellationToken = default)
     {
-        this.configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-        machine.MoveTo(ExecutionState.Initializing, $"guest backend {Id} initializing for '{configuration.Label}'");
+        if (orphanSuspected)
+        {
+            throw new Pc5Exception(
+                Pc5ErrorCategory.BackendUnavailable,
+                "initialization refused: a prior emulator process may still be alive after teardown",
+                "resolve the reported orphan and restart PC5 before attempting another guest lifecycle; an unknown "
+                + "process owner is not safe to overwrite with a new launch");
+        }
+
+        var requestedConfiguration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        machine.MoveTo(ExecutionState.Initializing, $"guest backend {Id} initializing for '{requestedConfiguration.Label}'");
+        this.configuration = requestedConfiguration;
+        // A repeated lifecycle starts a new evidence record even when initialization is refused partway through.
+        // Clear the previous run's completion/shutdown facts now, not only after all file checks succeed, so a
+        // blocked retry cannot file the prior guest's marker as evidence about this attempt.
+        completion = null;
+        guestTail = string.Empty;
+        serialTruncated = false;
+        stopAcknowledged = false;
+        shutdownAttempted = false;
+        stoppedProcessId = -1;
 
         if (!string.Equals(Id, GuestEngineFactory.BackendId, StringComparison.Ordinal)
             || !string.Equals(configuration.BackendId, Id, StringComparison.Ordinal))
@@ -361,8 +403,7 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
         }
 
         File.WriteAllText(options.SerialLogPath, string.Empty);
-        completion = null;
-        guestTail = string.Empty;
+        orphanSuspected = false;
         machine.MoveTo(
             ExecutionState.Ready,
             $"image {Shorten(image.Sha256)} verified as {image.Kind}; marker `{configuration.BootMarker}` awaited "
@@ -734,6 +775,8 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
                 process = null;
             }
 
+            shutdownAttempted = true;
+            stopAcknowledged = false;
             orphanSuspected = alive;
             stoppedProcessId = started.ProcessId;
         }
@@ -809,6 +852,13 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
                 if (current is ExecutionState.Starting or ExecutionState.Running or ExecutionState.Paused)
                 {
                     machine.MoveTo(ExecutionState.Stopping, "stop requested");
+                    if (process is not null || current is ExecutionState.Running or ExecutionState.Paused)
+                    {
+                        shutdownAttempted = true;
+                        stopAcknowledged = false;
+                        orphanSuspected = process is null;
+                        stoppedProcessId = process?.ProcessId ?? -1;
+                    }
                 }
 
                 stoppingProcess = process;
@@ -943,9 +993,15 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
         // landed — because a sentence that claims only the first would be false about the second, and the
         // whole point of this string is that it is the process's own account. The pid is the one recorded
         // while the process was still held.
-        var shutdown = orphanSuspected
-            ? $"pid {stoppedProcessId} still alive after Kill, orphan suspected"
-            : stopAcknowledged ? "emulator honoured its monitor and exited" : "the monitor never answered; the process ended by Kill or on its own";
+        var shutdown = !shutdownAttempted
+            ? "shutdown has not been requested"
+            : orphanSuspected
+                ? stoppedProcessId > 0
+                    ? $"pid {stoppedProcessId} still alive after Kill, orphan suspected"
+                    : "process ownership ended without an observed exit; orphan suspected"
+                : stopAcknowledged
+                    ? "emulator honoured its monitor and exited"
+                    : "the monitor was not acknowledged; process exit was observed";
 
         var serialSummary = guestTail.Length == 0 ? "empty" : guestTail;
         if (serialTruncated)
@@ -1361,6 +1417,12 @@ public sealed class EmulatedGuestBackend : IExecutionEngine
             {
                 processToStop = process;
                 process = null;
+                if (processToStop is not null)
+                {
+                    shutdownAttempted = true;
+                    stopAcknowledged = false;
+                    stoppedProcessId = processToStop.ProcessId;
+                }
             }
         }
 

@@ -2360,7 +2360,7 @@ jobs:
             Add-Content -LiteralPath $provisionLog -Value $line
             Write-Host $line
           }
-          Mark-QemuPhase 'QEMU provisioning step started; candidate discovery begins'
+          Mark-QemuPhase 'QEMU provisioning step started; runner facts and adversarial probe self-test begin'
           # Keep facts from the runner that actually performed the probe in the API-visible annotation as well as
           # the artifact. The raw log/archive host is not always reachable to a reviewer, so don't make ImageOS,
           # ImageVersion, the installed shells, or the package-manager path an inference from `windows-latest`.
@@ -2395,20 +2395,19 @@ jobs:
           # Run `46480709648` is the first answer this job ever got from the runner, and it is a finding about a
           # filename. The step searched for `qemu-system-x86_64.exe`, found the copy inside the Android SDK's
           # emulator directory -- the image documents that emulator, and this is where it lives -- accepted it on
-          # its name, and it answered `--version` with nothing at all. Because a candidate had already been chosen,
-          # the install route was never reached: the run proved only that the first file matching a name is not an
-          # emulator the application can use. So an emulator here is accepted on what it says about itself and on
-          # nothing else, every candidate is asked, and the asking continues until one answers or the list runs
-          # out. The question asked is PC5's own: `EmulatorGuestBackend.ProbeAsync` reads the `--version` banner,
-          # so a binary that survives this step has already survived what the application will do with it, and one
-          # that does not is named in the refusal log with the reason instead of being quietly stepped over.
+          # its name, and it answered `--version` with nothing at all. The failure motivates the controlled
+          # candidate-selector self-test below: each fixture candidate must be identified by its bounded response,
+          # not by its filename. Production provisioning no longer selects an arbitrary PATH/install candidate;
+          # it verifies the pinned installer and then applies the same bounded PE/version validator to the expected
+          # installed executable. The question is PC5's own in spirit: `EmulatorGuestBackend.ProbeAsync` also reads
+          # a bounded `--version` banner, but neither probe alone establishes a guest run.
           $rejections = [Collections.Generic.List[string]]::new()
           # The other half of the answer. Run `46582405426` proved this: its refusal listed one path twice and
           # stayed silent about every path that was simply not there, so a reader could not tell "installed to a
           # directory this step does not name" from "Chocolatey reported success and placed nothing". Both are
           # findings, and only one of them is about this repository.
           $absent = [Collections.Generic.List[string]]::new()
-          function Test-QemuCandidate([string]$candidate) {
+          function Test-QemuCandidate([string]$candidate, [string]$requiredVersion = '') {
             if (-not $candidate) { return $null }
             if (-not (Test-Path -LiteralPath $candidate)) { return $null }
             $binaryFacts = ''
@@ -2421,23 +2420,41 @@ jobs:
             $probeExit = -1
             $probeError = ''
             try {
-              $probeOutput = @(& python $probeScript --candidate $candidate 2>&1)
+              $probeOutput = @(& python $probeScript --candidate $candidate --require-pe-architecture x86_64 2>&1)
               $probeExit = $LASTEXITCODE
               $probeText = ($probeOutput | ForEach-Object { "$_" }) -join "`n"
               $probe = $probeText | ConvertFrom-Json -ErrorAction Stop
             } catch {
               $probeError = "probe-helper-failed:$($_.Exception.GetType().Name)"
             }
-            if ($probe -and $probe.accepted -and $probeExit -eq 0 -and
-                ([string]$probe.banner) -match '^QEMU emulator version [0-9]+(?:\.[0-9]+)+(?:\s|$)') {
-              $first = [string]$probe.banner
-              Mark-QemuPhase "bounded version probe accepted: $candidate; banner=$first"
-              return [pscustomobject]@{ path = $candidate; banner = $first }
+            $first = if ($probe) { [string]$probe.banner } else { '' }
+            $versionMatch = [regex]::Match($first, '^QEMU emulator version (?<version>[0-9]+(?:\.[0-9]+)+)(?:\s|$)')
+            $versionMatches = $versionMatch.Success -and (-not $requiredVersion -or [string]::Equals($versionMatch.Groups['version'].Value, $requiredVersion, [StringComparison]::Ordinal))
+            $identityMatches = $probe -and $probe.architecture -eq 'x86_64' -and ([string]$probe.sha256) -match '^[0-9a-f]{64}$' -and ([long]$probe.size_bytes -gt 0)
+            if ($probe -and $probe.accepted -and $probeExit -eq 0 -and $versionMatches -and $identityMatches) {
+              Mark-QemuPhase "bounded version probe accepted: $candidate; architecture=$($probe.architecture); bytes=$($probe.size_bytes); sha256=$($probe.sha256); banner=$first"
+              return [pscustomobject]@{
+                path = $candidate
+                banner = $first
+                architecture = [string]$probe.architecture
+                sha256 = [string]$probe.sha256
+                size_bytes = [long]$probe.size_bytes
+              }
             }
             if ($probe -and -not $probe.accepted -and $probe.reason) {
-              $probeError = "{0}; elapsed_ms={1}; exit_code={2}; stdout_bytes={3}; stderr_bytes={4}" -f `
-                [string]$probe.reason, $probe.elapsed_ms, $probe.exit_code, $probe.stdout_bytes, $probe.stderr_bytes
-            } elseif ($probe -and $probe.accepted) {
+              $probeError = "{0}; elapsed_ms={1}; exit_code={2}; stdout_bytes={3}; stderr_bytes={4}; architecture={5}; sha256={6}" -f `
+                [string]$probe.reason, $probe.elapsed_ms, $probe.exit_code, $probe.stdout_bytes, $probe.stderr_bytes, `
+                [string]$probe.architecture, [string]$probe.sha256
+            } elseif ($probe -and $probe.accepted -and $requiredVersion -and $versionMatch.Success -and
+                      -not [string]::Equals($versionMatch.Groups['version'].Value, $requiredVersion, [StringComparison]::Ordinal)) {
+              $probeError = "version-mismatch:expected-$requiredVersion;actual-$($versionMatch.Groups['version'].Value)"
+            } elseif ($probe -and $probe.accepted -and $probe.architecture -ne 'x86_64') {
+              $probeError = "architecture-mismatch:expected-x86_64;actual-$($probe.architecture)"
+            } elseif ($probe -and $probe.accepted -and ([string]$probe.sha256) -notmatch '^[0-9a-f]{64}$') {
+              $probeError = 'executable-sha256-missing-or-invalid'
+            } elseif ($probe -and $probe.accepted -and [long]$probe.size_bytes -le 0) {
+              $probeError = 'executable-size-missing-or-invalid'
+            } elseif ($probe -and $probe.accepted -and -not $versionMatch.Success) {
               $probeError = 'accepted-banner-does-not-name-qemu'
             } elseif (-not $probeError) {
               $probeError = "probe-helper-exit:$probeExit"
@@ -2446,11 +2463,12 @@ jobs:
             Mark-QemuPhase "bounded version probe refused: $candidate; $probeError"
             return $null
           }
-          function Find-Qemu {
-            Mark-QemuPhase 'Find-Qemu started; enumerate PATH and named install locations'
-            # One list, each entry asked the question above. No early first-hit anywhere, because the first hit is
-            # exactly what went wrong on this run. The search is bounded on purpose -- named install directories
-            # plus the package library to a depth -- since a whole-drive recursion is a timeout, not a method.
+          function Find-Qemu([string]$requiredVersion = '') {
+            Mark-QemuPhase 'adversarial self-test selector started; enumerate PATH and named fixture locations'
+            # This selector is used by the Windows fixture below, not by production provisioning. One list, each
+            # entry asked the question above; no early first-hit is allowed, because that is what the historical
+            # failure did. The fixture search is bounded to named locations and a package-library depth; production
+            # always validates the pinned install path instead of searching the runner for a lookalike.
             $candidates = [Collections.Generic.List[string]]::new()
             foreach ($name in @('qemu-system-x86_64.exe', 'qemu-system-x86_64', 'qemu.exe')) {
               $cmd = Get-Command $name -ErrorAction SilentlyContinue
@@ -2482,15 +2500,16 @@ jobs:
             $uniqueCandidates = @($candidates | Where-Object { $_ } | Select-Object -Unique)
             Mark-QemuPhase "candidate enumeration finished: $($uniqueCandidates.Count) unique path(s)"
             foreach ($c in $uniqueCandidates) {
-              $tested = Test-QemuCandidate $c
+              $tested = Test-QemuCandidate $c $requiredVersion
               if ($tested) { return $tested }
             }
             Mark-QemuPhase 'Find-Qemu finished without an accepted candidate'
             return $null
           }
           # The helper tests must execute on this Windows host: Linux cannot exercise `taskkill /T`, Windows pipe
-          # decoding, or the executable resolution used below. Then run the same `Find-Qemu`/`Test-QemuCandidate`
-          # functions that select the real runner's emulator against controlled hostile candidates.
+          # decoding, or the Windows selector fixture below. Run the same `Find-Qemu`/`Test-QemuCandidate`
+          # functions against controlled hostile candidates; production provisioning later installs the pinned
+          # x64 package and validates its expected executable instead of selecting an arbitrary runner candidate.
           $probeTestLog = Join-Path $dir 'qemu-version-probe-tests.log'
           python -m unittest discover -s tests -p test_qemu_version_probe.py -v *> $probeTestLog
           $probeTestExit = $LASTEXITCODE
@@ -2570,7 +2589,7 @@ jobs:
               }
             }
             Mark-QemuPhase "adversarial Windows candidate-selection self-test passed: rejected stdout, stderr and nonzero candidates; reaped $($fixturePids.Count) parent/descendant pids; selected $($fixturePick.path)"
-            $selfTestNote = 'Windows candidate self-test: stdout and stderr over-limit executables and a nonzero fake banner were refused; both process trees were reaped; the later named-location QEMU control was selected.'
+            $selfTestNote = 'Windows selector fixture: stdout and stderr over-limit executables and a nonzero fake banner were refused; both process trees were reaped; the later named-location fixture control was selected. Production provisioning uses the separately pinned installer.'
             $selfTestNote | Add-Content -Path $notes
           } catch {
             $message = "adversarial Windows QEMU candidate-selection self-test failed: $($_.Exception.Message)"
@@ -2589,117 +2608,101 @@ jobs:
             $absent.Clear()
             Remove-Item -LiteralPath $fixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
           }
-          $pick = $null
-          $chocoExit = 'not-attempted'
-          $wingetExit = 'not-attempted'
-          $wingetList = 'not-attempted'
-          $qemuWingetId = 'SoftwareFreedomConservancy.QEMU'
-          $qemuWingetVersion = '11.1.0'
-          $winget = Get-Command winget -ErrorAction SilentlyContinue
-          "winget on this host: $(if ($winget) { $winget.Source } else { 'not on PATH' })"
-          Mark-QemuPhase 'initial candidate search invoked'
-          $pick = Find-Qemu
-          Mark-QemuPhase "initial candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
-          if (-not $pick) {
-            Mark-QemuPhase 'Chocolatey QEMU install started'
-            $installReason = 'nothing already on this host named itself as a QEMU emulator, so rerun the documented package ' +
-              'installer even if Chocolatey already records it as installed; the post-install executable still ' +
-              'has to pass the same bounded version-banner test, and the exit code is recorded whatever it says'
-            $installReason | Add-Content -Path $notes
-            Mark-QemuPhase 'Chocolatey install uses --force to rerun a listed but unusable package installer'
-            choco install qemu --force --no-progress -y 2>&1 | Tee-Object -FilePath (Join-Path $dir 'choco-install-qemu.log') |
-              ForEach-Object { "$_" }
-            $chocoExit = "$LASTEXITCODE"
-            Mark-QemuPhase "Chocolatey QEMU install finished: exit=$chocoExit"
-            # The exit code 0 that the failing run reported cannot carry the diagnosis on its own, so the package
-            # manager is then asked, in its own words, whether it has a qemu package at all. This changes
-            # nothing about the outcome and turns the difference between no package and a package whose
-            # binary does not answer into a recorded fact rather than an inference.
-            $chocoList = 'not-attempted'
-            Mark-QemuPhase 'Chocolatey QEMU package query started'
-            try {
-              $chocoList = ((choco list --limit-output --exact qemu 2>&1) | Out-String)
-              # Flattened before it reaches GITHUB_OUTPUT: a multi-line value there is read as further
-              # assignments, and the step would export workflow variables nobody asked for.
-              $chocoList = (((($chocoList -split "[`r`n]+") | Where-Object { $_.Trim() }) -join ' ').Trim())
-              if (-not $chocoList) { $chocoList = "no output" }
-            } catch { $chocoList = "the listing itself failed: $($_.Exception.GetType().Name)" }
-            Mark-QemuPhase "Chocolatey QEMU package query finished: $chocoList"
-            if ($chocoList.Length -gt 160) { $chocoList = $chocoList.Substring(0, 160) }
-            Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_list=$chocoList"
-            Mark-QemuPhase 'post-Chocolatey candidate search invoked'
-            $pick = Find-Qemu
-            Mark-QemuPhase "post-Chocolatey candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
-          }
-          if (-not $pick) {
-            if (-not $winget) {
-              $wingetExit = 'not-available'
-              $wingetList = 'winget executable is not on PATH'
-              Mark-QemuPhase 'WinGet QEMU install refused: winget executable is not on PATH'
-            } else {
-              Mark-QemuPhase "WinGet QEMU $qemuWingetVersion install started"
-              # Chocolatey reported success on the Windows Server 2025 image but left no candidate after its
-              # forced retry. Use the distinct WinGet source and pin the upstream version already accepted by
-              # the older hosted Windows guest run; the same bounded banner test below remains authoritative.
-              & $winget.Source install --id $qemuWingetId --exact --version $qemuWingetVersion --source winget `
-                --silent --accept-package-agreements --accept-source-agreements --force 2>&1 |
-                Tee-Object -FilePath (Join-Path $dir 'winget-install-qemu.log') | ForEach-Object { "$_" }
-              $wingetExit = "$LASTEXITCODE"
-              Mark-QemuPhase "WinGet QEMU install finished: exit=$wingetExit; requested=$qemuWingetId@$qemuWingetVersion"
-              try {
-                $wingetList = ((& $winget.Source list --id $qemuWingetId --exact --source winget 2>&1) | Out-String)
-                $wingetList = (((($wingetList -split "[`r`n]+") | Where-Object { $_.Trim() }) -join ' ').Trim())
-                if (-not $wingetList) { $wingetList = 'no output' }
-              } catch { $wingetList = "the listing itself failed: $($_.Exception.GetType().Name)" }
-              if ($wingetList.Length -gt 160) { $wingetList = $wingetList.Substring(0, 160) }
-              Add-Content -Path $env:GITHUB_OUTPUT -Value "winget_list=$wingetList"
-              Mark-QemuPhase "WinGet QEMU package query finished: $wingetList"
-              Mark-QemuPhase 'post-WinGet candidate search invoked'
-              $pick = Find-Qemu
-              Mark-QemuPhase "post-WinGet candidate search returned: $(if ($pick) { $pick.path } else { 'no accepted candidate' })"
+          # Always install one x64 QEMU build from an immutable manifest pin. The installer is neither executed
+          # nor trusted until its measured SHA-256 matches the pinned manifest value; the resulting executable is
+          # separately required to be a stable x64 PE with an exact 11.1.0 version banner and a measured SHA-256.
+          $qemuVersion = '11.1.0'
+          $qemuManifestCommit = '02c9c16f7669b3683e8dae6db8addcaccd141209'
+          $qemuInstallerUrl = 'https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe'
+          $qemuInstallerSha256 = 'F98A8AEB5F7FAEA9765B6DEE28316C266CD179D80354A2FED8E50176F9A2E59F'
+          $measuredInstallerSha256 = 'not-measured'
+          $installerBytes = 0
+          $installerExit = 'not-started'
+          $installer = Join-Path $env:RUNNER_TEMP ('pc5-qemu-' + [guid]::NewGuid().ToString('N') + '.exe')
+          $runtimeArchitecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          try {
+            if ($env:RUNNER_ARCH -ne 'X64' -or $runtimeArchitecture -ne 'X64' -or -not [Environment]::Is64BitOperatingSystem) {
+              throw "pinned QEMU $qemuVersion installer is x64-only; runner architecture=$env:RUNNER_ARCH, runtime architecture=$runtimeArchitecture"
             }
-          }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "choco_exit=$chocoExit"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "winget_exit=$wingetExit"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "winget_list=$wingetList"
-          if (-not $pick) {
-            Mark-QemuPhase "QEMU provisioning refused: no candidate accepted; choco exit=$chocoExit; winget exit=$wingetExit"
-            # Deduplicated across the initial, post-Chocolatey and (when needed) post-WinGet searches; a refusal
-            # whose numbers double-count is a refusal a reader has to re-derive by hand.
-            $uniq = @($rejections | Select-Object -Unique)
-            $uniqAbsent = @($absent | Select-Object -Unique)
-            $seen = 'no qemu-system-x86_64.exe of any kind was found on this host, before or after the install'
-            if ($uniq.Count -gt 0) {
-              $seen = (@($uniq | Select-Object -First 3) -join ' || ')
-              if ($uniq.Count -gt 3) { $seen = "$seen || $($uniq.Count - 3) more named in refusals.txt" }
+            Mark-QemuPhase "pinned QEMU installer download started: $qemuInstallerUrl; manifest commit=$qemuManifestCommit"
+            Invoke-WebRequest -Uri $qemuInstallerUrl -OutFile $installer -TimeoutSec 300 -UseBasicParsing -ErrorAction Stop
+            $installerBytes = [long](Get-Item -LiteralPath $installer -ErrorAction Stop).Length
+            $measuredInstallerSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
+            Mark-QemuPhase "pinned installer measured: bytes=$installerBytes; expected_sha256=$qemuInstallerSha256; actual_sha256=$measuredInstallerSha256"
+            if ($installerBytes -le 0) { throw 'downloaded installer is empty' }
+            if (-not [string]::Equals($measuredInstallerSha256, $qemuInstallerSha256, [StringComparison]::OrdinalIgnoreCase)) {
+              throw "pinned installer SHA-256 mismatch: expected $qemuInstallerSha256; measured $measuredInstallerSha256; installer was not executed"
             }
-            if ($uniqAbsent.Count -gt 0) {
-              $seen = "$seen || searched and absent: $($uniqAbsent -join '; ')"
+            Mark-QemuPhase 'pinned installer SHA-256 matches the manifest; silent x64 installation started'
+            $installerProcess = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru -ErrorAction Stop
+            $installerExit = [string]$installerProcess.ExitCode
+            Mark-QemuPhase "pinned QEMU installer exited: $installerExit"
+            if ($installerProcess.ExitCode -ne 0) { throw "pinned installer exited with code $installerExit" }
+
+            $pinnedQemuPath = Join-Path $env:ProgramFiles 'qemu\qemu-system-x86_64.exe'
+            if (-not (Test-Path -LiteralPath $pinnedQemuPath -PathType Leaf)) {
+              $absent.Add("pinned installer returned 0 but its expected x64 executable is absent: $pinnedQemuPath") | Out-Null
             }
-            "::error::this runner offers no emulator that names itself as QEMU (Chocolatey exit=$chocoExit; " +
-              "package listing: $chocoList; WinGet requested $qemuWingetId@$qemuWingetVersion, " +
-              "exit=$wingetExit; package listing: $wingetList). " +
-              'Refused rather than skipped: a guest cannot start without an emulator, and a job that invented a ' +
-              'banner would be making a claim about a binary nobody can name. What was tried and why it was ' +
-              "rejected: $seen"
-            'this runner holds no emulator that names itself as QEMU, before or after the install, so the job ' +
-              'ended here rather than reporting a run that never happened' | Add-Content -Path $notes
-            "Chocolatey reported exit code $chocoExit and its own listing says: $chocoList" | Add-Content -Path $notes
-            "WinGet requested $qemuWingetId@$qemuWingetVersion and returned exit $wingetExit; its listing says: $wingetList" |
-              Add-Content -Path $notes
-            foreach ($a in $uniqAbsent) { $a | Add-Content -Path $notes }
+            Mark-QemuPhase "post-install executable validation started: $pinnedQemuPath; required version=$qemuVersion"
+            $pick = Test-QemuCandidate $pinnedQemuPath $qemuVersion
+            if (-not $pick) {
+              $uniqRejected = @($rejections | Select-Object -Unique)
+              $uniqAbsent = @($absent | Select-Object -Unique)
+              $why = "pinned installer completed but its executable failed validation at $pinnedQemuPath; expected version=$qemuVersion, architecture=x86_64; installer_sha256=$measuredInstallerSha256; rejections=$($uniqRejected -join ' || '); absent=$($uniqAbsent -join ' || ')"
+              throw $why
+            }
+
+            $pick.banner | Set-Content -LiteralPath (Join-Path $dir 'qemu-version.txt') -Encoding utf8
+            $provisionRecord = [ordered]@{
+              schema = 'pc5-qemu-provision/1'
+              recordedUtc = [DateTime]::UtcNow.ToString('o')
+              source = 'x64 QEMU 11.1.0 installer; Microsoft WinGet manifest pinned by commit'
+              manifestCommit = $qemuManifestCommit
+              installerUrl = $qemuInstallerUrl
+              installerBytes = $installerBytes
+              installerSha256Expected = $qemuInstallerSha256
+              installerSha256Measured = $measuredInstallerSha256
+              installerExitCode = [int]$installerExit
+              executablePath = $pick.path
+              executableBytes = $pick.size_bytes
+              executableSha256 = $pick.sha256
+              executableArchitecture = $pick.architecture
+              versionBanner = $pick.banner
+              executableAndVersionValidation = 'passed: stable PE x86_64; SHA-256 measured; exact version 11.1.0; bounded --version exit 0'
+              guestExecution = 'not established by provisioning; the required guest test runs only in later steps'
+            }
+            $provisionRecord | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dir 'qemu-provision.json') -Encoding utf8
+            Mark-QemuPhase "QEMU provisioning accepted: $($pick.path); version=$($pick.banner); architecture=$($pick.architecture); bytes=$($pick.size_bytes); sha256=$($pick.sha256)"
+            'QEMU 11.1.0 installer provenance and executable identity were recorded; no guest result is implied.' | Add-Content -LiteralPath $notes
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "path=$($pick.path)"
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "version=$($pick.banner)"
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "architecture=$($pick.architecture)"
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "sha256=$($pick.sha256)"
+            "::notice::pinned QEMU $qemuVersion accepted at $($pick.path); architecture=$($pick.architecture), bytes=$($pick.size_bytes), sha256=$($pick.sha256); installer sha256=$measuredInstallerSha256 matches manifest $qemuManifestCommit"
+          } catch {
+            $failure = "Pinned QEMU $qemuVersion provisioning failed closed: $($_.Exception.Message)"
+            Mark-QemuPhase $failure
+            $failure | Add-Content -LiteralPath $notes
+            $failureRecord = [ordered]@{
+              schema = 'pc5-qemu-provision/1'
+              recordedUtc = [DateTime]::UtcNow.ToString('o')
+              source = $qemuInstallerUrl
+              manifestCommit = $qemuManifestCommit
+              installerBytes = $installerBytes
+              installerSha256Expected = $qemuInstallerSha256
+              installerSha256Measured = $measuredInstallerSha256
+              installerExitCode = $installerExit
+              runnerArchitecture = $env:RUNNER_ARCH
+              runtimeArchitecture = $runtimeArchitecture
+              failure = $failure
+              guestExecution = 'not established; provisioning failure is fatal and the guest test did not run'
+            }
+            try { $failureRecord | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $dir 'qemu-provision.json') -Encoding utf8 } catch { }
+            "::error::$failure"
             exit 1
+          } finally {
+            if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue }
           }
-          $pick.banner | Set-Content -Path (Join-Path $dir 'qemu-version.txt') -Encoding utf8
-          Mark-QemuPhase "QEMU provisioning accepted: $($pick.path); $($pick.banner)"
-          foreach ($r in $rejections) { "rejected candidate, and it is why the accepted one was accepted: $r" |
-            Add-Content -Path $notes }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$($pick.path)"
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$($pick.banner)"
-          "::notice::emulator: $($pick.banner) at $($pick.path) -- accepted for naming itself, the same test " +
-            "PC5's probe applies; $(@($rejections | Select-Object -Unique).Count) distinct candidate(s) were " +
-            "refused for failing it, $(@($absent | Select-Object -Unique).Count) location(s) were searched and " +
-            "absent, and installer exits were Chocolatey=$chocoExit, WinGet=$wingetExit"
       - name: Provision a third-party Linux kernel (fail, never skip, when it cannot)
         id: kernel
         shell: pwsh

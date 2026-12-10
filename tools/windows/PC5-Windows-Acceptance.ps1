@@ -584,8 +584,8 @@ function Invoke-GuiObservation {
         if ($Purpose -eq 'initial') {
             $observations.windowAppeared = Read-Outcome 'Did a visible, usable PC5 window appear without a modal error dialog?'
             $observations.titleAndClaimAccurate = Read-Outcome 'Did the window identify this as PC5 and clearly keep the genuine-PS5-OS claim unproven?'
-            $observations.capabilityUnknownsRemainHonest = Read-Outcome 'After Detect host capabilities, did unmeasured capabilities remain unknown with evidence/does-not wording?'
-            $observations.lifecycleControlsWorkWithoutClaimingAPlayStationGuest = Read-Outcome 'Did Start test backend then Stop show the documented lifecycle and avoid claiming any PlayStation guest ran?'
+            $observations.capabilityUnknownsRemainHonest = Read-Outcome 'After Probe runtime readiness, did host findings preserve unknowns with evidence/does-not wording, and did the report identify the selected backend and blockers without claiming a boot?'
+            $observations.lifecycleControlsWorkWithoutClaimingAPlayStationGuest = Read-Outcome 'Did the selected-operation button label match the configured backend, and did Start then Stop report only the workload or guest that actually ran without claiming any PlayStation guest?'
             $observations.settingsWriteActionWorked = Read-Outcome 'Did Write settings report success and create valid settings.json in the fresh PC5_HOME?'
             $observations.navigationAndStateTransitionsSatisfyM23 = Read-Outcome 'Did every required screen/navigation destination and state transition work? Answer no if this single-window build lacks required navigation.'
             $observations.windowCanBeMovedAndResized = Read-Outcome 'Could you move, focus, and resize the window without a crash?'

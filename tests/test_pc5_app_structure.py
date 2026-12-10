@@ -1745,6 +1745,29 @@ class SystemImageIntakeGateTests(unittest.TestCase):
                         "the refusal now runs after the payload has been hashed, so content decides permission")
         self.assertIn("IsRefusedIdentity", self.intake[:refused], "the refusal is no longer driven by the markers")
 
+    def test_pointer_detection_is_bounded_and_large_payloads_stay_streamed(self):
+        pointer_reader = self.intake[self.intake.index("private static LfsPointer? ReadBoundedPointer"):]
+        pointer_reader = pointer_reader[:pointer_reader.index("    /// <summary>", 8)]
+        self.assertIn("PupContainer.PointerTextLimit", pointer_reader,
+                      "pointer classification has no shared byte ceiling")
+        self.assertNotIn("File.ReadAllText", pointer_reader,
+                         "the intake still materializes a full image just to classify a small LFS pointer")
+        self.assertIn("DescriptorTextLimit", self.intake,
+                      "the intake descriptor can still allocate an unbounded user-selected text file")
+        self.assertIn("TryReadBoundedDescriptorText", self.intake)
+        self.assertNotIn("File.ReadAllText(descriptorPath)", self.intake,
+                         "the descriptor itself must be bounded before decoding")
+        self.assertIn("no 'bytes' line", self.intake,
+                      "a descriptor missing its required byte count can bypass the size comparison")
+        self.assertIn("AnOversizedDescriptorIsRejectedBeforeAllocatingItsContentsAsText", self.cases,
+                      "the descriptor ceiling needs a large-file regression, not only a source constant")
+        digest = self.intake[self.intake.index("public static (string Sha256, long Bytes) DigestOf"):]
+        digest = digest[:digest.index("    /// <summary>", 8)]
+        self.assertIn("sha.ComputeHash(stream)", digest,
+                      "ordinary payload hashing must remain streamed after the bounded prefix check")
+        self.assertIn("ARegularLargePayloadIsHashedWithoutAllocatingItsContentsAsText", self.cases,
+                      "the memory ceiling needs a large-image regression case, not a source comment")
+
     def test_the_settings_key_exists_and_is_validated_like_its_sibling(self):
         """Attempt 24's lesson, restated for this key: a property declared and never read is worse than no
         property, because the settings file then looks like it configured something. So the key has to be
@@ -2840,6 +2863,10 @@ class LaunchEvidenceTests(unittest.TestCase):
             "test_the_boot_map_prose_separates_host_measurements_from_generic_guest_evidence",
         "test_the_probe_adds_a_measured_row_without_weakening_the_unknown_one":
             "test_the_probe_keeps_host_identity_generic_guest_profile_and_genuine_requirements_distinct",
+        "test_an_emulator_is_accepted_on_its_banner_and_never_on_its_name":
+            "test_qemu_provisioning_is_pinned_and_validates_the_installed_executable",
+        "test_the_emulator_refusal_names_the_absent_locations_as_well_as_the_rejected_ones":
+            "test_qemu_provisioning_refusal_records_measured_integrity_facts_and_stays_fatal",
     }
 
     @staticmethod
@@ -3219,18 +3246,13 @@ class LaunchEvidenceTests(unittest.TestCase):
                       "and the version reaches the image record as the builder's reading, not as a sentence "
                       "about the mirror it came from")
 
-    def test_an_emulator_is_accepted_on_its_banner_and_never_on_its_name(self):
-        """Run `46480709648` reached `Provision QEMU` for the first time and came back with a finding about how
-        the step asks the question: it searched for a file called `qemu-system-x86_64.exe`, took the first one the
-        recursion returned -- the copy inside the Android SDK's emulator directory, which is on the runner because
-        the image ships the Android emulator -- accepted it on the name, and it answered `--version` with nothing.
-        A candidate had been chosen, so the install route never ran, and the run could only say that the first
-        file with the right name is unusable. The step now asks every candidate the question `PC5` will ask
-        (`ProbeAsync` reads the banner) and accepts on the answer alone, so these are the properties that make
-        that difference permanent rather than a comment: one banner test, no first-hit acceptance, the package
-        manager's exit code recorded whatever it says, `winget` measured instead of assumed, and every rejected
-        candidate named. A provisioning step that can be satisfied by a filename is a provisioning step that
-        reports the wrong thing green.
+    def test_qemu_provisioning_is_pinned_and_validates_the_installed_executable(self):
+        """The last Windows guest run exposed two different gaps: package-manager success did not mean a usable
+        QEMU existed, and a version-shaped stdout line did not establish that the candidate was x64 QEMU. The
+        provisioning route is now a direct x64 installer from an immutable WinGet-manifest revision. It hashes
+        the download before execution, then asks the bounded probe helper to validate the installed PE, exact
+        version, process exit and executable digest. The application has its own bounded version probe; neither
+        probe nor a package-manager exit or filename stands in for a guest result.
         """
         run = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
         m = re.search(r"  - name: Provision QEMU[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
@@ -3239,110 +3261,124 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("timeout-minutes: 10", body,
                       "QEMU provisioning must stop before consuming the prior 40-minute job window")
         self.assertIn("qemu-provision.log", body,
-                      "the exact last completed provisioning phase must travel with the guest-boot artifact")
-        self.assertIn("function Mark-QemuPhase", body,
-                      "without timestamped phase marks a step timeout says nothing about where provisioning stalled")
-        self.assertIn("Mark-QemuPhase 'Chocolatey QEMU install started'", body,
-                      "the recurring provisioning delay must be localized to the installer or another named phase")
-        self.assertIn("--force --no-progress -y", body,
-                      "the last runner reported Qemu installed but its executable did not answer; package presence "
-                      "must not let Chocolatey return success without rerunning the installer")
-        self.assertIn("SoftwareFreedomConservancy.QEMU", body,
-                      "when the forced Chocolatey retry still leaves no executable, use the distinct WinGet QEMU package")
-        self.assertIn("--exact --version $qemuWingetVersion --source winget", body,
-                      "the alternate provider must request a pinned upstream version, not an unbounded latest")
-        self.assertIn("$qemuWingetVersion = '11.1.0'", body,
-                      "the fallback version is the one previously accepted by the hosted Windows guest run")
-        self.assertIn("winget-install-qemu.log", body,
-                      "the alternate provider's installer output must travel with the failed guest attempt")
-        self.assertIn("winget_exit=$wingetExit", body,
-                      "a failed WinGet route remains visible in step outputs and the refusal")
-        self.assertIn("winget_list=$wingetList", body,
-                      "the package manager's own post-install account is part of the refusal evidence")
+                      "timestamped phase marks must travel with the guest-boot artifact")
+        self.assertIn("function Mark-QemuPhase", body)
         self.assertIn("$env:ImageOS", body,
-                      "the mutable windows-latest label is not the Windows image that actually ran")
+                      "the mutable windows-latest label is not the host that actually ran")
         self.assertIn("$env:ImageVersion", body,
-                      "the image revision must be captured alongside the guest boot attempt")
+                      "the image revision must be captured alongside the guest attempt")
         self.assertIn("windows-qemu-host.json", body,
-                      "runner facts must be retained with the QEMU and guest diagnostics")
-        upload = re.search(r"  - name: Upload the three runs[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
-        self.assertIsNotNone(upload, "the failed QEMU job must always upload its guest-boot diagnostics")
-        self.assertIn("build/guest-boot", upload.group(1),
-                      "the host-facts JSON must be under the directory uploaded after a guest-launch refusal")
-        self.assertIn("$probe.elapsed_ms", body,
-                      "a timeout annotation must preserve the bounded helper's elapsed time")
-        self.assertIn("$probe.stdout_bytes", body,
-                      "a timeout annotation must say whether the candidate emitted bytes before it was killed")
+                      "runner facts must travel with the QEMU and guest diagnostics")
+        self.assertIn("$qemuVersion = '11.1.0'", body)
+        self.assertIn("$qemuManifestCommit = '02c9c16f7669b3683e8dae6db8addcaccd141209'", body)
+        self.assertIn("https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe", body)
+        self.assertIn("$qemuInstallerSha256 = 'F98A8AEB5F7FAEA9765B6DEE28316C266CD179D80354A2FED8E50176F9A2E59F'", body)
+        architecture_gate_at = body.index("$env:RUNNER_ARCH -ne 'X64'")
+        self.assertIn("RuntimeInformation]::OSArchitecture", body)
+        download_at = body.index("Invoke-WebRequest -Uri $qemuInstallerUrl")
+        try_at = body.rfind("          try {", 0, architecture_gate_at)
+        catch_at = body.index("          } catch {", architecture_gate_at)
+        self.assertLess(try_at, architecture_gate_at,
+                        "runner architecture refusal must enter the same durable failure-record path")
+        self.assertLess(architecture_gate_at, catch_at,
+                        "runner architecture refusal must be caught and filed, not exit before the record is written")
+        self.assertLess(architecture_gate_at, download_at,
+                        "an x64-only installer must not be downloaded or run on an unsupported host")
+        self.assertIn("runnerArchitecture = $env:RUNNER_ARCH", body)
+        self.assertIn("runtimeArchitecture = $runtimeArchitecture", body)
+        hash_at = body.index("Get-FileHash -LiteralPath $installer")
+        hash_gate_at = body.index("pinned installer SHA-256 mismatch")
+        execute_at = body.index("Start-Process -FilePath $installer")
+        self.assertLess(hash_at, hash_gate_at,
+                        "the installer is not measured before its integrity verdict")
+        self.assertLess(hash_gate_at, execute_at,
+                        "the installer can execute before the pinned hash comparison refuses mismatched bytes")
+        self.assertIn("OrdinalIgnoreCase", body,
+                      "the measured installer digest is not compared with the pinned manifest digest")
+        self.assertIn("-ArgumentList '/S'", body,
+                      "the hash-verified installer must run silently on the hosted Windows runner")
+        self.assertIn("Join-Path $env:ProgramFiles 'qemu\\qemu-system-x86_64.exe'", body)
         self.assertIn("function Test-QemuCandidate", body,
-                      "the acceptance test has to be one function every candidate passes through, not a check "
-                      "written at whichever call site was edited last")
+                      "the installed executable must use the same candidate validator as the Windows fixture")
         test_fn = body[body.index("function Test-QemuCandidate"):]
-        test_fn = test_fn[:test_fn.index("\n          function ") + 1] if "\n          function " in test_fn else test_fn
-        self.assertIn("qemu_version_probe.py", body,
-                      "candidate probes must use the shared bounded helper, not buffer native output in PowerShell")
-        self.assertIn("& python $probeScript --candidate $candidate", test_fn,
-                      "every candidate must pass through the bounded helper before its banner can be accepted")
-        self.assertIn("ConvertFrom-Json", test_fn,
-                      "the workflow must consume the helper's structured verdict instead of parsing free-form output")
+        test_fn = test_fn[:test_fn.index("\n          function ") + 1]
+        self.assertIn("--require-pe-architecture x86_64", test_fn,
+                      "version output alone must not accept a non-x64 or non-PE candidate")
+        self.assertIn("& python $probeScript --candidate $candidate", test_fn)
+        self.assertIn("ConvertFrom-Json", test_fn)
         self.assertIn("$probe.accepted", test_fn)
         self.assertIn("$probe.banner", test_fn)
+        self.assertIn("$probe.elapsed_ms", test_fn,
+                      "a refused bounded process must retain its elapsed time")
+        self.assertIn("$probe.stdout_bytes", test_fn,
+                      "a refused bounded process must say how much output arrived before termination")
+        self.assertIn("$probe.architecture", test_fn)
+        self.assertIn("$probe.sha256", test_fn)
+        self.assertIn("$probe.size_bytes", test_fn)
+        self.assertIn("$requiredVersion", test_fn,
+                      "the downloaded version must match exactly, not only look numeric")
+        version_pattern_match = re.search(
+            r"\$versionMatch = \[regex\]::Match\(\$first, '([^']+)'\)", test_fn,
+        )
+        self.assertIsNotNone(version_pattern_match,
+                             "the workflow must bind its version decision to one explicit regex")
+        powershell_version_pattern = version_pattern_match.group(1)
+        self.assertIn(r"(?:\.[0-9]+)+", powershell_version_pattern,
+                      "dotted QEMU versions require a literal dot escape in PowerShell's single-quoted pattern")
+        self.assertNotIn(r"(?:\\.[0-9]+)+", powershell_version_pattern,
+                         "a doubled backslash would match a backslash plus wildcard, rejecting 11.1.0")
+        python_version_pattern = powershell_version_pattern.replace("(?<version>", "(?P<version>")
+        pinned_banner = re.match(python_version_pattern, "QEMU emulator version 11.1.0")
+        self.assertIsNotNone(pinned_banner, "the workflow regex must accept the pinned dotted version banner")
+        self.assertEqual("11.1.0", pinned_banner.group("version"))
+        self.assertIsNone(re.match(python_version_pattern, "QEMU emulator version 11x1x0"),
+                          "the numeric separator must not degrade to a wildcard")
         self.assertNotIn("& $candidate --version", test_fn,
                          "PowerShell must not invoke an unbounded candidate process directly")
         self.assertNotIn("Out-String", test_fn,
                          "an output-capture pipeline can buffer arbitrary hostile version output")
         self.assertEqual(1, test_fn.count("QEMU emulator version"),
-                         "exactly one banner pattern: the job compares an answer, it never writes one")
+                         "the helper response is matched once, never synthesized by the workflow")
         self.assertIn("$rejections.Add(", test_fn,
-                      "a refusal has to be recorded where a reader can find it, not returned into a variable "
-                      "that nobody prints")
+                      "a candidate refusal must be retained with its structured probe reason")
         finder = body[body.index("function Find-Qemu"):]
-        finder = finder[:finder.index("\n          $pick")]
-        self.assertIn("Test-QemuCandidate", finder,
-                      "the search must end at the banner test; a finder that returns a path it never asked is "
-                      "the shape that produced this run")
+        finder = finder[:finder.index("\n          # Always install one x64 QEMU")]
+        self.assertIn("Test-QemuCandidate", finder)
         self.assertEqual(0, len(re.findall(r"Select-Object -First 1|\[0\]", finder)),
-                         "no first-hit acceptance anywhere in the search")
-        self.assertGreaterEqual(finder.count("$candidates.Add("), 3,
-                                "a candidate list built from the real places an emulator can be, not one path "
-                                "someone remembered")
-        self.assertIn("choco install qemu", body, "the documented installer is asked, not assumed")
-        self.assertIn("Get-Command winget", body,
-                      "and the other one is measured on the host, because the image readme does not name it at all")
-        choco = body[body.index("choco install qemu"):]
-        self.assertIn('choco_exit=', choco,
-                      "its exit code is filed before any refusal, so the next reader knows whether the feed was "
-                      "reached -- that question is why this job exists")
-        refuse = body[body.index("if (-not $pick) {", body.index("choco_exit")):]
-        self.assertIn("$seen", refuse, "the refusal names what was tried")
-        self.assertIn("$rejections", refuse, "and names why each candidate was refused")
-        self.assertIn("exit 1", refuse, "refusing stays fatal: no emulator, no guest claim, no skip")
-        self.assertGreaterEqual(body.count("Add-Content -Path $notes"), 3,
-                                "each of the three ways this step can end writes into the log the upload carries")
+                         "the adversarial selector may not silently accept its first filename match")
+        self.assertGreaterEqual(finder.count("$candidates.Add("), 3)
+        self.assertNotIn("choco install qemu", body,
+                         "the package's success code must not substitute for the integrity-checked installer")
+        self.assertNotIn("$winget.Source install", body,
+                         "the mutable package-manager catalog is not a second unpinned success route")
+        self.assertIn("qemu-provision.json", body,
+                      "the installer digest and executable identity need a durable per-run record")
+        self.assertIn("guestExecution = 'not established", body,
+                      "provisioning must remain explicitly separate from an executed guest")
+        self.assertIn("exit 1", body, "an unavailable or unverified emulator remains a hard failure")
+        upload = re.search(r"  - name: Upload the three runs[^\n]*\n(.*?)(?=\n      - name: )", run, re.S)
+        self.assertIsNotNone(upload, "the failed QEMU job must always upload its guest-boot diagnostics")
+        self.assertIn("build/guest-boot", upload.group(1))
 
-        # The same harness has to be exercised on Windows, where `taskkill /T`, redirected pipe decoding, and
-        # executable resolution differ from this host. These assertions tie the provision step to an executable
-        # fixture that floods the bounded stream, prints a false banner with a nonzero exit, and is followed by
-        # the only accepted candidate at a named install path.
         self.assertIn("python -m unittest discover -s tests -p test_qemu_version_probe.py -v", body)
         self.assertIn("$fixturePick = Find-Qemu", body,
-                      "the Windows test must invoke the production candidate enumerator and selector")
+                      "the Windows self-test must exercise its adversarial candidate selector")
         self.assertIn("$fixtureRejections.Count -lt 3", body)
         self.assertIn(
             "if ($fixtureRejections.Count -lt 3 -or $rejectionText -notmatch 'stdout-limit-exceeded' "
             "-or $rejectionText -notmatch 'stderr-limit-exceeded' -or $rejectionText -notmatch 'nonzero-exit:23') {",
             body,
-            "PowerShell's multiline if condition was rejected by the runner parser; keep this selector condition "
-            "on one line so the job reaches its Windows adversarial tests",
+            "keep the Windows selector condition parseable by the runner's PowerShell parser",
         )
-        self.assertIn("stdout-limit-exceeded", body)
-        self.assertIn("stderr-limit-exceeded", body)
-        self.assertIn("nonzero-exit:23", body)
         self.assertIn("$fixturePidFile", body)
         self.assertIn("WaitForExit(5000)", body)
         self.assertIn("$fixtureGood", body)
         self.assertIn("Install Python for the Windows QEMU probe tests", run)
         self.assertIn("python-version: '3.12'", run)
-        self.assertIn("global-json-file: app/global.json", run)
+        self.assertIn("global-json-file: app/global.json", run,
+                      "the Windows adversarial fixture must build with the pinned repository SDK")
+        self.assertEqual(2, run.count("'tools/qemu-probe-fixture/**'"),
+                         "changes to the executable fixture must continue to trigger both Windows workflows")
         build = re.search(
             r"  - name: Build the adversarial QEMU candidate executable[^\n]*\n(.*?)(?=\n      - name: )",
             run,
@@ -3350,8 +3386,6 @@ class LaunchEvidenceTests(unittest.TestCase):
         )
         self.assertIsNotNone(build)
         self.assertIn("PC5.QemuProbeFixture.csproj", build.group(1))
-        self.assertEqual(2, run.count("'tools/qemu-probe-fixture/**'"),
-                         "future fixture edits must continue to trigger this Windows workflow")
         fixture = (REPO / "tools/qemu-probe-fixture/Program.cs").read_text(encoding="utf-8")
         self.assertIn("StreamLimit + 1 - prefix.Length", fixture)
         self.assertIn("OpenStandardOutput", fixture)
@@ -3360,21 +3394,27 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("--fixture-descendant", fixture)
         self.assertIn("Thread.Sleep(TimeSpan.FromSeconds(30))", fixture)
         self.assertIn('Path.Combine("program-files-x86", "qemu")', fixture,
-                      "the named-location positive control must have behavior distinct from both hostile QEMU paths")
-        self.assertIn('&& namedControlPath)', fixture)
+                      "the named-location positive control must differ from both hostile candidates")
+        self.assertIn("&& namedControlPath)", fixture)
         self.assertIn('Console.WriteLine("QEMU emulator version 9.9.0 fixture-selected");', fixture)
         self.assertLess(fixture.index("&& namedControlPath)"), fixture.index("var stderrCandidate"),
                         "the positive control must return before the generic QEMU-name path floods stdout")
         self.assertIn('Console.WriteLine("QEMU emulator version 9.9.0 fixture-unexpected-path");', fixture)
         self.assertIn("return 29;", fixture,
-                      "paths outside the one named positive control must fail closed instead of adding valid picks")
+                      "paths outside the one named positive control must fail closed")
         self.assertIn("return 23;", fixture)
         self.assertIn("$selectionDetail", body,
-                      "a selector self-test failure must print rejected and absent candidates, not only an empty pick")
-        self.assertIn("$selfTestNote = 'Windows candidate self-test:", body)
+                      "a selector self-test failure must carry rejected and absent candidates")
+        self.assertIn("$selfTestNote = 'Windows selector fixture:", body)
         self.assertIn("$selfTestNote | Add-Content -Path $notes", body,
-                      "the success note must be assigned before piping; a bare multiline string expression "
-                      "was parsed as command arguments and failed after the Windows fixtures had all passed")
+                      "the successful self-test result must be filed with its notes")
+        helper = (REPO / "tools/qemu_version_probe.py").read_text(encoding="utf-8")
+        self.assertIn("def inspect_pe_identity(", helper)
+        self.assertIn("_PE_ARCHITECTURES =", helper)
+        self.assertIn("binary-identity-changed-during-version-probe", helper)
+        probe_tests = (REPO / "tests/test_qemu_version_probe.py").read_text(encoding="utf-8")
+        self.assertIn("test_pe_identity_reports_the_x64_machine_size_and_sha256", probe_tests)
+        self.assertIn("test_cli_refuses_a_non_x64_pe_before_running_its_version_probe", probe_tests)
 
     def test_no_pwsh_single_quoted_string_is_closed_by_a_possessive(self):
         """A step that cannot parse files nothing at all, so the workflow has to be readable as a script here.
@@ -4464,29 +4504,31 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertIn("(stdout/stderr tail: $tail)", body,
                       "and the existing failure message must keep using the same value, so the eight-line shape "
                       "a reader compares across runs does not drift")
-    def test_the_emulator_refusal_names_the_absent_locations_as_well_as_the_rejected_ones(self):
-        """Run `46582405426` (pull_request, `bb8de6aa3`) is the reason this case exists: the job's own refusal
-        said only that `choco` returned 0 and that one Android-SDK binary did not answer `--version`, and it
-        named that one path twice. So a reader could not tell whether Chocolatey placed nothing or placed a
-        binary somewhere this step does not look - the two answers point at a runner and at this repository
-        respectively. The step now records the locations it searched and did not find, deduplicates the
-        rejection list before quoting it, and asks the package manager what it believes is installed. What
-        this case exists to protect is the boundary as much as the sentence: a step that gained an explanation
-        and lost its `exit 1` would turn a real refusal into a green with a footnote."""
+    def test_qemu_provisioning_refusal_records_measured_integrity_facts_and_stays_fatal(self):
+        """A package-manager success message did not establish that a usable executable existed. The pinned route
+        now records the downloaded installer bytes/hash, its exit status, runner architecture and any rejected
+        executable identity, then fails the job instead of falling through to an unpinned provider or skipping the
+        real guest test. A refusal that says what was measured and still exits nonzero is the invariant here."""
         text = WORKFLOW.read_text(encoding="utf-8")
         body = self.step_body(text, "Provision QEMU (fail, never skip, when it cannot)")
-        self.assertIn("$absent", body, "the step no longer collects the locations it searched and did not find")
-        self.assertIn("searched and not present:", body, "an absent location is no longer named in the log")
-        self.assertIn("searched and absent:", body, "the annotation still omits what was absent")
-        self.assertIn("$absent | Select-Object -Unique", body.replace("$uniqAbsent | Select-Object -Unique", ""),
-                      "absent locations are quoted without deduplication, so a number there is not a count")
-        self.assertIn("$rejections | Select-Object -Unique", body,
-                      "the rejection list is quoted raw again, which is how one path got counted twice")
-        self.assertIn("choco list --limit-output --exact qemu", body,
-                      "the package manager is no longer asked whether it has the package at all")
-        self.assertIn("choco_list=", body, "choco's own answer is captured but never exported or read")
-        self.assertIn("exit 1", body, "the provisioning refusal stopped refusing: an unavailable emulator "
-                                       "must end the job, not annotate it")
+        self.assertIn("$absent", body, "the expected executable path is no longer classified as absent")
+        self.assertIn("$rejections", body, "a rejected executable no longer carries its probe reason")
+        self.assertIn("$installerBytes", body)
+        self.assertIn("$qemuInstallerSha256", body)
+        self.assertIn("$measuredInstallerSha256", body)
+        self.assertIn("installerExitCode = $installerExit", body)
+        self.assertIn("runnerArchitecture = $env:RUNNER_ARCH", body)
+        self.assertIn("runtimeArchitecture = $runtimeArchitecture", body)
+        self.assertIn("$failureRecord | ConvertTo-Json", body,
+                      "a failed download/hash/install must still leave a structured artifact record")
+        self.assertIn("Pinned QEMU $qemuVersion provisioning failed closed", body)
+        self.assertIn("exit 1", body,
+                      "an unavailable or unverified emulator must end the job, not produce a green note")
+        self.assertIn("guest test did not run", body,
+                      "provision failure must not be dressed up as a successful or skipped guest result")
+        self.assertNotIn("continue-on-error", body)
+        self.assertNotIn("choco install qemu", body)
+        self.assertNotIn("$winget.Source install", body)
 
 
     def test_the_naming_step_describes_the_file_and_not_the_jobs_outcome(self):
@@ -4749,8 +4791,12 @@ class GuestEvidenceTests(unittest.TestCase):
                      session.index("private static string Classify(")]
         self.assertIn("await gate.WaitAsync(lifecycle.Token)", run)
         self.assertIn("await engine.StartAsync(lifecycle.Token)", run)
-        self.assertIn("if (stage is (\"boot-wait\" or \"started\" or \"hold\") && !IsStopPending())", run,
-                      "both interactive and headless failures clean up unless an accepted Stop owns teardown")
+        self.assertIn("if (stage is (\"boot-wait\" or \"started\" or \"hold\") "
+                      "&& IsLifecycleInProgress() && !IsStopPending())", " ".join(run.split()),
+                      "failures only request backend teardown while an active lifecycle exists and no accepted Stop owns it")
+        self.assertIn("var mayNeedExplicitStop = stage is", run)
+        self.assertIn("&& IsLifecycleInProgress();", run,
+                      "a non-active failure must release its source instead of blocking a retry")
         self.assertIn("if (!teardownCompleted", run,
                       "a record that predates an accepted Stop must be finalized after its teardown completes")
         self.assertIn("await StopCoreAsync(CancellationToken.None)", run,
@@ -4816,7 +4862,10 @@ class GuestEvidenceTests(unittest.TestCase):
                       "and the refusal has to point at the dependency analysis behind it")
 
     def test_the_guest_tests_exist_and_name_their_own_cases(self):
-        tests = (self.TEST_PROJECT / "EmulatedGuestBackendTests.cs").read_text(encoding="utf-8")
+        tests = "\n".join(
+            (self.TEST_PROJECT / name).read_text(encoding="utf-8")
+            for name in ("EmulatedGuestBackendTests.cs", "EmulatedGuestBackendLifecycleTests.cs")
+        )
         for case in (
             "AGenericGuestThatWritesItsOwnLineEarnsE2AndSaysWhatItIsNot",
             "AWorkloadThatBootsPerfectlyIsStillNotAGuest",
@@ -4856,9 +4905,13 @@ class GuestEvidenceTests(unittest.TestCase):
             "AStopRaceWithACompletedBootRefusesTheSecondMoveAndNotTheFirst",
             "PAUSEAndResumeAreRefusedRatherThanSimulated",
             "AStopWithAMonitorIsReportedAsGracefulAndLeavesNothing",
+            "TheSameEmulatorBackendCanOwnMoreThanOneCompleteGuestLifecycle",
+            "AFailedReinitializationDoesNotLeakThePreviousLifecycleEvidence",
             "AStopWithoutAMonitorIsAKillAndIsNamedAsOne",
             "AGuestProcessThatSurvivesAKillIsFiledAsAnOrphan",
+            "ABackendWithASuspectedOrphanRefusesToOverwriteItsUnresolvedProcess",
             "AHostWithoutTheEmulatorIsUnsupportedAndCeilsAtE1",
+            "ABackendRecoversFromAnUnavailableProbeWhenQemuBecomesAvailable",
             "TheVersionBannerIsOnlyEverWhatWasRead",
             "AVersionBannerAtTheLimitIsAcceptedAndOneCharacterOverIsRefused",
             "CancellingAnEmulatorVersionProbePropagatesWithoutClaimingHostSupport",
@@ -4868,14 +4921,12 @@ class GuestEvidenceTests(unittest.TestCase):
             "TheRealLauncherIsHonestAboutAHostWithNoEmulator",
         ):
             self.assertIn(case, tests, f"the guest contract lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 47,
-                         "47 cases, all of them in the list above; a case that disappears is a rule that "
-                         "stopped being enforced, and this file has already eaten two edits by ignoring that. "
-                         "The two that arrived with the whole-word completion match are the boundary case and "
-                         "the ordering case, which is what the collision in run `141641674685` needed and did "
-                         "not have; the two that arrived with RUN 28 are the two halves of a cancelled boot, "
-                         "because the application can now cancel a boot of its own and a cancellation that "
-                         "reaches the caller as a lifecycle error is a defect no user could describe")
+        self.assertEqual(tests.count("[Fact]"), 51,
+                         "51 cases, all of them named above; a case that disappears is a rule that stopped being "
+                         "enforced. The repeat-lifecycle case prevents the one composed backend from failing on a "
+                         "second attempt, the failed-retry case prevents prior completion/shutdown facts from leaking "
+                         "into a new attempt, the recovery case makes a repaired QEMU selection usable without restart, "
+                         "and the orphan case prevents a suspected live process from being overwritten by a new run")
 
     def test_the_image_record_reader_has_its_own_cases_enumerated(self):
         """The reader that refuses to invent an image is only as good as the cases that make it refuse.
@@ -4992,8 +5043,10 @@ class GuestEvidenceTests(unittest.TestCase):
         backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
         for clause in (
             "still alive after Kill, orphan suspected",
+            "process ownership ended without an observed exit; orphan suspected",
             "emulator honoured its monitor and exited",
-            "the monitor never answered; the process ended by Kill or on its own",
+            "the monitor was not acknowledged; process exit was observed",
+            "shutdown has not been requested",
         ):
             self.assertIn(clause, backend,
                           f"the status detail has to be able to say `{clause}`: a kill described as a "
@@ -5025,9 +5078,10 @@ class GuestEvidenceTests(unittest.TestCase):
         """
         backend = self._read(Path("Execution") / "EmulatorGuestBackend.cs")
         harness = APP / "tests" / "PC5.Core.RealGuest.Tests" / "RealGuestBootTests.cs"
-        phrase = re.search(r'stopAcknowledged \? "([^"]+)"', backend)
-        self.assertIsNotNone(phrase, "the graceful clause of the shutdown detail is no longer a literal")
-        self.assertIn(f'Assert.Contains("{phrase.group(1)}", stopped.Detail', harness.read_text(encoding="utf-8"),
+        phrase = "emulator honoured its monitor and exited"
+        self.assertIn(f'? "{phrase}"', backend,
+                      "the graceful clause of the shutdown detail is no longer the one asserted by the harness")
+        self.assertIn(f'Assert.Contains("{phrase}", stopped.Detail', harness.read_text(encoding="utf-8"),
                       "the real-guest case asserts a different sentence from the one the backend writes")
 
     def test_the_ladder_words_and_the_code_sentence_still_match(self):
@@ -5214,6 +5268,76 @@ class SettingsStartupSourceTests(unittest.TestCase):
         self.assertIn('log?.Error("app.003"', failure)
         self.assertIn("throw;", failure,
                       "OnLaunched must not swallow the settings exception and misreport a successful launch")
+
+
+class RuntimeReadinessUiSourceTests(unittest.TestCase):
+    """Pin the shared preflight contract and the operation-specific Windows controls without claiming a GUI run."""
+
+    REPO = Path(__file__).resolve().parents[1]
+
+    def test_runtime_preflight_is_shared_by_guest_start_and_the_user_report(self):
+        preflight = (self.REPO / "app/src/PC5.Core/Execution/ExecutionPreflight.cs").read_text(encoding="utf-8")
+        report = (self.REPO / "app/src/PC5.Core/Diagnostics/RuntimeReadinessReport.cs").read_text(encoding="utf-8")
+        session = (self.REPO / "app/src/PC5.Core/Execution/GuestSession.cs").read_text(encoding="utf-8")
+        view_model = (self.REPO / "app/src/PC5.App/ViewModels/LifecycleViewModel.cs").read_text(encoding="utf-8")
+        window = (self.REPO / "app/src/PC5.App/MainWindow.xaml.cs").read_text(encoding="utf-8")
+        xaml = (self.REPO / "app/src/PC5.App/MainWindow.xaml").read_text(encoding="utf-8")
+        tests = (self.REPO / "app/tests/PC5.Core.Tests/ExecutionPreflightTests.cs").read_text(encoding="utf-8")
+        tests += (self.REPO / "app/tests/PC5.Core.Tests/RuntimeReadinessReportTests.cs").read_text(encoding="utf-8")
+        lifecycle_tests = (self.REPO / "app/tests/PC5.Core.Tests/GuestSessionTests.cs").read_text(encoding="utf-8")
+
+        self.assertIn("ExecutionPreflight.CaptureAsync(engine, lifecycle.Token)", session,
+                      "the Start path must consume the same engine probe/status assessment shown to the user")
+        self.assertIn("backend initialization did not complete", session,
+                      "an initialization exception must leave the shared state machine recoverable, not stuck in Initializing")
+        self.assertIn("preflight.Refusal()", session,
+                      "the lifecycle cannot ignore a probe/status ceiling violation")
+        self.assertIn("ExecutionPreflight.CaptureAsync(engine, cancellationToken)", report)
+        self.assertIn("hostProbe.DetectAsync(cancellationToken)", report)
+        self.assertIn("await Task.WhenAll(hostTask, executionTask)", report,
+                      "the independent host and selected-backend probes should share one user action")
+        self.assertIn('schema = "pc5.runtime-readiness/1"', report)
+        self.assertIn("GuestImageRecordRequired", report)
+        self.assertIn("GuestEngineFactory.BackendId", report,
+                      "an omitted record argument must not make the selected emulator look startable")
+        self.assertIn("not a guest and not PS5 execution", preflight)
+        self.assertIn("generic guest execution only; not PS5 execution", preflight)
+        self.assertIn("File.WriteAllTextAsync(textPath, report.ToText())", view_model)
+        self.assertIn("File.WriteAllTextAsync(jsonPath, report.ToJson())", view_model)
+        self.assertIn("StartButton.Content = viewModel.StartActionText", window)
+        self.assertIn("StartButton.IsEnabled = viewModel.StartActionEnabled", window)
+        self.assertIn("StopButton.IsEnabled = viewModel.StopActionEnabled", window)
+        self.assertIn("!host.GuestLifecycle.HasActiveAttempt", view_model,
+                      "Start and Probe must also be disabled during preflight, before the state machine enters Initializing")
+        self.assertIn("host.GuestLifecycle.HasActiveAttempt && State is not ExecutionState.Stopping", view_model,
+                      "Stop must remain available during preflight but be disabled while teardown is already stopping")
+        self.assertIn("Changed?.Invoke();\n        return starting;", view_model,
+                      "the controls must redraw after GuestSession registers its active attempt")
+        self.assertIn("public bool HasActiveAttempt", session)
+        self.assertIn("State is not (ExecutionState.Initializing or ExecutionState.Starting", view_model)
+        self.assertIn("State is ExecutionState.Initializing or ExecutionState.Starting", view_model)
+        self.assertIn("!HasActiveAttempt && machine.Current is not (ExecutionState.Initializing", session)
+        self.assertIn('Content="Probe runtime readiness"', xaml)
+        self.assertIn("Start generic guest (not PS5)", view_model)
+        self.assertIn("Start PC5 test workload (not a guest)", view_model)
+        self.assertIn('Assert.False(root.TryGetProperty("overallPercentage", out _))', tests,
+                      "the JSON regression must reject an aggregate percentage field")
+        for case in (
+            "TheShippedTestBackendPreflightDoesNotInitializeOrStartAWorkload",
+            "AProbeCannotExceedTheCeilingItsBackendDeclared",
+            "AStatusCannotExceedTheCeilingItsBackendDeclared",
+            "AReadableQemuProbeWithNoImageRecordIsNotReportedAsAStartableGuest",
+        ):
+            self.assertIn(case, tests, f"missing runtime-preflight regression: {case}")
+        for case in (
+            "AnInitializationExceptionCannotLeaveTheSharedStateMachineStuckInitializing",
+            "NonActiveStartFailuresDoNotStopTheEngineOrStrandTheSession",
+            "StopOnCloseLogsTeardownFaultsInsteadOfThrowingFromTheClosedHandler",
+            "StopOnCloseCancelsASelectedEnginePreflightBeforeInitialization",
+            "StopOnCloseCancelsAnInitializationInProgress",
+            "StopDuringInitializationCancelsTheAttemptWithoutStoppingAnUnstartedBackend",
+        ):
+            self.assertIn(case, lifecycle_tests, f"missing lifecycle cancellation/failure regression: {case}")
 
 
 if __name__ == "__main__":

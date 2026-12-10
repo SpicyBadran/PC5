@@ -147,6 +147,7 @@ public sealed class GuestSession : IDisposable
     private GuestSessionOutcome? pendingTeardownOutcome;
     private bool stopPending;
     private bool stopCompleted;
+    private bool backendStopCompleted;
     private bool disposed;
 
     public GuestSession(
@@ -166,6 +167,21 @@ public sealed class GuestSession : IDisposable
     }
 
     public ExecutionState State => machine.Current;
+
+    /// <summary>
+    /// True while this session owns a start attempt, including the selected-engine preflight before the backend
+    /// has moved the shared machine into <see cref="ExecutionState.Initializing"/>.
+    /// </summary>
+    public bool HasActiveAttempt
+    {
+        get
+        {
+            lock (activeSync)
+            {
+                return active is not null;
+            }
+        }
+    }
 
     /// <summary>
     /// The last status the engine reported, or null until this session has asked for one.
@@ -230,10 +246,30 @@ public sealed class GuestSession : IDisposable
                 var status = CompletedStopStatus();
                 if (status is null)
                 {
-                    status = await StopCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                    if (machine.Current is ExecutionState.Starting or ExecutionState.Running
+                        or ExecutionState.Paused or ExecutionState.Stopping)
+                    {
+                        status = await StopCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        // A Start can be cancelled while a backend is still initializing. Once its operation has
+                        // left the gate, a failed/ready/unsupported state has no guest process to stop; asking a
+                        // backend such as the test workload to move Failed -> Stopping would replace the original
+                        // cancellation with an illegal-transition error. Preserve its actual status instead.
+                        status = await SafeStatusAsync().ConfigureAwait(false);
+                        LastStatus = status;
+                        lock (activeSync)
+                        {
+                            stopCompleted = true;
+                        }
+
+                        ReleaseActive();
+                    }
                 }
 
-                await UpdateActiveRecordAfterStopAsync(status).ConfigureAwait(false);
+                var backendStopReturned = BackendStopCompleted();
+                await UpdateActiveRecordAfterStopAsync(status, backendStopReturned).ConfigureAwait(false);
                 return status.State == ExecutionState.Stopped
                     ? $"stopped. {status.AllowableClaim()}"
                     : $"stop completed with {status.State}. {status.AllowableClaim()}";
@@ -264,17 +300,45 @@ public sealed class GuestSession : IDisposable
     /// </summary>
     public void StopOnClose(TimeSpan limit)
     {
-        if (machine.Current is not (ExecutionState.Starting or ExecutionState.Running or ExecutionState.Paused))
+        if (!HasActiveAttempt && machine.Current is not (ExecutionState.Initializing or ExecutionState.Starting
+            or ExecutionState.Running or ExecutionState.Paused or ExecutionState.Stopping))
         {
             return;
         }
 
+        // The backend has not entered Initializing yet while selected-engine preflight is in flight, but it is
+        // still this session's cancellable start attempt. A closed window must not allow that probe to finish and
+        // launch a guest after the UI that owned it has disappeared.
         var stopping = StopAsync();
-        if (!stopping.Wait(limit))
+        try
         {
-            log?.Warn("ui.004", $"the guest was still being stopped {limit.TotalSeconds:0} s after the request; "
-                                + "the emulator may survive this process, and PC5 will not pretend otherwise by "
-                                + "waiting silently");
+            if (!stopping.Wait(limit))
+            {
+                // The close path cannot await, but its task still owns cleanup. Observe a late fault so an
+                // unhandled teardown exception does not disappear after this synchronous wait has returned.
+                _ = stopping.ContinueWith(
+                    completed =>
+                    {
+                        var failure = completed.Exception?.GetBaseException();
+                        if (failure is not null)
+                        {
+                            log?.Error("ui.004", $"window-close stop failed after the wait expired: "
+                                                  + $"{failure.GetType().Name}: {failure.Message}; an emulator orphan may remain");
+                        }
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+                log?.Warn("ui.004", $"the guest was still being stopped {limit.TotalSeconds:0} s after the request; "
+                                    + "the emulator may survive this process, and PC5 will not pretend otherwise by "
+                                    + "waiting silently");
+            }
+        }
+        catch (AggregateException exception)
+        {
+            var failure = exception.GetBaseException();
+            log?.Error("ui.004", $"window-close stop failed with {failure.GetType().Name}: {failure.Message}; "
+                                  + "an emulator orphan may remain");
         }
     }
 
@@ -306,6 +370,7 @@ public sealed class GuestSession : IDisposable
             pendingTeardownRecordPath = null;
             pendingTeardownOutcome = null;
             stopCompleted = false;
+            backendStopCompleted = false;
             active = CancellationTokenSource.CreateLinkedTokenSource(caller);
             return active;
         }
@@ -350,6 +415,9 @@ public sealed class GuestSession : IDisposable
         }
     }
 
+    private bool IsLifecycleInProgress() => machine.Current is ExecutionState.Starting or ExecutionState.Running
+        or ExecutionState.Paused or ExecutionState.Stopping;
+
     private ExecutionStatus? CompletedStopStatus()
     {
         lock (activeSync)
@@ -358,9 +426,22 @@ public sealed class GuestSession : IDisposable
         }
     }
 
+    private bool BackendStopCompleted()
+    {
+        lock (activeSync)
+        {
+            return backendStopCompleted;
+        }
+    }
+
     private async Task<ExecutionStatus> StopCoreAsync(CancellationToken caller)
     {
         await engine.StopAsync(caller).ConfigureAwait(false);
+        lock (activeSync)
+        {
+            backendStopCompleted = true;
+        }
+
         var status = await engine.GetStatusAsync(caller).ConfigureAwait(false);
         LastStatus = status;
         lock (activeSync)
@@ -373,7 +454,7 @@ public sealed class GuestSession : IDisposable
         return status;
     }
 
-    private async Task UpdateActiveRecordAfterStopAsync(ExecutionStatus status)
+    private async Task UpdateActiveRecordAfterStopAsync(ExecutionStatus status, bool teardownCompleted)
     {
         if (pendingTeardownRecordPath is not { } path || pendingTeardownOutcome is not { } started)
         {
@@ -388,8 +469,13 @@ public sealed class GuestSession : IDisposable
             FinalStatus = status,
             Problems = status.State == ExecutionState.Stopped
                 ? started.Problems
-                : started.Problems.Concat(new[] { $"stop returned {status.State}: {status.Detail}" }).ToArray(),
-            TeardownCompleted = true,
+                : started.Problems.Concat(new[]
+                {
+                    teardownCompleted
+                        ? $"stop returned {status.State}: {status.Detail}"
+                        : $"no backend stop was issued from non-active state {status.State}: {status.Detail}",
+                }).ToArray(),
+            TeardownCompleted = teardownCompleted,
             EndedAtUtc = DateTimeOffset.UtcNow,
         };
         var updatedPath = await GuestSessionRecord.UpdateAfterTeardownAsync(
@@ -464,18 +550,15 @@ public sealed class GuestSession : IDisposable
                     : $"guest start requested on backend {engine.Id} (image {Shorten(configured.Record.Image.Sha256)}"
                       + $", marker {configured.Record.BootMarker})");
 
-            var support = await engine.ProbeAsync(lifecycle.Token).ConfigureAwait(false);
+            var preflight = await ExecutionPreflight.CaptureAsync(engine, lifecycle.Token).ConfigureAwait(false);
             stage = "probe";
-            if (!support.Supported)
+            LastStatus = preflight.Status;
+            if (preflight.Refusal() is { } preflightRefusal)
             {
-                // The probe's own sentence, before an image is opened or a process is named. On a host with no
-                // emulator this is the whole truth of the run, and a session that carried on would produce a
-                // failure whose reason had already been read and discarded.
-                throw new Pc5Exception(
-                    Pc5ErrorCategory.Capability,
-                    $"the host cannot run this backend: {support.Reason}",
-                    "install or name the emulator in emulatorPath, or select the test backend; PC5 reports a host "
-                    + "that cannot start one rather than starting nothing and calling that a guest");
+                // The engine's probe and status are checked against the ceiling it declared before use. This is
+                // also the same assessment the diagnostics view files; a backend that exceeds its own contract
+                // cannot pass the UI's preflight and then start through a different, weaker rule here.
+                throw preflightRefusal;
             }
 
             // A refusal inside `InitializeAsync` is still attributed to the stage before it, and `Classify` maps
@@ -529,11 +612,23 @@ public sealed class GuestSession : IDisposable
         }
         catch (Exception exception)
         {
+            if (machine.Current == ExecutionState.Initializing
+                && ExecutionStateMachine.CanMove(machine.Current, ExecutionState.Failed))
+            {
+                // A backend may throw while preparing a path or another host-side input before it has a chance to
+                // record its own terminal state. Do not leave the shared UI machine stuck in Initializing, where
+                // the next preflight must correctly refuse to overlap rather than recover. The session can name
+                // this attempt as failed because no guest process has been entered yet.
+                machine.MoveTo(ExecutionState.Failed,
+                    $"backend initialization did not complete: {exception.GetType().Name}");
+            }
+
             // Preserve what the engine says before teardown. Asking only after cleanup would turn a guest that
             // reached Running and then failed into a record whose two statuses both say Stopped, erasing the
             // observation the failure path is supposed to file.
             var statusAtFailure = await SafeStatusAsync().ConfigureAwait(false);
-            if (stage is ("boot-wait" or "started" or "hold") && !IsStopPending())
+            if (stage is ("boot-wait" or "started" or "hold")
+                && IsLifecycleInProgress() && !IsStopPending())
             {
                 // A failure after start needs cleanup for both API shapes. An explicit Stop owns cleanup once it
                 // has been accepted, so the cancelled operation leaves teardown to that caller rather than issuing
@@ -552,7 +647,9 @@ public sealed class GuestSession : IDisposable
                 }
             }
 
+            teardownCompleted |= BackendStopCompleted();
             var finalStatus = await SafeStatusAsync().ConfigureAwait(false);
+            LastStatus = finalStatus;
             var outcome = new GuestSessionOutcome
             {
                 // Which half it died in is the difference between "we never asked the host for a process" and "the
@@ -570,6 +667,7 @@ public sealed class GuestSession : IDisposable
                 log, settings, machine, engine, plan, outcome, refusedLoad).ConfigureAwait(false);
             if (!teardownCompleted
                 && stage is ("boot-wait" or "started" or "hold")
+                && IsLifecycleInProgress()
                 && recordPath is not null)
             {
                 pendingTeardownRecordPath = recordPath;
@@ -581,10 +679,14 @@ public sealed class GuestSession : IDisposable
         }
         finally
         {
-            if (lifecycle is not null && stage is not ("boot-wait" or "started" or "hold"))
+            var mayNeedExplicitStop = stage is ("boot-wait" or "started" or "hold")
+                                     && IsLifecycleInProgress();
+            if (lifecycle is not null && !mayNeedExplicitStop)
             {
-                // No emulator lifecycle was entered, so this source belongs to this refused/cancelled attempt.
-                // Once boot starts it remains available to an explicit Stop, unless StopCoreAsync already took it.
+                // A non-active engine status has no live lifecycle for a later Stop to own. Release even when the
+                // backend failed before entering Starting; otherwise the cancelled/failed attempt would strand the
+                // session's active source and block a legitimate retry. An accepted Stop keeps its own reservation
+                // through stopPending while it waits for this gate.
                 ReleaseActive(lifecycle);
             }
 

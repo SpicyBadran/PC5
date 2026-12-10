@@ -88,6 +88,57 @@ public sealed class SystemImageIntakeTests : IDisposable
     }
 
     [Fact]
+    public void ARegularLargePayloadIsHashedWithoutAllocatingItsContentsAsText()
+    {
+        const int payloadBytes = 16 * 1024 * 1024;
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "large-generic-image.img");
+        using (var payload = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            payload.SetLength(payloadBytes);
+        }
+
+        var descriptor = WriteDescriptor("large-generic-image", path, new string('0', 64), payloadBytes);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var report = SystemImageIntake.Evaluate(descriptor);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(SystemImageStatus.IdentityMismatch, report.Status);
+        Assert.Equal(payloadBytes, report.ReadBytes);
+        Assert.True(allocated < payloadBytes / 2,
+            $"intake allocated {allocated} bytes for a {payloadBytes}-byte ordinary payload; pointer detection must stay bounded");
+    }
+
+    [Fact]
+    public void AnOversizedDescriptorIsRejectedBeforeAllocatingItsContentsAsText()
+    {
+        const int descriptorBytes = 16 * 1024 * 1024;
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "oversized.pc5-intake");
+        using (var descriptor = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            descriptor.SetLength(descriptorBytes);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var report = SystemImageIntake.Evaluate(path);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(SystemImageStatus.MalformedDescriptor, report.Status);
+        Assert.Contains("descriptor exceeds", report.Detail, StringComparison.Ordinal);
+        Assert.True(allocated < 1_000_000,
+            $"intake allocated {allocated} bytes for a {descriptorBytes}-byte descriptor above its fixed read ceiling");
+    }
+
+    [Fact]
     public void AHashThatDoesNotMatchIsRefusedWithBothSidesOfTheDiff()
     {
         var payload = Write("drift.img", new byte[] { 1, 2, 3 });
@@ -121,6 +172,8 @@ public sealed class SystemImageIntakeTests : IDisposable
     [InlineData("schema pc5-system-image/1\npayload p\nsha256 abc")]
     [InlineData("schema pc5-system-image/1\nidentity a\nsha256 abc")]
     [InlineData("schema pc5-system-image/1\nidentity a\npayload p\nsha256 deadbeef\nbytes 4")]
+    [InlineData("schema pc5-system-image/1\nidentity a\npayload p\nsha256 0000000000000000000000000000000000000000000000000000000000000000")]
+    [InlineData("schema pc5-system-image/1\nidentity a\npayload p\nsha256 0000000000000000000000000000000000000000000000000000000000000000\nbytes 1\nbytes 1")]
     [InlineData("schema pc5-system-image/1\nidentity a\npayload p\nsha256 ")]
     public void ADescriptorThatDoesNotParseIsRefusedWithTheReason(string text)
     {

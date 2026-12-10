@@ -380,7 +380,7 @@ The window must show, without you asking it for anything:
 | Title line | `PC5 <version> - evidence ceiling: ApplicationBuilds. genuine PlayStation 5 operating-system execution has not been demonstrated` |
 | State | `NotInitialized` before you press anything |
 | Firmware input | `Absent` (or `PointerOnly` if you point settings at the repository's pointer file) |
-| Host capabilities | populated only after **Detect host capabilities** |
+| Runtime readiness | populated only after **Probe runtime readiness**; the report includes host findings and the exact selected backend's own bounded probe, status/ceiling, and guest-record gate |
 
 If the window opens and says anything stronger than that — any wording in which a PlayStation
 is running, booted, or "supported" — that is a **defect to report**, not a success.
@@ -396,18 +396,34 @@ not waive it.
 
 Exercise every control that is present:
 
-1. **Detect host capabilities** → the pane fills with `name: yes|no|unknown`, each with an
-   `evidence`, `meaning` and `does not` line. `unknown` lines **must** remain; a machine
-   reporting no unknowns at all means a probe fabricated an answer.
-2. A report file is written under `$env:PC5_HOME\reports\host-capabilities-*.txt`;
-   verify it contains the same text the pane shows.
+1. **Probe runtime readiness** → the pane shows the host findings (`yes|no|unknown` with
+   `evidence`, `meaning`, and `does not` lines) plus the settings-selected backend id/name,
+   target description, bounded probe result, the backend-declared and probe-reported ceilings,
+   status-level and backend-identity checks, current engine state, image-record requirement/readability,
+   and any blockers. `unknown` host findings
+   must remain unknown. The preflight must state that it starts no guest and does not establish
+   a boot; a successful QEMU version probe is not generic-guest evidence.
+2. Matching text and JSON files are written under `$env:PC5_HOME\reports\runtime-readiness-*.txt`
+   and `runtime-readiness-*.json`. Verify the pane text matches the `.txt` file and the JSON
+   records `pc5.runtime-readiness/1`, blocker rows, and the same selected backend. Confirm it
+   reports no aggregate completion percentage. For a QEMU selection, the image record may be
+   readable while the kernel/initramfs bytes remain unchecked until initialization; the report
+   must not call that a successful guest start.
 3. `$env:PC5_HOME\logs\pc5.log` contains `app.001`, `ui.001`, and one line per state
-   transition with its reason. Save the report and log with the screenshot.
-4. **Start test backend** → state `Running`. The status claim must remain at
-   `ApplicationBuilds` and say `the PC5 application exists; no guest has been started`.
-   `test-backend` runs a PC5-authored workload, not a guest; `a generic guest ran under
-   test-backend` would be an overclaim. Verify the history records reasons for each accepted
-   transition.
+   transition with its reason. Save both report files and the log with the screenshot.
+4. **Start the selected operation.** The button label must change with the selected backend.
+   With the default `test-backend`, expect `Start PC5 test workload (not a guest)`; when the
+   settings select QEMU, expect `Start generic guest (not PS5)`. For the test workload, a
+   `Running` state remains E1 and must say `the PC5 application exists; no guest has been started`;
+   saying a generic guest ran under the test workload would be an overclaim. For QEMU, only the
+   guest's own completion line can establish a generic boot; record a refusal or failure as such
+   and do not substitute the workload. While a start attempt is in its selected-backend preflight or
+   `Initializing`, Start and Probe must be disabled while Stop remains enabled; stopping during preflight
+   must cancel before backend initialization or process creation. Start remains disabled through `Starting`,
+   `Running`, `Paused`, and `Stopping`, and an already-`Stopping` lifecycle must not invite a second UI stop.
+   Verify that history retains each accepted transition. Close the window during preflight, `Initializing`,
+   and an active lifecycle to exercise the bounded close-time stop; a timeout's `may survive` log is not
+   evidence of a successful stop.
 5. **Stop and process lifetime.** The history shows the declared stop path ending at `Stopped`.
    Start a continuous screen recording immediately before launch (or take timestamped screenshots
    when the window first appears and after each interaction if recording is unavailable); capture

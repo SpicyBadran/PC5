@@ -4537,15 +4537,16 @@
     },
     {
       "gate": "tests/test_pc5_app_structure.py::SystemImageIntakeGateTests",
-      "cases": 4,
+      "cases": 5,
       "case_names": [
         "test_every_status_the_type_can_report_is_reached_by_a_test",
         "test_no_claim_of_mounting_copying_or_running_reaches_the_surface",
         "test_the_refusal_is_decided_before_the_payload_is_read",
+        "test_pointer_detection_is_bounded_and_large_payloads_stay_streamed",
         "test_the_settings_key_exists_and_is_validated_like_its_sibling"
       ],
       "host": "python3, no .NET and no Windows runner - the C# text of the intake and of its own xUnit file is the fixture; the hosted `dotnet test` of app/src/PC5.Core on Linux and the packaging build of the same library on Windows are what compile it",
-      "verdict": "The four cases hold what the xUnit file cannot hold from the inside: every status the enum can report is reached by a test, the PS5 refusal is decided before the payload is opened (ordering is the guard, and a fixture passes either way), the settings key is validated and named in a problem message rather than declared and ignored the way `guestImageRecord` was for two campaigns, and no verb stronger than measuring - mounting, copying, installing, booting - reaches the intake surface. Added with the intake itself rather than after a run exposed a gap, which is the sequence this record keeps asking for."
+      "verdict": "The five cases hold what the xUnit file cannot hold from the inside: the descriptor reader refuses files over 16 KiB before decoding, the parser requires exactly one nonnegative `bytes` line, and the bounded pointer reader avoids materializing an ordinary large image as text while leaving its digest streamed; every status the enum can report is reached by a test, the PS5 refusal is decided before the payload is opened (ordering is the guard, and a fixture passes either way), the settings key is validated and named in a problem message rather than declared and ignored the way `guestImageRecord` was for two campaigns, and no verb stronger than measuring - mounting, copying, installing, booting - reaches the intake surface. Added with the intake itself rather than after a run exposed a gap, which is the sequence this record keeps asking for."
     },
     {
       "gate": "tests/test_pc5_app_structure.py::Iso9660ElToritoGateTests",
@@ -4707,7 +4708,7 @@
     },
     {
       "gate": "tests/test_completion.py::WorkflowStructureTests",
-      "cases": 7,
+      "cases": 8,
       "case_names": [
         "test_a_job_that_was_cancelled_at_its_budget_records_the_observation_and_leaves_headroom",
         "test_a_red_host_suite_still_files_its_own_tally",
@@ -4715,10 +4716,11 @@
         "test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict",
         "test_the_detector_fires_on_the_mistake_it_guards",
         "test_the_detector_ignores_repetition_across_steps_and_shell_bodies",
-        "test_the_evidence_step_authenticates_the_gh_calls_it_makes"
+        "test_the_evidence_step_authenticates_the_gh_calls_it_makes",
+        "test_a_successful_guest_shutdown_is_a_notice_not_a_failure_annotation"
       ],
       "host": "python3, no .NET",
-      "verdict": "Six cases on the shape of the two workflows, one of them new and filed by a red run: `test_a_red_host_suite_still_files_its_own_tally` pins the order of the four lines of `Host tool tests` — run the suite with `|| status=$?`, emit the `::notice title=Host suite ::` tail, write the `### Host suite` summary block, `exit $status` — because the step runs under `set -eu` with pipefail and an unguarded discovery pipe ends the step where a red suite is exactly the run a reader needs the tally from. Measured at `91fae4494`: the job failed on a case of ours, filed four annotations, and printed no `Ran N` at all. Both mutations (the exit moved above the summary, the capture deleted) redden the case; the assertion anchors are matched as code lines so the step's own prose cannot satisfy them. `test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict` was added by §124: it reads the concurrency settings of all three workflows as settings and not as comments, because `build.yml` must queue rather than cancel a host walk (three lost verdicts, one of them a green suite cancelled mid-report by this campaign's own push), `progress.yml` already chose `false`, and `windows-app.yml` must keep having no switch at all. Flipping `build.yml` back to `true` and adding a `cancel-in-progress: true` block to the app workflow each redden it. §127 changed no case count and one case's content: `test_a_red_host_suite_still_files_its_own_tally` now pins `unittest discover → tools/host_tally.py → summary → exit $status` and names two forbidden readers (`tail -n 3 build/logs/host.log`, and the whole-log `grep -E \"^(Ran |OK|FAILED)\"`), because §127 measured both of them misreporting the suite in opposite directions."
+      "verdict": "Six cases on the shape of the two workflows, one of them new and filed by a red run: `test_a_red_host_suite_still_files_its_own_tally` pins the order of the four lines of `Host tool tests` — run the suite with `|| status=$?`, emit the `::notice title=Host suite ::` tail, write the `### Host suite` summary block, `exit $status` — because the step runs under `set -eu` with pipefail and an unguarded discovery pipe ends the step where a red suite is exactly the run a reader needs the tally from. Measured at `91fae4494`: the job failed on a case of ours, filed four annotations, and printed no `Ran N` at all. Both mutations (the exit moved above the summary, the capture deleted) redden the case; the assertion anchors are matched as code lines so the step's own prose cannot satisfy them. `test_the_build_workflow_queues_rather_than_cancelling_its_own_verdict` was added by §124: it reads the concurrency settings of all three workflows as settings and not as comments, because `build.yml` must queue rather than cancel a host walk (three lost verdicts, one of them a green suite cancelled mid-report by this campaign's own push), `progress.yml` already chose `false`, and `windows-app.yml` must keep having no switch at all. Flipping `build.yml` back to `true` and adding a `cancel-in-progress: true` block to the app workflow each redden it. §127 changed no case count and one case's content: `test_a_red_host_suite_still_files_its_own_tally` now pins `unittest discover → tools/host_tally.py → summary → exit $status` and names two forbidden readers (`tail -n 3 build/logs/host.log`, and the whole-log `grep -E \"^(Ran |OK|FAILED)\"`), because §127 measured both of them misreporting the suite in opposite directions. The eighth case keeps a normal graceful guest shutdown at notice level rather than emitting a failure-level annotation on an E2-successful run; it preserves the evidence judge and its fatal unmet-criteria path."
     },
     {
       "gate": "tests/test_pup_format.py::PointerReaderAgreementTests",
@@ -4935,6 +4937,15 @@
         "test_this_repository_has_the_about_page"
       ],
       "why": "added at §141: the gate's own file inventory is compared set-for-set with `git ls-files`, because `.arena` had been counted as documentation and three sections had quoted the inflated figure"
+    },
+    {
+      "gate": "tests/test_pc5_app_structure.py::RuntimeReadinessUiSourceTests",
+      "cases": 1,
+      "case_names": [
+        "test_runtime_preflight_is_shared_by_guest_start_and_the_user_report"
+      ],
+      "host": "python3, no .NET; source text is the fixture",
+      "verdict": "The source gate pins that interactive Start and the readiness report use the same selected-engine probe/status preflight, that status identity and declared evidence ceiling are checked before any lifecycle start, that host and engine findings reach the fileable report, and that Start/Probe disable while Stop enables during an in-flight preflight and Initializing. The selected QEMU backend still requires a readable launch record when a report caller omits plan/load arguments. Stop-on-close cancels the preflight before initialization or process creation and logs immediate or late stop-task faults instead of throwing them through the window event. This is source-level wiring only; it does not compile the C# or demonstrate a Windows UI, guest boot, or PS5 execution."
     }
   ],
   "not_proven": [

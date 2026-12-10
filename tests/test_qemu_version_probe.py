@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import io
+import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -15,6 +20,7 @@ from tools import qemu_version_probe
 from tools.qemu_version_probe import (
     DEFAULT_MAX_BYTES_PER_STREAM,
     MAX_BANNER_BYTES,
+    inspect_pe_identity,
     probe_version,
 )
 
@@ -24,6 +30,55 @@ class QemuVersionProbeTests(unittest.TestCase):
         options: dict[str, object] = {"timeout_seconds": 1.0}
         options.update(limits)
         return probe_version(sys.executable, arguments=("-c", source), **options)
+
+    def write_pe_fixture(self, machine: int = 0x8664, *, dos_signature: bytes = b"MZ") -> Path:
+        data = bytearray(128)
+        data[:2] = dos_signature
+        struct.pack_into("<I", data, 0x3C, 64)
+        data[64:68] = b"PE\0\0"
+        struct.pack_into("<H", data, 68, machine)
+        with tempfile.NamedTemporaryFile(delete=False) as handle:
+            handle.write(data)
+        path = Path(handle.name)
+        self.addCleanup(path.unlink, missing_ok=True)
+        return path
+
+    def test_pe_identity_reports_the_x64_machine_size_and_sha256(self) -> None:
+        candidate = self.write_pe_fixture()
+
+        identity = inspect_pe_identity(candidate)
+
+        self.assertTrue(identity["valid"], identity)
+        self.assertEqual("x86_64", identity["architecture"])
+        self.assertEqual("0x8664", identity["machine"])
+        self.assertEqual(candidate.stat().st_size, identity["size_bytes"])
+        self.assertEqual(hashlib.sha256(candidate.read_bytes()).hexdigest(), identity["sha256"])
+
+    def test_pe_identity_refuses_non_pe_and_unsupported_architecture(self) -> None:
+        not_pe = self.write_pe_fixture(dos_signature=b"NO")
+        unknown_machine = self.write_pe_fixture(machine=0x1234)
+
+        self.assertEqual("invalid-pe-dos-header", inspect_pe_identity(not_pe)["reason"])
+        unsupported = inspect_pe_identity(unknown_machine)
+        self.assertFalse(unsupported["valid"])
+        self.assertEqual("unsupported-pe-machine:0x1234", unsupported["reason"])
+
+    def test_cli_refuses_a_non_x64_pe_before_running_its_version_probe(self) -> None:
+        candidate = self.write_pe_fixture(machine=0xAA64)
+        output = io.StringIO()
+
+        with mock.patch.object(qemu_version_probe, "probe_version") as probe:
+            with contextlib.redirect_stdout(output):
+                status = qemu_version_probe.main([
+                    "--candidate", str(candidate), "--require-pe-architecture", "x86_64",
+                ])
+
+        self.assertEqual(1, status)
+        probe.assert_not_called()
+        result = json.loads(output.getvalue())
+        self.assertFalse(result["accepted"])
+        self.assertEqual("architecture-mismatch:expected-x86_64:actual-arm64", result["reason"])
+        self.assertEqual("arm64", result["architecture"])
 
     def test_accepts_a_small_stdout_banner_and_records_only_the_first_line(self) -> None:
         result = self.run_python(
@@ -270,11 +325,18 @@ for thread in threads: thread.join()
 
     def _wait_for_pid_file(self, path: Path, worker: threading.Thread) -> None:
         deadline = time.monotonic() + 5.0
-        while not path.is_file():
+        while True:
+            if path.is_file():
+                try:
+                    lines = path.read_text(encoding="ascii").splitlines()
+                except OSError:
+                    lines = []
+                if len(lines) == 2 and all(line.isdecimal() for line in lines):
+                    return
             if not worker.is_alive():
                 self.fail("the probe returned before its child fixture wrote the process IDs")
             if time.monotonic() >= deadline:
-                self.fail("the child fixture did not publish its process IDs before the timeout")
+                self.fail("the child fixture did not publish both process IDs before the timeout")
             threading.Event().wait(0.01)
 
     def _assert_pid_file_processes_exited(self, path: Path) -> None:

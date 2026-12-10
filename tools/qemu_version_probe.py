@@ -10,10 +10,12 @@ it only records what that process returned to the probe.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import signal
+import struct
 import subprocess
 import sys
 import threading
@@ -240,20 +242,148 @@ def probe_version(
     }
 
 
+_PE_ARCHITECTURES = {
+    0x014C: "x86",
+    0x8664: "x86_64",
+    0xAA64: "arm64",
+}
+
+
+def inspect_pe_identity(executable: str | os.PathLike[str]) -> dict[str, object]:
+    """Hash a stable PE executable and report its COFF machine architecture.
+
+    The Windows guest requires an x86-64 QEMU process. A filename and a plausible version banner are not enough:
+    Android SDK wrappers and other unrelated executables can have both. The installer digest authenticates the
+    package we provision; this per-file digest binds the exact executable we probed to the workflow record.
+    """
+    path = os.fspath(executable)
+    try:
+        with open(path, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if before.st_size < 64:
+                return {"valid": False, "reason": "pe-dos-header-truncated", "size_bytes": before.st_size}
+            dos = stream.read(64)
+            if len(dos) != 64 or dos[:2] != b"MZ":
+                return {"valid": False, "reason": "invalid-pe-dos-header", "size_bytes": before.st_size}
+            pe_offset = struct.unpack_from("<I", dos, 0x3C)[0]
+            if pe_offset < 64 or pe_offset > before.st_size - 6:
+                return {"valid": False, "reason": "pe-header-offset-out-of-range", "size_bytes": before.st_size}
+            stream.seek(pe_offset)
+            signature = stream.read(4)
+            machine_bytes = stream.read(2)
+            if signature != b"PE\0\0" or len(machine_bytes) != 2:
+                return {"valid": False, "reason": "invalid-pe-signature", "size_bytes": before.st_size}
+            machine = struct.unpack("<H", machine_bytes)[0]
+            architecture = _PE_ARCHITECTURES.get(machine)
+            if architecture is None:
+                return {
+                    "valid": False,
+                    "reason": f"unsupported-pe-machine:0x{machine:04x}",
+                    "machine": f"0x{machine:04x}",
+                    "size_bytes": before.st_size,
+                }
+
+            stream.seek(0)
+            digest = hashlib.sha256()
+            observed_bytes = 0
+            for chunk in iter(lambda: stream.read(1 << 20), b""):
+                digest.update(chunk)
+                observed_bytes += len(chunk)
+            after = os.fstat(stream.fileno())
+    except OSError as error:
+        return {"valid": False, "reason": f"pe-read-failed:{type(error).__name__}"}
+
+    stable = (
+        observed_bytes == before.st_size == after.st_size
+        and before.st_mtime_ns == after.st_mtime_ns
+        and before.st_dev == after.st_dev
+        and before.st_ino == after.st_ino
+    )
+    if not stable:
+        return {
+            "valid": False,
+            "reason": "pe-file-changed-during-hash",
+            "architecture": architecture,
+            "machine": f"0x{machine:04x}",
+            "size_bytes": observed_bytes,
+        }
+    return {
+        "valid": True,
+        "reason": "accepted",
+        "architecture": architecture,
+        "machine": f"0x{machine:04x}",
+        "size_bytes": observed_bytes,
+        "sha256": digest.hexdigest(),
+    }
+
+
+def _identity_probe_refusal(identity: dict[str, object], reason: str) -> dict[str, object]:
+    return {
+        "accepted": False,
+        "banner": "",
+        "reason": reason,
+        "exit_code": None,
+        "stdout_bytes": 0,
+        "stderr_bytes": 0,
+        "elapsed_ms": 0,
+        "architecture": identity.get("architecture"),
+        "pe_machine": identity.get("machine"),
+        "size_bytes": identity.get("size_bytes"),
+        "sha256": identity.get("sha256"),
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", required=True, help="executable to invoke with --version")
     parser.add_argument("--timeout-seconds", type=float, default=DEFAULT_TIMEOUT_SECONDS)
     parser.add_argument("--max-bytes-per-stream", type=int, default=DEFAULT_MAX_BYTES_PER_STREAM)
     parser.add_argument("--banner-max-bytes", type=int, default=MAX_BANNER_BYTES)
+    parser.add_argument("--require-pe-architecture", choices=sorted(_PE_ARCHITECTURES.values()),
+                        help="require a stable PE executable of this architecture and include its SHA-256")
     args = parser.parse_args(argv)
 
-    result = probe_version(
-        args.candidate,
-        timeout_seconds=args.timeout_seconds,
-        max_bytes_per_stream=args.max_bytes_per_stream,
-        banner_max_bytes=args.banner_max_bytes,
-    )
+    identity = None
+    result = None
+    if args.require_pe_architecture:
+        identity = inspect_pe_identity(args.candidate)
+        if not identity.get("valid"):
+            result = _identity_probe_refusal(identity, str(identity["reason"]))
+        elif identity.get("architecture") != args.require_pe_architecture:
+            result = _identity_probe_refusal(
+                identity,
+                f"architecture-mismatch:expected-{args.require_pe_architecture}:actual-{identity.get('architecture')}",
+            )
+
+    if result is None:
+        result = probe_version(
+            args.candidate,
+            timeout_seconds=args.timeout_seconds,
+            max_bytes_per_stream=args.max_bytes_per_stream,
+            banner_max_bytes=args.banner_max_bytes,
+        )
+        if identity is not None:
+            after = inspect_pe_identity(args.candidate)
+            if not after.get("valid") or after.get("sha256") != identity.get("sha256"):
+                result["accepted"] = False
+                result["reason"] = "binary-identity-changed-during-version-probe"
+                result["banner"] = ""
+                result.update({
+                    "architecture": identity.get("architecture"),
+                    "pe_machine": identity.get("machine"),
+                    "size_bytes": identity.get("size_bytes"),
+                    "sha256": identity.get("sha256"),
+                    "identity_after_reason": after.get("reason"),
+                    "identity_after_sha256": after.get("sha256"),
+                })
+            else:
+                result.update({
+                    "architecture": identity["architecture"],
+                    "pe_machine": identity["machine"],
+                    "size_bytes": identity["size_bytes"],
+                    "sha256": identity["sha256"],
+                })
+
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
     return 0 if result["accepted"] else 1
 

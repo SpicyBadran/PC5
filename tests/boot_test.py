@@ -180,6 +180,8 @@ def esp_kernel_copies(iso_path, esp_path=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="PC5 emulated boot test")
     ap.add_argument("--iso", default=os.path.join(ROOT, "build", "pc5.iso"))
+    ap.add_argument("--esp-image", default=os.path.join(ROOT, "build", "efi.img"),
+                    help="the ESP image paired with --iso (defaults to build/efi.img for direct invocations)")
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "build", "test"))
     ap.add_argument("--seconds", type=int, default=14)
     ap.add_argument("--json-out", default=os.path.join(ROOT, "build", "test", "boot-evidence.json"))
@@ -226,7 +228,7 @@ def main(argv=None):
     # an El Torito UEFI boot can only read the ESP.  The BIOS path reads the
     # ISO9660 copy.  Two copies of one build are only safe if they are the same
     # bytes, so that is checked here rather than assumed.
-    esp_kernel, iso_kernel = esp_kernel_copies(args.iso)
+    esp_kernel, iso_kernel = esp_kernel_copies(args.iso, args.esp_image)
     res.check("the ESP carries a copy of KERNEL.BIN for the UEFI path",
               esp_kernel is not None, "no KERNEL.BIN in the ESP")
     res.check("the ESP and ISO9660 copies of KERNEL.BIN are byte-identical",

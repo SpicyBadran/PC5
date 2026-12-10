@@ -30,7 +30,7 @@
 
     <ScrollViewer Grid.Row="2" Margin="0,16,0,0" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="10">
-        <TextBlock Text="Host capabilities" Style="{ThemeResource SubtitleTextBlockStyle}" />
+        <TextBlock Text="Host and selected-backend readiness" Style="{ThemeResource SubtitleTextBlockStyle}" />
         <TextBlock x:Name="Capabilities" TextWrapping="Wrap" FontFamily="Consolas, Cascadia Mono, monospace" />
         <TextBlock Text="Lifecycle history" Style="{ThemeResource SubtitleTextBlockStyle}" />
         <TextBlock x:Name="History" TextWrapping="Wrap" FontFamily="Consolas, Cascadia Mono, monospace" Opacity="0.9" />
@@ -40,8 +40,8 @@
     </ScrollViewer>
 
     <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Margin="0,16,0,0">
-      <Button x:Name="ProbeButton" Content="Detect host capabilities" Click="OnProbe" />
-      <Button x:Name="StartButton" Content="Start test backend" Click="OnStart" />
+      <Button x:Name="ProbeButton" Content="Probe runtime readiness" Click="OnProbe" />
+      <Button x:Name="StartButton" Content="Start selected operation" Click="OnStart" />
       <Button x:Name="StopButton" Content="Stop" Click="OnStop" />
       <Button x:Name="SaveButton" Content="Write settings" Click="OnSaveSettings" />
       <Button x:Name="ExitButton" Content="Exit" Click="OnExit" />
