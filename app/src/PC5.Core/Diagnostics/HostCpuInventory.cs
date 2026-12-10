@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 
@@ -38,10 +37,10 @@ public static class HostCpuInventory
         {
             var registers = X86Base.CpuId(unchecked((int)leaf), unchecked((int)subleaf));
             return new CpuidRegisters(
-                unchecked((uint)Vector128.GetElement<int>(registers, 0)),
-                unchecked((uint)Vector128.GetElement<int>(registers, 1)),
-                unchecked((uint)Vector128.GetElement<int>(registers, 2)),
-                unchecked((uint)Vector128.GetElement<int>(registers, 3)));
+                unchecked((uint)registers.Eax),
+                unchecked((uint)registers.Ebx),
+                unchecked((uint)registers.Ecx),
+                unchecked((uint)registers.Edx));
         });
     }
 
