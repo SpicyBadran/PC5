@@ -300,19 +300,19 @@ public static class GuestImageRecordReader
             var qemuMachine = Text(root, "qemu.machine");
             var qemuAcceleration = Text(root, "qemu.accel");
             var qemuCpuModel = Text(root, "qemu.cpu");
-            if (!string.Equals(qemuMachine, QemuMachineProfile, StringComparison.Ordinal))
+            if (!string.Equals(qemuMachine, GuestImageRecord.QemuMachineProfile, StringComparison.Ordinal))
             {
-                problems.Add($"`qemu.machine` must be the supported generic profile `{QemuMachineProfile}`");
+                problems.Add($"`qemu.machine` must be the supported generic profile `{GuestImageRecord.QemuMachineProfile}`");
             }
 
-            if (!string.Equals(qemuAcceleration, QemuAccelerationProfile, StringComparison.Ordinal))
+            if (!string.Equals(qemuAcceleration, GuestImageRecord.QemuAccelerationProfile, StringComparison.Ordinal))
             {
-                problems.Add($"`qemu.accel` must be `{QemuAccelerationProfile}` so this experiment uses explicit software emulation");
+                problems.Add($"`qemu.accel` must be `{GuestImageRecord.QemuAccelerationProfile}` so this experiment uses explicit software emulation");
             }
 
-            if (!string.Equals(qemuCpuModel, QemuCpuModelProfile, StringComparison.Ordinal))
+            if (!string.Equals(qemuCpuModel, GuestImageRecord.QemuCpuModelProfile, StringComparison.Ordinal))
             {
-                problems.Add($"`qemu.cpu` must be the selected generic model `{QemuCpuModelProfile}`; it is not inferred from host CPUID");
+                problems.Add($"`qemu.cpu` must be the selected generic model `{GuestImageRecord.QemuCpuModelProfile}`; it is not inferred from host CPUID");
             }
 
             var kind = KindOf(Text(root, "kernel.kind"));

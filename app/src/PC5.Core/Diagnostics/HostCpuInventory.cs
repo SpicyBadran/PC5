@@ -38,10 +38,10 @@ public static class HostCpuInventory
         {
             var registers = X86Base.CpuId(unchecked((int)leaf), unchecked((int)subleaf));
             return new CpuidRegisters(
-                unchecked((uint)Vector128.GetElement(registers, 0)),
-                unchecked((uint)Vector128.GetElement(registers, 1)),
-                unchecked((uint)Vector128.GetElement(registers, 2)),
-                unchecked((uint)Vector128.GetElement(registers, 3)));
+                unchecked((uint)Vector128.GetElement<int>(registers, 0)),
+                unchecked((uint)Vector128.GetElement<int>(registers, 1)),
+                unchecked((uint)Vector128.GetElement<int>(registers, 2)),
+                unchecked((uint)Vector128.GetElement<int>(registers, 3)));
         });
     }
 
