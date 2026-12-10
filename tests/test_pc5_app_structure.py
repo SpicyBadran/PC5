@@ -959,6 +959,8 @@ class WindowsAcceptanceHarnessTests(unittest.TestCase):
             self.assertIn(case, script, f"Windows PowerShell regression suite is missing: {case}")
         self.assertIn("synthetic bytes only; never executed", script,
                       "verification fixtures must never launch their synthetic PC5.exe")
+        self.assertIn("::error title=Windows acceptance regression::", script,
+                      "a failed functional case must be visible in the check annotations, not only the unreachable log")
         self.assertIn("function Get-TestRelativePath", script)
         self.assertNotIn("]::GetRelativePath", script,
                          "Windows PowerShell 5.1 runs on .NET Framework, which lacks Path.GetRelativePath")

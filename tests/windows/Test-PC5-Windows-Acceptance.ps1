@@ -23,6 +23,19 @@ $script:TestCount = 0
 $script:CreatedJunctions = [System.Collections.Generic.List[string]]::new()
 $script:CommandProcessor = Join-Path $env:SystemRoot 'System32/cmd.exe'
 
+function Write-TestFailure {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Details
+    )
+
+    $line = "$Name - $Details" -replace '[\r\n]+', ' '
+    if ($line.Length -gt 2000) { $line = '…' + $line.Substring($line.Length - 1999) }
+    $line = $line.Replace('%', '%25')
+    Write-Output "::error title=Windows acceptance regression::$line"
+    Write-Host "FAIL: $line"
+}
+
 function Assert-Condition {
     param(
         [Parameter(Mandatory = $true)][bool]$Condition,
@@ -179,7 +192,7 @@ function Assert-VerificationPass {
     }
     catch {
         $script:FailureCount++
-        Write-Host "FAIL: $Name - $($_.Exception.Message)"
+        Write-TestFailure -Name $Name -Details $_.Exception.Message
     }
 }
 
@@ -197,12 +210,12 @@ function Assert-VerificationRefusal {
     $result = Invoke-HarnessVerify -Bundle $Bundle -Commit $Commit -RunId $RunId -Attempt $Attempt
     if ($result.succeeded) {
         $script:FailureCount++
-        Write-Host "FAIL: $Name - the harness accepted a bundle that should be refused"
+        Write-TestFailure -Name $Name -Details 'the harness accepted a bundle that should be refused'
         return
     }
     if ($result.error -notlike "*$ExpectedMessage*") {
         $script:FailureCount++
-        Write-Host "FAIL: $Name - expected refusal '$ExpectedMessage', got '$($result.error)'"
+        Write-TestFailure -Name $Name -Details "expected refusal '$ExpectedMessage', got '$($result.error)'"
         return
     }
     Write-Host "PASS: $Name"
@@ -404,7 +417,12 @@ try {
     $rootResult = Invoke-HarnessVerify -Bundle $rootJunction
     if ($rootResult.succeeded -or $rootResult.error -notlike '*Artifact root is a reparse point*') {
         $script:FailureCount++
-        Write-Host "FAIL: root junction is rejected - $($rootResult.error)"
+        $rootFailure = if ($rootResult.succeeded) {
+            'the harness accepted a root junction'
+        } else {
+            "expected an Artifact root is a reparse point refusal, got '$($rootResult.error)'"
+        }
+        Write-TestFailure -Name 'root junction is rejected' -Details $rootFailure
     }
     else {
         Write-Host 'PASS: root junction is rejected'
@@ -415,6 +433,11 @@ try {
         -Message 'Verification failure changed the caller process PC5_HOME'
     Write-Host 'PASS: verification failures preserved caller process PC5_HOME'
     $script:TestCount++
+}
+catch {
+    $script:TestCount++
+    $script:FailureCount++
+    Write-TestFailure -Name 'uncaught regression test failure' -Details $_.Exception.Message
 }
 finally {
     Remove-TestJunctions
