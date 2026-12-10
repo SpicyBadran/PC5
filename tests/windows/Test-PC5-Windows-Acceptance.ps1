@@ -231,10 +231,15 @@ function Set-TestProvenanceText {
 
     $path = Join-Path $Bundle 'provenance.json'
     $text = [System.IO.File]::ReadAllText($path)
-    if (-not $text.Contains($OldText)) {
+    # Windows PowerShell 5.1 and PowerShell 7 format JSON whitespace differently. Match the
+    # property/value tokens while allowing any spacing around the colon; fixture semantics stay exact.
+    $tokens = @($OldText -split '\s+' | ForEach-Object { [regex]::Escape($_) })
+    $pattern = $tokens -join '\s*'
+    $match = [regex]::Match($text, $pattern)
+    if (-not $match.Success) {
         throw "Synthetic provenance fixture did not contain expected token: $OldText"
     }
-    $text = $text.Replace($OldText, $NewText)
+    $text = $text.Substring(0, $match.Index) + $NewText + $text.Substring($match.Index + $match.Length)
     [System.IO.File]::WriteAllText($path, $text, [System.Text.UTF8Encoding]::new($false))
 }
 
