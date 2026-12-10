@@ -56,8 +56,7 @@ function Get-TestManifestDigest {
     # Deliberately invalid manifest paths get a dummy digest. The fixture writer must never follow
     # traversal, device, or alternate-stream paths just to construct a refusal case.
     $segments = $RelativePath.Split('/')
-    $unsafe = ($RelativePath.Contains('\') -or $RelativePath.Contains(':')
-        -or [System.IO.Path]::IsPathRooted($RelativePath))
+    $unsafe = $RelativePath.Contains('\') -or $RelativePath.Contains(':') -or [System.IO.Path]::IsPathRooted($RelativePath)
     foreach ($segment in $segments) {
         if ([string]::IsNullOrWhiteSpace($segment)) {
             $unsafe = $true
