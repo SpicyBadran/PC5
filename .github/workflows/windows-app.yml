@@ -2132,11 +2132,11 @@ jobs:
               "below reads nothing and a pass here would certify scripts nobody looked at"
             exit 1
           }
-          # `shell: pwsh` and `run: |` sit at eight spaces and their script lines at ten, which is the shape
-          # every step in this job is written in. A step that changes indentation is invisible to this regex --
-          # and the count check below is what turns that invisibility into a failure rather than a pass.
+          # `shell: pwsh` and `run: |` sit at eight spaces and nonblank script lines at ten. YAML literal blocks
+          # may contain truly empty lines with no indentation; match those separately or extraction silently stops
+          # at the first blank and a complete try/catch looks like an unterminated script to the parser.
           $blocks = @([regex]::Matches($jobMatch.Value,
-            '(?m)^        shell: pwsh\r?\n        run: \|\r?\n((?:^          .*(?:\r?\n)?)*)') |
+            '(?m)^        shell: pwsh\r?\n        run: \|\r?\n((?:^          .*(?:\r?\n)?|^ *\r?\n)*)') |
             ForEach-Object { $_.Groups[1].Value })
           if ($blocks.Count -lt 6) {
             "::error::the extraction found $($blocks.Count) PowerShell steps in this job and the job has more: " +

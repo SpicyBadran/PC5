@@ -3511,6 +3511,24 @@ class LaunchEvidenceTests(unittest.TestCase):
         provision = next(i for i, n in enumerate(names) if n.startswith("Provision QEMU"))
         self.assertLess(names.index(gate), provision,
                         "the parse gate runs after the step it was meant to protect")
+        parse_body = self.step_body(run, gate)
+        self.assertIn(r"|^ *\r?\n", parse_body,
+                      "the gate must consume truly empty YAML literal-block lines instead of truncating scripts")
+
+        job = re.search(r"(?ms)^  app-guest-boot:.*?(?=^  [a-z][a-z0-9-]*:|\Z)", run)
+        self.assertIsNotNone(job, "the app-guest-boot job must exist")
+        block_pattern = re.compile(
+            r"(?m)^        shell: pwsh\r?\n        run: \|\r?\n"
+            r"((?:^          .*(?:\r?\n)?|^ *\r?\n)*)")
+        blocks = [match.group(1) for match in block_pattern.finditer(job.group(0))]
+        self.assertGreaterEqual(len(blocks), 6, "the parser gate requires all six PowerShell scripts")
+        qemu = next((block for block in blocks if "$qemuVersion = '11.1.0'" in block), None)
+        self.assertIsNotNone(qemu, "the pinned QEMU provisioning script must be captured")
+        self.assertIn("$installerProcess.ExitCode -ne 0", qemu)
+        self.assertIn("          } catch {", qemu,
+                      "the outer failure record must not be cut off by a blank line")
+        self.assertIn("          } finally {", qemu,
+                      "the installer cleanup must remain in the extracted script")
 
     def test_the_launch_script_is_parsed_before_it_is_allowed_to_run(self):
         """The diagnosis needs the runner's own parser, because a parse error is invisible outside it.
