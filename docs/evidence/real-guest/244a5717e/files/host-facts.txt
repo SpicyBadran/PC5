@@ -1,0 +1,5 @@
+uname:      Linux 7.0.0-1020-azure x86_64
+cpuinfo:    4 logical CPUs, avx=avx2
+virt:       4 hardware-virt flags
+boot_id:    ae5ba868-7e0b-4601-88f0-0ffd696796f5
+runner:     20261129.29.1 / X64
