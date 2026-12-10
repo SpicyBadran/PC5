@@ -43,7 +43,8 @@ public sealed class RuntimeReadinessReportTests
         Assert.True(omittedRecord.GuestImageRecordRequired);
         Assert.False(omittedRecord.GuestImageRecordReadable);
         Assert.False(omittedRecord.CanAttemptConfiguredOperation);
-        Assert.Contains("no readable launch plan", string.Join("; ", omittedRecord.Blockers), StringComparison.Ordinal);
+        Assert.Contains("image-record reader did not produce a successful launch plan",
+            string.Join("; ", omittedRecord.Blockers), StringComparison.Ordinal);
 
         using var json = JsonDocument.Parse(report.ToJson());
         var root = json.RootElement;
