@@ -1001,17 +1001,25 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $bundle = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build'
-          $path = Join-Path $bundle 'PC5-Windows-Acceptance.ps1'
-          $tokens = $null
-          $parseErrors = $null
-          $null = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors)
-          if ($parseErrors.Count -gt 0) {
-            $details = ($parseErrors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" }) -join '; '
-            throw "Packaged Windows acceptance harness did not parse: $details"
+          try {
+            $bundle = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build'
+            $path = Join-Path $bundle 'PC5-Windows-Acceptance.ps1'
+            $tokens = $null
+            $parseErrors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors)
+            if ($parseErrors.Count -gt 0) {
+              $details = ($parseErrors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" }) -join '; '
+              throw "Packaged Windows acceptance harness did not parse: $details"
+            }
+            & $path -ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $env:GITHUB_RUN_ID `
+              -ExpectedRunAttempt $env:GITHUB_RUN_ATTEMPT -ArtifactDirectory $bundle -VerifyOnly
           }
-          & $path -ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $env:GITHUB_RUN_ID `
-            -ExpectedRunAttempt $env:GITHUB_RUN_ATTEMPT -ArtifactDirectory $bundle -VerifyOnly
+          catch {
+            $details = [string]$_.Exception.Message
+            $details = $details.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            "::error::Packaged Windows acceptance harness failed: $details"
+            throw
+          }
 
       - name: Run Windows acceptance harness regression tests
         if: success()

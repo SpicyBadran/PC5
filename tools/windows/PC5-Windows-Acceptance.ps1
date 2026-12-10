@@ -804,7 +804,7 @@ if ([int]$os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000 -or $nativeArc
     throw "The interactive acceptance target is Windows 11 x64 client. Observed '$($os.Caption)', build $($os.BuildNumber), architecture '$nativeArchitecture'. No app process was started."
 }
 
-$desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+$desktop = [System.Environment]::GetFolderPath('DesktopDirectory')
 if ([string]::IsNullOrWhiteSpace($EvidenceParent)) {
     if ([string]::IsNullOrWhiteSpace($desktop)) {
         throw 'Windows did not provide a Desktop folder; choose an evidence parent with -EvidenceParent.'

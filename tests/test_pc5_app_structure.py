@@ -1084,7 +1084,8 @@ class WindowsAcceptanceHarnessTests(unittest.TestCase):
             "- name: Parse and verify the packaged Windows acceptance harness",
             "        shell: powershell\n        run: |",
             "[System.Management.Automation.Language.Parser]::ParseFile",
-            "-ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $env:GITHUB_RUN_ID `\n            -ExpectedRunAttempt $env:GITHUB_RUN_ATTEMPT -ArtifactDirectory $bundle -VerifyOnly",
+            '"::error::Packaged Windows acceptance harness failed: $details"',
+            "-ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $env:GITHUB_RUN_ID `\n              -ExpectedRunAttempt $env:GITHUB_RUN_ATTEMPT -ArtifactDirectory $bundle -VerifyOnly",
         ):
             self.assertIn(required, workflow, f"the Windows workflow is missing: {required}")
         parse_step = workflow.index("- name: Parse and verify the packaged Windows acceptance harness")
