@@ -4,6 +4,14 @@ What PC5 has actually done, newest first. Entries record delivered changes with 
 or run; they do not record intentions. The generated progress figures live in the README and
 `docs/ABOUT.md`, not here.
 
+## 2026-12-18 — Windows launch investigation (work in progress)
+
+This entry records delivered instrumentation and a test candidate, not a verified Windows launch fix. The owner-reported failure and the current evidence boundary are in `docs/TEST_RESULTS.md` §146.
+
+### Changed
+- **The Windows job now attempts the real WinUI window path.** `--ui-smoke-test` constructs and activates `MainWindow`, logs a result marker, and queues a normal close; the workflow parses the exact PowerShell helper before running it and keeps its log in `pc5-app-windows`. Startup exception logs now probe HRESULT, XAML line/position/base URI, and inner-exception details when exposed. This smoke is not evidence of a visible/interactable desktop window, and it has not yet run on Windows at this branch head.
+- **A diagnostic candidate simplifies `MainWindow.xaml`.** The change removes theme-resource references, moves outer padding to a `Border`, and narrows font-family values. The crash report does not identify which XAML construct failed, and the candidate remains unverified; do not call it the root cause or a fixed executable until the Windows smoke and the owner's interactive test answer.
+
 ## Unreleased — on `arena/5e36f38b-pc5` (PR #55)
 
 Carried by `c433362` (the application and its dimension), `6a83af9` (derived figures),

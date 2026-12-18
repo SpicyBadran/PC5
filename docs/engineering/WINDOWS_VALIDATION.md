@@ -470,8 +470,11 @@ Four things, each of them learned from a run rather than assumed:
 ## 7. What CI does instead
 
 The `windows app` workflow ([`../../.github/workflows/windows-app.yml`](../../.github/workflows/windows-app.yml))
-restores, builds and tests the application/core, runs the headless `PC5.exe --diagnostics`
-self-check, records the executable hash and derived test evidence, and uploads the build output.
-It does **not** show or interact with the window, exercise buttons, perform a settings restart, or
-prove a human-visible clean shutdown. Those checks need an authorized, logged-in Windows desktop
-and are the unexecuted manual procedure in §§1b and 4–5.
+restores, builds and tests the application/core, runs a bounded `--ui-smoke-test` path through
+`MainWindow.InitializeComponent()` and `Window.Activate()` before a queued close, then runs the
+separate headless `PC5.exe --diagnostics` self-check, records the executable hash and derived test
+evidence, and uploads the build output. The smoke catches XAML initialization failures that the
+headless path bypasses; it does **not** prove a person saw, focused or interacted with the window,
+exercise buttons, test settings persistence, or provide human-visible shutdown evidence. Those
+checks still require an authorized, logged-in Windows desktop and are the manual procedure in §§1b
+and 4–5.

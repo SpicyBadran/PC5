@@ -2579,6 +2579,49 @@ class CompatibilityReadinessGateTests(unittest.TestCase):
         self.assertIn("excluded from every status line", ledger)
 
 
+class UiSmokeEvidenceTests(unittest.TestCase):
+    """The Windows job must exercise the XAML path that the headless probe deliberately skips."""
+
+    def test_the_winui_smoke_path_loads_and_closes_the_real_window(self):
+        app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
+        smoke = (SHELL / "Diagnostics" / "UiSmokeTestRun.cs").read_text(encoding="utf-8")
+        workflow = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        step_name = "Exercise the WinUI window initialization path"
+        names = re.findall(r"^      - name: (.+)$", workflow, re.M)
+        self.assertIn(step_name, names, "CI must exercise MainWindow.xaml, not only the headless composition")
+        step = LaunchEvidenceTests.step_body(workflow, step_name)
+        smoke_script = (REPO / "tools/windows_ui_smoke.ps1").read_text(encoding="utf-8")
+        parse_name = "Parse the UI smoke script before letting it run"
+        self.assertIn(parse_name, names, "PowerShell must parse the exact checked-in smoke script before running it")
+        parse_step = LaunchEvidenceTests.step_body(workflow, parse_name)
+        self.assertIn("Parser]::ParseFile", parse_step)
+        self.assertIn("tools/windows_ui_smoke.ps1", parse_step)
+        self.assertIn("--ui-smoke-test", smoke)
+        self.assertIn("UiSmokeTestRun.Requested()", app)
+        self.assertIn("new MainWindow(Host)", app)
+        self.assertIn("window.Activate()", app)
+        self.assertIn("smokeWindow.Close()", app)
+        self.assertIn("pc5.ui-smoke.result ok", smoke_script)
+        self.assertIn("[app.003]", smoke_script,
+                      "a XAML parser failure must fail the smoke instead of timing out silently")
+        self.assertIn("WaitForExit(15000)", smoke_script,
+                      "the smoke must require bounded orderly process exit")
+        self.assertLess(names.index(parse_name), names.index(step_name),
+                        "the parser gate must precede the smoke script")
+        self.assertLess(names.index(step_name), names.index("Launch PC5.exe headlessly and read its own verdict"),
+                        "the UI path should be tested before the independent headless composition path")
+        self.assertIn("does not prove a person saw or interacted with a window", smoke_script,
+                      "activation is not visual/interactivity evidence")
+
+    def test_xaml_initialization_failure_logs_parser_context(self):
+        app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
+        self.assertIn("DescribeException(exception)", app,
+                      "the default XamlParseException string omitted context in the real Windows report")
+        for context in ("LineNumber", "LinePosition", "BaseUri", "InnerException", "HResult"):
+            self.assertIn(context, app,
+                          f"startup exception diagnostics must retain {context} where the runtime exposes it")
+
+
 class LaunchEvidenceTests(unittest.TestCase):
     # Historical evidence keeps the case names that existed when it was recorded. A renamed current
     # assertion is connected here rather than rewriting the evidence artifact as though it were rerun.

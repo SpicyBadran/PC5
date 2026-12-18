@@ -23,6 +23,7 @@ on:
       - 'app/**'
       - 'tools/app_evidence.py'
       - 'tools/ci_annotations.py'
+      - 'tools/windows_ui_smoke.ps1'
       - 'tools/qemu_version_probe.py'
       - 'tests/test_qemu_version_probe.py'
       - 'tests/test_pc5_app_structure.py'
@@ -39,6 +40,7 @@ on:
       - 'app/**'
       - 'tools/app_evidence.py'
       - 'tools/ci_annotations.py'
+      - 'tools/windows_ui_smoke.ps1'
       - 'tools/qemu_version_probe.py'
       - 'tests/test_qemu_version_probe.py'
       - 'tests/test_pc5_app_structure.py'
@@ -959,6 +961,33 @@ jobs:
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding ascii -Append
           "$($exe.FullName)" | Out-File -FilePath build/app-exe-path.txt -Encoding ascii
           "::notice::hashed siblings: $($lines.Count) file(s), directory listing archived in build/app-hashes.txt"
+
+      - name: Parse the UI smoke script before letting it run
+        if: success()
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $env:GITHUB_WORKSPACE 'tools/windows_ui_smoke.ps1'),
+            [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors -and $errors.Count) {
+            foreach ($parseError in $errors) {
+              $message = "UI smoke PowerShell parse error at line $($parseError.Extent.StartLineNumber), column $($parseError.Extent.StartColumnNumber): $($parseError.Message)"
+              Write-Output $message
+              Write-Output "::error::$($message -replace '[\r\n%]', ' ')"
+            }
+            exit 1
+          }
+          Write-Output "::notice::UI smoke script parses: $($tokens.Count) tokens"
+
+      - name: Exercise the WinUI window initialization path
+        if: success()
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build/PC5.exe'
+          $pc5Home = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-ui-smoke-home'
+          & (Join-Path $env:GITHUB_WORKSPACE 'tools/windows_ui_smoke.ps1') -Executable $exe -Pc5Home $pc5Home
 
       # The step this repository was missing, and now the step that has to explain itself. Build says
       # a compiler accepted the code; tests say the library's rules hold; neither had ever said the
@@ -1915,6 +1944,7 @@ jobs:
             build/app-trx/core-windows.trx
             build/app-windows-evidence.json
             build/pc5-home
+            build/pc5-ui-smoke-home
             build/startup-control/PC5.StartupControl.dll
             build/logs
           if-no-files-found: warn
@@ -1937,11 +1967,12 @@ jobs:
         shell: pwsh
         run: |
           "=========================================================================="
-          "This job built, tested, started and headlessly initialized PC5.exe. It did NOT:"
-          "  - show, focus or drive a window: the launch step has no interactive desktop, so the"
-          "    window half of M23 remains a human procedure (docs/engineering/WINDOWS_VALIDATION.md)"
-          "  - measure shutdown, input, or a crash-free session length: the self-check exits itself,"
-          "    so its lifetime proves composition and nothing about staying up"
+          "This job built, tested, started and initialized PC5.exe through both headless and WinUI smoke paths. It did NOT:"
+          "  - prove a person saw, focused or drove the window: the UI smoke logs after MainWindow.xaml"
+          "    initializes and Activate is called, then closes it; visibility and interaction remain a human"
+          "    procedure (docs/engineering/WINDOWS_VALIDATION.md)"
+          "  - exercise the UI buttons, navigation, settings restart, or human-observed shutdown; the UI smoke"
+          "    only requires the app to initialize the window and exit through a queued close"
           "  - start a guest of any kind, generic or PlayStation: this job never passes --guest-boot,"
           "    and PC5.exe has not been run with it by any job in this repository"
           "  - exercise the emulator backend at all: PC5.Core now composes EmulatorGuestBackend from"

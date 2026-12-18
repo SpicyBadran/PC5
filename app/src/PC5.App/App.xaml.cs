@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using Microsoft.UI.Xaml;
 using Pc5.App.Diagnostics;
 using Pc5.App.Platform;
@@ -48,12 +50,14 @@ public sealed partial class App : Application
     /// for the same reason and report through the same log, so the difference between them is what they did with
     /// the composition and not how they were started.</summary>
     private static bool guestBoot;
+    private static bool uiSmokeTest;
     private static int headlessExit = StartupSelfCheck.ExitCrashed;
 
     public App()
     {
         headless = StartupSelfCheck.Requested();
         guestBoot = GuestBootRun.Requested();
+        uiSmokeTest = UiSmokeTestRun.Requested();
         if (headless || guestBoot)
         {
             // Deliberately before InitializeComponent(), and deliberately synchronous. The argument
@@ -151,12 +155,61 @@ public sealed partial class App : Application
 
             window = new MainWindow(Host);
             window.Activate();
+            if (uiSmokeTest)
+            {
+                Host.Log.Info("ui-smoke", UiSmokeTestRun.PassedLine);
+                var smokeWindow = window;
+                if (smokeWindow is null)
+                {
+                    throw new InvalidOperationException("UI smoke test lost its window reference after activation");
+                }
+                if (!smokeWindow.DispatcherQueue.TryEnqueue(() => smokeWindow.Close()))
+                {
+                    throw new InvalidOperationException("UI smoke test could not queue a clean window close");
+                }
+            }
         }
         catch (Exception exception)
         {
-            log?.Error("app.003", $"initialization failed: {exception}");
+            log?.Error("app.003", $"initialization failed: {exception}; diagnostic={DescribeException(exception)}");
             throw;
         }
+    }
+
+    /// <summary>
+    /// Adds XAML parser context not included in Exception.ToString() on some WinUI failures.
+    /// In particular, LineNumber, LinePosition, and BaseUri are exposed by some XamlParseException
+    /// versions but are not printed by the default exception formatter.
+    /// </summary>
+    private static string DescribeException(Exception exception)
+    {
+        var chain = new List<string>();
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            var detail = $"{current.GetType().FullName} HResult=0x{current.HResult:X8}";
+            foreach (var propertyName in new[] { "LineNumber", "LinePosition", "BaseUri" })
+            {
+                try
+                {
+                    var property = current.GetType().GetProperty(propertyName,
+                        BindingFlags.Instance | BindingFlags.Public);
+                    var value = property?.GetValue(current);
+                    if (value is not null)
+                    {
+                        detail += $" {propertyName}={value}";
+                    }
+                }
+                catch (Exception)
+                {
+                    // Diagnostics must never mask the initialization failure they are describing.
+                }
+            }
+
+            detail += $" message=\"{current.Message}\"";
+            chain.Add(detail);
+        }
+
+        return string.Join(" --> ", chain);
     }
 }
 
