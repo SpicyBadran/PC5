@@ -69,10 +69,9 @@ jobs:
     outputs:
       gating: ${{ steps.classify.outputs.gating }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
+      - name: Safe filtered checkout
+        shell: bash
+        run: bash tools/safe_checkout.sh
       - name: Classify the changed paths
         id: classify
         shell: bash
@@ -106,10 +105,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out the exact commit under test
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
+        shell: bash
+        run: bash tools/safe_checkout.sh
       - name: Install the .NET 8 SDK selected by app/global.json
         uses: actions/setup-dotnet@v4
         with:
@@ -389,8 +386,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out the commit under test
-        uses: actions/checkout@v4
-
+        shell: bash
+        run: bash tools/safe_checkout.sh
       - name: Install the .NET SDK this tree targets
         # The channel and the floor are two knobs and must move together.
         #   * `8.0.x` let the runner pick SDK 11.0.100 the first time this workflow ran, while
@@ -558,8 +555,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out the commit under test
-        uses: actions/checkout@v4
-
+        shell: bash
+        run: bash tools/safe_checkout.sh
       - name: Application structure gates (the checks that need no .NET at all)
         shell: bash
         run: |
@@ -600,8 +597,8 @@ jobs:
     needs: []
     steps:
       - name: Check out the commit under test
-        uses: actions/checkout@v4
-
+        shell: bash
+        run: bash tools/safe_checkout.sh
       - name: Install the .NET SDK this tree targets
         # The same two pins as the portable job, for the same reason, and this is the job where
         # the requirement came from: see `Microsoft.WindowsAppSDK.targets` quoted above.
@@ -766,6 +763,33 @@ jobs:
           # Reading the failing test's name out of the log costs one line.
           python tools/ci_annotations.py --in build/logs/dotnet-app-test.log --limit 25 --status $status
           exit $status
+
+      - name: Run the three named core regressions on Windows
+        if: always()
+        shell: pwsh
+        run: |
+          $repo = $env:GITHUB_WORKSPACE
+          $logDir = Join-Path $repo 'build/logs'
+          $trxDir = Join-Path $repo 'build/app-trx'
+          New-Item -ItemType Directory -Force -Path $logDir, $trxDir | Out-Null
+          $tests = @(
+            'ProductionRecordCompositionUsesKernelAndInitramfsArgumentsAndOmitsConfiguredFirmwarePath',
+            'DefaultQemuArgumentBuilderHasASeparateRawPflashAndCdromShape',
+            'RefusedPs5IdentityNeverCallsAnyPayloadAccessor'
+          )
+          $failed = $false
+          Set-Location app
+          foreach ($test in $tests) {
+            $log = Join-Path $logDir "regression-$test.log"
+            $trx = "regression-$test.trx"
+            dotnet test tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore `
+              --filter "FullyQualifiedName~$test" `
+              --logger "trx;LogFileName=$trx" --results-directory $trxDir *> $log
+            $status = $LASTEXITCODE
+            Get-Content $log
+            if ($status -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
 
       # The Windows half of the same instrument: the two jobs write different result files, and a name has to
       # come from whichever one this job produced. Reported, never gating. `if: always()` means this step also
@@ -2036,11 +2060,8 @@ jobs:
       ZIG_URL: https://ziglang.org/download/0.13.0/zig-windows-x86_64-0.13.0.zip
     steps:
       - name: Check out the commit whose binary this job runs
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
+        shell: bash
+        run: bash tools/safe_checkout.sh
       - name: Refuse before anything else when no binary was built
         shell: pwsh
         run: |

@@ -1,22 +1,19 @@
 name: progress
 
-# PC5's presentation maintenance: the workflow that keeps the README honest.
-#
-#   a completed `build` run on main  ->  recompute the model, regenerate the figures,
-#                                        file the run as evidence, commit if anything moved
-#   manual dispatch                  ->  the same, without the CI record
+# Gated progress/evidence maintenance. Disabled by default: automatic runs require the
+# PC5_ALLOW_PROGRESS_REFRESH repository variable to be explicitly set to "true"; manual
+# dispatch separately requires authorize_refresh=true (default false). This workflow never
+# runs presentation sync and never regenerates README blocks.
 #
 # Why `workflow_run` and not `push`.  A push trigger would see every merge before the
-# build had run on it, and the dashboard's job is to report *verified* state: a README
-# that updates itself from an unverified commit is a faster way to publish a wrong
-# number.  Reacting to the completion of `build.yml` means the figures are rebuilt from
-# a tree whose gates have already passed, and the run's own conclusion is the input that
-# decides whether an update is owed at all (`tools/completion.py` refuses anything that is
-# not `success`: a running, cancelled, failed or skipped verification cannot publish).
+# build had run on it, and the evidence job reports only verified state. Reacting to the
+# completion of `build.yml` means the input tree has already passed its gates, and the run's
+# own conclusion decides whether evidence may be filed (`tools/completion.py` refuses
+# anything that is not `success`: a running, cancelled, failed or skipped verification cannot publish).
 #
 # Why the loop stops by itself.  A push made with the run's own `GITHUB_TOKEN` does not
-# start `push`-triggered workflows, so `build.yml` does not fire for a dashboard commit,
-# and therefore this workflow is not re-triggered either.  `progress_record.py guard` is
+# start `push`-triggered workflows, so `build.yml` does not fire for an evidence commit,
+# and therefore this workflow is not re-triggered either. `progress_record.py guard` is
 # the second lock -- it refuses when HEAD is itself a progress commit -- because the
 # first lock is GitHub's behaviour, not this repository's, and a human running the same
 # commands by hand needs the same protection.  There is no `schedule:` on purpose: a
@@ -33,6 +30,12 @@ on:
     workflows: ["build"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      authorize_refresh:
+        description: Explicitly authorize this progress refresh (default is disabled)
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -45,22 +48,15 @@ concurrency:
 jobs:
   refresh:
     name: refresh the progress dashboard
-    # Only a successful verification of main may move the published figures.  A manual
-    # dispatch is allowed so a maintainer can rehearse the whole path without a merge.
-    # Cheap pre-filter, deliberately shallow.  `github.event.workflow_run` does not exist for
-    # every event this file can be evaluated under, and a condition that has to *reach inside*
-    # an absent object depends on evaluator behaviour this repository does not control and
-    # cannot test from the tree -- so the repository match and the rest are checked by
-    # `tools/progress_record.py target` below, where a refusal is a tested exit code.  A
-    # throw is not a plausible outcome to design around: the jobless red runs this file produced
-    # before it reached `main` were *not* an expression error, they were a duplicate mapping key
-    # (`env:` twice in one step, now fixed and gated by `WorkflowStructureTests`), which is what
-    # a parse failure looks like from the outside -- a run with no jobs and no log.  Do not
-    # read a jobless run as evidence about the workflow's logic until the structure is proven.
-    # `conclusion`/`head_branch`/`event` are one level deep and safe.
+    # Automatic refresh is disabled unless repository variable
+    # PC5_ALLOW_PROGRESS_REFRESH is explicitly set to the string "true". Manual
+    # dispatch separately requires its opt-in input; that input defaults false.
+    # The job-level condition is evaluated before checkout or any repository file access.
     if: >-
-      github.event_name == 'workflow_dispatch'
-      || (github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_dispatch' && inputs.authorize_refresh == true)
+      || (github.event_name == 'workflow_run'
+          && vars.PC5_ALLOW_PROGRESS_REFRESH == 'true'
+          && github.event.workflow_run.conclusion == 'success'
           && github.event.workflow_run.head_branch == 'main'
           && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
@@ -99,12 +95,13 @@ jobs:
       # first parent is the state main had before it.  A full history is not needed and
       # is not fetched.
       - name: Check out the verified commit
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ steps.target.outputs.sha }}
-          fetch-depth: 2
-          persist-credentials: true
-
+        shell: bash
+        env:
+          SAFE_CHECKOUT_REF: refs/heads/main
+          SAFE_CHECKOUT_SHA: ${{ steps.target.outputs.sha }}
+          SAFE_CHECKOUT_ALLOW_ANCESTOR_SHA: "true"
+          SAFE_CHECKOUT_TOKEN: ${{ github.token }}
+        run: bash tools/safe_checkout.sh
       - name: Refuse a target that is not verified main
         # The one write this workflow makes is a push to `main`, so what it accepts as input is
         # the security boundary.  `tools/progress_record.py target` refuses a sha that is not a
@@ -174,10 +171,6 @@ jobs:
           python3 tools/progress_record.py record --run-id "$PC5_RUN_ID"
           ls -1 docs/evidence/ci/
 
-      - name: Regenerate the figures and the generated blocks
-        if: steps.guard.outputs.skip != 'true'
-        run: python3 tools/presentation.py sync
-
       - name: Verify the generated state
         # Nothing is published from here that has not passed every gate that reads it.
         # These are the same commands `make check` runs inside build.yml; re-running them
@@ -186,11 +179,9 @@ jobs:
         if: steps.guard.outputs.skip != 'true'
         run: |
           set -euo pipefail
-          python3 tools/presentation.py check
           python3 tools/completion.py check
           python3 tools/docs_check.py
-          python3 -m unittest discover -s tests -p 'test_completion.py' -v
-          python3 -m unittest discover -s tests -p 'test_presentation.py' -v
+          python3 tools/safe_test_runner.py
 
       - name: Decide whether an update is owed
         if: steps.guard.outputs.skip != 'true'

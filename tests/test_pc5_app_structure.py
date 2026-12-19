@@ -1514,8 +1514,21 @@ class SystemImageIntakeGateTests(unittest.TestCase):
         and a matching hash becomes a way past a refusal, which is the difference between a boundary and a
         formality."""
         refused = self.intake.index("SystemImageStatus.RefusedSource,")
-        self.assertLess(refused, self.intake.index("DigestOf(d.PayloadPath)"),
-                        "the refusal now runs after the payload has been hashed, so content decides permission")
+        payload_operations = (
+            "payloadAccess.DirectoryExists(d.PayloadPath)",
+            "payloadAccess.FileExists(d.PayloadPath)",
+            "payloadAccess.ReadAllText(d.PayloadPath)",
+            "payloadAccess.DigestOf(d.PayloadPath)",
+        )
+        first_payload_access = min(self.intake.index(operation) for operation in payload_operations)
+        self.assertLess(refused, first_payload_access,
+                        "the refusal now runs after a payload accessor, so content decides permission")
+        for operation in payload_operations:
+            self.assertEqual(1, self.intake.count(operation), f"payload operation is missing or duplicated: {operation}")
+        for direct_access in ("Directory.Exists(d.PayloadPath)", "File.Exists(d.PayloadPath)",
+                              "File.ReadAllText(d.PayloadPath)", "(computed, read) = DigestOf(d.PayloadPath)"):
+            self.assertNotIn(direct_access, self.intake,
+                             f"payload operation bypasses the injectable accessor: {direct_access}")
         self.assertIn("IsRefusedIdentity", self.intake[:refused], "the refusal is no longer driven by the markers")
 
     def test_the_settings_key_exists_and_is_validated_like_its_sibling(self):
@@ -4709,6 +4722,8 @@ class GuestEvidenceTests(unittest.TestCase):
         for case in (
             "ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine",
             "TheArgumentsFollowTheRecordAndNotTheCdromShapeTheOptionsDefaultTo",
+            "ProductionRecordCompositionUsesKernelAndInitramfsArgumentsAndOmitsConfiguredFirmwarePath",
+            "DefaultQemuArgumentBuilderHasASeparateRawPflashAndCdromShape",
             "ARecordMissingAnyHalfOfItsIdentityIsRefusedByName",
             "ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired",
             "AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance",
@@ -4730,8 +4745,8 @@ class GuestEvidenceTests(unittest.TestCase):
             "QemuCannotBePointedAtAFileOtherThanTheHashedInitramfs",
         ):
             self.assertIn(case, tests, f"the reader lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 17,
-                         "17 cases, all named above; an eighteenth is a new rule about what this reader may refuse or "
+        self.assertEqual(tests.count("[Fact]"), 19,
+                         "19 cases, all named above; a twentieth is a new rule about what this reader may refuse or "
                          "pass on, and it has to be written down to be kept")
         for needle in ("\"the xunit fixture itself\"", "declared by the record at", "`kernel.sha256`",
                        "`kernel.bytes`"):

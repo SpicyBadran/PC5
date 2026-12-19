@@ -496,9 +496,11 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(required, filing, f"an evidence writer without `{required}` could write unverified "
                                             "bytes, or write on an event whose branch it does not own")
         self.assertNotIn("force", filing, "no automated writer in this repository may force")
-        self.assertIn("persist-credentials: true", filing,
-                      "the push needs the token in the checkout, which is the same trade `progress.yml` makes "
-                      "and the reason the guard below it is not optional")
+        self.assertIn("SAFE_CHECKOUT_TOKEN: ${{ github.token }}", filing,
+                      "the evidence writer needs an explicit token for its push, but checkout must remain "
+                      "filtered and must not use actions/checkout's full materialisation")
+        self.assertIn("bash tools/safe_checkout.sh", filing,
+                      "the evidence writer must use the fail-closed sparse partial checkout")
 
     def test_release_is_restricted_to_tags(self):
         self.assertIn("startsWith(github.ref, 'refs/tags/')", self.text)

@@ -229,8 +229,16 @@ public static class SystemImageIntake
     }
 
     /// <summary>Classify the descriptor at <paramref name="descriptorPath"/>. Read-only, and never throwing on a bad input.</summary>
-    public static SystemImageReport Evaluate(string? descriptorPath)
+    public static SystemImageReport Evaluate(string? descriptorPath) =>
+        Evaluate(descriptorPath, SystemImagePayloadAccess.Instance);
+
+    /// <summary>
+    /// Internal payload-access seam for proving refusal ordering. Descriptor access remains production file I/O;
+    /// the injected accessor is used only after parsing and only for payload existence, reading and hashing.
+    /// </summary>
+    internal static SystemImageReport Evaluate(string? descriptorPath, ISystemImagePayloadAccess payloadAccess)
     {
+        ArgumentNullException.ThrowIfNull(payloadAccess);
         if (string.IsNullOrWhiteSpace(descriptorPath))
         {
             return new SystemImageReport { Status = SystemImageStatus.NotConfigured, Detail = "systemImageIntake is unset" };
@@ -293,7 +301,7 @@ public static class SystemImageIntake
             };
         }
 
-        if (Directory.Exists(d.PayloadPath))
+        if (payloadAccess.DirectoryExists(d.PayloadPath))
         {
             // A directory is not a missing file, and reporting it as one sends the reader to the wrong place.
             // It also gives `PayloadUnreadable` a fixture that works on every host, which the catch below does
@@ -305,7 +313,7 @@ public static class SystemImageIntake
                 Detail = "the payload path is a directory, not a file",
             };
         }
-        if (!File.Exists(d.PayloadPath))
+        if (!payloadAccess.FileExists(d.PayloadPath))
         {
             return report with { Status = SystemImageStatus.PayloadAbsent, Detail = d.PayloadPath };
         }
@@ -313,7 +321,7 @@ public static class SystemImageIntake
         string pointerText;
         try
         {
-            pointerText = File.ReadAllText(d.PayloadPath);
+            pointerText = payloadAccess.ReadAllText(d.PayloadPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -334,7 +342,7 @@ public static class SystemImageIntake
         long read;
         try
         {
-            (computed, read) = DigestOf(d.PayloadPath);
+            (computed, read) = payloadAccess.DigestOf(d.PayloadPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -382,4 +390,34 @@ public static class SystemImageIntake
         "point systemImageIntake at a descriptor whose payload matches the identity and size it declares; "
         + "PC5 will not prepare storage from a file it cannot identify, and will not accept PS5 system "
         + "software as input at all");
+}
+
+/// <summary>Payload-only file operations, internal so tests can sentinel the refusal boundary.</summary>
+internal interface ISystemImagePayloadAccess
+{
+    bool DirectoryExists(string path);
+
+    bool FileExists(string path);
+
+    string ReadAllText(string path);
+
+    (string Sha256, long Bytes) DigestOf(string path);
+}
+
+/// <summary>The normal payload file access used by the public intake entry point.</summary>
+internal sealed class SystemImagePayloadAccess : ISystemImagePayloadAccess
+{
+    internal static readonly SystemImagePayloadAccess Instance = new();
+
+    private SystemImagePayloadAccess()
+    {
+    }
+
+    public bool DirectoryExists(string path) => Directory.Exists(path);
+
+    public bool FileExists(string path) => File.Exists(path);
+
+    public string ReadAllText(string path) => File.ReadAllText(path);
+
+    public (string Sha256, long Bytes) DigestOf(string path) => SystemImageIntake.DigestOf(path);
 }
