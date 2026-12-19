@@ -110,6 +110,8 @@ one appeared there.
 
 ## 6. Next tasks, in dependency order
 
+**Current Windows launch evidence (2026-12-18):** the owner tested the `pc5-windows-test-build` artifact from run `49261070118` at exact source SHA `ccf5af293a925e1348f7c2f675b701f17eee9f40`; it failed reproducibly while loading `MainWindow.xaml`, with a WinUI `XamlParseException` and a WER report naming `Microsoft.UI.Xaml.dll` 3.1.6.0. The failure is recorded in [`docs/TEST_RESULTS.md` §146](TEST_RESULTS.md#146-windows-11-window-launch-failure-and-the-first-runtime-xaml-diagnostic-path-2026-12-18). No specific XAML node is yet proven responsible. A Windows CI UI-smoke path and richer parser diagnostics are being added; neither a source candidate nor the headless path constitutes a verified launch. Keep `M23` `in_progress` and do not publish the failed artifact as a valid test build.
+
 1. **`M23` — interactive `PC5.exe` acceptance.** A prior-audit note attributes workflow-dispatch
    run `48192866680` to committed SHA `0214fcee5f3bd67337c85a1ffe497e520316398f` and reports
    a 280,576-byte `PC5.exe`, SHA-256
