@@ -6,11 +6,12 @@ or run; they do not record intentions. The generated progress figures live in th
 
 ## 2026-12-18 — Windows launch investigation (work in progress)
 
-This entry records delivered instrumentation and a test candidate, not a verified Windows launch fix. The owner-reported failure and the current evidence boundary are in `docs/TEST_RESULTS.md` §146.
+This entry records delivered instrumentation, a confirmed missing-XAML-resource failure, and an unverified PRI-generation correction. It is not a verified Windows launch fix. Full evidence and limits are in `docs/TEST_RESULTS.md` §146.
 
 ### Changed
-- **The Windows job now attempts the real WinUI window path.** `--ui-smoke-test` constructs and activates `MainWindow`, logs a result marker, and queues a normal close; the workflow parses the exact PowerShell helper before running it and keeps its log in `pc5-app-windows`. Startup exception logs now probe HRESULT, XAML line/position/base URI, and inner-exception details when exposed. Exact-SHA run `50400236963` built and hashed the executable but the WinUI initialization smoke failed, so the named test-build artifact was not published; the detailed exception remains unavailable from the sandbox. This smoke is not evidence of a visible/interactable desktop window.
-- **A diagnostic candidate simplifies `MainWindow.xaml`.** The change removes theme-resource references, moves outer padding to a `Border`, and narrows font-family values. Neither the original crash nor the new smoke failure identifies which XAML construct failed; the candidate remains unverified. Do not call it the root cause or a fixed executable.
+- **The Windows job exercises the real WinUI window path.** `--ui-smoke-test` constructs and activates `MainWindow`, logs a result marker, and queues a normal close; the workflow parses the exact PowerShell helper before running it and keeps its log in `pc5-app-windows`. Exact-SHA run `50418262181` built and hashed `PC5.exe`, but the WinUI smoke failed. The supplied log now names the restricted error: `Cannot locate resource from 'ms-appx:///MainWindow.xaml'.` This identifies resource resolution, not a bad XAML node. It does not prove a person saw or interacted with a window.
+- **The candidate XAML simplification is not the diagnosed cause.** It remains in `MainWindow.xaml`, but the available exception points to the missing app resource, not one of the removed theme keys or controls.
+- **PRI-generation tooling is enabled while unpackaged mode remains selected.** `EnableMsixTooling=true` is the minimal candidate for generating/copying the WinUI app resource index; `WindowsPackageType=None` remains unchanged. A structural regression check pins both properties. The correction is pending a fresh exact-SHA Windows build and successful window smoke; do not call it fixed or distribute a build as validated until then.
 
 ## Unreleased — on `arena/5e36f38b-pc5` (PR #55)
 

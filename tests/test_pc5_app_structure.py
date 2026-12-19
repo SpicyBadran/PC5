@@ -494,11 +494,14 @@ class BoundaryTests(unittest.TestCase):
         self.assertIn("-windows10.0.19041.0", project)
         self.assertIn('<ProjectReference Include="..\\PC5.Core\\PC5.Core.csproj" />', project)
         self.assertIn("<WindowsPackageType>None</WindowsPackageType>", project,
-                      "unpackaged is what this project builds as, per the error quoted above")
+                      "PC5 remains an unpackaged direct-launch build; package identity stays with M29")
         self.assertNotIn("<WindowsPackageType>MSIX</WindowsPackageType>", project,
-                         "an unsigned build must not invoke the MSIX packaging targets: that is M29")
-        self.assertNotIn("<EnableMsixTooling>", project,
-                         "the tooling switch only pulls in the targets that failed, with nothing to sign")
+                         "an unsigned build must not select MSIX packaging: that is M29")
+        self.assertIn("<EnableMsixTooling>true</EnableMsixTooling>", project,
+                      "unpackaged WinUI still needs the MSIX tooling's PRI-generation target; without it "
+                      "the published app cannot resolve ms-appx:///MainWindow.xaml")
+        self.assertIn("50418262181", project,
+                      "the PRI correction must stay tied to the exact Windows run that reported the missing resource")
 
     def test_a_platform_framework_states_its_minimum(self):
         """A TFM ending in a platform version is a promise the targets have to price.
