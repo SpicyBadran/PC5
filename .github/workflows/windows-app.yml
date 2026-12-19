@@ -812,12 +812,30 @@ jobs:
           foreach ($test in $tests) {
             $log = Join-Path $logDir "regression-$test.log"
             $trx = "regression-$test.trx"
+            $trxPath = Join-Path $trxDir $trx
             dotnet test tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore `
               --filter "FullyQualifiedName~$test" `
               --logger "trx;LogFileName=$trx" --results-directory $trxDir *> $log
             $status = $LASTEXITCODE
             Get-Content $log
             if ($status -ne 0) { $failed = $true }
+            if (-not (Test-Path -LiteralPath $trxPath)) {
+              Write-Error "TRX missing for named regression $test"
+              $failed = $true
+              continue
+            }
+            [xml]$document = Get-Content -Raw -LiteralPath $trxPath
+            $results = @($document.SelectNodes("//*[local-name()='UnitTestResult']"))
+            $passed = @($results | Where-Object { $_.GetAttribute('outcome') -eq 'Passed' })
+            $notPassed = @($results | Where-Object { $_.GetAttribute('outcome') -ne 'Passed' })
+            if ($results.Count -ne 1 -or $passed.Count -ne 1 -or $notPassed.Count -ne 0 -or
+                $results[0].GetAttribute('testName') -notlike "*$test*") {
+              Write-Error "TRX did not prove exactly one passing execution of $test (total=$($results.Count), passed=$($passed.Count), non-passed=$($notPassed.Count))"
+              $failed = $true
+            }
+            else {
+              Write-Host "TRX verified: $test passed 1/1; skipped 0; failed 0"
+            }
           }
           if ($failed) { exit 1 }
 

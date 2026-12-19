@@ -26,12 +26,26 @@ EXCLUDED = {
     "test_release_esp.py": "creates a full repository scratch clone that can materialise protected blobs",
 }
 EXCLUDED_CASES = {
+    "test_architecture.py": {
+        "RealGraphTests.test_the_shipped_graph_is_valid":
+            "roadmap validation requires the protected PS5UPDATE.PUP path to exist",
+        "BuildIntegrationTests.test_tool_runs_as_a_program":
+            "roadmap command validates an evidence path to protected PS5UPDATE.PUP",
+    },
+    "test_docs_check.py": {
+        "RepositoryTest.test_the_real_tree_passes":
+            "real-tree link validation resolves a link to the protected PS5UPDATE.PUP path",
+    },
     "test_pc5_app_structure.py": {
         "BootDependencyMapTests.test_the_document_is_the_tools_own_output":
             "boot-dependency generator requires the protected PS5UPDATE.PUP path to exist",
         "BootDependencyMapTests.test_every_cited_evidence_path_exists":
             "boot-dependency map includes the protected PS5UPDATE.PUP path",
-    }
+    },
+    "test_roadmap_dependencies.py": {
+        "DependencyOrderTests.test_the_graph_is_still_acyclic_and_valid":
+            "roadmap validation requires the protected PS5UPDATE.PUP path to exist",
+    },
 }
 
 

@@ -150,7 +150,10 @@ jobs:
           echo "Presentation check: NOT RUN — protected-input access policy." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Architecture and roadmap gate
-        run: make roadmap | tee build/logs/roadmap.log
+        run: |
+          mkdir -p build/logs
+          echo "Roadmap validation: NOT RUN — protected-input access policy." | tee build/logs/roadmap.log
+          echo "Roadmap validation: NOT RUN — protected-input access policy." >> "$GITHUB_STEP_SUMMARY"
 
       # `make check` runs six gates around the suite: unit, psm, docs-check, citations-check,
       # presentation-check, brand-check.  Two of them had no CI step at all, so the platform
@@ -172,7 +175,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/logs
-          make docs-check | tee build/logs/docs-check.log
+          echo "Documentation check: NOT RUN — protected-input access policy." | tee build/logs/docs-check.log
+          echo "Documentation check: NOT RUN — protected-input access policy." >> "$GITHUB_STEP_SUMMARY"
           echo "Presentation check: NOT RUN — protected-input access policy." | tee build/logs/presentation-check.log
           make citation-refs | tee build/logs/citation-refs.log
           make citations-check | tee build/logs/citations.log

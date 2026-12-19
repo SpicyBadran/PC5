@@ -137,11 +137,20 @@ class WorkflowSafetyTests(unittest.TestCase):
         for module in ("test_completion.py", "test_presentation.py", "test_product_identity.py",
                        "test_project_independence.py", "test_pup_format.py", "test_release_esp.py"):
             self.assertIn(f'"{module}"', runner)
-        self.assertIn("BootDependencyMapTests.test_the_document_is_the_tools_own_output", runner)
-        self.assertIn("BootDependencyMapTests.test_every_cited_evidence_path_exists", runner)
+        for case in ("BootDependencyMapTests.test_the_document_is_the_tools_own_output",
+                     "BootDependencyMapTests.test_every_cited_evidence_path_exists",
+                     "RealGraphTests.test_the_shipped_graph_is_valid",
+                     "BuildIntegrationTests.test_tool_runs_as_a_program",
+                     "RepositoryTest.test_the_real_tree_passes",
+                     "DependencyOrderTests.test_the_graph_is_still_acyclic_and_valid"):
+            self.assertIn(case, runner)
         build = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
         self.assertNotRegex(build, r"(?m)^\s*make\s+presentation-check\b")
         self.assertIn("Presentation check: NOT RUN — protected-input access policy.", build)
+        self.assertIn("Documentation check: NOT RUN — protected-input access policy.", build)
+        self.assertIn("Roadmap validation: NOT RUN — protected-input access policy.", build)
+        self.assertNotRegex(build, r"(?m)^\s*make\s+docs-check\b")
+        self.assertNotRegex(build, r"(?m)^\s*make\s+roadmap\b")
 
     def test_progress_job_is_disabled_before_checkout_by_default(self) -> None:
         text = (ROOT / ".github/workflows/progress.yml").read_text(encoding="utf-8")
@@ -161,6 +170,8 @@ class WorkflowSafetyTests(unittest.TestCase):
                      "DefaultQemuArgumentBuilderHasASeparateRawPflashAndCdromShape",
                      "RefusedPs5IdentityNeverCallsAnyPayloadAccessor"):
             self.assertIn(test, text)
+        self.assertIn("TRX did not prove exactly one passing execution", text)
+        self.assertIn("skipped 0; failed 0", text)
 
 
 if __name__ == "__main__":
