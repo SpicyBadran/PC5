@@ -1,0 +1,16 @@
+{
+  "code_revision": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "command": "make docs-check",
+  "commit": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "date": "2026-11-23",
+  "dirty": false,
+  "exit_code": 0,
+  "gate": "docs-check",
+  "level": "documentation",
+  "notes": "links, anchors and documented commands across the tree",
+  "result": "passed",
+  "schema": "pc5.validation/1",
+  "source_date_epoch": 1763251200,
+  "summary": "DOCS OK: 82 Markdown files, 38 make targets, links, anchors and commands resolve",
+  "tool": "tools/validation.py"
+}

@@ -1,0 +1,74 @@
+{
+  "attempt": 1,
+  "branch": "arena/5e36f38b-pc5",
+  "completed_at": "2026-12-03T04:56:09Z",
+  "conclusion": "success",
+  "event": "push",
+  "head_sha": "b6b8331c3d32fa85a5076d6607bd8bb8d6eb8a0b",
+  "host_tests": {
+    "annotation": "Ran 1913 tests in 505.368s / OK (skipped=13)",
+    "annotation_level": "notice",
+    "annotation_path": ".github:2757",
+    "job": "build and verify",
+    "ran": 1913,
+    "result": "OK",
+    "seconds": 505.368,
+    "skipped": 13
+  },
+  "jobs": [
+    {
+      "completed_at": "2026-12-03T04:45:36Z",
+      "conclusion": "success",
+      "name": "UEFI boot under genuine OVMF",
+      "started_at": "2026-12-03T04:31:27Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 2,
+      "steps_success": 8
+    },
+    {
+      "completed_at": "2026-12-03T04:33:34Z",
+      "conclusion": "success",
+      "name": "Real emulator guest integration",
+      "started_at": "2026-12-03T04:31:27Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 1,
+      "steps_success": 13
+    },
+    {
+      "completed_at": "2026-12-03T04:56:08Z",
+      "conclusion": "success",
+      "name": "build and verify",
+      "started_at": "2026-12-03T04:31:27Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 2,
+      "steps_success": 22
+    },
+    {
+      "completed_at": "2026-12-03T04:33:53Z",
+      "conclusion": "success",
+      "name": "File the guest evidence bundle in the repository",
+      "started_at": "2026-12-03T04:33:37Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 8
+    },
+    {
+      "completed_at": "2026-12-03T04:56:08Z",
+      "conclusion": "skipped",
+      "name": "publish release assets",
+      "started_at": "2026-12-03T04:56:09Z"
+    }
+  ],
+  "last_seen_at": "2026-12-03T04:56:09Z",
+  "recorded_at": "2026-12-03",
+  "recorded_by": "tools/progress_record.py",
+  "run_id": 47033689382,
+  "schema": "pc5.ci/1",
+  "source": "gh api repos/{owner}/{repo}/actions/runs/47033689382/jobs?per_page=100, then /check-runs/<job id>/annotations",
+  "started_at": "2026-12-03T04:14:02Z",
+  "workflow": "build.yml"
+}

@@ -1,0 +1,152 @@
+{
+  "_comment": "Machine-readable twin of README.md beside this file. Every value below was copied from a hosted annotation or a hosted step conclusion, never inferred; the command that returns each one is in `source`. Schema is this project's evidence shape, not a CI schema.",
+  "date": "2026-11-28",
+  "milestone": "M23",
+  "level": "application-builds (E1)",
+  "outcome": "partial",
+  "operator": "github-actions/windows-latest",
+  "repository": "SpicyBadran/PC5",
+  "commit": "f24f471",
+  "branch": "arena/5e36f38b-pc5",
+  "pull_request": 55,
+  "runs": [
+    {
+      "id": 46179606230,
+      "kind": "push"
+    },
+    {
+      "id": 46179611205,
+      "kind": "pull_request",
+      "job": 141085965852
+    }
+  ],
+  "toolchain": {
+    "dotnet_sdk_used_by_the_build": "8.0.428",
+    "msbuild": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\MSBuild\\Current\\Bin\\MSBuild.exe",
+    "msbuildextensions_path": "C:\\Program Files\\dotnet\\sdk\\8.0.428\\",
+    "visual_studio_version": "17.0",
+    "pri_tasks_assembly": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\MSBuild\\Microsoft\\VisualStudio\\v18.0\\AppxPackage\\Microsoft.Build.Packaging.Pri.Tasks.dll",
+    "pri_tools_path": "",
+    "appx_package_dir": "",
+    "windowsappsdk": "1.6.2",
+    "windows_sdk_buildtools": "10.0.22621.3233",
+    "windows_sdk_package_version": "10.0.19041.38",
+    "target_framework": "net8.0-windows10.0.19041.0",
+    "target_platform_min_version": "10.0.17763.0",
+    "windows_package_type": "None",
+    "note": "The two empty properties are the finding: `dotnet build` resolves MSBuildExtensionsPath to the .NET SDK folder, which has no AppxPackage toolset, so the WinUI resource target cannot be satisfied from inside this repository. The build therefore uses the Visual Studio MSBuild the runner reports, discovered at run time."
+  },
+  "deliverable": {
+    "name": "PC5.exe",
+    "bytes": 152064,
+    "sha256_prefix": "0D5088735EFED696",
+    "directory": "app/src/PC5.App/bin/x64/Release/net8.0-windows10.0.19041.0/win-x64",
+    "hashed_siblings": 2,
+    "source": "annotation 1 of `Confirm the deliverable is named PC5.exe and hash what was produced`, run 46161850904",
+    "previous_builds": [
+      {
+        "commit": "9876f72",
+        "bytes": 152064,
+        "sha256_prefix": "93702DE9C9606B79"
+      }
+    ],
+    "size_hash_note": "Same byte count, different hash: `PC5.Core` is linked into the executable and `ServiceRegistry.cs` changed between these two commits. Recorded as two facts rather than one, because this project makes no reproducibility claim - a reproducible build would be byte-identical, and nobody has measured whether this one is."
+  },
+  "tests": {
+    "executed": 54,
+    "passed": 54,
+    "failed": 0,
+    "skipped": 0,
+    "runner": "windows-latest",
+    "source": "annotation of `File the Windows evidence record from the result file`, run 46179611205",
+    "windows_history": "`Test the core on Windows` has been green in every run since 46154901478; the two runs at f24f471 are the first with 54 cases, after `ServiceRegistryTests.cs` was added and compiled by a host"
+  },
+  "requirements": [
+    {
+      "requirement": "the application compiles and links on Windows",
+      "source": "step 8 of both runs",
+      "check": "`Build PC5.exe`: success, with no MSBuild error annotation on either run",
+      "state": "verified"
+    },
+    {
+      "requirement": "the deliverable is the file M23 is named for",
+      "source": "step 10 of both runs",
+      "check": "`PC5.exe: 152064 bytes, sha256 0D5088735EFED696 \u2026`; the step exits 1 if neither search root has the file, so its green is an assertion",
+      "state": "verified"
+    },
+    {
+      "requirement": "the portable core passes where it is also expected to pass",
+      "source": "step 9 of both runs",
+      "check": "54 of 54 tests, 0 skipped, on `windows-latest`; the same 54 pass on `ubuntu-latest` in `core-portable` at the same commit",
+      "state": "verified"
+    },
+    {
+      "requirement": "the Windows evidence record is derived, not asserted",
+      "source": "step 11 of run 46179611205",
+      "check": "`tools/app_evidence.py` emitted status `passed` with the reason `54 of 54 tests passed (0 skipped)` and the ceiling sentence in the same record",
+      "state": "verified"
+    },
+    {
+      "requirement": "the SDK and package versions are pinned from a run rather than guessed",
+      "source": "this file's `toolchain` block",
+      "check": "every version here was printed by the run that used it; `8.0.428` is the SDK the app tree resolved, confirmed by step 5",
+      "state": "verified"
+    },
+    {
+      "requirement": "PC5.exe starts to a navigable window with no dialog and no crash, and shuts down leaving no process",
+      "source": "no run",
+      "check": "requires an interactive desktop; a runner's session cannot be observed from this repository",
+      "state": "unverified"
+    },
+    {
+      "requirement": "every screen's interactions and state transitions work",
+      "source": "no run",
+      "check": "requires a human or a UI-automation host; see docs/engineering/WINDOWS_VALIDATION.md \u00a73",
+      "state": "unverified"
+    },
+    {
+      "requirement": "settings survive a restart, and a corrupt file is quarantined rather than silently replaced",
+      "source": "unit tests only",
+      "check": "`SettingsStore` covers the atomic write and the quarantine path on both hosts; the restarted application has never been launched",
+      "state": "partial"
+    },
+    {
+      "requirement": "host capabilities report unknown where they have not been measured",
+      "source": "unit tests + this record",
+      "check": "the rule is enforced by a gate and the record above shows it in force: `NotProven` on the virtualisation line while the build line is `verified`",
+      "state": "partial"
+    },
+    {
+      "requirement": "a signed MSIX package exists",
+      "source": "not attempted",
+      "check": "M29's scope, with a signing identity deliberately absent from this repository; `WindowsPackageType=None`",
+      "state": "out_of_scope"
+    }
+  ],
+  "blockers": [
+    "no host in this project has launched PC5.exe, so M23 cannot leave in_progress on CI evidence alone"
+  ],
+  "not_proven": [
+    "a window, a click, a keystroke, a rendered frame, a guest, a PS5 package, a signature",
+    "that the build is reproducible byte for byte; only that it is repeatable green"
+  ],
+  "runs_superseded": [
+    {
+      "id": 46161846423,
+      "kind": "push",
+      "at": "9876f72",
+      "note": "the first green Windows build"
+    },
+    {
+      "id": 46161850904,
+      "kind": "pull_request",
+      "at": "9876f72"
+    },
+    {
+      "id": 46160858859,
+      "kind": "push",
+      "at": "e1ef973",
+      "note": "green build, no deliverable assertion yet"
+    }
+  ]
+}

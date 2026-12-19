@@ -1,0 +1,21 @@
+{
+  "checks": {
+    "passed": 1152,
+    "skipped": 0,
+    "total": 1152
+  },
+  "code_revision": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "command": "make check",
+  "commit": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "date": "2026-11-23",
+  "dirty": false,
+  "exit_code": 0,
+  "gate": "check",
+  "level": "host tests",
+  "notes": "unit tests, platform contract, docs and generated files",
+  "result": "passed",
+  "schema": "pc5.validation/1",
+  "source_date_epoch": 1763251200,
+  "summary": "Ran 1152 tests in 630.089s",
+  "tool": "tools/validation.py"
+}

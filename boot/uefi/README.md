@@ -106,8 +106,11 @@ the same code goes to COM1 when a serial port probes successfully.
 | E5 | kernel boot protocol version mismatch |
 | E6 | kernel larger than the load window |
 | E8–E12 | memory map query, allocation or descriptor size failed |
-| E13 | `ExitBootServices` was refused |
+| E13 | `ExitBootServices` was refused, including after a fresh key was taken |
 | E14 | handover address is not the protocol address |
+| E15 | the kernel handover window is not conventional memory in the map firmware reported |
+| E16 | the memory map does not fit in the E820 buffer (it is never truncated) |
+| E17 | the kernel copy at the handover address does not match the file |
 
 ## Testing it
 
@@ -152,3 +155,72 @@ Expected on the serial port, in order: `PC5 UEFI LOADER uefi-0.2.0`,
 `kernel_bytes_read=…`, `kernel_protocol_version=1`, `memory_map_entries=…`,
 `boot_info_ready`, `boot_services_exited`, `entering 32-bit kernel`, then the
 kernel's own `PC5 KERNEL 0.2.0` banner and `PC5-BOOT-OK`.
+
+## Verified under real OVMF firmware (2026-11-15)
+
+`make ovmf-test` boots `build/pc5.iso` under TianoCore EDK II OVMF in QEMU and
+records the serial log. The chain it proves, end to end:
+
+```
+BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM"        <- firmware boot manager
+PC5 UEFI loader uefi-0.2.0                          <- \EFI\BOOT\BOOTX64.EFI
+PC5-UEFI: firmware=EDK II                           <- SystemTable->FirmwareVendor
+PC5-UEFI: kernel_volume=image                       <- kernel read from the ESP
+PC5-UEFI: boot_services_exited                      <- ExitBootServices succeeded
+PC5-UEFI: entering 32-bit kernel
+PC5-LOG kernel_entry eip=0x10000                    <- the kernel, running
+PC5-BOOT-OK
+```
+
+`firmware=` is the one line the loader does not interpret: it prints
+`SystemTable->FirmwareVendor` verbatim, and the gate classifies what it read
+(ADR-026) — the implementation token `EDK II` is required, a distribution clause such as
+`Ubuntu distribution of EDK II` is recorded and never asserted, and anything else,
+including this project's own stub label, is refused with the raw string quoted.
+
+Five things this loader now does because real firmware required it, all found by
+running rather than reading:
+
+* the ESP carries `KERNEL.BIN`: EDK II has no ISO9660 driver, so on an El Torito
+  UEFI boot the ESP is the only volume the loader can open (ADR-016);
+* a file's size comes from `EFI_FILE_INFO`, because OVMF answers a `SetPosition`
+  past EOF with the position it was given rather than the file size (ADR-017);
+* `GetMemoryMap` + `ExitBootServices` are one retry loop, because firmware moves
+  the map when the console is written to, and `EFI_INVALID_PARAMETER` means "read
+  it again", not "give up" (ADR-017);
+* the firmware identity line is printed even when it will fail the gate, and is
+  never rewritten to pass it: a refusal that quotes the firmware's own words is
+  evidence, and a loader that normalised them would be grading itself (ADR-026);
+* nothing is written to the console protocol once `ExitBootServices` has
+  returned: the post-exit markers go to the 16550 only.
+
+Five things it does because the destination needs a platform it can trust, not
+just a boot that works once:
+
+* the handover window `[0x2000, 0x9F000)` — E820 buffer, VBE block, PVD buffer,
+  boot info, kernel, stack — is checked against the firmware memory map before
+  `ExitBootServices`. A machine whose low memory is partly reserved stops with
+  `E15` instead of copying the kernel into firmware memory (`docs/TEST_RESULTS.md` §18.3);
+* descriptors are merged when adjacent and of the same class, and a map that
+  still does not fit is `E16` rather than a truncation: a truncated map
+  under-reports memory and can hide a reserved region;
+* the kernel copy is read back and compared with the file (`E17`), because a
+  handover that jumps to bytes which are not the kernel fails where nobody can
+  see the cause;
+* `SetWatchdogTimer(0,…)` is called while boot services are still available, so
+  a firmware watchdog cannot reset the machine in the middle of the handover;
+* every boot-service slot the stub can see is wrapped by the test harness, which
+  records any call made after `ExitBootServices`.
+
+Still open: physical hardware, Secure Boot, disk-style UEFI boot (this medium has
+no ESP partition) and an ACPI RSDP handover — the kernel reports `acpi=absent` on
+this path. See `docs/KNOWN_LIMITATIONS.md`.
+
+### Stub firmware vs real firmware
+
+| | `make stubtest` | `make ovmf-test` |
+|---|---|---|
+| what runs | the real `BOOTX64.EFI` on Unicorn, protocols served by a Python stub | the real ISO under real OVMF in QEMU |
+| proves | the loader's own logic, including the 32-bit handover trampoline | firmware → loader → kernel on a real UEFI machine model |
+| cannot prove | anything about firmware | nothing about physical hardware |
+| result today | 58 checks | 40 checks + 1 NOT APPLICABLE (§16), **not re-run** on the machine that wrote §18 |

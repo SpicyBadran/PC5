@@ -1,320 +1,176 @@
 # Roadmap
 
-Milestones from the project directive, with what is actually true today. A
-milestone is not "done" because its documentation exists.
+**PC5 — An independent engineering project that builds PC-side boot, hardware and compatibility infrastructure toward running genuine Sony PlayStation 5 system software on compatible PC hardware.**
 
-The 0.3 development line renumbers these milestones into a two-track graph. The
-canonical, machine-checked states now live in
-[`docs/architecture/roadmap.json`](architecture/roadmap.json) and are rendered in
-[`docs/architecture/M0_M8_DEPENDENCY_GRAPH.md`](architecture/M0_M8_DEPENDENCY_GRAPH.md);
-this file keeps the historical M0–M9 record and the evidence behind it.
+The destination is to run the genuine Sony PS5 system software on compatible PC
+hardware. This page is the human-readable view of the milestone graph; the data
+lives in [`docs/architecture/roadmap.json`](architecture/roadmap.json) and the
+generated view in
+[`docs/architecture/PC5_MILESTONE_GRAPH.md`](architecture/PC5_MILESTONE_GRAPH.md).
+`make roadmap` fails if they disagree.
 
-## M0 — Repository and technical audit · **COMPLETE**
-
-Repository inspected (one file: the AnyPS5 archive), environment characterised,
-AnyPS5 audited with measured metrics, firmware availability established (none
-supplied), licences checked. Evidence: `docs/PROJECT_AUDIT.md`. Extended on
-2026-11-15 by `docs/architecture/REPOSITORY_AUDIT_2026-11-15.md`, which measures
-the current tree and corrects nine documented contradictions.
-
-## M1 — Working bootable PC5 ISO · **COMPLETE (emulated)**
-
-* `make iso` → `build/pc5.iso` (1,593,344 bytes, reproducible; the image carries a
-  1.44 MB UEFI ESP, which is why it grew from the 96,256-byte BIOS-only baseline
-  recorded in `docs/TEST_RESULTS.md` §1).
-* `make verify` → 75/75 structural checks (M1h added the system-area MBR).
-* `make check` → 280 host tests (25 tools + 41 UEFI + 10 release + 32
-  architecture + 14 storage + 13 partitions + 20 FAT32 read + 38 FAT32 write + 50
-  FAT32 expand + 37 hybrid MBR).
-* `make boot-test` → 116/116 checks on the v86/SeaBIOS emulated PC, including the
-  kernel mounting its own volume through its ATAPI/ISO9660 driver, the ATA write
-  test (M1d), partition discovery (M1e), FAT32 read/create/replace/mkdir (M1f,
-  M1g, M1i), the hybrid-MBR boot with the CD detached (M1h) and a second boot that
-  reads back what the first one wrote.
-
-## M1c — UEFI boot path · **IMPLEMENTED — EXECUTED AGAINST STUB FIRMWARE (not OVMF)**
-
-* `boot/uefi/`: a freestanding PE32+ EFI application (`\EFI\BOOT\BOOTX64.EFI`)
-  built by binutils `i386pep`, filling the identical `struct pc5_boot_info`
-  (offset-pinned against `kernel/include/pc5.h`), reading the GOP framebuffer and
-  the kernel through `EFI_SIMPLE_FILE_SYSTEM`, and entering the kernel in 32-bit
-  protected mode.
-* `tools/mkefiimg.py` (FAT12/16 ESP) and `tools/eficheck.py` (PE32+ validator)
-  are new; `tools/mkiso.py` now emits the BIOS default entry plus a UEFI section
-  and `tools/verify_iso.py` walks the ESP out of the finished ISO.
-* The BIOS path still boots and passes its checks in the emulator (25 at the
-  time; 45 today with the write test added in M1d), which is what caught the
-  catalog-layout bug this milestone started with.
-* **Executed, but not under real firmware:** no OVMF/UEFI firmware and no
-  UEFI-capable VM exist in the build environment. `tests/uefi_stub_firmware.py`
-  therefore runs the real `BOOTX64.EFI` machine code on the Unicorn CPU emulator
-  with the UEFI protocols served by a stub at their specified slots, and
-  `tests/uefi_stubtest.py` (`make stubtest`, 42 checks, including two negative
-  runs) asserts the whole path from `_start` to the far jump into the kernel.
-  That harness found and fixed two real loader defects (`find_kernel_volume`
-  reading a stale status, and the `PC5K` signature read at the wrong offset).
-  It is not a compatibility result: nothing about the UEFI path may be called
-  verified until a recorded OVMF or hardware boot exists.
-
-Not done here: physical hardware (M2). The hybrid USB path landed afterwards as
-M1h (see the milestone list below and ADR-014).
-
-## M1b — Automated, reproducible releases · **IMPLEMENTED, ACTIVATION BLOCKED**
-
-* `make metadata` + `make release-assets` produce `pc5.iso`, `pc5.iso.sha256`
-  and `build-info.json` with full provenance (`tools/buildmeta.py`).
-* `ci/build.yml` builds twice (identical hashes required), verifies, runs all
-  suites, stages the three assets, and — on a tag — publishes them through
-  `tools/publish_release.sh`. The publish script is tested against a stub `gh`.
-* Reproducibility is proven locally: two builds at the same commit and
-  `SOURCE_DATE_EPOCH` produce identical images.
-* **Blocked:** the file cannot be pushed to `.github/workflows/` because the
-  GitHub App token used in this session has no *workflows* permission; see
-  `ci/README.md`. Therefore no CI run and no published assets yet.
-
-## M1d — ATA storage write path · **COMPLETE (emulated disk only)**
-
-* A device-indexed 512-byte sector API (`ata_read_sectors` / `ata_write_sectors`)
-  alongside the untouched 2048-byte ISO9660 path, with the unit distinction
-  recorded as ADR-013.
-* Writes are refused for ATAPI devices, unknown capacity, out-of-range or
-  overflowing requests, invalid indices and NULL buffers — each with its own
-  status, checked at runtime and in `tests/kernel_unit.c`.
-* The explicit `wtest` console command writes 4 KiB of a deterministic pattern
-  to a reserved 8-sector window, flushes the device cache, reads it back and
-  compares it. `make boot-test` then verifies the same bytes in the emulator's
-  disk image and matches the kernel's SHA-256 against the host's.
-* No ordinary boot path calls the test, and nothing outside the scratch window
-  is written. **No physical disk has been written.**
-
-## M1e — MBR and GPT partition discovery · **COMPLETE (read-only, emulated + unit tests)**
-
-* `kernel/part.c` parses the four MBR primary slots and a GPT entry array,
-  verifies the header and entry CRC-32, and refuses a table that overlaps or
-  extends past the device.
-* The device layer takes an explicit disk index, refuses ATAPI before reading a
-  sector, and reads only 512-byte sectors — it cannot write, format or mount.
-* A protective MBR is treated as "the table is GPT"; a damaged GPT is reported
-  as `status=crc` and is never offered as a target.
-* Fixtures are generated deterministically in `tests/disk_images.py`, so the
-  boot test knows the exact bytes it is asking the kernel to parse.
-* Boot evidence: `partitions device=0 scheme=gpt count=2 status=ok` with both
-  partitions and their LBAs; a CRC-damaged table yields `count=0 status=crc` and
-  the boot continues.
-
-## M1f — Read-only FAT32 · **COMPLETE (read-only, emulated disk + host driver)**
-
-* `kernel/fat32.c` validates the BPB and geometry structurally (root entries and
-  the 16-bit FAT size must be zero, version 0.0, FAT large enough to describe
-  every cluster), then walks the FAT, enumerates the root directory, matches
-  8.3 names case-insensitively and reads the file through an injected sector
-  reader. As of M1f the module had no write path at all; M1g adds exactly one
-  (create a new root file) behind an injected sector writer.
-* Corruption is refused, not guessed: free, bad, reserved, out-of-range and
-  cyclic chains each have their own status; a FAT16 BPB is `not-fat32`; a file
-  larger than the caller's buffer is `space`, never a silent truncation.
-* Three independent views must agree for every fixture file: the generated
-  bytes, an independent Python FAT32 reader, and the kernel module compiled as a
-  host program. In the emulator the kernel's SHA-256 is compared against both.
-* The disk image is byte-identical before and after a mount/list/read run.
-* Deliberate limits: long file names are skipped (not parsed on a guess), sector
-  size is 512 bytes only, subdirectories are listed but not descended, and
-  nothing is ever written.
-
-## M1g — Safe FAT32 write · **COMPLETE (create only; emulated disk + host driver)**
-
-* `fat32_create_file()` creates one new 8.3 file in the root directory of an
-  explicitly mounted volume. Nothing else writes: no overwrite, no delete, no
-  resize, no rename, no subdirectory write, no directory expansion.
-* Allocation scans the FAT for free entries and holds the whole chain in memory
-  before touching the disk, so a full volume is refused with **no writes at
-  all**. Out-of-range, bad and reserved entries are never allocated.
-* Every FAT copy is written and then re-read entry by entry; a divergent mirror
-  is reported (`corrupt`), never assumed. FSInfo is validated (three signatures,
-  counters inside the volume) and only rewritten when trustworthy; its free count
-  is recomputed by scanning the FAT instead of being believed.
-* Write order is content → FAT copies → FSInfo → **flush** → directory entry →
-  **flush** → read-back. A directory entry therefore never names data that was
-  not written first. The worst outcome of an interruption is an allocated but
-  unreferenced chain (a leak) — never a file that reads back as rubbish.
-* `ata_flush()` issues FLUSH CACHE (0xE7) on an explicit device and fails on ERR
-  or timeout; ATAPI is refused. A missing flush callback is reported
-  (`flush=0`), not treated as durability.
-* An independent FAT32 implementation reads the resulting image: it extracts the
-  new file, compares SHA-256 with the source payload, walks the chain, checks
-  both FAT copies, the FSInfo counters and every pre-existing file. Changed
-  sectors are confined to the data, the FATs, the FSInfo blocks and the root
-  directory.
-* Fault injection (write failure at each stage, failure between FAT copies,
-  corrupted data, failed flush) is classified by that independent reader:
-  originals always intact, and the resulting state is reported as intact,
-  leaked-chain or inconsistent mirror.
-* Cost, said plainly: allocation walks the FAT entry by entry, so creating a
-  file on a nearly full volume of *N* clusters costs O(*N*) sector reads; the
-  free-space count itself is one read per 128 clusters.
-* Not claimed: crash consistency against real power loss, or any physical disk.
-  See `docs/KNOWN_LIMITATIONS.md` §5 and `docs/TEST_RESULTS.md` §13.
-
-## M1h — Hybrid MBR · **COMPLETE (emulated disk; no physical boot)**
-
-* The ISO9660 **system area** — the 32 KiB ECMA-119 reserves and the filesystem
-  never reads — now carries a hard-disk MBR in its first sector: `55 AA`, a fixed
-  disk signature, and **one** partition entry with the boot flag set, type
-  `0x17`, start LBA 0 and length equal to the whole image in 512-byte sectors.
-  The table is computed from the layout that was just built, never copied from a
-  template, and the CHS fields are derived from the same LBAs.
-* `boot/mbr.S` is exactly 440 bytes (the builder owns the rest of the sector). It
-  copies a relay to `0000:0500` out of the loader's way, reads the boot image
-  with INT 13h extended read into `0000:7C00`, retries three times with a drive
-  reset, prints one line and halts on failure, and hands off with `DL` preserved.
-  It loads the **same** 4096-byte stage-1 loader that El Torito names; the LBA
-  and length are patched in from the El Torito entry, so the two paths cannot
-  disagree.
-* Nothing else moved: the El Torito entries, every file extent (the kernel still
-  starts at LBA 747), the loader, the FAT ESP and the kernel are what they were,
-  and the image is still 778 blocks / 1,593,344 bytes — the MBR lives in space
-  the filesystem already reserved.
-* The loader needed no change — `read_pvd` already probes 2048- then 512-byte
-  units and `load_kernel` already converts LBAs — so the hard-disk path reports
-  `disk unit bytes 0200` where the CD path reports `0800`, and both reach the
-  same kernel build.
-* Evidence: the ISO booted in the emulator with **no CD attached** and the image
-  attached as a disk (`boot_order=2`), reaching `PC5-BOOT-OK`; the same image
-  with sector 0 blanked produced zero output, so the result is the MBR and not a
-  firmware fallback.
-* `tools/verify_iso.py` verifies sector 0 the way firmware reads it and rejects a
-  table that disagrees with the image; `tests/test_hybrid.py` corrupts each field
-  and requires the rejection.
-* Not claimed: a boot on physical hardware. SeaBIOS accepting the medium says
-  nothing about a particular machine's USB-HDD mode. See
-  `docs/KNOWN_LIMITATIONS.md` item 2 and ADR-014.
-
-## M1i — FAT32 write expansion: overwrite, directories, paths · **COMPLETE (emulated disk + host driver)**
-
-* **Overwrite.** `fat32_overwrite_file()` replaces a regular file's content in
-  place: same name, same attributes, same directory slot, new first cluster and
-  size. The replacement is built in unreferenced clusters, linked in every FAT
-  copy and re-read, flushed, and only then does **one** 32-byte directory-entry
-  write switch the name over. The replaced chain is freed afterwards, cluster by
-  cluster, re-verified and re-counted. A shorter, longer, same-length, empty and
-  fragmented replacement are all covered.
-* **Directories.** `fat32_create_dir()` writes a zeroed cluster with `.` and `..`
-  (parent, or cluster 0 when the parent is the root), links and verifies its
-  chain, then writes the parent entry and reads the whole thing back through the
-  path. A parent with no free slot grows by one cluster — new cluster zeroed and
-  terminated *before* the old tail links to it — instead of refusing.
-* **Paths.** Every entry point takes `COMPONENT { "/" COMPONENT }`: at most 8
-  components, 63 characters, each an 8.3 name matched case-insensitively. Missing
-  parents, a file used as a directory, trailing or doubled separators, `.`/`..`
-  and over-long paths are refused with a distinct status and never truncated.
-* **Integrity before speed.** Both versions must fit on the volume at once, or the
-  overwrite is refused with zero writes. The root's own cluster, bad and reserved
-  clusters are never allocated; a divergent mirror, an invalid chain or a
-  nonsensical entry is refused as `corrupt` before anything destructive happens.
-  The growth cluster is reserved in the *same* allocation as the content, because
-  a second scan of the FAT would hand out the same still-unlinked cluster.
-* **Failure model, measured.** Every write of every operation was failed in turn:
-  before the switch the old content is intact, after it the new content is
-  complete, and the only possible damage is a leaked chain, which the report
-  counts (`freed`/`old_clusters`) and the independent reader confirms. No
-  unrelated file was damaged, no cluster was ever claimed twice, and the
-  accounting `freed + leaked + freed-in-one-copy-only == old chain` closed on all
-  26 failures of the overwrite sweep. **Not claimed: power-loss atomicity.**
-* **Console.** `put PATH text` (create, refuses existing), `write PATH text`
-  (replace), `mkdir PATH`, `ls [PATH]`, `read PATH`. Nothing on the boot path
-  calls any of them.
-* **Evidence.** 50 new host tests (`tests/test_fat32_expand.py`), +29 boot checks
-  including a second boot of the image the first boot wrote, 18 milestones in
-  sync, two identical pinned builds. See §15 of `docs/TEST_RESULTS.md` and
-  ADR-015.
-* Not claimed: any physical disk, delete/rename/truncate, long file names, or
-  crash consistency. See `docs/KNOWN_LIMITATIONS.md` item 5.
-
-## M2 — Physical boot and safe installation · **IN PROGRESS**
-
-* Physical boot: **not attempted** (no hardware access in this environment).
-  Instructions and the troubleshooting matrix exist; the evidence does not.
-* Installer: **not started**. Block write (M1d), partition discovery (M1e),
-  read-only FAT32 (M1f), FAT32 create (M1g), the hybrid medium (M1h) and
-  overwrite/directories/paths (M1i) exist. A writable directory tree is now
-  available; the remaining blockers are a bootloader installer, delete/rename for
-  a real update path, and AHCI/NVMe so the installer can target the machines it
-  claims.
-* USB writing: implemented and safe (`pc5ctl usb`), and since M1h the image is
-  hybrid — it boots through El Torito *and* through its MBR when firmware
-  presents the stick as a hard disk. The emulated proof is §14 of
-  `docs/TEST_RESULTS.md`; the physical stick is still M2's business.
-
-## M3 — Hardware and core services · **PARTIAL**
-
-| Service | State |
-|---|---|
-| boot/service management | minimal (no service model; single address space) |
-| hardware detection | implemented (CPUID, E820, PCI, ACPI, SMBIOS) |
-| storage management | reads ISO9660; read/write 512-byte sectors on an explicit ATA disk; MBR/GPT discovery; FAT32 read and create (emulated) |
-| networking | not started |
-| audio | not started |
-| graphics | framebuffer console only |
-| controller input | PS/2 keyboard only |
-| logging | boot log + serial mirror |
-| notifications | n/a (no services) |
-| updates / recovery | serial recovery console only |
-
-## M4 — PS5 firmware execution research and prototype · **BLOCKED**
-
-No firmware image supplied; no verified pathway exists to load Sony-signed
-system software on generic x86 hardware. Work that *can* proceed and has:
-container identification (`tools/firmware.py`), the manifest workflow, and the
-chain reporting that will name the blocker on screen.
-
-## M5 — Genuine PS5 system-software compatibility · **NOT STARTED**
-
-Depends on M4.
-
-## M6 — Controller and network operation · **NOT STARTED**
-
-Prerequisites: xHCI/USB stack, HID parser, DualSense report parsing, network
-driver + IP stack. None exist. Chain stage 3 is PARTIAL for exactly this reason.
-
-## M7 — Actual PS5 game compatibility · **NOT STARTED**
-
-Two prerequisites, both absent: package/executable intake (storage driver) and
-an execution layer (relinking + PRX shims, per AnyPS5). Per-title testing
-methodology is written; no title has been attempted.
-
-## M8 — Performance, reliability and expanded hardware · **NOT STARTED**
-
-No driver exists to measure. There is no performance claim in this repository.
-
-## M9 — Release-quality PC5 · **NOT STARTED**
-
-A release process exists in outline (`docs/UPDATE_SYSTEM.md`) and the artifact
-is reproducible; that is not a release-quality product.
+A milestone is not done because its documentation exists: `complete` requires
+acceptance criteria met **and** evidence committed, and the tool checks that the
+evidence path exists.
 
 ---
 
-## The next twelve engineering tasks, in dependency order
+## 1. The six levels, and where the project stands
 
-1. **FAT32 writing** — reading a filesystem, creating a file, flushing and
-   independently reading it back is the next step (M1g); AHCI/NVMe follow behind
-   the same sector interface.
-2. **Package intake from the medium** — the kernel can already read a file from
-   its own volume; the missing piece is a container parser behind that call.
-3. **UEFI loader** — PE32+ application filling the same `struct pc5_boot_info`,
-   plus the FAT ESP the ISO writer already supports.
-4. ~~**isohybrid MBR** — so a stick boots on firmware that insists on HDD mode.~~
-   Delivered as M1h (ADR-014).
-5. **GOP graphics path** — framebuffer from `EFI_GRAPHICS_OUTPUT_PROTOCOL` for
-   machines with no VBE.
-6. **USB stack (xHCI + HID)** — then a DualSense driver behind
-   `controller_read()`; chain stage 3 becomes measurable.
-7. **Network driver + IPv4/DHCP/DNS** — start with the emulator's RTL8139, then
-   real chipsets.
-8. **ACPI PM1 driver** — real power-off and reset.
-9. **Installer** — drive identification, explicit confirmation, verification.
-10. **Signed update manifest** — Ed25519, channels, rollback.
-11. **Linux runtime decision point** — if a build host can install a kernel and
-    `debootstrap`, add the compatibility runtime and keep the bring-up kernel as
-    the recovery environment.
-12. **Execution-layer prototype** — build AnyPS5 on a capable host, run one
-    legally distributable PS5 ELF, record the first game-test row.
+| Level | Statement | State today |
+|---|---|---|
+| 1 | PC5 boots on qualified PC hardware | **emulated only** — SeaBIOS and real OVMF firmware; no physical machine yet (`M1`) |
+| 2 | PC5 controls the required hardware through its own architecture | partial: PCI/ACPI inventory, ATA PIO, PS/2, FAT32; 64-bit local APIC xAPIC bring-up, exception capture, a PIT-calibrated TSC and MADT CPU enumeration (no interrupt delivery, no preemption, no secondary-CPU bring-up); no NVMe, USB (`M2`, `M2a`, `M2b`) |
+| 3 | Core platform services work | not started for the platform (`M3`, `M2c`, `M2d`, `M7`); M24 remains `in_progress` pending its acceptance criteria. Build/test evidence applies only to the exact SHA that ran, and generic-guest execution is not Sony OS compatibility. The pre-push API snapshot and its date boundary are recorded in [`docs/TEST_RESULTS.md` §145.18](TEST_RESULTS.md). |
+| 4 | PS5 execution and system-software interfaces exist and are experimentally validated | **partial** — the platform contract, evidence registry and ten PC5-authored interfaces exist and pass 261 conformance checks (`M10`, acceptance met); no console-side behaviour is modelled yet (`M11`–`M16`) |
+| 5 | Genuine system-software compatibility | **blocked** — the authenticity boundary (`M17`) and a lawful input (`M18`) |
+| 6 | Platform experience | not started as a console experience (`M4`, `M5`), `M20` blocked; the *application* surface `M23` remains `in_progress` pending real Windows desktop evidence. A successful build, test suite, headless launch, and verified artifact must each be tied to the exact source SHA; none alone demonstrates a navigable window or user interaction. No interactive acceptance is recorded here. |
+
+Nothing above level 1 is claimed, and level 1 itself is claimed only for
+emulators. The evidence classes for each level are fixed in `roadmap.json`
+(`product.levels`) so that "level 5" cannot be redefined later by enthusiasm.
+
+## 2. What is actually complete
+
+Ten milestones are complete. Nine are infrastructure or storage work the
+destination needs; the tenth (`M22`) is the transformation's baseline, whose
+acceptance criteria are about producing records rather than running code:
+
+| Milestone | What it delivered | Evidence |
+|---|---|---|
+| `M0` | one platform, one destination: this realignment, ADR-019…022 | `ARCHITECTURE_DISCREPANCY_REPORT.md`, `PC5_ARCHITECTURE_SPEC_v2.md` |
+| `M1a` | reproducible BIOS boot medium | `make iso`, `make verify`, `TEST_RESULTS.md` |
+| `M1c` | UEFI boot path, booted by genuine OVMF firmware; handover window validated against the firmware memory map, retry policy and read-back exercised against stub firmware | `make ovmf-test` (§16), `make stubtest` 58/58 (§18) |
+| `M1h` | hybrid MBR: the same image boots as a hard disk | MRB-disk boot with the CD detached |
+| `M1d` | ATA PIO write with verified read-back | `wtest`, boot-test image comparison |
+| `M1e` | MBR/GPT partition discovery | `partitions … status=ok` / `status=crc` |
+| `M1f` | read-only FAT32 | kernel SHA-256 equals an independent reader |
+| `M1g` | FAT32 create | independent read-back, mirrors equal |
+| `M1i` | FAT32 overwrite, directories, 8.3 paths | 50 host tests, second-boot read-back |
+| `M22` | the measured baseline: inventory, the firmware input verified as an object, path verdicts, ADR-028…037, and the corrected licence sentence | `docs/TRANSFORMATION_BASELINE.md`, `docs/research/PS5_FIRMWARE_AND_PUP.md`, `docs/architecture/EXECUTION_FEASIBILITY.md` |
+
+## 3. The destination workstream (`WS10`)
+
+The thirteen PS5 milestones, in the order they become possible. Everything before
+`M17` is buildable without Sony bytes, which is why it is scheduled first.
+
+| Milestone | What | State |
+|---|---|---|
+| `M9` | system-software baseline and provenance record (the package is a protected input) | **in progress** — pointer recorded, payload absent |
+| `M10` | PS5 platform contract, device by device, unknowns marked | **in progress** — acceptance met: 38 claims over 4 sources, 10 interfaces, 261 conformance checks, 16 caught mutations. Held from `complete` by the evidence-level rule (level 4 with level 1–2 evidence); no Sony software executed |
+| `M11` | virtual platform core: CPU and privileged execution | not started |
+| `M12` | memory architecture model: unified memory, GPU-visible mappings | not started |
+| `M13` | storage and I/O device model | not started |
+| `M14` | graphics device model | not started |
+| `M15` | audio and USB device model | not started |
+| `M16` | system-services device model: timers, queues, IPC, RTC | not started |
+| `M17` | security and authenticity boundary | **blocked** — no lawful trust path known; analysis only |
+| `M18` | genuine system-software load | **blocked** on `M17` and a lawful input |
+| `M19` | genuine system software boots on PC5 — **the destination** | **blocked** |
+| `M20` | genuine runtime: services, shell, platform experience | **blocked** |
+| `M21` | genuine installation and reinstallation via PC5 | **blocked** |
+
+`M6` ("genuine Prospero research") is not deleted: it is recorded as superseded
+by `M9`–`M21`, and the validator refuses a graph in which those milestones are
+missing.
+
+## 4. The destination path
+
+```
+M0 -> M1d -> M1e -> M1f -> M1g -> M1i -> M1 -> M2a -> M2 -> M2b -> M3
+   -> M11 -> M12 -> M13 -> M14 -> M19
+```
+
+This is the longest chain in the graph that ends at the destination, and
+`python3 tools/roadmap.py path` prints it from the data. That is
+the architectural statement of ADR-019: the work that reaches genuine PS5 system
+software is the product's critical path, not a side branch. The previous roadmap
+had no PS5 milestone on its critical path and a test that would have failed if
+one appeared there.
+
+## 5. Workstreams, and what each one serves
+
+| WS | Workstream | Milestones | Serves |
+|---|---|---|---|
+| WS0 | Governance | `M0` | all levels |
+| WS1 | Hardware discovery and compatibility | `M1`, `M2` | 1–2 |
+| WS2 | CPU architecture and execution environment | `M2a` | 2, 4 |
+| WS3 | Firmware and boot | `M1a`, `M1c`, `M1h` | 1 |
+| WS4 | Memory management | `M2b` | 2, 4 |
+| WS5 | Storage and filesystem | `M1d`–`M1i` | 2 |
+| WS6 | GPU and graphics | `M7` | 3, 4 |
+| WS7 | Audio | `M2c` | 3, 4 |
+| WS8 | USB and controllers | `M2d` | 3 |
+| WS9 | System services and OS interfaces | `M3` | 3 |
+| WS10 | **PS5 platform compatibility** | `M6`, `M9`–`M20` | **4–5** |
+| WS11 | Game execution and runtime | `M5` | 6 |
+| WS12 | Installation, recovery, updates | `M1b`, `M8`, `M21` | 1, 3 |
+| WS13 | Product experience | `M4` | 6 |
+| WS14 | **Windows host application** (`PC5.exe`) | `M23`, `M24` | 1, 6 |
+
+## 6. Next tasks, in dependency order
+
+1. **`M23` — interactive `PC5.exe` acceptance.** A prior-audit note attributes workflow-dispatch
+   run `48192866680` to committed SHA `0214fcee5f3bd67337c85a1ffe497e520316398f` and reports
+   a 280,576-byte `PC5.exe`, SHA-256
+   `EEBC90525C03F48966399067069BFE06BD6A52276EB2524CBF1B2C1604F5A231`, and 285/285 tests.
+   The prior audit entry is dated `2026-11-16` but records run/commit timestamps from `2026-12-08`–
+   `2026-12-09`; §145.18 records the trusted session date, sandbox clock output, and a separate live
+   pre-push API query. The query reported those dispatch states at the committed base SHA; it did not
+   revalidate old test-count/hash annotations or inspect historical artifact bytes. Even if accurate,
+   the recorded self-check was headless and did not establish a navigable window, user interaction, or
+   restart behavior. For every candidate revision, verify the exact-SHA Windows/.NET build and tests,
+   then download and independently inspect its Windows artifact before using the interactive desktop
+   procedure in [`docs/engineering/WINDOWS_VALIDATION.md`](engineering/WINDOWS_VALIDATION.md).
+   Reconcile all seven M23 criteria, including navigation/state transitions, settings restart and
+   corrupt-file handling, and clean shutdown. Keep `M23` `in_progress` until the criteria are
+   demonstrated on a real Windows desktop.
+2. **`M1` — physical boot.** One machine from the qualification list, BIOS and
+   UEFI, serial logs committed. Everything above level 1 is emulated until this
+   exists.
+2. **`M10` — platform contract.** Acceptance met: `docs/architecture/PS5_PLATFORM_CONTRACT.md`
+   revision r1, backed by `psm/` (registry, rule engine, linkage audit, ten
+   test doubles) and its conformance and mutation suites. It gates all device
+   modelling and needed no Sony bytes. It is recorded as `in_progress` rather than
+   `complete` because a level-4 milestone may not be complete while only levels 1–2
+   have evidence; the work itself is documentary and says nothing about the
+   console's behaviour, and every `UNKNOWN` row is a refusal.
+3. **`M2a`/`M2b` — CPU and memory.** Long mode, APIC, SMP, paging, protection:
+   the host side of the model, and level 2 evidence.
+4. **`M11` — virtual platform core.** The first milestone that runs something
+   *inside* the model (a PC5 conformance payload, not Sony software).
+5. **`M17` — the security boundary analysis.** Publishable whatever the answer,
+   and the answer decides whether level 5 is reachable at all.
+
+## 7. What this roadmap refuses to do
+
+* It does not put a look-alike interface on the critical path and call it
+  progress: `M4` is level 6, owned by WS13, and explicitly not the destination.
+  The same rule binds `M23`: the Windows build, unit tests and headless self-check
+  are evidence about the application, not proof of a navigable window. A separate
+  Windows-run generic Linux guest check is not Sony execution. `M23` remains
+  `in_progress`; its evidence paths do not waive the unmet interactive acceptance
+  criteria. The pre-patch exact-tip audit and its evidence limits are recorded in
+  [`docs/TEST_RESULTS.md` §145.14](TEST_RESULTS.md).
+* It does not schedule level 5 as if a prerequisite existed: `M17`–`M21` are
+  `blocked` with named blockers, not `in_progress` with optimistic dates.
+* It does not allow an experimental component to gate a release (ADR-021), and it
+  does not allow the destination workstream to be deleted for tidiness.
+* It does not count documentation as completion: `complete` requires evidence
+  paths that exist and that a gate can re-run.
+
+## 8. History
+
+The M0–M9 record this file used to carry described the two-track period. It is
+preserved in [`docs/TEST_RESULTS.md`](TEST_RESULTS.md) (sections 9–16),
+[`docs/architecture/REPOSITORY_AUDIT_2026-11-15.md`](architecture/REPOSITORY_AUDIT_2026-11-15.md)
+and, as the superseded architecture,
+[`docs/architecture/PC5_ARCHITECTURE_SPEC_v1.md`](architecture/PC5_ARCHITECTURE_SPEC_v1.md).
+The `legacy` field on each milestone maps the old names to the current ones.
+
+**2026-11-28 — the transformation enters the graph.** The owner's directive numbered its
+own milestones `M0`–`M7`, which collide with the ids above; ADR-036 maps them to `M22`–`M29`
+and leaves every earlier id pointing at the same work it always did. Adding eight milestones
+whose acceptance criteria are unmet moved the published figure *down*, from 26.7 % to 23.4 %,
+which is the property this page is meant to have: declaring scope costs progress, and no
+document is allowed to edit the number to recover it.

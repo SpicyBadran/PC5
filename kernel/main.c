@@ -83,7 +83,11 @@ static void log_boot_evidence(const struct cpu_info *cpu, const struct mem_info 
     pc5_log("PC5-LOG protocol=%u magic=%s", boot_info->version,
             boot_info->magic == PC5_BOOT_MAGIC ? "ok" : "BAD");
 
-    pc5_snprintf(line, sizeof(line), "PC5-LOG display=%s %ux%ux%u pitch=%u font=%s",
+    /* One conversion per argument: printing the pitch twice left the font
+     * argument to be read as an integer and the font name to be read from
+     * whatever followed it, which the real UEFI boot showed as
+     * "pitch=122409 font=(null)". */
+    pc5_snprintf(line, sizeof(line), "PC5-LOG display=%s %ux%u pitch=%u font=%s",
                  con.fb ? "framebuffer" : "text", con.fb ? con.width : 80,
                  con.fb ? con.height : 25, con.fb ? con.pitch : 160,
                  con.font ? "firmware-8x16" : "none");
@@ -161,9 +165,17 @@ void kmain(struct pc5_boot_info *bi)
     serial_puts("\r\nPC5 KERNEL " PC5_VERSION " (build " PC5_BUILD_ID ", " PC5_BUILD_DATE ")\r\n");
     serial_puts("PC5-LOG kernel_entry eip=0x10000\r\n");
 
-    if (bi->magic != PC5_BOOT_MAGIC) {
+    switch (pc5_boot_info_problem(bi)) {
+    case 1:
         serial_puts("pc5: FATAL: bad boot info magic\r\n");
         con_panic("bad boot information from loader");
+        break;
+    case 2:
+        serial_puts("pc5: FATAL: boot protocol version mismatch\r\n");
+        con_panic("loader speaks a different boot protocol");
+        break;
+    default:
+        break;
     }
 
     console_init(bi);

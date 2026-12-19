@@ -1,0 +1,201 @@
+{
+  "absent": [
+    "build_exit:boot-1 (boot-1/build.exit under guest)",
+    "build_exit:boot-2 (boot-2/build.exit under guest)"
+  ],
+  "commit": "937d48b3d1cd148fcac443bcd6ff505c288be1ad",
+  "event": "push",
+  "excluded": [
+    {
+      "key": "build_stderr:boot-1",
+      "member": "boot-1/build.err",
+      "reason": "empty (boot-1/build.err)"
+    },
+    {
+      "key": "build_stderr:boot-2",
+      "member": "boot-2/build.err",
+      "reason": "empty (boot-2/build.err)"
+    }
+  ],
+  "filed_at": "2026-11-30T09:00:22Z",
+  "job_id": "real-guest",
+  "kind": "pc5-real-guest-evidence-bundle",
+  "members": {
+    "boot-1/backend.log": {
+      "bytes": 1020,
+      "key": "backend_log:boot-1",
+      "path": "files/boot-1/backend.log",
+      "sha256": "4587abc0634f6f3ac888a2747a5de8d426e59cdce74388323ab30cb5132cd898",
+      "source": "boot-1/backend.log",
+      "why": "the production backend's log: exec.012, exec.014, exec.015"
+    },
+    "boot-1/guest-evidence.json": {
+      "bytes": 2768,
+      "key": "image_record:boot-1",
+      "path": "files/boot-1/guest-evidence.json",
+      "sha256": "984243dc2171929299bb37df1299ead009c032e7cd83a1d51055a00444b7f9fb",
+      "source": "boot-1/guest-evidence.json",
+      "why": "the image this boot ran: digests, nonce, expected marker line"
+    },
+    "boot-1/kernel-source.txt": {
+      "bytes": 115,
+      "key": "kernel_source:boot-1",
+      "path": "files/boot-1/kernel-source.txt",
+      "sha256": "72ca5aa193116e16b5b80e1fc37025099fe405823e70b101b9e04b7a5977126d",
+      "source": "boot-1/kernel-source.txt",
+      "why": "the source kernel file and its mode, from the privileged copy step"
+    },
+    "boot-1/qemu-during.txt": {
+      "bytes": 17258,
+      "key": "process_during:boot-1",
+      "path": "files/boot-1/qemu-during.txt",
+      "sha256": "c28ae6b4939b84be4b1fb29de906d9d5cb685069d8a18bacf9b3e873a4e8c53f",
+      "source": "boot-1/qemu-during.txt",
+      "why": "the process list taken while the guest ran, with the backend's pid"
+    },
+    "boot-1/run.log": {
+      "bytes": 5423,
+      "key": "run_log:boot-1",
+      "path": "files/boot-1/run.log",
+      "sha256": "66df81809d2ed8892cd51e3f99783e924b48edbb1b5d8594ebeb806f3c092956",
+      "source": "boot-1/run.log",
+      "why": "what the emulator and `dotnet test` printed for this boot, the annotator's source"
+    },
+    "boot-1/serial-a11086d254e32238.log": {
+      "bytes": 27050,
+      "key": "serial:boot-1",
+      "path": "files/boot-1/serial-a11086d254e32238.log",
+      "sha256": "416cca185ac6ad609ed3e2fbbbd809f6e00acd1a6f0e72b44d77812c9522b13a",
+      "source": "boot-1/serial-a11086d254e32238.log",
+      "why": "the guest's own console transcript, marker line included"
+    },
+    "boot-1/serial-wrong-a11086d254e32238.log": {
+      "bytes": 27292,
+      "key": "serial:boot-1",
+      "path": "files/boot-1/serial-wrong-a11086d254e32238.log",
+      "sha256": "b157543545b180870a21a763bc21c8d94ceb14dd282210bc4954916d53a37bbd",
+      "source": "boot-1/serial-wrong-a11086d254e32238.log",
+      "why": "the guest's own console transcript, marker line included"
+    },
+    "boot-2/backend.log": {
+      "bytes": 1020,
+      "key": "backend_log:boot-2",
+      "path": "files/boot-2/backend.log",
+      "sha256": "e36e3411469c7b52b537052ee589269f29cb828ebe87dc6ca94f115eb634ce1b",
+      "source": "boot-2/backend.log",
+      "why": "the production backend's log: exec.012, exec.014, exec.015"
+    },
+    "boot-2/guest-evidence.json": {
+      "bytes": 2768,
+      "key": "image_record:boot-2",
+      "path": "files/boot-2/guest-evidence.json",
+      "sha256": "ead83422d2ffd9e4eb1402c6e34a2068ebc7439d4aa4004277ce6e6f68e7c39f",
+      "source": "boot-2/guest-evidence.json",
+      "why": "the image this boot ran: digests, nonce, expected marker line"
+    },
+    "boot-2/kernel-source.txt": {
+      "bytes": 115,
+      "key": "kernel_source:boot-2",
+      "path": "files/boot-2/kernel-source.txt",
+      "sha256": "72ca5aa193116e16b5b80e1fc37025099fe405823e70b101b9e04b7a5977126d",
+      "source": "boot-2/kernel-source.txt",
+      "why": "the source kernel file and its mode, from the privileged copy step"
+    },
+    "boot-2/qemu-during.txt": {
+      "bytes": 16884,
+      "key": "process_during:boot-2",
+      "path": "files/boot-2/qemu-during.txt",
+      "sha256": "2c5270b7b05ad5cddadc12350ba63a56de52c932568e816377b14edb6ab395d6",
+      "source": "boot-2/qemu-during.txt",
+      "why": "the process list taken while the guest ran, with the backend's pid"
+    },
+    "boot-2/run.log": {
+      "bytes": 876,
+      "key": "run_log:boot-2",
+      "path": "files/boot-2/run.log",
+      "sha256": "abe90bedd86cc75c9c492bd05815062726ce92f354ca4831b4b37ff3ca2ecb3d",
+      "source": "boot-2/run.log",
+      "why": "what the emulator and `dotnet test` printed for this boot, the annotator's source"
+    },
+    "boot-2/serial-66d78a684cdb9747.log": {
+      "bytes": 27049,
+      "key": "serial:boot-2",
+      "path": "files/boot-2/serial-66d78a684cdb9747.log",
+      "sha256": "b8820fed1347fb8e0451129bf4c031d9b37701761544ef7233d4b857f8296f28",
+      "source": "boot-2/serial-66d78a684cdb9747.log",
+      "why": "the guest's own console transcript, marker line included"
+    },
+    "boot-2/serial-wrong-66d78a684cdb9747.log": {
+      "bytes": 27291,
+      "key": "serial:boot-2",
+      "path": "files/boot-2/serial-wrong-66d78a684cdb9747.log",
+      "sha256": "3a20941361f993ac5d8cdbba209fefca97ed407077116aac0ba834c329eb61c2",
+      "source": "boot-2/serial-wrong-66d78a684cdb9747.log",
+      "why": "the guest's own console transcript, marker line included"
+    },
+    "e2-record.json": {
+      "bytes": 11771,
+      "key": "verdict",
+      "path": "files/e2-record.json",
+      "sha256": "8ef68c8d79970cc751bd09fac914b79fd1dbc1674d1d3b6006ccce2b5f9e3aea",
+      "source": "e2-record.json",
+      "why": "the decider's own record: every criterion, its evidence line, and exit state"
+    },
+    "gate_log/real-guest.log": {
+      "bytes": 22753,
+      "key": "gate_log",
+      "path": "files/gate_log/real-guest.log",
+      "sha256": "db472b922e9a3d433d1fcf30fd9b22df0d32c7af1ed497198cbfdb65e10ebcf2",
+      "source": "../logs/real-guest.log",
+      "why": "the gate log this job mirrors its verdict and serial tails into"
+    },
+    "host-facts.txt": {
+      "bytes": 194,
+      "key": "host_facts",
+      "path": "files/host-facts.txt",
+      "sha256": "6d1a13b9b368fa1c870024bfc921ef87be29f883e8aca6d1f1bb52d3d2b5ad02",
+      "source": "host-facts.txt",
+      "why": "what the building host was, so the guest's boot id can be told apart from it"
+    },
+    "qemu-after.txt": {
+      "bytes": 0,
+      "key": "emulator_after",
+      "path": "files/qemu-after.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": "qemu-after.txt",
+      "why": "the process list taken after the boots: the orphan check's input"
+    },
+    "qemu-version.txt": {
+      "bytes": 132,
+      "key": "emulator_version",
+      "path": "files/qemu-version.txt",
+      "sha256": "8f79ffd97970d85d6833a0ccc87f5d6e7182f8f52101c741dfa2fb6374670b18",
+      "source": "qemu-version.txt",
+      "why": "the emulator's own --version output, recorded by the job"
+    },
+    "verdict.log": {
+      "bytes": 1852,
+      "key": "verdict_log",
+      "path": "files/verdict.log",
+      "sha256": "e5d370eaf06e85fd00112ea2109159fec0967c3f40241f6e35563a156f5e165d",
+      "source": "verdict.log",
+      "why": "the same verdict as printed, one line per criterion, for a reader of a log"
+    }
+  },
+  "not_claimed": [
+    "this bundle is a copy of what one run wrote; it re-decides nothing",
+    "the binaries a run built (kernel image, initramfs) are deliberately not here \u2014 their digests are in the per-boot image record, and the run's own artifact still carries the files",
+    "the file list is complete only for the paths named above; a run that wrote something else is not contradicted, it is unfetched"
+  ],
+  "run_id": "46386286019",
+  "schema": 1,
+  "url": "https://github.com/SpicyBadran/PC5/actions/runs/46386286019",
+  "verdict": {
+    "criteria_met": 11,
+    "criteria_total": 11,
+    "e2_earned": true,
+    "record_sha256": "8ef68c8d79970cc751bd09fac914b79fd1dbc1674d1d3b6006ccce2b5f9e3aea",
+    "source": "build/guest/e2-record.json, read and copied, never rewritten",
+    "unmet": []
+  }
+}

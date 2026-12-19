@@ -1,0 +1,68 @@
+{
+  "attempt": 1,
+  "branch": "arena/5e36f38b-pc5",
+  "completed_at": "2026-12-02T10:04:17Z",
+  "conclusion": "cancelled",
+  "event": "pull_request",
+  "head_sha": "70ebeeb3de537795c779045d23d5c295534adbda",
+  "jobs": [
+    {
+      "completed_at": "2026-12-02T09:20:59Z",
+      "conclusion": "success",
+      "name": "Application structure gates (no .NET required)",
+      "started_at": "2026-12-02T09:20:47Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 5
+    },
+    {
+      "completed_at": "2026-12-02T09:24:06Z",
+      "conclusion": "success",
+      "name": "PC5.exe builds and packages on Windows",
+      "started_at": "2026-12-02T09:20:47Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 19
+    },
+    {
+      "completed_at": "2026-12-02T09:21:25Z",
+      "conclusion": "success",
+      "name": "PC5.Core builds and tests cross-platform",
+      "started_at": "2026-12-02T09:20:47Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 15
+    },
+    {
+      "completed_at": "2026-12-02T09:20:55Z",
+      "conclusion": "success",
+      "name": "which app milestones this touches",
+      "started_at": "2026-12-02T09:20:47Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "steps_success": 5
+    },
+    {
+      "completed_at": "2026-12-02T10:04:16Z",
+      "conclusion": "cancelled",
+      "name": "PC5.exe starts, holds and stops a real guest",
+      "started_at": "2026-12-02T09:24:09Z",
+      "steps_cancelled": 1,
+      "steps_failed": 0,
+      "steps_skipped": 5,
+      "steps_success": 12
+    }
+  ],
+  "last_seen_at": "2026-12-02T10:04:17Z",
+  "recorded_at": "2026-12-03",
+  "recorded_by": "tools/progress_record.py",
+  "run_id": 46850047505,
+  "schema": "pc5.ci/1",
+  "source": "gh api repos/{owner}/{repo}/actions/runs/46850047505/jobs?per_page=100, then /check-runs/<job id>/annotations",
+  "started_at": "2026-12-02T09:20:44Z",
+  "workflow": "windows-app.yml"
+}

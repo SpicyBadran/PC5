@@ -1,0 +1,310 @@
+{
+  "backend": {
+    "e2_sentence": "a generic guest ran under qemu-ovmf; this is not PS5 execution",
+    "id": "qemu-ovmf"
+  },
+  "boots": [
+    {
+      "boot_ids": [],
+      "bytes": 0,
+      "completion_at": -1,
+      "guest": {
+        "built_at": "2026-12-01T14:53:27Z",
+        "experiment": "EXP-BG",
+        "host": {
+          "boot_id": "9d316808-cb11-4e95-8255-91982d7959c4",
+          "uname": "Linux 7.0.0-1018-aws x86_64",
+          "uname_source": "uname(1)"
+        },
+        "init": {
+          "binary_bytes": 794032,
+          "binary_sha256": "9a6239667f7745355e2a8a4160d5b145b576ef3676b57e0ec5fc7cc24335071c",
+          "compiler": "gcc",
+          "compiler_version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+          "source": "tools/guest_init.c",
+          "source_sha256": "7fd55be282fb9299889e11648ef44c4d059e2797c385e7ede202f42e8c800124"
+        },
+        "initramfs": {
+          "bytes": 344257,
+          "entries": [
+            {
+              "bytes": 0,
+              "mode": "0o40755",
+              "name": "dev"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o40755",
+              "name": "proc"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o40755",
+              "name": "bin"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o40755",
+              "name": "etc"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o20666",
+              "name": "dev/ttyS0"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o20666",
+              "name": "dev/console"
+            },
+            {
+              "bytes": 794032,
+              "mode": "0o100755",
+              "name": "init"
+            }
+          ],
+          "path": "build/guest/boot-1/guest-initramfs.cpio.gz",
+          "sha256": "d234e3c4ca61f045d6eaf1b74f5a640a57ef2ee904b75881bd26745b1678d19e"
+        },
+        "kernel": {
+          "bytes": 17004936,
+          "kind": "GenericGuest",
+          "origin": "the host distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not committed, not built by PC5, and not PS5 material",
+          "path": "build/guest/boot-1/guest-kernel",
+          "sha256": "37cc99127603acdb7440ab9f6c7e7e6fc7eadfec8f8587809715d7bf736fdece",
+          "source_path": "/home/runner/work/PC5/PC5/build/guest/boot-1/vmlinuz-7.0.0-1018-aws",
+          "version": "7.0.0-1018-aws",
+          "version_from": "/home/runner/work/PC5/PC5/build/guest/boot-1/vmlinuz-7.0.0-1018-aws",
+          "version_source": "bzImage-header@0x20e"
+        },
+        "marker": {
+          "expected_line": "PC5-GUEST-BOOT-COMPLETE nonce=5cef129c77c57841 bootid=",
+          "nonce": "5cef129c77c57841",
+          "policy": "the nonce is compiled into the payload; the boot id is produced by the running kernel",
+          "prefix": "PC5-GUEST-BOOT-COMPLETE"
+        },
+        "not_claimed": [
+          "no boot is claimed by this file: an image that exists is not a guest that ran",
+          "the kernel is a generic guest, not a PS5 component; nothing in this image is Sony material"
+        ],
+        "purpose": "the generic guest image the production emulator backend runs, and its identity",
+        "qemu": {
+          "append": "console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init",
+          "initrd": "build/guest/boot-1/guest-initramfs.cpio.gz",
+          "kernel": "build/guest/boot-1/guest-kernel",
+          "serial": "build/guest/boot-1/serial.log"
+        }
+      },
+      "guest_kernel_version_seen": false,
+      "index": 1,
+      "marker_lines": [],
+      "nonce": "5cef129c77c57841",
+      "notice_at": -1,
+      "serial": "/home/runner/work/PC5/PC5/build/guest/boot-1/serial-5cef129c77c57841.log"
+    },
+    {
+      "boot_ids": [],
+      "bytes": 0,
+      "completion_at": -1,
+      "guest": {
+        "built_at": "2026-12-01T14:53:39Z",
+        "experiment": "EXP-BG",
+        "host": {
+          "boot_id": "9d316808-cb11-4e95-8255-91982d7959c4",
+          "uname": "Linux 7.0.0-1018-aws x86_64",
+          "uname_source": "uname(1)"
+        },
+        "init": {
+          "binary_bytes": 794032,
+          "binary_sha256": "86acf545c48ef24a9840217fea63ee02434877c5acc897c06127b83f320ad3a8",
+          "compiler": "gcc",
+          "compiler_version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+          "source": "tools/guest_init.c",
+          "source_sha256": "7fd55be282fb9299889e11648ef44c4d059e2797c385e7ede202f42e8c800124"
+        },
+        "initramfs": {
+          "bytes": 344255,
+          "entries": [
+            {
+              "bytes": 0,
+              "mode": "0o40755",
+              "name": "dev"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o40755",
+              "name": "proc"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o40755",
+              "name": "bin"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o40755",
+              "name": "etc"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o20666",
+              "name": "dev/ttyS0"
+            },
+            {
+              "bytes": 0,
+              "mode": "0o20666",
+              "name": "dev/console"
+            },
+            {
+              "bytes": 794032,
+              "mode": "0o100755",
+              "name": "init"
+            }
+          ],
+          "path": "build/guest/boot-2/guest-initramfs.cpio.gz",
+          "sha256": "16c640cf9544298af93ba55e396fd065e4f2c04c32f7b48f9aabc81a56061196"
+        },
+        "kernel": {
+          "bytes": 17004936,
+          "kind": "GenericGuest",
+          "origin": "the host distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not committed, not built by PC5, and not PS5 material",
+          "path": "build/guest/boot-2/guest-kernel",
+          "sha256": "37cc99127603acdb7440ab9f6c7e7e6fc7eadfec8f8587809715d7bf736fdece",
+          "source_path": "/home/runner/work/PC5/PC5/build/guest/boot-2/vmlinuz-7.0.0-1018-aws",
+          "version": "7.0.0-1018-aws",
+          "version_from": "/home/runner/work/PC5/PC5/build/guest/boot-2/vmlinuz-7.0.0-1018-aws",
+          "version_source": "bzImage-header@0x20e"
+        },
+        "marker": {
+          "expected_line": "PC5-GUEST-BOOT-COMPLETE nonce=03e815837dd03a5f bootid=",
+          "nonce": "03e815837dd03a5f",
+          "policy": "the nonce is compiled into the payload; the boot id is produced by the running kernel",
+          "prefix": "PC5-GUEST-BOOT-COMPLETE"
+        },
+        "not_claimed": [
+          "no boot is claimed by this file: an image that exists is not a guest that ran",
+          "the kernel is a generic guest, not a PS5 component; nothing in this image is Sony material"
+        ],
+        "purpose": "the generic guest image the production emulator backend runs, and its identity",
+        "qemu": {
+          "append": "console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init",
+          "initrd": "build/guest/boot-2/guest-initramfs.cpio.gz",
+          "kernel": "build/guest/boot-2/guest-kernel",
+          "serial": "build/guest/boot-2/serial.log"
+        }
+      },
+      "guest_kernel_version_seen": false,
+      "index": 2,
+      "marker_lines": [],
+      "nonce": "03e815837dd03a5f",
+      "notice_at": -1,
+      "serial": "/home/runner/work/PC5/PC5/build/guest/boot-2/serial-03e815837dd03a5f.log"
+    }
+  ],
+  "criteria": [
+    {
+      "evidence": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)",
+      "met": true,
+      "name": "emulator_executed"
+    },
+    {
+      "evidence": "serial logs; expected '7.0.0-1018-aws'",
+      "met": false,
+      "name": "emulator_ran_this_guest",
+      "not_met_because": "the serial output does not carry the version string recorded in the guest image, so the boot cannot be attributed to the image this run built"
+    },
+    {
+      "evidence": "[{\"nonce\": \"5cef129c77c57841\", \"marker_lines\": []}, {\"nonce\": \"03e815837dd03a5f\", \"marker_lines\": []}]",
+      "met": false,
+      "name": "guest_emitted_its_marker",
+      "not_met_because": "no marker line with this image's nonce, or more than one per boot: the completion is counted, not assumed, because a repeated line usually means a log that was never truncated"
+    },
+    {
+      "evidence": "guest boot ids [] vs host boot id 9d316808-cb11-4e95-8255-91982d7959c4",
+      "met": false,
+      "name": "marker_originated_in_the_guest",
+      "not_met_because": "no boot id was printed, so there is nothing to attribute"
+    },
+    {
+      "evidence": "log 1: notice at byte -1, completion at byte -1; log 2: notice at byte -1, completion at byte -1",
+      "met": false,
+      "name": "guest_userspace_reached_the_payload",
+      "not_met_because": "the payload prints a notice before the completion line; without it a marker could have arrived from anywhere in the stream"
+    },
+    {
+      "evidence": "pid not logged, completion line no completion line was logged at all, claim line missing",
+      "met": false,
+      "name": "production_backend_observed_it",
+      "not_met_because": "the shipped `EmulatedGuestBackend` did not log starting a process, seeing the completion, and reporting the E2 sentence \u2014 with a process-list capture agreeing on the pid. Without all four the run belongs to a shell script and not to the backend, which is the difference between E2 and an ad-hoc QEMU call"
+    },
+    {
+      "evidence": "kernel boot 1: 37cc99127603acdb\u2026 17004936 B matches its record; initramfs boot 1: d234e3c4ca61f045\u2026 344257 B matches its record; kernel boot 2: 37cc99127603acdb\u2026 17004936 B matches its record; initramfs boot 2: 16c640cf9544298a\u2026 344255 B matches its record",
+      "met": true,
+      "name": "image_identity_holds"
+    },
+    {
+      "evidence": "no shutdown clause; leftover processes: 0",
+      "met": false,
+      "name": "shutdown_classified_and_clean",
+      "not_met_because": "a stop that is not classified is a stop that might not have happened, and a surviving emulator process means the run left something behind on a shared runner"
+    },
+    {
+      "evidence": "2 boot(s), markers carrying nonces []",
+      "met": true,
+      "name": "reproducible"
+    },
+    {
+      "evidence": "image kind 'GenericGuest'; the sentence this earns is 'a generic guest ran under qemu-ovmf; this is not PS5 execution'",
+      "met": true,
+      "name": "generic_guest_kind_recorded"
+    },
+    {
+      "evidence": "no forbidden claim present",
+      "met": true,
+      "name": "no_overstatement_in_the_record"
+    }
+  ],
+  "decided_at": "2026-12-01T14:53:41Z",
+  "e2_earned": false,
+  "earned_level": "application-builds (E1)",
+  "emulator": {
+    "version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)\nCopyright (c) 2003-2023 Fabrice Bellard and the QEMU Project developers"
+  },
+  "experiment": "EXP-BG",
+  "guest": {
+    "init": {
+      "binary_bytes": 794032,
+      "binary_sha256": "9a6239667f7745355e2a8a4160d5b145b576ef3676b57e0ec5fc7cc24335071c",
+      "compiler": "gcc",
+      "compiler_version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "source": "tools/guest_init.c",
+      "source_sha256": "7fd55be282fb9299889e11648ef44c4d059e2797c385e7ede202f42e8c800124"
+    },
+    "initramfs": {
+      "bytes": 344257,
+      "path": "build/guest/boot-1/guest-initramfs.cpio.gz",
+      "sha256": "d234e3c4ca61f045d6eaf1b74f5a640a57ef2ee904b75881bd26745b1678d19e"
+    },
+    "kernel": {
+      "bytes": 17004936,
+      "kind": "GenericGuest",
+      "origin": "the host distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not committed, not built by PC5, and not PS5 material",
+      "path": "build/guest/boot-1/guest-kernel",
+      "sha256": "37cc99127603acdb7440ab9f6c7e7e6fc7eadfec8f8587809715d7bf736fdece",
+      "source_path": "/home/runner/work/PC5/PC5/build/guest/boot-1/vmlinuz-7.0.0-1018-aws",
+      "version": "7.0.0-1018-aws",
+      "version_from": "/home/runner/work/PC5/PC5/build/guest/boot-1/vmlinuz-7.0.0-1018-aws",
+      "version_source": "bzImage-header@0x20e"
+    }
+  },
+  "host": {
+    "boot_id": "9d316808-cb11-4e95-8255-91982d7959c4",
+    "uname": "Linux 7.0.0-1018-aws x86_64",
+    "uname_source": "uname(1)"
+  },
+  "level_before": "application-builds (E1)",
+  "not_claimed": [
+    "no PS5 component, service, key or firmware byte is involved in this guest; it is a Linux kernel supplied by the runner's distribution, and the only PC5-authored part is one payload that prints a line",
+    "E2 says a generic guest ran; it does not say a PlayStation does"
+  ]
+}

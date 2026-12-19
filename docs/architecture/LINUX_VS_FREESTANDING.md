@@ -5,7 +5,7 @@ option that was rejected and the conditions under which the decision reverses.
 
 ## 1. The question, stated precisely
 
-PC5 needs to boot mainstream PCs, drive their hardware, host a PlayStation-like
+PC5 needs to boot mainstream PCs, drive their hardware, host an interface
 interface and run games. Which kernel provides the hardware foundation?
 
 The question is **not** "which kernel is better". It is: *what is the cheapest
@@ -35,7 +35,7 @@ with a weight can recompute the table rather than argue about a verdict.
 | Maintainability over years | 15 | drivers and security fixes arrive continuously; the project cannot outrun that alone |
 | Control over the user experience | 10 | the PlayStation experience needs ownership of the shell, not of the GPU driver |
 | Suitability for PS5 compatibility work | 10 | user-space runtime, GPU translation, storage and audio APIs |
-| Legal and licensing clarity | 5 | GPL-2.0-only project distributing a kernel-based image |
+| Legal and licensing clarity | 5 | GPL-3.0-only project distributing a kernel-based image |
 | Feasibility in the current build environment | 5 | affects what can be proven now, not what is correct |
 
 Scoring 1 (bad) to 5 (good), weighted score = Σ weight × score, maximum 500.
@@ -120,7 +120,8 @@ Rules that make the hybrid safe:
 5. **The PS5 compatibility runtime is user space.** It consumes `PC5-PLAT`
    interfaces; it is never a kernel patch. This is what makes it possible to
    iterate on it without endangering boot.
-6. **GPL compliance is explicit.** The project is GPL-2.0-only; kernel config,
+6. **GPL compliance is explicit.** The project is GPL-3.0-only, granted in
+`LICENSING.md` over the verbatim `LICENSE` body (ADR-027); kernel config,
    patches and the reproducible build recipe ship with any binary image.
 
 ## 7. What Linux does not solve
@@ -178,7 +179,7 @@ machine, which is the same evidence standard every other milestone uses.
   small, dependency-free and already proven to boot.
 * Interface and experience: **PC5-owned** — sessions, shell, update model and the
   PlayStation experience.
-* Compatibility runtime: **user space, Track B, isolated** — never a kernel patch.
+* Compatibility runtime: **user space, WS10/WS11, isolated** — never a kernel patch.
 * Today: nothing in this document has been built. The decision is recorded, the
   evidence requirement is defined, and the environment that blocks it is
   documented instead of worked around.

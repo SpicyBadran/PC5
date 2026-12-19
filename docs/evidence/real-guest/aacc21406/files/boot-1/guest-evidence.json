@@ -1,0 +1,87 @@
+{
+  "built_at": "2026-11-30T16:01:28Z",
+  "experiment": "EXP-BG",
+  "host": {
+    "boot_id": "e2fc43af-f8c3-4978-9cd4-f31dde59ae55",
+    "uname": "Linux 7.0.0-1020-azure x86_64",
+    "uname_source": "uname(1)"
+  },
+  "init": {
+    "binary_bytes": 794032,
+    "binary_sha256": "d15fab0ee642afc72ec3f3933c98e4c04e8ca691ccaa5aebf5c6a06070313b2b",
+    "compiler": "gcc",
+    "compiler_version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "source": "tools/guest_init.c",
+    "source_sha256": "7fd55be282fb9299889e11648ef44c4d059e2797c385e7ede202f42e8c800124"
+  },
+  "initramfs": {
+    "bytes": 344247,
+    "entries": [
+      {
+        "bytes": 0,
+        "mode": "0o40755",
+        "name": "dev"
+      },
+      {
+        "bytes": 0,
+        "mode": "0o40755",
+        "name": "proc"
+      },
+      {
+        "bytes": 0,
+        "mode": "0o40755",
+        "name": "bin"
+      },
+      {
+        "bytes": 0,
+        "mode": "0o40755",
+        "name": "etc"
+      },
+      {
+        "bytes": 0,
+        "mode": "0o20666",
+        "name": "dev/ttyS0"
+      },
+      {
+        "bytes": 0,
+        "mode": "0o20666",
+        "name": "dev/console"
+      },
+      {
+        "bytes": 794032,
+        "mode": "0o100755",
+        "name": "init"
+      }
+    ],
+    "path": "build/guest/boot-1/guest-initramfs.cpio.gz",
+    "sha256": "12f220b08c65988e0ce3c5521ab9cb5180526e4f3a74f453a97a0ed704286c3a"
+  },
+  "kernel": {
+    "bytes": 17217928,
+    "kind": "GenericGuest",
+    "origin": "the host distribution's Linux kernel, copied into build/guest by tools/guest_image.py; not committed, not built by PC5, and not PS5 material",
+    "path": "build/guest/boot-1/guest-kernel",
+    "sha256": "eda095ff9e74c5a426a173efb513374af408517185ba8cee065a1352ca3cbd17",
+    "source_path": "/home/runner/work/PC5/PC5/build/guest/boot-1/vmlinuz-7.0.0-1020-azure",
+    "version": "7.0.0-1020-azure",
+    "version_from": "/home/runner/work/PC5/PC5/build/guest/boot-1/vmlinuz-7.0.0-1020-azure",
+    "version_source": "filename"
+  },
+  "marker": {
+    "expected_line": "PC5-GUEST-BOOT-COMPLETE nonce=046927e1959a0af7 bootid=",
+    "nonce": "046927e1959a0af7",
+    "policy": "the nonce is compiled into the payload; the boot id is produced by the running kernel",
+    "prefix": "PC5-GUEST-BOOT-COMPLETE"
+  },
+  "not_claimed": [
+    "no boot is claimed by this file: an image that exists is not a guest that ran",
+    "the kernel is a generic guest, not a PS5 component; nothing in this image is Sony material"
+  ],
+  "purpose": "the generic guest image the production emulator backend runs, and its identity",
+  "qemu": {
+    "append": "console=ttyS0 8250.nr_uarts=1 panic=-1 rdinit=/init",
+    "initrd": "build/guest/boot-1/guest-initramfs.cpio.gz",
+    "kernel": "build/guest/boot-1/guest-kernel",
+    "serial": "build/guest/boot-1/serial.log"
+  }
+}

@@ -1,4 +1,11 @@
-# Migration plan — current tree to the dual-track structure
+# Migration plan — current tree to the target structure
+
+> **Historical (2026-11-15).** This plan was written for the two-track
+> architecture, and its phase 6 ("Track B extraction") assumed the split that
+> ADR-019 and ADR-021 withdrew. The *tree moves* it describes are still accurate
+> and useful; the *objective* it served is not. Kept because the moves, the gates
+> and the rollback notes are real work, and because deleting a plan that shaped
+> the current tree would make the tree harder to explain.
 
 The directive is explicit: do not reorganise the repository before mapping it.
 The mapping is in `REPOSITORY_AUDIT_2026-11-15.md`; this is the move plan.
@@ -167,7 +174,6 @@ recovery entry still boots the machine that the new system just failed on.
 ```
 tools/firmware.py, docs research material -> playstation/firmware-analysis/, playstation/prospero-research/
 Track B runtime (new)                     -> playstation/compatibility/{elf,prx,syscalls,graphics}
-vendor/anyps5/README.md                   -> playstation/compatibility/anyps5/
 ```
 
 **Gate:** a Track A build with `playstation/` removed from the tree still builds
@@ -195,10 +201,11 @@ as isolated.
 * **Move `kernel/` because the target says `kernel/legacy-pc5/`.** The rename
   happens with the inventory split, when there is a second kernel to distinguish
   it from. Until then `kernel/` is the only kernel and the name is honest.
-* **Delete the 19 MB AnyPS5 archive as part of "cleanup".** Its provenance is
-  audit evidence. Recommendation: publish it as a release asset or record its
-  upstream commit and remove it, as a separate owner decision (phase 5 at the
-  earliest).
+* **Keep a third-party archive as if it were provenance.** The 19 MB archive
+  that arrived with the repository has since been removed by an explicit owner
+  decision (ADR-025), and a guard test now stops any tracked third-party archive
+  or project reference from returning. What was supplied, what it measured and
+  what it could not do remain recorded in `docs/PROJECT_AUDIT.md`.
 * **Rename build targets.** Documentation, CI and muscle memory depend on them.
 * **Split the repository** into Track A / Track B repos. A separate repository
   would make the Track A/B gate invisible; a dependency graph plus a build

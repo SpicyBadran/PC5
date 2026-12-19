@@ -27,15 +27,31 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import struct
 import sys
 import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import eltorito  # noqa: E402  the boot-catalog law, shared with tools/iso_manifest.py
 
 SECTOR = 2048
 
 
 def u32le(b, off):
     return struct.unpack_from("<I", b, off)[0]
+
+
+def u32be(b, off):
+    return struct.unpack_from(">I", b, off)[0]
+
+
+def read_both32(b, off):
+    """Read a 7.3.3 field and refuse it unless both copies agree."""
+    little = struct.unpack_from("<I", b, off)[0]
+    big = struct.unpack_from(">I", b, off + 4)[0]
+    return little if little == big else -1
 
 
 def u16le(b, off):
@@ -125,7 +141,22 @@ def _fat_read(fat, geo, cluster, size):
     return bytes(out[:size])
 
 
-def verify_esp(rep, fat):
+def _file_digest(path):
+    """{"bytes", "sha256"} for a file, or None if it cannot be read.
+
+    A missing expectation is reported by the caller as a failed check rather than
+    raising: `make verify` on a tree where the 64-bit kernel was never built should
+    say "the built file is not there", not print a traceback.
+    """
+    try:
+        with open(path, "rb") as handle:
+            blob = handle.read()
+    except OSError:
+        return None
+    return {"bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()}
+
+
+def verify_esp(rep, fat, expectations=None):
     """Check the El Torito UEFI image the way firmware would mount it."""
     geo = _fat_geometry(fat)
     if not rep.check("UEFI image has a valid FAT boot sector", geo is not None):
@@ -176,6 +207,93 @@ def verify_esp(rep, fat):
         return
     rep.data["uefi_app"] = {"bytes": len(data),
                             "sha256": hashlib.sha256(data).hexdigest()}
+
+    # Every other file the loader will look for, by content.  This is the part the
+    # verifier used to skip: it read the ESP's *structure* (a mountable FAT, a valid
+    # PE header) and stopped, so an image whose KERNEL64.BIN or whose loader bytes had
+    # been swapped stayed green unless `--info` was supplied -- and `--info` is a
+    # provenance check, not a content check: it compares the finished image against a
+    # record the same build wrote, so an ESP corrupted *before* that record exists
+    # passes it while naming nothing.  Structure says "firmware could read this"; the
+    # whole-image digest says "this is the image the build made"; only these hashes say
+    # "this is the artifact the gates executed".  Tested both ways in
+    # tests/test_release_esp.py, including the case the digest cannot see.
+    esp_files = {}
+    # The blobs too, because "is this a valid kernel image" is a question about bytes and a
+    # digest cannot answer it.  Held only for the duration of this function.
+    esp_blobs = {}
+    for entry in root_entries:
+        if entry["attr"] & 0x18 or not entry["size"]:
+            continue
+        name = entry["name"] + ("." + entry["ext"] if entry["ext"] else "")
+        blob = _fat_read(fat, geo, entry["cluster"], entry["size"])
+        if blob is None or len(blob) != entry["size"]:
+            rep.check(f"ESP file {name} is readable through the FAT chain", False)
+            continue
+        esp_files[name] = {"bytes": len(blob),
+                           "sha256": hashlib.sha256(blob).hexdigest()}
+        esp_blobs[name] = blob
+    rep.data["uefi_files"] = esp_files
+
+    # The 64-bit kernel image, judged by its own format rather than by its name.
+    #
+    # `--info` compares the finished ESP against a record this build wrote, and the digests
+    # above compare it against the files the gates executed; neither says the kernel *image*
+    # is a kernel image.  A release whose `KERNEL64.BIN` had been stamped by an older tool,
+    # or whose header had been edited after the fact, was byte-for-byte "the file we built"
+    # and still unbootable -- the loader would refuse it, and nobody would have known until a
+    # machine tried to start.  So the verifier reads the header out of the bytes inside the
+    # ISO and applies the same rules the loader applies, using the loader's own format tool:
+    # the declared length, the entry point inside the image, both checksums.  A file that
+    # fails here is refused by a boot too, and the two verdicts cannot drift apart
+    # (`tests/test_kimage64.py` cross-runs them over the same corpus).
+    for name, blob in sorted(esp_blobs.items()):
+        if name.upper() != "KERNEL64.BIN":
+            continue
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import kimage64  # noqa: E402  (path set above)
+            refusal, fields = kimage64.verify(blob)
+        except ImportError as exc:                       # a tree without the tool is a bug
+            rep.check("the kernel image format is checkable in this tree", False, str(exc))
+            continue
+        rep.data["kernel64_image"] = {k: (v.hex() if isinstance(v, bytes) else v)
+                                      for k, v in fields.items() if k != "magic"}
+        rep.data["kernel64_image"]["sha256"] = esp_files[name]["sha256"]
+        rep.check("KERNEL64.BIN in the ISO is a valid PC5 64-bit kernel image",
+                  refusal is None,
+                  "refused as %s: %s" % (refusal, fields) if refusal else
+                  "v%s, %s bytes, entry %#x, .bss %s bytes, payload checksum verified"
+                  % (fields["header_version"], fields["image_size"], fields["entry_offset"],
+                     fields["bss_size"]))
+    # Content identity against the files the build gated.  `expectations` is
+    # {"loader": path, "files": {NAME: path}}; each entry is a separate check, so a
+    # report says which promise broke rather than only that one did.
+    expectations = expectations or {}
+    loader_path = expectations.get("loader")
+    if loader_path:
+        want = _file_digest(loader_path)
+        rep.check("ESP loader is byte-identical to " + os.path.basename(loader_path),
+                  want is not None and want["sha256"] == rep.data["uefi_app"]["sha256"]
+                  and want["bytes"] == rep.data["uefi_app"]["bytes"],
+                  "in-iso %s B %s  built %s B %s"
+                  % (rep.data["uefi_app"]["bytes"], rep.data["uefi_app"]["sha256"][:12],
+                     want["bytes"] if want else "?",
+                     want["sha256"][:12] if want else "?"))
+    for name, path in sorted((expectations.get("files") or {}).items()):
+        # FAT stores names upper-cased; accept either spelling so a request that is
+        # right about the content and wrong about the case still checks the content.
+        got = esp_files.get(name) or esp_files.get(name.upper())
+        want = _file_digest(path)
+        if got is None:
+            rep.check(f"ESP carries {name} (the loader reads it from here)", False,
+                      "present: " + (", ".join(sorted(esp_files)) or "empty"))
+            continue
+        rep.check(f"ESP {name} is byte-identical to {os.path.basename(path)}",
+                  want is not None and want["sha256"] == got["sha256"],
+                  "in-iso %s  built %s" % (got["sha256"][:12],
+                                           want["sha256"][:12] if want else "?"))
+
     rep.check("BOOTX64.EFI starts with the DOS 'MZ' signature", data[0:2] == b"MZ",
               data[0:2].hex())
     pe_off = u32le(data, 0x3C)
@@ -311,7 +429,7 @@ def read_dir_records(image, lba, size):
     return out
 
 
-def verify(path, info_path=None):
+def verify(path, info_path=None, expectations=None):
     rep = Report()
     with open(path, "rb") as fh:
         image = fh.read()
@@ -338,6 +456,30 @@ def verify(path, info_path=None):
     rep.check("volume size matches the file", volume_blocks * SECTOR == len(image),
               f"{volume_blocks} blocks")
 
+    # The path-table and identifier fields sit at fixed ECMA-119 8.4 offsets.  The
+    # writer used to shift everything after the block-size field by four bytes, so
+    # the path tables were unreachable and the publisher/application identifiers
+    # were at the wrong offsets; nothing PC5 ships reads them, and the image
+    # booted, so only an independent reader noticed.  These checks are why it
+    # cannot come back.
+    path_table_size = read_both32(pvd, 132)
+    l_path_lba = u32le(pvd, 140)
+    m_path_lba = u32be(pvd, 148)
+    rep.check("path table size is recorded (both-endian)",
+              path_table_size > 0 and path_table_size % SECTOR <= SECTOR,
+              f"{path_table_size} bytes")
+    rep.check("both path tables point inside the image",
+              0 < l_path_lba < len(image) // SECTOR and 0 < m_path_lba < len(image) // SECTOR,
+              f"L={l_path_lba} M={m_path_lba}")
+    publisher = pvd[318:446].rstrip(b" \x00").decode("ascii", "replace")
+    app_id = pvd[574:702].rstrip(b" \x00").decode("ascii", "replace")
+    rep.data["publisher"] = publisher
+    rep.data["application_id"] = app_id
+    rep.check("publisher identifier is at the ECMA-119 offset", bool(publisher), publisher)
+    rep.check("application identifier is at the ECMA-119 offset", bool(app_id), app_id)
+    rep.check("volume space size is a valid both-endian field",
+              read_both32(pvd, 80) == volume_blocks, f"{read_both32(pvd, 80)}")
+
     root_rec = pvd[156:190]
     root_lba = u32le(root_rec, 2)
     root_size = u32le(root_rec, 10)
@@ -359,70 +501,59 @@ def verify(path, info_path=None):
               f"LBA {catalog_lba}")
     catalog = image[catalog_lba * SECTOR : (catalog_lba + 1) * SECTOR]
 
-    rep.check("catalog validation header id", catalog[0] == 0x01, hex(catalog[0]))
-    rep.check("catalog validation signature 55AA", catalog[30:32] == b"\x55\xaa",
-              catalog[30:32].hex())
-    words = struct.unpack("<16H", catalog[0:32])
-    rep.check("catalog validation checksum sums to zero", sum(words) % 0x10000 == 0,
-              hex(sum(words) % 0x10000))
-
     # ---------------- catalog sections ----------------
-    # The catalog starts with the initial/default entry at offset 32, which
-    # is what a BIOS reads first.  Any further platform entries live in
-    # sections that start with a 0x90/0x91 header; the last section's header
-    # carries 0x91.  A section of n entries occupies 32 + 32*n bytes.
-    sections = [{
-        "offset": 32,
-        "header": None,
-        "first": True,
-        # the initial entry's platform comes from the validation entry
-        "platform": catalog[1],
-        "entries": 1,
-        "bootable": catalog[32],
-        "media_type": catalog[33],
-        "load_segment": u16le(catalog, 34),
-        "virtual_sectors": u16le(catalog, 38),
-        "image_lba": u32le(catalog, 40),
-    }]
-    offset = 64
-    while offset + 64 <= SECTOR and catalog[offset] in (0x90, 0x91):
-        header = catalog[offset]
-        platform = catalog[offset + 1]
-        entries = u16le(catalog, offset + 2)
-        if entries < 1:
-            break
-        entry = catalog[offset + 32 : offset + 64]
-        sections.append({
-            "offset": offset,
-            "header": header,
-            "first": False,
-            "platform": platform,
-            "entries": entries,
-            "bootable": entry[0],
-            "media_type": entry[1],
-            "load_segment": u16le(entry, 2),
-            "virtual_sectors": u16le(entry, 6),
-            "image_lba": u32le(entry, 8),
-        })
-        if header == 0x91:      # 0x91 means "this is the last section"
-            break
-        offset += 32 + 32 * entries
+    # The walk lives in tools/eltorito.py, shared with tools/iso_manifest.py. It used to be inline
+    # here, which is how one rule came to be read two ways (§128): `0x91` is the *last* section
+    # marker and `0x90` promises another one, and the inline loop encoded the second half of that
+    # only as a stopping condition. So a zero-entry section header, an unrecognised indicator byte,
+    # and non-zero bytes after the final marker all ended the walk *silently* — every check on
+    # `sections` then passed on a truncated read, and `every section advertises at least one entry`
+    # could not fire because the offending section had already been dropped. The walk now reports
+    # each of those as a problem and this loop files a check per problem code, which is what turns
+    # "the reader stopped" back into "the image was refused".
+    parsed = eltorito.walk(catalog)
+    sections = parsed["sections"]
+    problems = parsed["problems"]
     rep.data["sections"] = sections
-    rep.check("catalog has an initial entry", bool(sections))
+    rep.data["catalog_problems"] = problems
+    said = {p["code"]: p["detail"] for p in problems}
+    rep.check("catalog validation header id", "header-version" not in said,
+              (said.get("header-version") or hex(catalog[0])) if catalog else "the sector is empty")
+    rep.check("catalog validation signature 55AA", "validation-key" not in said,
+              said.get("validation-key") or catalog[30:32].hex())
+    rep.check("catalog validation checksum sums to zero", "validation-checksum" not in said,
+              said.get("validation-checksum") or hex(sum(struct.unpack("<16H", catalog[0:32])) % 0x10000))
+    for problem in problems:
+        if problem["code"] in ("header-version", "validation-key", "validation-checksum"):
+            continue
+        rep.check(f"catalog: {problem['code']}", False, problem["detail"])
+    # Four named checks whose whole purpose is the four catalog shapes a walk can stop at. Each is
+    # written so the problem list can veto it: `all(sec["entries"] >= 1)` is true of a list from which
+    # the offending section was already dropped, and that is precisely how the old inline walk turned
+    # a malformed header into a pass (§128). So `not in said` is the part of each check that used to
+    # be missing, and the detail carries the walk's own words rather than a restatement of the bytes.
+    # Named first, and unconditionally: a catalog that lost its initial entry has no sections either,
+    # so a check filed only `if sections:` would report nothing about the one thing that went missing.
+    rep.check("catalog has an initial entry", bool(sections) and "no-initial-entry" not in said,
+              said.get("no-initial-entry") or f"{len(sections)} record(s) parsed")
     if sections:
         rep.check("initial entry is the 80x86 BIOS default",
                   sections[0]["platform"] == 0x00, hex(sections[0]["platform"]))
         rep.check("every section advertises at least one entry",
-                  all(sec["entries"] >= 1 for sec in sections),
-                  ",".join(str(sec["entries"]) for sec in sections))
+                  "zero-entry-section" not in said
+                  and all(sec["entries"] >= 1 for sec in sections),
+                  said.get("zero-entry-section")
+                  or ",".join(str(sec["entries"]) for sec in sections))
         rep.check("the last section header is 0x91 (no further sections)",
-                  len(sections) == 1 or sections[-1]["header"] == 0x91,
-                  str(sections[-1]["header"]))
+                  "more-promised-none" not in said
+                  and (len(sections) == 1 or sections[-1]["header"] == 0x91),
+                  said.get("more-promised-none") or str(sections[-1]["header"]))
         duplicates = {}
         for sec in sections:
             duplicates[sec["platform"]] = duplicates.get(sec["platform"], 0) + 1
         rep.check("no duplicate platform sections",
-                  all(count == 1 for count in duplicates.values()), str(duplicates))
+                  "duplicate-platform" not in said and all(c == 1 for c in duplicates.values()),
+                  said.get("duplicate-platform") or str(duplicates))
 
     entry = catalog[32:64]
     bootable = entry[0]
@@ -469,7 +600,7 @@ def verify(path, info_path=None):
         rep.data["uefi"] = {"lba": uefi["image_lba"],
                             "bytes": len(fat),
                             "sha256": hashlib.sha256(fat).hexdigest()}
-        verify_esp(rep, fat)
+        verify_esp(rep, fat, expectations)
 
     # ---------------- PC5 boot descriptor ----------------
     desc = None
@@ -548,11 +679,24 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="verify a PC5 ISO image")
     ap.add_argument("image")
     ap.add_argument("--info", help="build-info.json to cross-check")
+    ap.add_argument("--expect-esp-loader", metavar="PATH",
+                    help="require the ESP's EFI/BOOT/BOOTX64.EFI to be byte-identical to PATH")
+    ap.add_argument("--expect-esp-file", action="append", default=[], metavar="NAME=PATH",
+                    help="require NAME in the ESP to be byte-identical to PATH (repeatable)")
     ap.add_argument("--json-out")
     ap.add_argument("-q", "--quiet", action="store_true")
     args = ap.parse_args(argv)
 
-    rep = verify(args.image, args.info)
+    expect_files = {}
+    for spec in args.expect_esp_file:
+        name, _, path = spec.partition("=")
+        if not path:
+            ap.error("--expect-esp-file wants NAME=PATH, got %r" % spec)
+        expect_files[name] = path
+    expectations = {"loader": args.expect_esp_loader, "files": expect_files}
+    if not args.expect_esp_loader and not expect_files:
+        expectations = None
+    rep = verify(args.image, args.info, expectations)
     if not args.quiet:
         for c in rep.checks:
             print(f"[{'PASS' if c['ok'] else 'FAIL'}] {c['name']}"

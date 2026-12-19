@@ -3,8 +3,9 @@
 ## 1. What firmware is, and is not, in this project
 
 * **Not supplied.** The repository was received with no Sony firmware image; the
-  only supplied material was the AnyPS5 source archive. Nothing has been
-  analysed yet.
+  only supplied material was a third-party source archive, which was not firmware
+  and has since been removed from the tree (ADR-025). Nothing has been analysed
+  yet.
 * **Not distributed.** PC5 will never commit, release or embed Sony firmware,
   keys or derived binaries. `.gitignore` excludes `firmware/`.
 * **A primary research input.** When the owner supplies an image, it is analysed
@@ -24,6 +25,12 @@ the update file:
   `PS5UPDATE2.PUP`, with a plaintext header followed by signed and/or encrypted
   entries whose layout is version specific
   (<https://gbatemp.net/threads/built-a-pc-based-pup-decrypt-tool-one-key-away-from-decrypting-any-firmware-forever-need-someone-on-13-60-to-run-an-extraction-payload.685380/>).
+* The repository root now carries `PS5UPDATE.PUP` as a **Git LFS pointer**
+  (135 bytes, declared object `42ea0e5a…`, size 1,423,697,408 B). The payload is
+  not present in a checkout without `git-lfs`, was never fetched here, and has
+  therefore **not** been analysed. See
+  [`PS5_SYSTEM_SOFTWARE_TARGET.md`](PS5_SYSTEM_SOFTWARE_TARGET.md) and ADR-022
+  for what may and may not be done with it.
 * A separate research thread records a `SLB2` file of 1,418,890,240 bytes
   containing those names and explicitly warns that no readable version string
   was found and that a modified PUP must pass authentication it does not control
@@ -50,13 +57,18 @@ python3 tools/firmware.py analyze --input /path/PS5UPDATE.PUP \
 | Step | Output |
 |---|---|
 | hash | SHA-256 of the whole image |
-| identify | container kind from documented signatures: `SLB2`, `\x7fFIH`, `\x7fCNT`, `ELF`, `SELF/NPXS`, `PKG`, `ZIP`, or `unidentified` |
+| identify | container kind from documented signatures: `git-lfs-pointer` (the bytes *are* a pointer, and the sentence names the object and size it declares), `git-lfs-pointer-refused` (the version line is there, the grammar refuses the rest), `SLB2`, `\x7fFIH`, `\x7fCNT`, `ELF`, `SELF/NPXS`, `PKG`, `ZIP`, or `unidentified` — the two pointer kinds are decided by `tools/pup_format.pointer_state`, which is the one owner of that grammar, and not by a prefix test in this tool |
 | structure | header bytes (hex), printable entry names, PFS offset for `FIH` images |
 | entropy | 1 MiB-window Shannon entropy, mean; > 7.5 bits/byte means encrypted or compressed payload |
 | manifest | `pc5.firmware-manifest/1` JSON, embeddable into a build as a short text summary |
 
 It performs **no decryption**, key handling or patching. Anything it cannot
-identify is reported as unidentified — which is a result, not a failure.
+identify is reported as unidentified — which is a result, not a failure. A file that opens with the
+Git LFS version line is *not* unidentified and never was, but until §123 the page did not say so, and the
+table above did not list the kind the tool has been printing for the tracked file all along: `tools/firmware.py
+analyze --input PS5UPDATE.PUP` at `a53785762` reports `size 135 bytes`, `kind git-lfs-pointer`, entropy mean
+4.924. The two pointer kinds are also the only two whose classification comes from another module — a reader
+that re-decided pointerhood from a prefix disagreed with the grammar it quoted.
 
 ## 4. What the running system reports
 
@@ -93,7 +105,8 @@ In order of dependency:
 Because step 1 has no public solution, PC5 does not plan around it. It invests
 instead in the path that can produce real results with legitimate inputs: the
 host platform, the driver work, and the PS5-binary execution route documented in
-`docs/GAMING_COMPATIBILITY.md` and studied with AnyPS5.
+`docs/GAMING_COMPATIBILITY.md`, which needs a static relinker that PC5 neither
+vendors nor depends on.
 
 ## 6. Integrity record
 

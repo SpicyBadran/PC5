@@ -1,0 +1,21 @@
+{
+  "checks": {
+    "passed": 58,
+    "skipped": 0,
+    "total": 58
+  },
+  "code_revision": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "command": "make stubtest",
+  "commit": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "date": "2026-11-23",
+  "dirty": false,
+  "exit_code": 0,
+  "gate": "stubtest",
+  "level": "stub-firmware execution",
+  "notes": "the real BOOTX64.EFI against a stub firmware",
+  "result": "passed",
+  "schema": "pc5.validation/1",
+  "source_date_epoch": 1763251200,
+  "summary": "PASSED: 58/58 checks against the stub firmware",
+  "tool": "tools/validation.py"
+}

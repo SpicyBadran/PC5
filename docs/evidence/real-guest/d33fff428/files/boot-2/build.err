@@ -1,0 +1,2 @@
+/home/runner/work/PC5/PC5/tools/guest_image.py:467: SyntaxWarning: invalid escape sequence '\*'
+  """The version string the header points at, following `kernel_version` at 0x20e.

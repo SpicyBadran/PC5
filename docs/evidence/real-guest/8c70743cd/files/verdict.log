@@ -1,0 +1,13 @@
+real-guest: [met  ] emulator_executed: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+real-guest: [met  ] emulator_ran_this_guest: the recorded kernel version '7.0.0-1020-azure' appears in every serial log
+real-guest: [met  ] guest_emitted_its_marker: [{"nonce": "cd37a2af68cb8a30", "marker_lines": ["cd37a2af68cb8a30"]}, {"nonce": "7310bc18c8413bbf", "marker_lines": ["7310bc18c8413bbf"]}]
+real-guest: [met  ] marker_originated_in_the_guest: guest boot ids ['0e3d1945-6a50-44b2-a475-3b2b65a1a7ed', '87790ba7-e95e-438a-8abb-c3500d0db695'] vs host boot id c44b888d-7861-4838-b932-007458f5e6e7
+real-guest: [met  ] guest_userspace_reached_the_payload: `PC5-GUEST-INIT-RUNNING` precedes the marker in every log
+real-guest: [met  ] production_backend_observed_it: pid 4654, completion line quoted nonce cd37a2af68cb8a30, claim line a generic guest ran under qemu-ovmf; the runner's own process list did see pid 4654
+real-guest: [met  ] image_identity_holds: kernel boot 1: eda095ff9e74c5a4… 17217928 B matches its record; initramfs boot 1: 9b4ed484557c60be… 344255 B matches its record; kernel boot 2: eda095ff9e74c5a4… 17217928 B matches its record; initramfs boot 2: 65204d74301de80e… 344256 B matches its record
+real-guest: [met  ] shutdown_classified_and_clean: emulator honoured its monitor and exited; leftover processes: 0
+real-guest: [met  ] reproducible: 2 boot(s), markers carrying nonces ['cd37a2af68cb8a30', '7310bc18c8413bbf']
+real-guest: [met  ] generic_guest_kind_recorded: image kind 'GenericGuest'; the sentence this earns is 'a generic guest ran under qemu-ovmf; this is not PS5 execution'
+real-guest: [met  ] no_overstatement_in_the_record: no forbidden claim present
+real-guest: every criterion met — generic-guest (E2) under qemu-ovmf
+real-guest: and still not PS5 execution; record at build/guest/e2-record.json

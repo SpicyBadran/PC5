@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| Status | **Accepted as the M0 architecture freeze** for the PC5 0.3 development line |
+| Status | **SUPERSEDED on 2026-11-15 by [`PC5_ARCHITECTURE_SPEC_v2.md`](PC5_ARCHITECTURE_SPEC_v2.md).** Kept unedited as history: it is the document that made the destination optional, and `ARCHITECTURE_DISCREPANCY_REPORT.md` cites it as such. |
+| Was | accepted as the M0 architecture freeze for the PC5 0.3 development line |
 | Date | 2026-11-15 |
 | Branch / base | `arena/77118274-pc5`, base `f5e8c78` |
 | Supersedes | the implicit single-track architecture in `docs/ARCHITECTURE.md` (the boot-chain description there remains accurate) |
@@ -53,7 +54,7 @@ fail loudly.
 | I4 | **The legacy kernel survives.** The freestanding PC5 kernel stays buildable and bootable as long as it is the only environment that can diagnose a machine with no working Linux. | `make iso`, `make boot-test` remain release-gating |
 | I5 | **One status source.** Where a chain stage and a document disagree, the chain wins and the document is a bug. | audit procedure (`REPOSITORY_AUDIT_2026-11-15.md` §6) |
 | I6 | **No proprietary material in the tree.** Firmware, keys and derived binaries never enter git or a release. | `.gitignore`, `docs/SECURITY.md`, tool design (`tools/firmware.py` analyses, never parses encrypted payloads) |
-| I7 | **Reproducible artefacts.** Same commit, same `SOURCE_DATE_EPOCH` ⇒ identical bytes. | `make`, `ci/build.yml`, `docs/TEST_RESULTS.md` §5 |
+| I7 | **Reproducible artefacts.** Same commit, same `SOURCE_DATE_EPOCH` ⇒ identical bytes. | `make`, `.github/workflows/build.yml`, `docs/TEST_RESULTS.md` §5 |
 | I8 | **Emulation is not hardware.** An emulated or stub-firmware run is labelled as such in every artefact it produces. | boot/stub test wording, `docs/TESTING_STRATEGY.md` |
 | I9 | **Interfaces before implementations.** A new subsystem lands behind a named interface with a test, or it does not land. | §6 of this document |
 | I10 | **Reversible decisions are cheap; irreversible ones are reviewed.** Boot chain, partitioning, update signing and anything touching user data need independent review. | governance §10 |
@@ -202,7 +203,7 @@ Pipeline, with the state of each stage in this repository:
 |---|---|---|
 | intake: identify containers (`SLB2`, `FIH`, `CNT`, SELF, PKG, ELF) | host tool | identification implemented without decryption |
 | executable loading and relocation | runtime | not implemented |
-| import resolution by NID + independently implemented PRX shims | runtime | studied upstream (AnyPS5, GPL-2.0), not built here |
+| import resolution by NID + independently implemented PRX shims | runtime | public prior art only; not built, vendored or depended on here |
 | syscall / system-service surface | runtime | not implemented |
 | graphics translation (shader and command level) | runtime + platform GPU service | not implemented |
 | audio, input, storage, timing | platform services | not implemented |

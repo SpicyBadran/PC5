@@ -1,0 +1,60 @@
+{
+  "attempt": 1,
+  "branch": "arena/5e36f38b-pc5",
+  "completed_at": "2026-12-03T04:46:41Z",
+  "conclusion": "cancelled",
+  "event": "pull_request",
+  "head_sha": "49ef2f3a690075a7fe48837f705804cc3e006b2b",
+  "jobs": [
+    {
+      "completed_at": "2026-12-03T04:08:36Z",
+      "conclusion": "success",
+      "name": "Real emulator guest integration",
+      "started_at": "2026-12-03T04:06:18Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 1,
+      "steps_success": 13
+    },
+    {
+      "completed_at": "2026-12-03T04:46:41Z",
+      "conclusion": "cancelled",
+      "name": "build and verify",
+      "started_at": "2026-12-03T04:06:21Z",
+      "steps_cancelled": 1,
+      "steps_failed": 0,
+      "steps_skipped": 12,
+      "steps_success": 11
+    },
+    {
+      "completed_at": "2026-12-03T04:30:16Z",
+      "conclusion": "success",
+      "name": "UEFI boot under genuine OVMF",
+      "started_at": "2026-12-03T04:06:19Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 2,
+      "steps_success": 8
+    },
+    {
+      "completed_at": "2026-12-03T04:08:36Z",
+      "conclusion": "skipped",
+      "name": "File the guest evidence bundle in the repository",
+      "started_at": "2026-12-03T04:08:36Z"
+    },
+    {
+      "completed_at": "2026-12-03T04:46:41Z",
+      "conclusion": "skipped",
+      "name": "publish release assets",
+      "started_at": "2026-12-03T04:46:41Z"
+    }
+  ],
+  "last_seen_at": "2026-12-03T04:46:41Z",
+  "recorded_at": "2026-12-03",
+  "recorded_by": "tools/progress_record.py",
+  "run_id": 47032706736,
+  "schema": "pc5.ci/1",
+  "source": "gh api repos/{owner}/{repo}/actions/runs/47032706736/jobs?per_page=100, then /check-runs/<job id>/annotations",
+  "started_at": "2026-12-03T04:06:16Z",
+  "workflow": "build.yml"
+}

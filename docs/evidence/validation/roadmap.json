@@ -1,0 +1,16 @@
+{
+  "code_revision": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "command": "make roadmap",
+  "commit": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "date": "2026-11-23",
+  "dirty": false,
+  "exit_code": 0,
+  "gate": "roadmap",
+  "level": "governance",
+  "notes": "milestone graph, release isolation, destination reachability",
+  "result": "passed",
+  "schema": "pc5.validation/1",
+  "source_date_epoch": 1763251200,
+  "summary": "roadmap: OK - 35 milestones in 14 workstreams, destination M19 reachable, document in sync",
+  "tool": "tools/validation.py"
+}

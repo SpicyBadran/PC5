@@ -1,0 +1,102 @@
+{
+  "schema": "pc5.ci/1",
+  "run_id": 46806752316,
+  "workflow": "build.yml",
+  "event": "pull_request",
+  "branch": "arena/5e36f38b-pc5",
+  "head_sha": "e2e6deabc98713ef3a4a8b7c9a2a738aeb23ae25",
+  "conclusion": "success",
+  "attempt": 1,
+  "started_at": "2026-12-02T04:00:49Z",
+  "completed_at": "2026-12-02T04:40:39Z",
+  "jobs": [
+    {
+      "name": "build and verify",
+      "conclusion": "success",
+      "started_at": "2026-12-02T04:12:54Z",
+      "completed_at": "2026-12-02T04:40:39Z",
+      "steps_success": 22,
+      "steps_skipped": 2,
+      "steps_failed": 0,
+      "key_steps": [
+        {
+          "name": "Verify ISO structure and checksums",
+          "conclusion": "success",
+          "started_at": "2026-12-02T04:13:00Z",
+          "completed_at": "2026-12-02T04:13:00Z"
+        },
+        {
+          "name": "Host tool tests",
+          "conclusion": "success",
+          "started_at": "2026-12-02T04:13:04Z",
+          "completed_at": "2026-12-02T04:22:56Z"
+        },
+        {
+          "name": "Boot the image in the emulator",
+          "conclusion": "success",
+          "started_at": "2026-12-02T04:23:26Z",
+          "completed_at": "2026-12-02T04:26:59Z"
+        },
+        {
+          "name": "Verify, test and stage the release assets",
+          "conclusion": "success",
+          "started_at": "2026-12-02T04:27:01Z",
+          "completed_at": "2026-12-02T04:40:29Z"
+        }
+      ]
+    },
+    {
+      "name": "UEFI boot under genuine OVMF",
+      "conclusion": "success",
+      "started_at": "2026-12-02T04:12:53Z",
+      "completed_at": "2026-12-02T04:26:30Z",
+      "steps_success": 8,
+      "steps_skipped": 2,
+      "steps_failed": 0
+    },
+    {
+      "name": "Real emulator guest integration",
+      "conclusion": "success",
+      "started_at": "2026-12-02T04:12:54Z",
+      "completed_at": "2026-12-02T04:24:07Z",
+      "steps_success": 13,
+      "steps_skipped": 1,
+      "steps_failed": 0
+    },
+    {
+      "name": "File the guest evidence bundle in the repository",
+      "conclusion": "skipped",
+      "started_at": "2026-12-02T04:24:07Z",
+      "completed_at": "2026-12-02T04:24:07Z",
+      "steps_executed": 0,
+      "reason": "the PR trigger does not file: `if: github.event_name == 'push' && !cancelled()`"
+    },
+    {
+      "name": "publish release assets",
+      "conclusion": "skipped",
+      "started_at": "2026-12-02T04:40:39Z",
+      "completed_at": "2026-12-02T04:40:39Z",
+      "steps_executed": 0,
+      "reason": "not a tag push"
+    }
+  ],
+  "host_tests": {
+    "ran": 1848,
+    "result": "OK",
+    "skipped": 13,
+    "seconds": 591.042
+  },
+  "annotation": "notice | .github:2644 | Ran 1848 tests in 591.042s / OK (skipped=13)",
+  "sibling_run": {
+    "run_id": 46806744407,
+    "event": "push",
+    "conclusion": "failure",
+    "failing_job": "File the guest evidence bundle in the repository",
+    "failing_step": "Commit the bundle",
+    "detail": "the push leg of the same head concluded `failure` in its filing job (7 steps success, 1 failure) at 04:18:46Z while its `build and verify` job went on to conclude `success` at 04:33:16Z with the same suite verdict, `Ran 1848 tests in 504.405s` / `OK (skipped=13)`; the cause and the fix are docs/TEST_RESULTS.md §130"
+  },
+  "notes": "the head that rewrote both El Torito readers (docs/TEST_RESULTS.md §128); `Ran 1848` is §129's filed expectation — this branch's `Ran 1826` plus the 22 artifact-gated cases — and `Verify ISO structure and checksums`, `Boot the image in the emulator` and `Verify, test and stage the release assets` are all green on the tree carrying the change; the push twin of this head, `46806744407`, concluded `failure` for a reason this row would otherwise hide: its `build and verify` job passed with the same verdict and only the bundle-filing job died, 67 seconds after a human push moved the branch under it (docs/TEST_RESULTS.md §130)",
+  "recorded_at": "2026-12-02",
+  "recorded_by": "Arena agent, from the Actions API",
+  "source": "gh api repos/SpicyBadran/pc5/actions/runs/46806752316, then /jobs, then /actions/jobs/143211545780 and /check-runs/143211545780/annotations"
+}

@@ -1,0 +1,16 @@
+{
+  "code_revision": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "command": "make ovmf-test",
+  "commit": "86b862fc9cf27e3b28749c372c6e8f54583b2bd4",
+  "date": "2026-11-23",
+  "dirty": false,
+  "exit_code": 0,
+  "gate": "ovmf-test",
+  "level": "real firmware execution",
+  "notes": "genuine TianoCore OVMF, if this machine has it",
+  "result": "passed",
+  "schema": "pc5.validation/1",
+  "source_date_epoch": 1763251200,
+  "summary": "",
+  "tool": "tools/validation.py"
+}

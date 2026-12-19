@@ -16,12 +16,20 @@ independently.
 
 ## 2. Write it to a USB stick
 
-Safety rules enforced by `pc5ctl usb`:
+Safety rules enforced by `pc5ctl usb` (see the README section
+[Writing the image to a USB device](../README.md#writing-the-image-to-a-usb-device)
+for what each one covers):
 
-* the checksum is re-verified before writing,
+* the checksum is re-verified against `pc5.iso.sha256` before anything is opened,
 * the target must be a `/dev/` block device that exists,
-* the device holding `/` is refused,
-* nothing is written without `--yes`.
+* the device holding `/` is refused **by `major:minor`**, together with the whole disk
+  carrying it, that disk's other partitions, and every device in the root's dm/md
+  closure (slaves and holders, transitively),
+* the decision is made about the open file descriptor, not about the pathname: the
+  identity comes from `fstat` on it, the name is consulted only to refuse, and `dd` is
+  given that same descriptor (`pass_fds`, `of=/proc/self/fd/N`),
+* an unreadable or partial topology is a refusal, never an empty protected set,
+* nothing is written without `--yes`, and `--yes` cannot override a refusal.
 
 ```sh
 python3 tools/pc5ctl.py usb --iso build/pc5.iso --device /dev/sdX
@@ -88,14 +96,14 @@ The serial console accepts: `status`, `chain`, `hw`, `fw`, `diag`, `log`,
 | `pc5: fatal: kernel load failed` followed by numbers | disk read error (`LBA sectors AH dest first-dword`) | the medium is unreadable at the kernel extent; re-flash |
 | `pc5: VBE unavailable, using text mode` | no linear-framebuffer mode was offered | not fatal: the VGA text UI is used |
 | Screen blank but serial log complete | framebuffer address wrong on this firmware | report with the `PC5-LOG display=` line |
-| Nothing at all | machine booted UEFI only | legacy/CSM is required today |
+| Nothing at all | machine offered no legacy/CSM boot path | the image has a UEFI boot path too (`M1c`, verified under OVMF only) — try a UEFI boot, but no physical UEFI machine has been tested |
+| `PC5-OVMF-BOOT-OK` appears instead of `PC5-BOOT-OK` | the UEFI loader ran | expected on the UEFI path; see `docs/TEST_RESULTS.md` §16 |
+| `PC5-UEFI FAILURE E15` | the loader's handover window is not conventional memory on this machine | not a bad medium: this firmware reserves low memory PC5 needs. Report the machine and its firmware version; the boot is refused rather than corrupting firmware memory |
+| `PC5-UEFI FAILURE E16` | the firmware memory map has more distinct regions than the 40-entry E820 buffer | report the machine; the map is never truncated, because a truncated map under-reports memory |
+| `PC5-UEFI FAILURE E17` | the kernel copy at the handover address did not read back as the file | memory fault or a loader bug; the handover is refused instead of jumping into wrong bytes |
+| `PC5-UEFI FAILURE E13` | `ExitBootServices` was refused eight times with a fresh map key | firmware keeps invalidating the map; the boot stops instead of pretending boot services ended |
 
-## 6. Removing PC5
-
-There is no installer yet: PC5 runs entirely from the medium and writes nothing
-to the host. Remove the USB stick, or restore the firmware boot order.
-
-## 5. Image targets
+## 6. Image targets
 
 PC5 intends four distinct images. Only the first three may ever be distributed;
 the fourth exists in the plan so that the boundary is explicit.
@@ -107,10 +115,13 @@ the fourth exists in the plan so that the boundary is explicit.
 | **PC5 diagnostic/research ISO** | same as above | kernel, inventory, serial console, analysis tools | yes |
 | **Experimental Prospero compatibility image** | would depend on authorised material | never Sony firmware, keys or derived binaries | only if feasibility is demonstrated *and* distribution is authorised — today: does not exist |
 
-The `.PUP` an owner may supply is an input to analysis, never to an image. See
-`docs/FIRMWARE_ANALYSIS.md` §7.
+The `.PUP` an owner may supply is an input to analysis, never to an image: it is
+never committed, extracted into the tree, redistributed or modified (ADR-022).
+See `docs/PS5_SYSTEM_SOFTWARE_TARGET.md` and `docs/FIRMWARE_ANALYSIS.md` §7.
+Installing genuine PS5 system software is `M21` — blocked on `M17` and `M18`,
+and nothing in this document should be read as a procedure that exists.
 
-## 6. Installer architecture (not implemented)
+## 7. Installer architecture (not implemented)
 
 The installer needs four primitives, and two of them now exist:
 
@@ -120,7 +131,8 @@ The installer needs four primitives, and two of them now exist:
 | read MBR/GPT tables without modifying them | done (M1e), read-only |
 | read a filesystem on a partition | done (M1f): FAT32 mount, list, find, read |
 | create a file on a partition | done (M1g): create one 8.3 root file, allocate, flush, verify |
-| overwrite, delete, resize, create directories, write a boot entry | **missing** — rest of task B |
+| overwrite an existing file, create directories, 8.3 paths | done (M1i), emulated disk + host tests |
+| delete, resize, install a boot entry, drive a real disk | **missing** — `M3`, `M8` |
 
 What the installer will *not* do: guess a target disk, format without an explicit
 confirmation that names the device and its size, or report success without
@@ -130,7 +142,7 @@ is only "verified" when the installed system boots with the medium removed and
 the serial log is committed — which requires physical hardware, so it stays
 unproven here.
 
-## 7. USB boot today
+## 8. USB boot today
 
 The image is hybrid: the same file boots through El Torito (CD/DVD, USB presented
 as CD-ROM) and through the MBR in the ISO9660 system area (USB presented as hard
@@ -138,9 +150,20 @@ disk). The MBR bootstrap loads the very same 4096-byte stage-1 loader that El
 Torito names, so both paths converge before the first PC5 instruction runs. On
 the hard-disk path the loader sees 512-byte units and says so.
 
-Writing to a stick is safe (`pc5ctl usb` verifies the checksum and refuses the
-root device), and the medium no longer has to be a CD on a firmware level. What
-remains unproven is the stick on real hardware: the emulator proves the MBR and
-the boot path, not that a particular BIOS likes them. `docs/KNOWN_LIMITATIONS.md`
-item 2 states the boundary, and `docs/HARDWARE_COMPATIBILITY.md` §6 lists the
+Writing to a stick is guarded (`pc5ctl usb` re-verifies the checksum, refuses the
+root storage by device number through its whole dm/md closure, and writes only through
+the descriptor it validated), and the medium no longer has to be a CD on a firmware
+level. What remains unproven is the stick on real hardware: the emulator proves the MBR
+and the boot path, not that a particular BIOS likes them, and the 91 `pc5ctl usb` tests
+run against synthetic sysfs trees and temporary regular files, never against a device
+node. Physical-device validation has not occurred, so writing media is not
+deployment-approved. `docs/KNOWN_LIMITATIONS.md`
+item 5 states the boundary, and `docs/HARDWARE_COMPATIBILITY.md` §6 lists the
 firmware behaviours that could still refuse the medium.
+
+## 9. Removing PC5
+
+There is no installer yet: PC5 runs entirely from the medium and does not write
+to the host. Remove the USB stick, or restore the firmware boot order. The
+kernel's own write path (`M1d`, `M1g`, `M1i`) is driven by explicit commands and
+is not exercised by a boot; it has only ever run against emulated disks.

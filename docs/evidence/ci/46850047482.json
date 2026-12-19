@@ -1,0 +1,70 @@
+{
+  "attempt": 1,
+  "branch": "arena/5e36f38b-pc5",
+  "completed_at": "2026-12-02T10:04:47Z",
+  "conclusion": "success",
+  "event": "pull_request",
+  "head_sha": "70ebeeb3de537795c779045d23d5c295534adbda",
+  "host_tests": {
+    "annotation": "Ran 1910 tests in 521.129s / OK (skipped=13)",
+    "annotation_level": "notice",
+    "annotation_path": ".github:2751",
+    "job": "build and verify",
+    "ran": 1910,
+    "result": "OK",
+    "seconds": 521.129,
+    "skipped": 13
+  },
+  "jobs": [
+    {
+      "completed_at": "2026-12-02T10:04:46Z",
+      "conclusion": "success",
+      "name": "build and verify",
+      "started_at": "2026-12-02T09:39:33Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 2,
+      "steps_success": 22
+    },
+    {
+      "completed_at": "2026-12-02T09:53:42Z",
+      "conclusion": "success",
+      "name": "UEFI boot under genuine OVMF",
+      "started_at": "2026-12-02T09:39:33Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 2,
+      "steps_success": 8
+    },
+    {
+      "completed_at": "2026-12-02T09:41:15Z",
+      "conclusion": "success",
+      "name": "Real emulator guest integration",
+      "started_at": "2026-12-02T09:39:33Z",
+      "steps_cancelled": 0,
+      "steps_failed": 0,
+      "steps_skipped": 1,
+      "steps_success": 13
+    },
+    {
+      "completed_at": "2026-12-02T09:41:15Z",
+      "conclusion": "skipped",
+      "name": "File the guest evidence bundle in the repository",
+      "started_at": "2026-12-02T09:41:15Z"
+    },
+    {
+      "completed_at": "2026-12-02T10:04:46Z",
+      "conclusion": "skipped",
+      "name": "publish release assets",
+      "started_at": "2026-12-02T10:04:47Z"
+    }
+  ],
+  "last_seen_at": "2026-12-02T10:04:47Z",
+  "recorded_at": "2026-12-03",
+  "recorded_by": "tools/progress_record.py",
+  "run_id": 46850047482,
+  "schema": "pc5.ci/1",
+  "source": "gh api repos/{owner}/{repo}/actions/runs/46850047482/jobs?per_page=100, then /check-runs/<job id>/annotations",
+  "started_at": "2026-12-02T09:20:44Z",
+  "workflow": "build.yml"
+}

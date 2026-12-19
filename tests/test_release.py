@@ -155,7 +155,10 @@ class PublishScriptTests(unittest.TestCase):
 
     def calls(self):
         path = os.path.join(self.state, "calls.log")
-        return open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
 
     def test_publishes_three_assets_and_is_idempotent(self):
         first = self.run_publish()
@@ -202,7 +205,8 @@ class CiLayoutTests(unittest.TestCase):
         ]
         found = [p for p in candidates if os.path.exists(p)]
         self.assertTrue(found, "no pipeline file in .github/workflows/ or ci/")
-        text = open(found[0], encoding="utf-8").read()
+        with open(found[0], encoding="utf-8") as handle:
+            text = handle.read()
         self.assertIn("SOURCE_DATE_EPOCH", text)
         self.assertIn("tools/publish_release.sh", text)
         self.assertIn("startsWith(github.ref, 'refs/tags/')", text)
@@ -221,9 +225,20 @@ class CiLayoutTests(unittest.TestCase):
         ]
         found = [p for p in candidates if os.path.exists(p)]
         self.assertTrue(found)
-        text = open(found[0], encoding="utf-8").read()
+        with open(found[0], encoding="utf-8") as handle:
+            text = handle.read()
         self.assertIn("python3 -m venv .venv", text)
-        self.assertIn("unicorn==2.1.4", text)
+        requirements_path = os.path.join(ROOT, "requirements-harness.txt")
+        with open(requirements_path, encoding="utf-8") as handle:
+            requirements = handle.read().splitlines()
+        self.assertIn("unicorn==2.1.4", requirements,
+                      "the emulator-backed host tests need their pinned Unicorn dependency")
+        self.assertIn("PyYAML==6.0.4", requirements,
+                      "workflow-wiring tests must parse Actions YAML in CI, not silently skip")
+        self.assertIn("pip install --disable-pip-version-check -r requirements-harness.txt", text,
+                      "the workflow venv must install the shared, pinned harness requirements")
+        self.assertIn("import unicorn, yaml", text,
+                      "the provisioning step must fail rather than silently skip either test family")
         # the venv has to be on PATH for `make stubtest` to find the module
         self.assertIn('export PATH="$PWD/.venv/bin:$PATH"', text)
         for line in text.splitlines():
@@ -239,6 +254,80 @@ class CiLayoutTests(unittest.TestCase):
     def test_venv_is_gitignored(self):
         with open(os.path.join(ROOT, ".gitignore"), encoding="utf-8") as fh:
             self.assertIn(".venv/", fh.read())
+
+    def test_the_64bit_boot_gate_is_a_step_and_not_an_intention(self):
+        """The pipeline must execute the long-mode path, or say it cannot.
+
+        Until this test existed the build job ran `make stubtest` -- the 32-bit
+        loader against the stub firmware -- and nothing else that touches
+        `boot/uefi64` or `kernel64`.  The host suite imports those modules, and
+        `docs/ARCHITECTURE.md` describes the boot, so the pipeline could have gone
+        green on a tree whose 64-bit entry point had never been executed.  That is
+        a gap of the same shape as the one the OVMF job exists to close, one layer
+        down, so it gets the same treatment: a step that runs the gate and a log
+        that proves it ran, plus the emulator's own capability record so that the
+        meaning of `tr=not-loaded` travels with the artefacts.
+        """
+        candidates = [
+            os.path.join(ROOT, ".github", "workflows", "build.yml"),
+            os.path.join(ROOT, "ci", "build.yml"),
+        ]
+        found = [p for p in candidates if os.path.exists(p)]
+        self.assertTrue(found)
+        with open(found[0], encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("make stubtest64", text,
+                      "the 64-bit boot gate is not executed by the pipeline")
+        self.assertIn("build/logs/stubtest64.log", text,
+                      "the 64-bit gate's log is not kept, so its absence would be "
+                      "indistinguishable from a skipped step")
+        self.assertIn("make emulator-probe", text,
+                      "the run should record what the emulator could and could not "
+                      "prove, not leave that to be inferred from the docs")
+        # And the firmware job must keep its discipline: NOT TESTED is a failure,
+        # which in a shell step means `set -eu` and no `|| true` on the harness.
+        ovmf = text[text.index("Boot it under OVMF"):]
+        self.assertIn("set -eu", ovmf)
+        self.assertIn('make ovmf-test OVMF_ARGS="--secure-boot"', ovmf)
+        self.assertNotIn("make ovmf-test || true", ovmf,
+                         "swallowing the harness status would turn a NOT TESTED run "
+                         "into a green one")
+
+    def test_the_64bit_release_image_is_built_in_the_pipeline(self):
+        """`PC5_UEFI=64` has to be exercised by CI, not only by whoever added it.
+
+        A Makefile shorthand is the easiest kind of rot to ship: `make iso64` lives in a
+        recipe line, so nothing discovers it stopped working until a release engineer
+        tries it.  Two properties are pinned here. The first is that the step exists at
+        all. The second is that it builds into a directory of its own, because a step
+        writing to the default `build/` would replace the image the release stages a few
+        lines earlier -- and it would do so green, since everything it checks would still
+        pass about the image it built.  `build/iso64` rather than a sibling `build64`:
+        the ignored-and-cleaned scope of `build/` should cover a scratch release, or the
+        first developer who runs the CI recipe by hand has an untracked tree.
+        """
+        candidates = [
+            os.path.join(ROOT, ".github", "workflows", "build.yml"),
+            os.path.join(ROOT, "ci", "build.yml"),
+        ]
+        found = [p for p in candidates if os.path.exists(p)]
+        self.assertTrue(found)
+        with open(found[0], encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("make BUILD=build/iso64 iso64", text,
+                      "the pipeline never builds the 64-bit release image, so "
+                      "PC5_UEFI=64 is only known to work on one machine")
+        self.assertIn("build/logs/iso64.log", text,
+                      "the step keeps no log, so its absence would be "
+                      "indistinguishable from a skipped step")
+        step = text[text.index("make BUILD=build/iso64 iso64") - 1200:text.index(
+            "make BUILD=build/iso64 iso64")]
+        self.assertIn("set -eu", step, "the step runs without `set -eu`, so a failed "
+                                       "make inside it would not fail the job")
+        self.assertLess(text.index("make release-assets"),
+                        text.index("make BUILD=build/iso64 iso64"),
+                        "the 64-bit image is built before the release assets are "
+                        "staged, which is the ordering that lets it overwrite them")
 
     def test_readme_explains_activation_when_not_installed(self):
         active = os.path.join(ROOT, ".github", "workflows", "build.yml")

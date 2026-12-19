@@ -1,0 +1,2 @@
+-rw------- 1 root root 17217928 Nov  9 22:56 /boot/vmlinuz-7.0.0-1020-azure
+source: /boot/vmlinuz-7.0.0-1020-azure
