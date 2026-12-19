@@ -345,8 +345,8 @@ class WorkflowFlagTests(unittest.TestCase):
                                  "%s passes flags the helper does not know: %s"
                                  % (name, " ".join(flags)))
 
-    def test_the_ovmf_job_narrows_the_triage_and_the_build_job_does_not(self):
-        """The narrowing is the point: a job without the venv must not be judged by it."""
+    def test_build_triage_uses_protected_safe_subset_and_ovmf_stays_narrow(self):
+        """Failure triage must obey the same protected-input boundary as the main gate."""
         wf = load_workflow(self)
         bodies = {}
         for name in ("build", "ovmf"):
@@ -355,8 +355,10 @@ class WorkflowFlagTests(unittest.TestCase):
                     bodies[name] = str(step["run"])
         self.assertIn("--only ovmf", bodies.get("ovmf", ""),
                       "the firmware job should diagnose the modules it can actually run")
+        self.assertIn("--safe-subset", bodies.get("build", ""),
+                      "the build job's post-failure triage must use the protected-path policy runner")
         self.assertNotIn("--only", bodies.get("build", ""),
-                         "the host job installs the venv and is supposed to walk everything")
+                         "the host job should diagnose the complete safe subset, not a narrower guess")
 
 
 class AnnotationProtocolTests(unittest.TestCase):

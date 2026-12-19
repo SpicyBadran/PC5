@@ -325,7 +325,7 @@ jobs:
         if: failure()
         run: |
           set -uo pipefail
-          python3 tools/ci_triage.py --root tests --python python3 \
+          python3 tools/ci_triage.py --root tests --python python3 --safe-subset \
             --json-out build/logs/triage.json
 
 

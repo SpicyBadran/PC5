@@ -145,6 +145,9 @@ class WorkflowSafetyTests(unittest.TestCase):
                      "DependencyOrderTests.test_the_graph_is_still_acyclic_and_valid"):
             self.assertIn(case, runner)
         build = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        triage = (ROOT / "tools/ci_triage.py").read_text(encoding="utf-8")
+        self.assertIn("--safe-subset", build)
+        self.assertIn("safe_test_runner.EXCLUDED_CASES", triage)
         self.assertNotRegex(build, r"(?m)^\s*make\s+presentation-check\b")
         self.assertIn("Presentation check: NOT RUN — protected-input access policy.", build)
         self.assertIn("Documentation check: NOT RUN — protected-input access policy.", build)
