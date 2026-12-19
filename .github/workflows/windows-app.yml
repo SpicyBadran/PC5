@@ -71,7 +71,13 @@ jobs:
     steps:
       - name: Safe filtered checkout
         shell: bash
-        run: bash tools/safe_checkout.sh
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Classify the changed paths
         id: classify
         shell: bash
@@ -106,7 +112,13 @@ jobs:
     steps:
       - name: Check out the exact commit under test
         shell: bash
-        run: bash tools/safe_checkout.sh
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Install the .NET 8 SDK selected by app/global.json
         uses: actions/setup-dotnet@v4
         with:
@@ -387,7 +399,13 @@ jobs:
     steps:
       - name: Check out the commit under test
         shell: bash
-        run: bash tools/safe_checkout.sh
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Install the .NET SDK this tree targets
         # The channel and the floor are two knobs and must move together.
         #   * `8.0.x` let the runner pick SDK 11.0.100 the first time this workflow ran, while
@@ -556,7 +574,13 @@ jobs:
     steps:
       - name: Check out the commit under test
         shell: bash
-        run: bash tools/safe_checkout.sh
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Application structure gates (the checks that need no .NET at all)
         shell: bash
         run: |
@@ -598,7 +622,13 @@ jobs:
     steps:
       - name: Check out the commit under test
         shell: bash
-        run: bash tools/safe_checkout.sh
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Install the .NET SDK this tree targets
         # The same two pins as the portable job, for the same reason, and this is the job where
         # the requirement came from: see `Microsoft.WindowsAppSDK.targets` quoted above.
@@ -2061,7 +2091,13 @@ jobs:
     steps:
       - name: Check out the commit whose binary this job runs
         shell: bash
-        run: bash tools/safe_checkout.sh
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Refuse before anything else when no binary was built
         shell: pwsh
         run: |

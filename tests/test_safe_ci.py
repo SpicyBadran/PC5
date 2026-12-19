@@ -127,7 +127,8 @@ class WorkflowSafetyTests(unittest.TestCase):
         for filename in ("build.yml", "windows-app.yml", "progress.yml"):
             text = (ROOT / ".github" / "workflows" / filename).read_text(encoding="utf-8")
             self.assertNotIn("actions/checkout@", text, filename)
-            self.assertIn("bash tools/safe_checkout.sh", text, filename)
+            self.assertIn('bash "$bootstrap"', text, filename)
+            self.assertIn('https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh', text, filename)
         build = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
         self.assertIn("SAFE_CHECKOUT_TOKEN: ${{ github.token }}", build)
 
@@ -147,7 +148,7 @@ class WorkflowSafetyTests(unittest.TestCase):
         self.assertNotIn("tools/presentation.py sync", text)
         self.assertNotIn("tools/presentation.py check", text)
         condition = text.index("    if: >-")
-        checkout = text.index("bash tools/safe_checkout.sh")
+        checkout = text.index('bash "$bootstrap"')
         self.assertLess(condition, checkout)
 
     def test_windows_required_core_runs_and_exact_regression_cases_are_preserved(self) -> None:

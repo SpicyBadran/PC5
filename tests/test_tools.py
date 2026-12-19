@@ -499,8 +499,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("SAFE_CHECKOUT_TOKEN: ${{ github.token }}", filing,
                       "the evidence writer needs an explicit token for its push, but checkout must remain "
                       "filtered and must not use actions/checkout's full materialisation")
-        self.assertIn("bash tools/safe_checkout.sh", filing,
-                      "the evidence writer must use the fail-closed sparse partial checkout")
+        self.assertIn('bash "$bootstrap"', filing,
+                      "the evidence writer must bootstrap the fail-closed sparse partial checkout by exact SHA")
+        self.assertIn("tools/safe_checkout.sh", filing,
+                      "the evidence writer must fetch only the safe checkout policy script before sparse checkout")
 
     def test_release_is_restricted_to_tags(self):
         self.assertIn("startsWith(github.ref, 'refs/tags/')", self.text)

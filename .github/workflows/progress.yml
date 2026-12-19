@@ -101,7 +101,13 @@ jobs:
           SAFE_CHECKOUT_SHA: ${{ steps.target.outputs.sha }}
           SAFE_CHECKOUT_ALLOW_ANCESTOR_SHA: "true"
           SAFE_CHECKOUT_TOKEN: ${{ github.token }}
-        run: bash tools/safe_checkout.sh
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Refuse a target that is not verified main
         # The one write this workflow makes is a push to `main`, so what it accepts as input is
         # the security boundary.  `tools/progress_record.py target` refuses a sha that is not a
