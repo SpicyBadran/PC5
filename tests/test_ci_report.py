@@ -627,8 +627,9 @@ class PipelineWiringTests(unittest.TestCase):
 
     def test_every_gate_is_followed_by_the_reporter_inside_its_own_job(self):
         """A reporter placed before a gate, or in another job, would have nothing to read."""
-        gates = ("make unit", "unittest discover", "make roadmap", "make psm",
-                 "make docs-check", "reproducible", "make ovmf-test")
+        gates = ("make unit", "unittest discover", "tools/safe_test_runner.py",
+                 "make roadmap", "make psm", "make docs-check", "reproducible",
+                 "make ovmf-test")
         seen = 0
         for name, job in self.yaml["jobs"].items():
             steps = job.get("steps", [])
