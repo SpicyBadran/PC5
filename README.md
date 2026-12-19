@@ -127,6 +127,22 @@ See [system architecture](docs/ARCHITECTURE.md), the [architecture specification
 
 PC5 separates evidence levels so a result cannot silently stand in for a stronger claim. A recorded generic Linux guest under QEMU is **Generic Linux guest, E2 — not genuine PS5 execution.** It establishes generic guest execution only; it does not show a PS5 kernel, firmware, system-software component, or operating system running. The [latest filed guest evidence record](docs/evidence/real-guest/9ec64aa47/files/e2-record.json) and [evidence ladder](docs/PRODUCT_VISION.md#5-the-evidence-ladder-the-product-is-graded-on) keep that boundary explicit.
 
+The project grades claims against this ladder, not against a single generic "boot" result:
+
+| Level | Required evidence | Claim ceiling |
+|---|---|---|
+| `E0` | Research | Research findings only |
+| `E1` | The PC5 application builds | Application-build evidence; not guest execution |
+| `E2` | A generic guest boots | Generic guest execution only; not PS5 compatibility |
+| `E3` | A PS5-related component is identified and validated | That component only |
+| `E4` | Authorised PS5 system-software components execute | Those authorised components only |
+| `E5` | The genuine PS5 operating system boots | Genuine PS5 OS boot |
+| `E6` | The genuine guest operates inside `PC5.exe` with devices and services validated | Integrated genuine-guest operation |
+
+These are evidence gates, not claims that the higher levels have been achieved. The current generic guest record is E2; it must never be described as E3–E6.
+
+**Protected-input and test rule:** checks that require unavailable, proprietary, protected, or opaque firmware/system-software inputs are **NOT RUN** unless a lawful and explicitly authorised input path exists. A skipped, `action_required`, cancelled, or unavailable workflow is not a pass. Generic fixtures and PC5-authored payloads cannot substitute for genuine Sony components.
+
 Orbis kernel/QEMU research is external research, not a PC5 implementation or evidence that a genuine PS5/Prospero kernel executed. The separate EDM-4X BIOS/NOR rebuild, protected PUP reference, and generic Linux guest records are distinct research categories; none substantiates another. See the [PS5 system-software research map](docs/research/PS5_SYSTEM_SOFTWARE_MAP.md) and [source ledger](docs/research/SOURCE_LEDGER.md) for the limits placed on research claims.
 
 ![PC5 evidence ladder: host/build and generic guest evidence are separate from genuine PS5 system-software execution](docs/assets/pc5-evidence.svg)
