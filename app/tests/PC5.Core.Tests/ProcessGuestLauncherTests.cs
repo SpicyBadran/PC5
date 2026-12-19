@@ -196,7 +196,35 @@ public sealed class ProcessGuestLauncherTests
             using var cancellation = new CancellationTokenSource();
             var parent = launcher.ReadVersionAsync(Executable, cancellation.Token);
 
-            await factory.OutputObserved.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            try
+            {
+                // Keep the original bound: the diagnosis must explain a missed signal, not hide it by
+                // granting the helper more time. On timeout, capture the child-start/output state before
+                // cancellation, then cancel and reap the probe so this failing diagnostic cannot leak it.
+                await factory.OutputObserved.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (TimeoutException timeout)
+            {
+                var beforeCleanup = factory.Describe(temporary, parent);
+                string cleanup;
+                try
+                {
+                    await cancellation.CancelAsync();
+                    await parent.WaitAsync(TimeSpan.FromSeconds(3));
+                    cleanup = "probe task completed after cancellation";
+                }
+                catch (Exception exception)
+                {
+                    cleanup = $"probe cleanup did not complete: {exception}";
+                }
+
+                var afterCleanup = factory.Describe(temporary, parent);
+                throw new TimeoutException(
+                    $"The process-tree probe helper produced no observable stdout within 5 seconds. "
+                    + $"Before cancellation: {beforeCleanup}. Cleanup: {cleanup}. After cancellation: {afterCleanup}.",
+                    timeout);
+            }
+
             Assert.True(File.Exists(temporary), "the child PID must be recorded before its version line is emitted");
             var parentPid = factory.ParentProcessId;
             var childPid = int.Parse(await File.ReadAllTextAsync(temporary), System.Globalization.CultureInfo.InvariantCulture);
@@ -352,13 +380,66 @@ public sealed class ProcessGuestLauncherTests
         private readonly ProcessStartInfo startInfo;
         private readonly TaskCompletionSource<bool> outputObserved =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly object stateGate = new();
         private RealProbeProcess? process;
+        private Exception? startException;
+        private bool startAttempted;
+        private bool? startReturned;
 
         private ShellProcessFactory(ProcessStartInfo startInfo) => this.startInfo = startInfo;
 
         public TaskCompletionSource<bool> OutputObserved => outputObserved;
 
         public int ParentProcessId => process?.ProcessId ?? throw new InvalidOperationException("the child was not started");
+
+        public string Describe(string childPidFile, Task<string?> probe)
+        {
+            var childPid = "missing";
+            if (File.Exists(childPidFile))
+            {
+                try
+                {
+                    childPid = File.ReadAllText(childPidFile);
+                }
+                catch (Exception exception)
+                {
+                    childPid = $"unreadable: {exception.GetType().Name}: {exception.Message}";
+                }
+            }
+
+            bool attempted;
+            bool? returned;
+            Exception? failure;
+            RealProbeProcess? currentProcess;
+            lock (stateGate)
+            {
+                attempted = startAttempted;
+                returned = startReturned;
+                failure = startException;
+                currentProcess = process;
+            }
+
+            var startState = !attempted
+                ? "not attempted"
+                : failure is not null
+                    ? $"threw {failure.GetType().FullName}: {failure.Message}"
+                    : returned.HasValue ? $"returned {returned.Value}" : "still in progress";
+            var parentState = currentProcess?.Describe() ?? "parent process was not created";
+            var probeResult = probe.IsCompletedSuccessfully
+                ? $"result={(probe.Result is null ? "<null>" : $"<{probe.Result}>")}"
+                : probe.IsFaulted
+                    ? $"exception=<{probe.Exception?.ToString() ?? "<unavailable>"}>"
+                    : probe.IsCanceled ? "result=<cancelled>" : "result=<not available>";
+            if (probeResult.Length > 4096)
+            {
+                probeResult = probeResult[..4096] + "…[truncated]";
+            }
+
+            return $"executable=<{startInfo.FileName}> args=<{string.Join(" ", startInfo.ArgumentList)}> "
+                   + $"ComSpec=<{Environment.GetEnvironmentVariable("ComSpec") ?? "<unset>"}> "
+                   + $"start={startState}; probeStatus={probe.Status}; {probeResult}; "
+                   + $"pidFile=<{childPidFile}> pidContents=<{childPid}>; {parentState}";
+        }
 
         public static ShellProcessFactory ForLongRunningTree(string childPidFile)
         {
@@ -410,28 +491,62 @@ public sealed class ProcessGuestLauncherTests
             }
 
             var child = new Process { StartInfo = configured, EnableRaisingEvents = true };
-            if (!child.Start())
+            lock (stateGate)
             {
-                child.Dispose();
-                return null;
+                startAttempted = true;
             }
 
-            process = new RealProbeProcess(child, outputObserved);
-            return process;
+            try
+            {
+                if (!child.Start())
+                {
+                    lock (stateGate)
+                    {
+                        startReturned = false;
+                    }
+
+                    child.Dispose();
+                    return null;
+                }
+
+                var started = new RealProbeProcess(child, outputObserved);
+                lock (stateGate)
+                {
+                    startReturned = true;
+                    process = started;
+                }
+
+                return started;
+            }
+            catch (Exception exception)
+            {
+                lock (stateGate)
+                {
+                    startException = exception;
+                }
+
+                child.Dispose();
+                throw;
+            }
         }
     }
 
     private sealed class RealProbeProcess : IVersionProbeProcess
     {
         private readonly Process process;
+        private readonly ObservedTextReader standardOutput;
+        private readonly ObservedTextReader standardError;
         private bool disposed;
         private bool exitedAtDispose;
+        private int? exitCodeAtDispose;
 
         public RealProbeProcess(Process process, TaskCompletionSource<bool> outputObserved)
         {
             this.process = process;
-            StandardOutput = new ObservedTextReader(process.StandardOutput, outputObserved);
-            StandardError = process.StandardError;
+            standardOutput = new ObservedTextReader(process.StandardOutput, outputObserved);
+            standardError = new ObservedTextReader(process.StandardError, observed: null);
+            StandardOutput = standardOutput;
+            StandardError = standardError;
         }
 
         public int ProcessId => process.Id;
@@ -442,11 +557,34 @@ public sealed class ProcessGuestLauncherTests
 
         public bool HasExited => disposed ? exitedAtDispose : process.HasExited;
 
-        public int ExitCode => process.ExitCode;
+        public int ExitCode => disposed ? exitCodeAtDispose ?? -1 : process.ExitCode;
 
         public Task WaitForExitAsync() => process.WaitForExitAsync();
 
         public void Kill() => process.Kill(entireProcessTree: true);
+
+        public string Describe()
+        {
+            bool? hasExited;
+            int? exitCode = null;
+            string processState;
+            try
+            {
+                hasExited = HasExited;
+                if (hasExited.Value)
+                {
+                    exitCode = ExitCode;
+                }
+
+                processState = $"parentPid={ProcessId}; parentExited={hasExited}; parentExitCode={exitCode?.ToString() ?? "<running-or-unknown>"}";
+            }
+            catch (Exception exception)
+            {
+                processState = $"parentStateUnavailable={exception.GetType().Name}: {exception.Message}";
+            }
+
+            return $"{processState}; stdout=<{standardOutput.Snapshot}>; stderr=<{standardError.Snapshot}>";
+        }
 
         public void Dispose()
         {
@@ -458,6 +596,10 @@ public sealed class ProcessGuestLauncherTests
             try
             {
                 exitedAtDispose = process.HasExited;
+                if (exitedAtDispose)
+                {
+                    exitCodeAtDispose = process.ExitCode;
+                }
             }
             catch (InvalidOperationException)
             {
@@ -469,8 +611,24 @@ public sealed class ProcessGuestLauncherTests
         }
     }
 
-    private sealed class ObservedTextReader(TextReader inner, TaskCompletionSource<bool> observed) : TextReader
+    private sealed class ObservedTextReader(TextReader inner, TaskCompletionSource<bool>? observed) : TextReader
     {
+        private const int DiagnosticCaptureLimit = 4096;
+        private readonly object gate = new();
+        private readonly StringBuilder captured = new();
+        private bool truncated;
+
+        public string Snapshot
+        {
+            get
+            {
+                lock (gate)
+                {
+                    return captured.ToString() + (truncated ? "…[capture capped]" : string.Empty);
+                }
+            }
+        }
+
         public override async ValueTask<int> ReadAsync(
             Memory<char> buffer,
             CancellationToken cancellationToken = default)
@@ -478,7 +636,19 @@ public sealed class ProcessGuestLauncherTests
             var count = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
             if (count > 0)
             {
-                observed.TrySetResult(true);
+                lock (gate)
+                {
+                    var available = DiagnosticCaptureLimit - captured.Length;
+                    var keep = Math.Min(count, Math.Max(0, available));
+                    if (keep > 0)
+                    {
+                        captured.Append(buffer.Slice(0, keep).ToString());
+                    }
+
+                    truncated |= keep < count;
+                }
+
+                observed?.TrySetResult(true);
             }
 
             return count;

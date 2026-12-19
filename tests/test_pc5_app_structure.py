@@ -2579,6 +2579,78 @@ class CompatibilityReadinessGateTests(unittest.TestCase):
         self.assertIn("excluded from every status line", ledger)
 
 
+class UiSmokeEvidenceTests(unittest.TestCase):
+    """The Windows job must exercise the XAML path that the headless probe deliberately skips."""
+
+    def test_the_winui_smoke_path_loads_and_closes_the_real_window(self):
+        app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
+        smoke = (SHELL / "Diagnostics" / "UiSmokeTestRun.cs").read_text(encoding="utf-8")
+        workflow = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        step_name = "Exercise the WinUI window initialization path"
+        names = re.findall(r"^      - name: (.+)$", workflow, re.M)
+        self.assertIn(step_name, names, "CI must exercise MainWindow.xaml, not only the headless composition")
+        step = LaunchEvidenceTests.step_body(workflow, step_name)
+        smoke_script = (REPO / "tools/windows_ui_smoke.ps1").read_text(encoding="utf-8")
+        parse_name = "Parse the UI smoke script before letting it run"
+        self.assertIn(parse_name, names, "PowerShell must parse the exact checked-in smoke script before running it")
+        parse_step = LaunchEvidenceTests.step_body(workflow, parse_name)
+        self.assertIn("Parser]::ParseFile", parse_step)
+        self.assertIn("tools/windows_ui_smoke.ps1", parse_step)
+        self.assertIn("--ui-smoke-test", smoke)
+        self.assertIn("UiSmokeTestRun.Requested()", app)
+        self.assertIn("new MainWindow(Host)", app)
+        self.assertIn("window.Activate()", app)
+        self.assertIn("smokeWindow.Close()", app)
+        self.assertIn("pc5.ui-smoke.result ok", smoke_script)
+        self.assertIn("[app.003]", smoke_script,
+                      "a XAML parser failure must fail the smoke instead of timing out silently")
+        self.assertIn("WaitForExit(15000)", smoke_script,
+                      "the smoke must require bounded orderly process exit")
+        self.assertLess(names.index(parse_name), names.index(step_name),
+                        "the parser gate must precede the smoke script")
+        self.assertLess(names.index(step_name), names.index("Launch PC5.exe headlessly and read its own verdict"),
+                        "the UI path should be tested before the independent headless composition path")
+        self.assertIn("does not prove a person saw or interacted with a window", smoke_script,
+                      "activation is not visual/interactivity evidence")
+
+    def test_xaml_initialization_failure_logs_parser_context(self):
+        app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
+        self.assertIn("DescribeException(exception)", app,
+                      "the default XamlParseException string omitted context in the real Windows report")
+        self.assertIn("DescribeStartupContext()", app,
+                      "the UI smoke should file its runner context immediately before XAML initialization")
+        for context in ("LineNumber", "LinePosition", "BaseUri", "SourceUri", "ResourceUri", "current.Data", "HResult"):
+            self.assertIn(context, app,
+                          f"startup exception diagnostics must retain {context} where the runtime exposes it")
+        for context in ("Environment.UserInteractive", "SessionId", "Environment.ProcessPath",
+                        "winuiAssemblyVersion", "MergedDictionaries"):
+            self.assertIn(context, app,
+                          f"the smoke log should distinguish runner context: missing {context}")
+
+
+class ProcessTreeTimeoutDiagnosticTests(unittest.TestCase):
+    """A helper-output timeout must say what the Windows process actually did, not only time out."""
+
+    def test_the_real_process_tree_timeout_keeps_its_bound_and_files_process_diagnostics(self):
+        source = (REPO / "app/tests/PC5.Core.Tests/ProcessGuestLauncherTests.cs").read_text(encoding="utf-8")
+        test = source.split("public async Task ARealProcessTreeIsKilledAndReapedWhenTheProbeIsCancelled()", 1)[1]
+        test = test.split("public async Task TheHostProcessFactoryUsesTheRealDotnetVersionCommandWhenAvailable()", 1)[0]
+        self.assertIn("WaitAsync(TimeSpan.FromSeconds(5))", test,
+                      "diagnostics must not make the original five-second test bound disappear")
+        self.assertIn("factory.Describe(temporary, parent)", test,
+                      "a missed stdout signal must include the process state and PID-file result")
+        self.assertIn("cancellation.CancelAsync()", test,
+                      "a diagnostic timeout must still cancel the helper and avoid leaking its process tree")
+        self.assertIn("standardError = new ObservedTextReader(process.StandardError", source,
+                      "the diagnostic must capture helper stderr while the launcher drains it")
+        self.assertIn("startException = exception", source,
+                      "the diagnostic must retain a process start exception that the launcher otherwise classifies")
+        self.assertIn("stdout=<", source)
+        self.assertIn("stderr=<", source)
+        self.assertIn("probe.Exception?.ToString()", source,
+                      "if the probe task itself faults, its exception must be included rather than just its status")
+
+
 class LaunchEvidenceTests(unittest.TestCase):
     # Historical evidence keeps the case names that existed when it was recorded. A renamed current
     # assertion is connected here rather than rewriting the evidence artifact as though it were rerun.
