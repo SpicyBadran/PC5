@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Pc5.Core.Configuration;
 using Pc5.Core.Execution;
+using Pc5.Core.Lifecycle;
+using Pc5.Core.Logging;
 using Xunit;
 
 namespace Pc5.Core.Tests;
@@ -112,6 +114,68 @@ public sealed class GuestImageRecordTests : IDisposable
         // from the record, would put a guest's output somewhere the reader never looks — which is how a boot
         // happens and is reported as a hang.
         Assert.Single(arguments.Where(argument => argument.StartsWith("-serial", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ProductionRecordCompositionUsesKernelAndInitramfsArgumentsAndOmitsConfiguredFirmwarePath()
+    {
+        var recordPath = WriteRecord();
+        var settings = new Pc5Settings
+        {
+            Backend = GuestEngineFactory.BackendId,
+            GuestImageRecord = recordPath,
+            // A configuration value, not a real firmware input. The record-backed command line must not
+            // silently turn this path into a pflash device or imply the record contains firmware.
+            FirmwarePath = Path.Combine(directory, "synthetic-firmware-path-only"),
+        };
+        var (engine, plan, load) = GuestEngineFactory.Compose(
+            new MemoryLog(), settings, new ExecutionStateMachine());
+
+        Assert.IsType<EmulatedGuestBackend>(engine);
+        Assert.Equal(EvidenceLevel.GenericGuest, engine.MaximumEvidenceLevel);
+        Assert.True(load!.Succeeded, string.Join("; ", load.Problems));
+        Assert.NotNull(plan);
+
+        var configuration = plan!.ConfigurationFor(settings);
+        Assert.Equal(settings.FirmwarePath, configuration.FirmwarePath);
+        var arguments = plan.Options.ArgumentsFor(configuration).ToArray();
+        var kernelIndex = Array.IndexOf(arguments, "-kernel");
+        var initrdIndex = Array.IndexOf(arguments, "-initrd");
+        Assert.True(kernelIndex >= 0);
+        Assert.True(initrdIndex >= 0);
+        Assert.Equal(Path.GetFullPath(load.Record!.Image.Path), arguments[kernelIndex + 1]);
+        Assert.Equal(Path.GetFullPath(load.Record.Initramfs.Path), arguments[initrdIndex + 1]);
+        Assert.Contains("-append", arguments);
+        Assert.DoesNotContain("-cdrom", arguments);
+        Assert.DoesNotContain("-drive", arguments);
+        Assert.DoesNotContain(arguments, argument => argument.Contains("pflash", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(arguments, argument => argument.Contains(settings.FirmwarePath!, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DefaultQemuArgumentBuilderHasASeparateRawPflashAndCdromShape()
+    {
+        var firmwarePath = Path.Combine(directory, "synthetic-firmware-path-only");
+        var loaded = GuestImageRecordReader.TryLoad(WriteRecord());
+        Assert.True(loaded.Succeeded, string.Join("; ", loaded.Problems));
+        var configuration = new ExecutionConfiguration
+        {
+            BackendId = "qemu-firmware-gate",
+            FirmwarePath = firmwarePath,
+            GuestImage = loaded.Record!.Image,
+        };
+
+        var arguments = new EmulatedGuestOptions
+        {
+            Executable = "qemu-system-x86_64",
+            SerialLogPath = Path.Combine(directory, "default-serial.log"),
+        }.ArgumentsFor(configuration).ToArray();
+
+        Assert.Contains("-drive", arguments);
+        Assert.Contains($"if=pflash,format=raw,readonly=on,file={firmwarePath}", arguments);
+        Assert.Contains("-cdrom", arguments);
+        Assert.DoesNotContain("-kernel", arguments);
+        Assert.DoesNotContain("-initrd", arguments);
     }
 
     [Fact]

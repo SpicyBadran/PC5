@@ -58,11 +58,16 @@
     <!-- Include the .NET runtime in the direct-launch Windows test build as well as the Windows App SDK. -->
     <SelfContained>true</SelfContained>
     <!-- `None` is unpackaged mode: M23 launches the built PC5.exe directly and does not
-         register an MSIX or AppxManifest. WindowsAppSDKSelfContained below selects the
-         self-contained deployment mode; whether this output actually starts on a clean Windows
-         host remains a manual measurement in docs/engineering/WINDOWS_VALIDATION.md §1b, not a
-         conclusion drawn from this property alone. -->
+         register an MSIX or AppxManifest. Keep MSIX tooling enabled for its PRI-generation
+         targets even in this unpackaged mode; it does not select MSIX packaging or add identity.
+         Without it, the self-contained publish omitted the app's XAML resource index and the real
+         Windows smoke failed with RestrictedDescription `Cannot locate resource from
+         'ms-appx:///MainWindow.xaml'` (run 50418262181, source f9c3dafb4e1d4a52d389126e6145fca889975b83).
+         The UI smoke remains the runtime regression check: this property must produce a publish
+         whose MainWindow XAML can actually be loaded. WindowsAppSDKSelfContained below selects the
+         self-contained deployment mode; it does not replace the PRI-generation tooling. -->
     <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
     <!-- One property, one dialog, and the stack that produced it.
 
          Two runs read the same park from two sides. The child's managed stack (run `46265659235`, twin of

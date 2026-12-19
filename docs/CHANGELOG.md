@@ -4,6 +4,15 @@ What PC5 has actually done, newest first. Entries record delivered changes with 
 or run; they do not record intentions. The generated progress figures live in the README and
 `docs/ABOUT.md`, not here.
 
+## 2026-12-18 — Windows launch investigation (work in progress)
+
+This entry records the diagnosed app-resource failure and the PRI-generation correction, verified by the exact-SHA Windows workflow. The direct-launch build remains a test artifact, not a signed installer or human desktop-acceptance result. Full evidence and limits are in `docs/TEST_RESULTS.md` §146.
+
+### Changed
+- **The Windows job exercises the real WinUI window path.** `--ui-smoke-test` constructs and activates `MainWindow`, logs a result marker, and queues a normal close; the workflow parses the exact PowerShell helper before running it. Run `50418262181` exposed `Cannot locate resource from 'ms-appx:///MainWindow.xaml'`. On the follow-up, exact-SHA run `50424421327` passed the WinUI smoke, loaded and activated the window, and exited through the queued close. This does not prove a person saw or interacted with a window.
+- **The missing resource was addressed by enabling PRI-generation tooling in unpackaged mode.** `<EnableMsixTooling>true</EnableMsixTooling>` is now set while `<WindowsPackageType>None</WindowsPackageType>` remains; the project stays unpackaged and gains no package identity. The follow-up Windows build and UI smoke passed, supporting this diagnosis. The `MainWindow.xaml` simplification remains, but the captured failure did not implicate its removed theme keys or controls.
+- **A fresh self-contained test build is available.** Run `50424421327`, source SHA `2bccc798bc05c9f563483569badc113daa98c98d`, published `PC5.exe` SHA-256 `62D9F4882410FC9AEAC1D719BFF4FE1E0F0E0D05FA0A4843376636C5A27131DD`, artifact `pc5-windows-test-build` (ID `17283073509`). The Windows app workflow and its project-validation job passed. This remains an unsigned, unpackaged test build; no interactive Windows 11 acceptance or genuine Sony PS5 OS execution is claimed.
+
 ## Unreleased — on `arena/5e36f38b-pc5` (PR #55)
 
 Carried by `c433362` (the application and its dimension), `6a83af9` (derived figures),

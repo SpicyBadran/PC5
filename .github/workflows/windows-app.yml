@@ -23,6 +23,7 @@ on:
       - 'app/**'
       - 'tools/app_evidence.py'
       - 'tools/ci_annotations.py'
+      - 'tools/windows_ui_smoke.ps1'
       - 'tools/qemu_version_probe.py'
       - 'tests/test_qemu_version_probe.py'
       - 'tests/test_pc5_app_structure.py'
@@ -39,6 +40,7 @@ on:
       - 'app/**'
       - 'tools/app_evidence.py'
       - 'tools/ci_annotations.py'
+      - 'tools/windows_ui_smoke.ps1'
       - 'tools/qemu_version_probe.py'
       - 'tests/test_qemu_version_probe.py'
       - 'tests/test_pc5_app_structure.py'
@@ -67,10 +69,15 @@ jobs:
     outputs:
       gating: ${{ steps.classify.outputs.gating }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
+      - name: Safe filtered checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Classify the changed paths
         id: classify
         shell: bash
@@ -104,10 +111,14 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out the exact commit under test
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
+        shell: bash
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Install the .NET 8 SDK selected by app/global.json
         uses: actions/setup-dotnet@v4
         with:
@@ -387,8 +398,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out the commit under test
-        uses: actions/checkout@v4
-
+        shell: bash
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Install the .NET SDK this tree targets
         # The channel and the floor are two knobs and must move together.
         #   * `8.0.x` let the runner pick SDK 11.0.100 the first time this workflow ran, while
@@ -513,7 +530,7 @@ jobs:
         run: |
           mkdir -p build/logs
           status=0
-          python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence tests.test_ci_annotations \
+          python3 tools/safe_test_runner.py --modules test_pc5_app_structure.py test_app_evidence.py test_ci_annotations.py --quiet \
             > build/logs/structure-gates-after-build.log 2>&1 || status=$?
           tail -n 40 build/logs/structure-gates-after-build.log
           python3 tools/ci_annotations.py --in build/logs/structure-gates-after-build.log --limit 25 --status $status
@@ -556,8 +573,14 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out the commit under test
-        uses: actions/checkout@v4
-
+        shell: bash
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Application structure gates (the checks that need no .NET at all)
         shell: bash
         run: |
@@ -574,7 +597,7 @@ jobs:
           # unittest's `FAIL:` and `AssertionError:` lines as one finding (EXP-M). The `cat`
           # keeps the full text in the step for a reader who can reach the log; the annotation is
           # for the one who cannot.
-          python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence tests.test_ci_annotations \
+          python3 tools/safe_test_runner.py --modules test_pc5_app_structure.py test_app_evidence.py test_ci_annotations.py --quiet \
             > build/logs/structure-gates.log 2>&1 || status=$?
           cat build/logs/structure-gates.log
           python3 tools/ci_annotations.py --in build/logs/structure-gates.log --limit 25 --status $status
@@ -598,8 +621,14 @@ jobs:
     needs: []
     steps:
       - name: Check out the commit under test
-        uses: actions/checkout@v4
-
+        shell: bash
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Install the .NET SDK this tree targets
         # The same two pins as the portable job, for the same reason, and this is the job where
         # the requirement came from: see `Microsoft.WindowsAppSDK.targets` quoted above.
@@ -764,6 +793,51 @@ jobs:
           # Reading the failing test's name out of the log costs one line.
           python tools/ci_annotations.py --in build/logs/dotnet-app-test.log --limit 25 --status $status
           exit $status
+
+      - name: Run the three named core regressions on Windows
+        if: always()
+        shell: pwsh
+        run: |
+          $repo = $env:GITHUB_WORKSPACE
+          $logDir = Join-Path $repo 'build/logs'
+          $trxDir = Join-Path $repo 'build/app-trx'
+          New-Item -ItemType Directory -Force -Path $logDir, $trxDir | Out-Null
+          $tests = @(
+            'ProductionRecordCompositionUsesKernelAndInitramfsArgumentsAndOmitsConfiguredFirmwarePath',
+            'DefaultQemuArgumentBuilderHasASeparateRawPflashAndCdromShape',
+            'RefusedPs5IdentityNeverCallsAnyPayloadAccessor'
+          )
+          $failed = $false
+          Set-Location app
+          foreach ($test in $tests) {
+            $log = Join-Path $logDir "regression-$test.log"
+            $trx = "regression-$test.trx"
+            $trxPath = Join-Path $trxDir $trx
+            dotnet test tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore `
+              --filter "FullyQualifiedName~$test" `
+              --logger "trx;LogFileName=$trx" --results-directory $trxDir *> $log
+            $status = $LASTEXITCODE
+            Get-Content $log
+            if ($status -ne 0) { $failed = $true }
+            if (-not (Test-Path -LiteralPath $trxPath)) {
+              Write-Error "TRX missing for named regression $test"
+              $failed = $true
+              continue
+            }
+            [xml]$document = Get-Content -Raw -LiteralPath $trxPath
+            $results = @($document.SelectNodes("//*[local-name()='UnitTestResult']"))
+            $passed = @($results | Where-Object { $_.GetAttribute('outcome') -eq 'Passed' })
+            $notPassed = @($results | Where-Object { $_.GetAttribute('outcome') -ne 'Passed' })
+            if ($results.Count -ne 1 -or $passed.Count -ne 1 -or $notPassed.Count -ne 0 -or
+                $results[0].GetAttribute('testName') -notlike "*$test*") {
+              Write-Error "TRX did not prove exactly one passing execution of $test (total=$($results.Count), passed=$($passed.Count), non-passed=$($notPassed.Count))"
+              $failed = $true
+            }
+            else {
+              Write-Host "TRX verified: $test passed 1/1; skipped 0; failed 0"
+            }
+          }
+          if ($failed) { exit 1 }
 
       # The Windows half of the same instrument: the two jobs write different result files, and a name has to
       # come from whichever one this job produced. Reported, never gating. `if: always()` means this step also
@@ -959,6 +1033,33 @@ jobs:
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding ascii -Append
           "$($exe.FullName)" | Out-File -FilePath build/app-exe-path.txt -Encoding ascii
           "::notice::hashed siblings: $($lines.Count) file(s), directory listing archived in build/app-hashes.txt"
+
+      - name: Parse the UI smoke script before letting it run
+        if: success()
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $env:GITHUB_WORKSPACE 'tools/windows_ui_smoke.ps1'),
+            [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors -and $errors.Count) {
+            foreach ($parseError in $errors) {
+              $message = "UI smoke PowerShell parse error at line $($parseError.Extent.StartLineNumber), column $($parseError.Extent.StartColumnNumber): $($parseError.Message)"
+              Write-Output $message
+              Write-Output "::error::$($message -replace '[\r\n%]', ' ')"
+            }
+            exit 1
+          }
+          Write-Output "::notice::UI smoke script parses: $($tokens.Count) tokens"
+
+      - name: Exercise the WinUI window initialization path
+        if: success()
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-windows-test-build/PC5.exe'
+          $pc5Home = Join-Path $env:GITHUB_WORKSPACE 'build/pc5-ui-smoke-home'
+          & (Join-Path $env:GITHUB_WORKSPACE 'tools/windows_ui_smoke.ps1') -Executable $exe -Pc5Home $pc5Home
 
       # The step this repository was missing, and now the step that has to explain itself. Build says
       # a compiler accepted the code; tests say the library's rules hold; neither had ever said the
@@ -1915,6 +2016,7 @@ jobs:
             build/app-trx/core-windows.trx
             build/app-windows-evidence.json
             build/pc5-home
+            build/pc5-ui-smoke-home
             build/startup-control/PC5.StartupControl.dll
             build/logs
           if-no-files-found: warn
@@ -1937,11 +2039,12 @@ jobs:
         shell: pwsh
         run: |
           "=========================================================================="
-          "This job built, tested, started and headlessly initialized PC5.exe. It did NOT:"
-          "  - show, focus or drive a window: the launch step has no interactive desktop, so the"
-          "    window half of M23 remains a human procedure (docs/engineering/WINDOWS_VALIDATION.md)"
-          "  - measure shutdown, input, or a crash-free session length: the self-check exits itself,"
-          "    so its lifetime proves composition and nothing about staying up"
+          "This job built, tested, started and initialized PC5.exe through both headless and WinUI smoke paths. It did NOT:"
+          "  - prove a person saw, focused or drove the window: the UI smoke logs after MainWindow.xaml"
+          "    initializes and Activate is called, then closes it; visibility and interaction remain a human"
+          "    procedure (docs/engineering/WINDOWS_VALIDATION.md)"
+          "  - exercise the UI buttons, navigation, settings restart, or human-observed shutdown; the UI smoke"
+          "    only requires the app to initialize the window and exit through a queued close"
           "  - start a guest of any kind, generic or PlayStation: this job never passes --guest-boot,"
           "    and PC5.exe has not been run with it by any job in this repository"
           "  - exercise the emulator backend at all: PC5.Core now composes EmulatorGuestBackend from"
@@ -2005,11 +2108,14 @@ jobs:
       ZIG_URL: https://ziglang.org/download/0.13.0/zig-windows-x86_64-0.13.0.zip
     steps:
       - name: Check out the commit whose binary this job runs
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
+        shell: bash
+        run: |
+          set -euo pipefail
+          bootstrap="$RUNNER_TEMP/pc5-safe-checkout-${GITHUB_SHA}.sh"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/tools/safe_checkout.sh" \
+            --output "$bootstrap"
+          bash "$bootstrap"
       - name: Refuse before anything else when no binary was built
         shell: pwsh
         run: |

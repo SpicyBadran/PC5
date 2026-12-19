@@ -1,34 +1,25 @@
-![PC5 banner: the PC5 wordmark, the roadmap version and milestone count, the destination milestone M19 marked blocked, and the line that the ISO boots PC5's own loader and kernel while no Sony software is present](docs/assets/pc5-banner.svg)
+![PC5 banner: independent PC-side research toward genuine PlayStation 5 system-software execution; the destination remains blocked](docs/assets/pc5-banner.svg)
 
 # PC5
 
-**An independent engineering project that builds PC-side boot, hardware and
-compatibility infrastructure toward running genuine Sony PlayStation 5 system
-software on compatible PC hardware.**
+**An independent engineering project that builds PC-side boot, hardware and compatibility infrastructure toward running genuine Sony PlayStation 5 system software on compatible PC hardware.**
 
-PC5 is an independent engineering project whose destination is to run the
-**genuine Sony PlayStation 5 system software** on compatible PC hardware. It is not a Linux
-distribution with a PlayStation theme, not an imitation of the PS5 interface, and not
-a project in which PS5 compatibility is an optional side quest.
+PC5's long-term ambition is a Windows experience that can host the genuine PS5 system software—not a replacement OS, a themed interface, or a claim that this goal has already been achieved. The destination is **not demonstrated**. See the [architecture authority](docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md) and [product vision](docs/PRODUCT_VISION.md) for the canonical mission and boundaries.
 
-**PC5 is not a Sony product and ships no Sony software.** The line above names the
-platform this project is building and the destination it is built toward; nothing in this
-repository contains or has executed Sony's system software.
+> **Research status:** PC5 contains a C#/.NET 8 core and a Windows WinUI application, alongside bootloader, kernel and QEMU guest infrastructure. A Rust-first core is a future direction; this repository does not yet contain a Rust implementation. Existing guest results do not establish PS5 execution.
 
-| | |
+| Project facts | |
 |---|---|
-| **Destination** | Genuine Sony PS5 system software executing on qualified x86-64 PC hardware (`M19`, level 5) |
-| **Stage** | Boot substrate working under emulation and stub firmware; no physical machine yet |
-| **Platform** | PC5 kernel and bootloader, freestanding, no Linux in the image |
+| **Focus** | Windows research into execution infrastructure and compatibility for genuine PS5 system software |
+| **Current application** | C#/.NET 8 core; Windows App SDK / WinUI 3 desktop application |
+| **Future direction** | Rust-first core architecture; not yet implemented |
 | **Licence** | GPL-3.0-only, granted in [`LICENSING.md`](LICENSING.md) over the verbatim [`LICENSE`](LICENSE) text; no vendored third-party code ([ADR-025](docs/TECHNICAL_DECISIONS.md), [ADR-027](docs/TECHNICAL_DECISIONS.md#adr-027--pc5s-licence-is-gpl-30-only-and-the-grant-is-stated-outside-the-licence-body)) |
 
-**Navigate** · [About](#about-pc5) · [Completion](#overall-project-completion) · [Dashboard](#dashboard) · [Status](#status-at-a-glance) ·
-[Architecture](#architecture) · [Evidence](#what-has-actually-been-demonstrated) ·
-[Blockers](#what-is-blocked) · [Build](#quick-start) · [Docs](#documentation)
+**Navigate:** [Vision and status](#vision-and-current-status) · [Architecture](#architecture) · [Evidence](#evidence-boundaries) · [Roadmap](#roadmap) · [Build and validate](#build-and-validate) · [Documentation](#documentation) · [Legal and independence](#legal-and-independence)
 
-## Overall project completion
+## Progress
 
-![PC5 overall project completion: a ring drawn at the criteria-weighted percentage, the milestone graph as one stacked bar by state, the same progress level by level through the success hierarchy, and chips naming the destination, the release milestone, the latest filed hosted run and the last verified commit](docs/assets/pc5-completion.svg)
+![PC5 completion view: roadmap and evidence-derived project progress](docs/assets/pc5-completion.svg)
 
 <!-- pc5:completion:begin -->
 **23.4% of PC5's declared scope is complete and evidenced.** 10 of 43 milestones are `complete` (23.3% counted by milestone), 37 of 158 acceptance criteria are met, and the destination `M19` is **BLOCKED**.
@@ -52,102 +43,19 @@ repository contains or has executed Sony's system software.
 One number, one formula, one source: `python3 tools/completion.py model` reprints this calculation from `docs/architecture/roadmap.json` and the records under `docs/evidence/validation/`, and `python3 tools/completion.py check` fails if a milestone id is duplicated, a weight is undefined, an in-progress fraction is invented, or a percentage is typed into prose instead of generated here.
 <!-- pc5:completion:end -->
 
-**How the number is made, and why it can be argued with.** The ring is
-criteria-weighted, not commit-weighted: a milestone's weight is the count of acceptance
-criteria the roadmap itself declares for it, and a milestone earns its weight only when
-its state is `complete`, which in `docs/architecture/roadmap.json` means the criteria are
-met and evidence is filed in the repository. There is no separate weight table to
-maintain and no weight a reviewer can quietly renumber, because the weights are read
-from the milestones. Counting milestones instead of criteria gives a different formula
-for the same claim, and the two figures are printed side by side so a reader can see that
-the number is not an artefact of the weighting choice.
+## Vision and current status
 
-Three refusals are the point of the design:
+The objective is genuine Sony PlayStation 5 system software executing on compatible PC hardware through PC5's own platform. It remains a research destination, not a demonstrated capability. PC5's own boot, kernel, app, guest models, test payloads, and interface are evidence only for those components themselves.
 
-- **No partial credit without a record.** An `in_progress` milestone scores zero here,
-  because nothing in the repository states which of its criteria are satisfied. The
-  model will credit a fraction the day a milestone declares `criteria_met`, and it will
-  not guess one tonight.
-- **No promotion from adjacent facts.** A merge is not a verification, a green pipeline
-  is not a completed milestone, and a *ready* release is not a *published* one. The
-  dashboard keeps the build, the hosted run, the milestone graph and the release state on
-  separate rows for exactly that reason.
-- **No hand-typed statistics.** Every figure and percentage on this page is generated by
-  `tools/presentation.py` from `tools/completion.py`; a number typed into the prose fails
-  `make presentation-check`, which `make check` runs, so a stale claim is a red build
-  rather than a permanent one.
+The repository brings together two related implementation surfaces:
 
-The level-by-level bars are there because one percentage hides the shape of the project.
-The measured completion is uneven by a wide margin: the two lowest levels of the hierarchy
-are the only ones with credit, and levels three to six have none at all.  The honest
-reading of the figure is that the foundation is being built outward from the hardware, not
-upward from a demo — which is also why a headline number this low is the correct thing to
-publish, and why the figure sits at the top of this page instead of in a badge.
+- **PC boot and platform research:** bootloader, kernel, hardware/platform interfaces, build tooling, and test infrastructure. Building or emulating PC5's own boot path is not a PS5 OS boot.
+- **Windows application research:** `app/` contains `PC5.Core` (C#/.NET 8) and `PC5.App` (WinUI 3 / Windows App SDK). The application and its contracts are under active development. Windows validation is a separate requirement; Linux-hosted checks cannot establish that the WinUI application builds or launches correctly on Windows.
+- **Rust-first core:** a future architecture direction only. There is no Rust core in the current implementation.
 
-## Read this first
+The Windows validation record documents an unresolved WinUI window-initialization failure; do not infer a fix or a successful interactive launch without new, exact-commit Windows evidence. See [Windows validation](docs/engineering/WINDOWS_VALIDATION.md) and the [recorded launch failure](docs/evidence/2026-12-18-window-launch-failure/README.md).
 
-**The genuine PS5 system software does not run on PC5 today.** It has never been
-loaded here, and it has not been read either: the package in the repository root is a
-Git LFS pointer, not the payload it declares, and no analysis of its bytes exists. What
-exists is the substrate the destination needs, plus a per-stage account of how far it
-has got — including the stages that are blocked with the blocker named.
-
-The three things that are often confused, kept apart:
-
-| Thing | State |
-|---|---|
-| The Sony PUP input (`PS5UPDATE.PUP`) | Git LFS pointer; payload **absent**; package type and version **unverified** |
-| The PC5 bootable ISO (`build/pc5.iso`) | Built and structurally **verified**; boots PC5's own loader and kernel |
-| Genuine Sony system-software execution | **BLOCKED** — no lawful route has been established yet, and nothing has been executed |
-
-A PUP inside an ISO, a rename, a PC5 kernel boot or a PS5-shaped screen does not
-establish the third row. [`docs/PS5_SYSTEM_SOFTWARE_TARGET.md`](docs/PS5_SYSTEM_SOFTWARE_TARGET.md)
-explains what running the system software would require.
-
-**Which operating system is whose.** This distinction is the project, so it is
-stated rather than left to inference:
-
-| Role | What it is |
-|---|---|
-| **The operating system** | The genuine Sony PS5 system software — its kernel, services, shell, setup and first-boot experience. That is the destination, and PC5 substitutes nothing for it. |
-| **PC5** | The PC-side boot, hardware and compatibility infrastructure: loader, kernel, drivers, device models and platform contract. It exists to run the software above. |
-| **PC5's own screens** | A diagnostic and recovery environment, clearly labelled as PC5. Supporting tooling for engineers — never presented as the PS5 system software or its interface. |
-
-PC5-authored payloads, device models and conformance fixtures are engineering
-test scaffolding. A PC5 kernel boot is evidence about PC5, never evidence that
-Sony's software executed. [`docs/BRAND.md`](docs/BRAND.md) governs the PC5 marks
-and forbids placing them on anything that depicts Sony's software.
-
-## About PC5
-
-PC5 builds the PC-side substrate a foreign operating system needs before it can run on
-hardware that was not made for it: firmware handoff, exception delivery, memory
-ownership, interrupt routing, device control, and the platform contract that ties them
-together. It is aimed at one destination, stated in [`docs/ABOUT.md`](docs/ABOUT.md) in
-the project's own words, and every step of it is backed by a record in this repository
-rather than by an adjective. That page is the long form — identity, architecture, what
-actually works, the standards a claim has to meet, the licence, and how to take part;
-this README keeps the numbers and points at it.
-
-| Read this next | Where |
-|---|---|
-| The full orientation, with the evidence behind each claim | [`docs/ABOUT.md`](docs/ABOUT.md) |
-| How the system is put together | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), specification in [`PC5_ARCHITECTURE_SPEC_v2.md`](docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md) |
-| Where the work is going, milestone by milestone | [`docs/ROADMAP.md`](docs/ROADMAP.md), data in [`docs/architecture/roadmap.json`](docs/architecture/roadmap.json) |
-| How to build, verify and boot it | [`docs/BUILDING.md`](docs/BUILDING.md), [`docs/INSTALLATION.md`](docs/INSTALLATION.md) |
-| What each gate proves, and what it does not | [`docs/TESTING_STRATEGY.md`](docs/TESTING_STRATEGY.md), [`docs/GATES.md`](docs/GATES.md) |
-| The licence, and the no-vendoring rule | [`LICENSING.md`](LICENSING.md) (the grant) and [`LICENSE`](LICENSE) (the text), [ADR-025](docs/TECHNICAL_DECISIONS.md), [ADR-027](docs/TECHNICAL_DECISIONS.md#adr-027--pc5s-licence-is-gpl-30-only-and-the-grant-is-stated-outside-the-licence-body) |
-| How to contribute, and the rules a change has to keep | [`CONTRIBUTING.md`](CONTRIBUTING.md), [issue templates](.github/ISSUE_TEMPLATE) |
-
-**Status, stated once.** The completion figure above is generated from the milestone
-graph and the committed verification records by [`tools/completion.py`](tools/completion.py).
-[`docs/ABOUT.md`](docs/ABOUT.md) prints the same model rather than a copy of it, so the
-two pages cannot disagree, and `make presentation-check` fails if either one drifts from
-the data.
-
-## Dashboard
-
-![PC5 project dashboard: milestone, workstream, in-progress, blocked, not-started and destination cards, with the latest recorded ISO verification, test run and OVMF result, each stamped with the commit it ran at](docs/assets/pc5-dashboard.svg)
+![PC5 project dashboard: implementation and evidence status derived from the roadmap and committed records](docs/assets/pc5-dashboard.svg)
 
 <!-- pc5:stats:begin -->
 | | |
@@ -169,18 +77,11 @@ the data.
 Every cell is generated from `docs/architecture/roadmap.json` and `docs/evidence/validation/*.json` by `tools/presentation.py`; a statistic that is typed into the prose instead fails `make presentation-check`.
 <!-- pc5:stats:end -->
 
-The dashboard is not maintained by hand. `tools/presentation.py` rebuilds it from
-`docs/architecture/roadmap.json` and the committed records under
-`docs/evidence/validation/`; `make presentation-check` fails if a card, a count or a
-commit stamp no longer matches those sources.
+### Status at a glance
 
-## Status at a glance
+The status table and figures below are generated from the roadmap and evidence records; they are not manually maintained claims.
 
-Every label below is generated from the milestone graph by `tools/presentation.py`
-and checked by `make presentation-check`, which `make check` runs; nothing in the table
-is typed by hand. A `complete` milestone renders as **VERIFIED** because it carries
-evidence in the repository, and a physical claim needs a filed record under
-`docs/evidence/`.
+![PC5 roadmap status: capabilities and milestones with their recorded states](docs/assets/pc5-architecture.svg)
 
 <!-- pc5:status:begin -->
 | Capability | State | Where it is recorded |
@@ -202,61 +103,33 @@ evidence in the repository, and a physical claim needs a filed record under
 States are generated from `docs/architecture/roadmap.json` by `tools/presentation.py` — `complete` renders as **VERIFIED** only when the milestone carries its evidence, and a physical claim needs a filed record under `docs/evidence/`. Nothing in this table is typed by hand.
 <!-- pc5:status:end -->
 
-How to read it: **VERIFIED** means the evidence exists in this repository, at the
-level named in [`docs/TESTING_STRATEGY.md`](docs/TESTING_STRATEGY.md) — an emulator
-pass is not a machine. **NOT TESTED** means the code may exist but has never run on
-the hardware it targets. **BLOCKED** means a named dependency cannot be satisfied
-here, not that work was abandoned.
+![PC5 milestone progress by workstream](docs/assets/pc5-progress.svg)
+
+The machine-readable [roadmap](docs/architecture/roadmap.json) is the status authority. The longer [roadmap guide](docs/ROADMAP.md) explains dependencies, planned work, and evidence requirements.
 
 ## Architecture
 
-![PC5 architecture: eight layers from PC hardware up to genuine Sony PS5 system software, with the bootloader, kernel and platform contract verified, the platform model and services not started, firmware not tested on a real machine, and the destination blocked](docs/assets/pc5-architecture.svg)
+At a high level, the intended path runs from compatible PC hardware through PC5-owned boot and platform services, device and execution models, and finally to genuine PS5 system software. Each layer has its own contract and evidence threshold. The layers do not collapse into one claim:
 
-One platform, fourteen workstreams (`WS0`–`WS13`), no second product and no side
-track. The destination workstream is **WS10 — PS5 platform compatibility**: a model of
-the PS5 platform (CPU and privilege model, unified memory, storage, graphics, audio,
-USB, service devices, security state) on top of which genuine system software can
-execute.
+| Layer | What it means | What it does not establish |
+|---|---|---|
+| Host and PC hardware | Windows host for the app, or qualified PC hardware for the platform work | Universal machine compatibility |
+| PC5 application and core | C#/.NET application, lifecycle, diagnostics, storage intake and execution contracts | A working PS5 execution engine or a successfully launched desktop window |
+| Boot, kernel and platform | PC5's own boot path and platform infrastructure | Execution of Sony code |
+| QEMU guest backend | Generic guest execution through an emulator where supported and evidenced | PS5-specific CPU, device, firmware or OS compatibility |
+| Genuine PS5 system software | The destination, which requires its own lawful, reproducible execution evidence | This is not established by a generic guest, PC5 payload, firmware pointer, or UI resemblance |
 
-* The **destination is on the critical path**: `python3 tools/roadmap.py path` prints
-  the longest dependency chain, and it ends at `M19`.
-* **Linux** is an optional hardware-enablement substrate, never the product
-  (ADR-020). The build passes every gate without it.
-* **Level 5 cannot be claimed by a lookalike.** `product.destination.must_not_be_satisfied_by`
-  lists what does not count: a PC5 kernel booting, a model running PC5 payloads, an
-  imitation of the interface, an emulator menu PC5 drew.
+![PC5 boot and installation workflow: PC5 build and emulation are distinct from physical boot and the blocked PS5 system-software destination](docs/assets/pc5-boot-workflow.svg)
 
-Authority: [`docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md`](docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md)
-· graph: [`docs/architecture/PC5_MILESTONE_GRAPH.md`](docs/architecture/PC5_MILESTONE_GRAPH.md)
-· measured audit: [`docs/architecture/ARCHITECTURE_DISCREPANCY_REPORT.md`](docs/architecture/ARCHITECTURE_DISCREPANCY_REPORT.md).
+See [system architecture](docs/ARCHITECTURE.md), the [architecture specification](docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md), and the [execution feasibility analysis](docs/architecture/EXECUTION_FEASIBILITY.md).
 
-## Progress
+## Evidence boundaries
 
-![PC5 milestone progress: one bar per workstream showing complete, in-progress, blocked and not-started milestones, and the longest dependency chain to destination M19](docs/assets/pc5-progress.svg)
+PC5 separates evidence levels so a result cannot silently stand in for a stronger claim. A recorded generic Linux guest under QEMU is **Generic Linux guest, E2 — not genuine PS5 execution.** It establishes generic guest execution only; it does not show a PS5 kernel, firmware, system-software component, or operating system running. The [latest filed guest evidence record](docs/evidence/real-guest/9ec64aa47/files/e2-record.json) and [evidence ladder](docs/PRODUCT_VISION.md#5-the-evidence-ladder-the-product-is-graded-on) keep that boundary explicit.
 
-**How the bars are computed:** each bar is the count of milestones in that
-workstream by state, as recorded in `roadmap.json`. A bar is not a measure of effort,
-difficulty or time, and it is certainly not a compatibility percentage — it is a count
-of graph nodes. A milestone is `complete` only when its acceptance criteria have
-evidence, `blocked` only when a named dependency cannot be met, and a blocked milestone
-is not partial progress.
+Orbis kernel/QEMU research is external research, not a PC5 implementation or evidence that a genuine PS5/Prospero kernel executed. The separate EDM-4X BIOS/NOR rebuild, protected PUP reference, and generic Linux guest records are distinct research categories; none substantiates another. See the [PS5 system-software research map](docs/research/PS5_SYSTEM_SOFTWARE_MAP.md) and [source ledger](docs/research/SOURCE_LEDGER.md) for the limits placed on research claims.
 
-## From commit to boot
-
-![PC5 boot and installation workflow: build and verify the ISO are verified, writing media and booting a physical PC are not tested, PC5 initialisation is emulated only, and Sony system software execution is blocked](docs/assets/pc5-boot-workflow.svg)
-
-Steps three and four are the ones that need a machine. The procedure, the record format
-and the validator for that first physical boot already exist —
-[`docs/hardware/M1_PHYSICAL_BOOT_PROCEDURE.md`](docs/hardware/M1_PHYSICAL_BOOT_PROCEDURE.md)
-— so the first person with hardware produces evidence that can be checked rather than
-a screenshot. See also [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
-
-> A `PS5UPDATE.PUP` written into an ISO does not make it a bootable PS5 system. PC5
-> does not do that, and does not claim it could.
-
-## What has actually been demonstrated
-
-![PC5 evidence ladder: host tests, ISO verification, emulator boot and stub firmware have recorded passes, real OVMF is not tested here, physical boot has no record, and Sony software execution is blocked](docs/assets/pc5-evidence.svg)
+![PC5 evidence ladder: host/build and generic guest evidence are separate from genuine PS5 system-software execution](docs/assets/pc5-evidence.svg)
 
 <!-- pc5:evidence:begin -->
 | Evidence | Gate | Result | Recorded at | Date |
@@ -272,11 +145,11 @@ a screenshot. See also [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
 A record is a snapshot of one run at one commit. A run recorded against an earlier commit is not evidence for the current one, and no gate here is promoted by the existence of another gate's record.
 <!-- pc5:evidence:end -->
 
-The ladder is the point: each rung is proven by its own gate and none is inferred from
-another. A passing host suite says nothing about hardware; an emulator boot says nothing
-about real firmware; a stub-firmware pass is not an OVMF boot; an OVMF boot is not a PC.
+**Current ceiling:** genuine Sony system-software execution is **BLOCKED** and has not been demonstrated. Physical hardware boot remains **NOT TESTED** where no qualifying record exists. A passing host test, a successful generic QEMU guest, an upstream research result, or a screenshot cannot be promoted into evidence for PS5 execution.
 
-## What is blocked
+### What is blocked
+
+The milestone-derived blocker list is maintained in the generated block below.
 
 <!-- pc5:blockers:begin -->
 | Milestone | What is blocked | Why |
@@ -291,171 +164,9 @@ about real firmware; a stub-firmware pass is not an OVMF boot; an OVMF boot is n
 A blocker is a dependency that cannot be satisfied here — a machine, a workflow permission, or a lawful path to Sony's authentication. None of them is work in progress.
 <!-- pc5:blockers:end -->
 
-## Quick start
+### Sony system-software input
 
-Needs `gcc`, `binutils`, `make`, `python3` for the native build. The emulator-backed suites inside
-`make check` need the pinned `unicorn==2.1.4`; the workflow-wiring tests also parse the GitHub Actions
-YAML and need pinned `PyYAML==6.0.4`. Both are listed in
-[`requirements-harness.txt`](requirements-harness.txt). Without Unicorn the emulator-backed tests
-**skip and say why**; without PyYAML the workflow-structure tests skip, so install both for complete
-host-suite coverage; a green run with either dependency absent is not evidence those skipped tests passed.
-The install is a venv, because a distribution Python managed under PEP 668 refuses
-`pip install` outright, and because CI uses exactly this venv:
-
-```sh
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-harness.txt
-export PATH="$PWD/.venv/bin:$PATH"    # so `make check` runs the venv's python3
-```
-
-```sh
-make              # build/pc5.iso + sha256 + build/build-info.json
-make verify       # structure, boot entries, ESP, hybrid MBR, plus the image manifest
-make check        # host unit tests, kernel unit tests, contract, docs and generated files
-make roadmap      # validate the milestone graph, release isolation, destination path
-make boot-test    # boot the ISO in the emulator and assert the interface
-make docs-check   # every Markdown link, heading anchor and documented command resolves
-make citation-refs   # fetch the pull-request refs, for when evidence cites a commit that lives only on an open PR head
-make presentation # regenerate the figures and every generated README block
-make presentation-check  # read-only: are the generated files still current?
-```
-
-| Command | What it actually proves |
-|---|---|
-| `make` | the image builds reproducibly from the tree at this commit |
-| `make verify` | the image is a valid ISO9660/El Torito medium, its contents match a manifest a second reader reproduces, and the ESP and hybrid MBR are well formed |
-| `make check` | the host and kernel suites pass; the contract, documentation and generated-file guards hold |
-| `make roadmap` | the graph is consistent and the destination is still reachable |
-| `make boot-test` | PC5's own code boots under the v86 emulator and prints the expected interface |
-| `make docs-check` | no document links a missing file, a renamed heading or a removed target |
-| `make citation-refs` | the objects behind the evidence citations are present in this clone. A full clone of `main` resolves all 258 of them without this step; a tree that cites an open pull-request head, or one fetched with a history filter, cannot — and says so instead of implying the evidence is dead |
-| `make presentation` | rewrites the figures and the generated README blocks from the data |
-| `make presentation-check` | those files are current; part of `make check`, and it never writes |
-
-Two optional gates need extra dependencies:
-
-```sh
-pip install "unicorn==2.1.4"
-make stubtest     # the real BOOTX64.EFI against a stub firmware (not OVMF)
-make ovmf-test    # real OVMF boot: 0 = verified, 1 = failed, 3 = not tested here
-```
-
-`make ovmf-test` reports **NOT TESTED** on a machine without QEMU/OVMF, and that is what
-it reports here. Pinned builds use `SOURCE_DATE_EPOCH=1763251200`; see
-[`docs/BUILDING.md`](docs/BUILDING.md).
-
-Recording the evidence a run actually produced — the command, its exit code, the commit
-and the date — is a separate, explicit act:
-
-```sh
-python3 tools/validation.py run check verify boot-test stubtest ovmf-test
-python3 tools/validation.py list
-```
-
-## Writing the image to a USB device
-
-`python3 tools/pc5ctl.py usb` is a **host-side** tool: it writes `build/pc5.iso` to a
-block device so a machine can boot from it. It is not a PC5 kernel feature — the
-kernel has no USB driver yet (`docs/KNOWN_LIMITATIONS.md`), which is why the tool runs
-on the machine you are writing **from**, before any boot.
-
-```sh
-python3 tools/pc5ctl.py usb --iso build/pc5.iso --device /dev/sdX
-# reads the image, re-verifies build/pc5.iso.sha256, prints the target and the
-# topology findings, and stops here. Re-run with --yes only after checking the path:
-python3 tools/pc5ctl.py usb --iso build/pc5.iso --device /dev/sdX --yes
-```
-
-**The boundary it enforces.** The target is compared against the storage that the
-running system is actually built on — not against a name the operator typed:
-
-| Rule | What happens |
-|---|---|
-| The device backing `/` | refused, by major:minor, whichever way the root is expressed (whole disk, partition, `/dev/root` alias) |
-| The whole disk carrying the root filesystem | refused |
-| Any **sibling partition** on that disk (e.g. `/dev/sda2` when `/` is on `/dev/sda1`) | refused |
-| **dm / md / LVM** relationships — the root's slaves and holders, transitively | refused for every device in that closure, so a member disk of the same RAID or the physical volume under a logical volume cannot be picked out as "unrelated" |
-| Checksum mismatch against the `.sha256` sidecar | refused before anything is opened |
-| No `--yes` | exits 2, nothing written; `--yes` never overrides a safety refusal |
-
-**Descriptor-bound identity.** A pathname is not an object: between a check and a write
-the name can be unlinked, re-pointed at another device node, or replaced by a symlink.
-So once the target is open, `pc5ctl` keeps that descriptor, asks the kernel what it
-holds (`fstat` → `major:minor`), evaluates the whole protection decision against
-**that identity**, and hands the **same descriptor** to `dd` — passed explicitly to the
-child (`pass_fds`) and addressed as `/proc/self/fd/N`, so the write cannot be redirected
-by a name. The name is consulted only to *refuse*: if it no longer resolves to the
-object being held, the write stops. Every failure path — open failure, a descriptor that
-cannot carry a write, an unreadable `/proc`, a `fstat` error, an identity that changed,
-a child that cannot be launched — is a refusal with `nothing was written` and a non-zero
-exit. There is no fallback to the pathname, because falling back is how a validated
-descriptor becomes an unvalidated name.
-
-**Unknown is not safe, and unreadable is not absent.** If a sysfs relationship cannot be
-read, if a partition entry appears and then vanishes mid-enumeration, if the root
-device has no sysfs entry, or if `/` turns out to be tmpfs/overlay/network with no single
-backing device, the answer is **refuse** — a partial list of protected devices is
-indistinguishable from a complete one at the point of decision, and that is exactly how
-a disk belonging to the running system gets erased.
-
-**What this cannot do.** No userspace code can make the topology atomic. `major:minor`
-says what the kernel reports *now*: a device-mapper table reload, an md add/remove, a
-partition-table rewrite, a root remount, or a replug that reuses a device number can all
-change what the same identity means **after** the last check. The decision is recomputed
-immediately before the child is launched, which shortens that window to microseconds
-without closing it. The operational consequence: do not write an image from a system
-whose own storage could be rearranged underneath you. See
-[`docs/engineering/USB-IDENTITY-BOUNDARY-DESIGN-v1.md`](docs/engineering/USB-IDENTITY-BOUNDARY-DESIGN-v1.md).
-
-**Automated tests, and their actual scope.** 95 tests in
-`tests/test_pc5ctl_usb_safety.py` (56), `tests/test_pc5ctl_usb_descriptor_identity.py`
-(27), `tests/test_pc5ctl_usb_cli_boundaries.py` (8) and
-`tests/test_pc5ctl_usb_topology_unknown.py` (4): the topology rules, the descriptor
-boundary, the child-inheritance contract, and a real `/bin/dd` writing through a real
-inherited descriptor into a temporary **regular file**. The last file exists because a
-review found that two unreadable-topology cases refused for a *second* reason as well, so
-they could not localise the decision to the function that reads the relationship; its
-control case pins that the fixture is otherwise complete. Three mutation harnesses prove the tests have teeth:
-`evidence/usb-descriptor-remediation-v1/mutation_harness.py` (the nine reviewed mutants),
-`evidence/usb-descriptor-remediation-v2/mutation_harness_v2.py` (the same nine mutation
-texts, imported from the first, with an intention map that is measured and that fails if a
-named test stops discriminating), and `evidence/identity-boundary-v1/usb_identity_mutations.py`
-(the prior pass's eight). Restoring pathname-based validation, omitting `pass_fds`,
-inheriting the wrong descriptor, skipping the identity re-read, accepting a partial
-enumeration or reading an unreadable relationship as "empty" each fail a named assertion.
-
-These tests are **synthetic by design** — temporary files, a synthetic `/sys/dev/block`
-tree, and no device node is ever created or written. They establish that the guard's
-decisions and call sequence are what the code claims. They do **not** establish
-physical-device safety: no real disk, USB stick, firmware or machine has been used,
-`mknod` is not permitted here, and no `udisks`/`systemd-repart` interaction has been
-observed. **Writing media with this tool is therefore not deployment-approved: it
-remains blocked pending physical-device validation and explicit authorisation.**
-
-## Hardware and compatibility
-
-PC5 targets ordinary x86-64 machines that would otherwise run Windows, booted
-directly through firmware. It does not claim universal support, and no compatibility
-percentage is published because the denominator would be invented.
-
-| Environment | State | Notes |
-|---|---|---|
-| Emulated x86 PC (v86, SeaBIOS) | **verified** | CD-ROM, and the hybrid MBR with the CD detached |
-| Real UEFI/OVMF firmware | **verified in a prior run** on the machine that had OVMF; **not re-run** here | see §16 of the test results |
-| Stub firmware (unicorn) | **verified** | executes the real `BOOTX64.EFI` |
-| Physical PC via UEFI | **not tested** | no machine available; procedure and record format are ready |
-| Physical PC via BIOS/CSM | **not tested** | same |
-| Secure Boot with enforced policy | **unsupported** | PC5 ships no signature and no key |
-
-Drivers: ATA PIO with flush and read-back, ATAPI, ISO9660, FAT32 (read and write),
-MBR/GPT discovery, PCI, ACPI, SMBIOS and PS/2 keyboard are implemented; APIC/SMP,
-paging, NVMe, USB/HID, audio and the graphics stack are **not started**
-(`M2a`–`M2d`, `M7`). Details and the qualification list:
-[`docs/HARDWARE_COMPATIBILITY.md`](docs/HARDWARE_COMPATIBILITY.md) ·
-[`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) ·
-[`docs/architecture/HARDWARE_STRATEGY.md`](docs/architecture/HARDWARE_STRATEGY.md).
-
-## The PS5 package as an engineering input
+The repository's Sony package reference is a **Git LFS pointer**, not a distribution of its payload. PC5 does not include proprietary system software, keys, extracted components, or a decryption path. Package identity or availability is not evidence of execution.
 
 <!-- pc5:pup:begin -->
 | Property | Value |
@@ -468,90 +179,56 @@ paging, NVMe, USB/HID, audio and the graphics stack are **not started**
 Read from the tracked file on every generation through `tools/pup_format.py`'s pointer grammar, so a size that drifts, duplicates or stops being a number is refused here rather than printed. Package type and version remain **UNVERIFIED**: a pointer is not an analysis.
 <!-- pc5:pup:end -->
 
-The package is a protected input (ADR-022): PC5 records hashes and structure, never
-redistributes or modifies it, and implements no decryption, key handling or
-authentication circumvention. What it would take to run the system software, and which
-requirements are currently unsatisfiable, is classified in
-[`docs/playstation/BOOT_FEASIBILITY.md`](docs/playstation/BOOT_FEASIBILITY.md).
+See the [system-software target](docs/PS5_SYSTEM_SOFTWARE_TARGET.md) and [compatibility status](docs/PS5_COMPATIBILITY_STATUS.md).
+
+## Roadmap
+
+The roadmap is evidence-gated and intentionally does not promise a delivery date:
+
+1. **Qualify the PC platform:** establish physical boot and installation, then grow the documented hardware and driver surface.
+2. **Build platform services:** develop memory, execution, storage, graphics, input and other service contracts with tests and measurements.
+3. **Harden the Windows application:** resolve launch and interaction issues, validate on real Windows hosts, and evolve the core/backend architecture. Rust-first work is future scope, not current code.
+4. **Investigate genuine compatibility:** only pursue system-software execution through a lawful and technically supported route, with reproducible evidence. The destination remains blocked until that evidence exists.
+
+Milestone state and blockers are generated above from [`docs/architecture/roadmap.json`](docs/architecture/roadmap.json). See the [product vision](docs/PRODUCT_VISION.md) and [compatibility status](docs/PS5_COMPATIBILITY_STATUS.md) for the full context.
+
+## Build and validate
+
+For the PC boot-image/tooling path, start with the maintained [build guide](docs/BUILDING.md). It documents the supported toolchain, dependencies, and target-specific commands. For orientation, the repository's Makefile provides these separate operations:
+
+```sh
+make iso                 # build the PC5 boot image
+make verify              # independently verify the built image
+make docs-check          # validate documentation links and documented commands
+make presentation-check  # check generated README/About content and figures
+make brand-check         # validate the project identity and brand rules
+```
+
+These commands cover different scopes. An ISO build or verification does not validate the Windows application, physical hardware, or PS5 system-software execution. Do not substitute a Linux build for the Windows-specific steps in the [Windows validation procedure](docs/engineering/WINDOWS_VALIDATION.md). Follow that procedure for the pinned .NET/Windows App SDK environment and exact-source validation; this repository's recorded WinUI launch failure remains unresolved.
+
+For test scope and evidence ceilings, consult the [testing strategy](docs/TESTING_STRATEGY.md) and [gate inventory](docs/GATES.md). Generated status is checked with `make presentation-check`; its writer is `make presentation`.
+
+## Writing the image to a USB device
+
+Use the dedicated [installation instructions](docs/INSTALLATION.md) and verify the destination device before writing. This README intentionally does not include a destructive device command.
 
 ## Documentation
 
-**Getting started** — [`docs/BUILDING.md`](docs/BUILDING.md): toolchain, targets,
-reproducibility · [`docs/INSTALLATION.md`](docs/INSTALLATION.md): writing media and
-booting a machine · [`docs/RECOVERY.md`](docs/RECOVERY.md): the recovery console ·
-[`docs/hardware/M1_PHYSICAL_BOOT_PROCEDURE.md`](docs/hardware/M1_PHYSICAL_BOOT_PROCEDURE.md):
-the first physical boot, with the record format
-
-**Architecture** — [`docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md`](docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md):
-the authority · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): what is implemented
-today · [`docs/architecture/PC5_MILESTONE_GRAPH.md`](docs/architecture/PC5_MILESTONE_GRAPH.md):
-the rendered graph · [`docs/architecture/PS5_PLATFORM_CONTRACT.md`](docs/architecture/PS5_PLATFORM_CONTRACT.md):
-claims and interfaces · [`docs/architecture/LINUX_VS_FREESTANDING.md`](docs/architecture/LINUX_VS_FREESTANDING.md):
-why the kernel is freestanding
-
-**Roadmap and progress** — [`docs/ROADMAP.md`](docs/ROADMAP.md) ·
-[`docs/architecture/roadmap.json`](docs/architecture/roadmap.json): the data everything
-else is generated from · [`docs/architecture/ARCHITECTURE_DISCREPANCY_REPORT.md`](docs/architecture/ARCHITECTURE_DISCREPANCY_REPORT.md) ·
-[`docs/architecture/RISK_REGISTER.md`](docs/architecture/RISK_REGISTER.md)
-
-**Hardware** — [`docs/HARDWARE_COMPATIBILITY.md`](docs/HARDWARE_COMPATIBILITY.md) ·
-[`docs/architecture/HARDWARE_STRATEGY.md`](docs/architecture/HARDWARE_STRATEGY.md) ·
-[`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) ·
-[`docs/GAMING_COMPATIBILITY.md`](docs/GAMING_COMPATIBILITY.md)
-
-**Testing and evidence** — [`docs/TESTING_STRATEGY.md`](docs/TESTING_STRATEGY.md): the
-evidence levels and what each gate can prove · [`docs/TEST_RESULTS.md`](docs/TEST_RESULTS.md):
-append-only results · [`docs/evidence/`](docs/evidence): physical-boot and validation
-records · [`docs/PRESENTATION.md`](docs/PRESENTATION.md): how this page is generated
-
-**PS5 platform research** — [`docs/original firmware ps5.md`](docs/original%20firmware%20ps5.md):
-the original PS5 system firmware, identified by hash and size · [`docs/PS5_SYSTEM_SOFTWARE_TARGET.md`](docs/PS5_SYSTEM_SOFTWARE_TARGET.md) ·
-[`docs/PS5_COMPATIBILITY_STATUS.md`](docs/PS5_COMPATIBILITY_STATUS.md) ·
-[`docs/PS5_COMPATIBILITY_ARCHITECTURE.md`](docs/PS5_COMPATIBILITY_ARCHITECTURE.md) ·
-[`docs/playstation/BOOT_FEASIBILITY.md`](docs/playstation/BOOT_FEASIBILITY.md) ·
-[`docs/PS5_GAME_TEST_RESULTS.md`](docs/PS5_GAME_TEST_RESULTS.md)
-
-**Security, legal and decisions** — [`docs/SECURITY.md`](docs/SECURITY.md) ·
-[`docs/FIRMWARE_ANALYSIS.md`](docs/FIRMWARE_ANALYSIS.md) ·
-[`docs/TECHNICAL_DECISIONS.md`](docs/TECHNICAL_DECISIONS.md) ·
-[`docs/UPDATE_SYSTEM.md`](docs/UPDATE_SYSTEM.md)
-
-**Brand** — [`docs/BRAND.md`](docs/BRAND.md): the PC5 logo, its monochrome and boot
-variants, the colours and type it is drawn with, clear space, and the minimum
-sizes · [`brand/`](brand): the generated SVG assets themselves, written by
-`tools/brand.py` and checked by `make brand-check`
-
-<p align="center">
-  <img src="brand/pc5-logo-boot.svg" alt="PC5 logo: the PC monogram followed by the PC5 wordmark, in white on black" width="420">
-</p>
-
-**Contributing and audit** — [`CONTRIBUTING.md`](CONTRIBUTING.md), which also states
-which document is authoritative for what ·
-[`docs/PROJECT_AUDIT.md`](docs/PROJECT_AUDIT.md) · [`ci/README.md`](ci/README.md) · [`LICENSE`](LICENSE)
-
-## Repository map
-
-```
-boot/     BIOS loader and UEFI BOOTX64.EFI
-kernel/   freestanding kernel: storage, filesystems, PCI, ACPI, console
-psm/      PS5 platform contract registry, claims and conformance doubles
-tools/    build, verification, manifest, roadmap, validation, presentation, docs checks
-tests/    host and kernel suites, emulator harness, documentation guards
-docs/     architecture authority, roadmap, test results, evidence, procedure, assets
-ci/       pipeline definition (stored here, not yet activated — see ci/README.md)
-```
+| Topic | Start here |
+|---|---|
+| Product identity and research boundaries | [About PC5](docs/ABOUT.md), [product vision](docs/PRODUCT_VISION.md) |
+| Architecture | [Architecture overview](docs/ARCHITECTURE.md), [architecture specification](docs/architecture/PC5_ARCHITECTURE_SPEC_v2.md), [execution feasibility](docs/architecture/EXECUTION_FEASIBILITY.md) |
+| Progress and compatibility | [Roadmap](docs/ROADMAP.md), [compatibility status](docs/PS5_COMPATIBILITY_STATUS.md), [machine-readable roadmap](docs/architecture/roadmap.json) |
+| Build and test | [Build guide](docs/BUILDING.md), [testing strategy](docs/TESTING_STRATEGY.md), [gates](docs/GATES.md) |
+| Windows app | [`app/README.md`](app/README.md), [Windows validation](docs/engineering/WINDOWS_VALIDATION.md) |
+| Research and evidence | [PS5 system-software target](docs/PS5_SYSTEM_SOFTWARE_TARGET.md), [compatibility research](docs/PS5_COMPATIBILITY_ARCHITECTURE.md), [evidence records](docs/evidence/) |
+| Contributing | [Contribution guide](CONTRIBUTING.md), [technical decisions](docs/TECHNICAL_DECISIONS.md) |
+| Licensing | [PC5's grant](LICENSING.md), [verbatim GPL text](LICENSE) |
 
 ## Legal and independence
 
-PC5 is an independent interoperability and preservation project. It is not affiliated
-with, endorsed by, or authorised by Sony Interactive Entertainment. "PlayStation" and
-"PS5" are trademarks of Sony Interactive Entertainment Inc.
+PC5 is an independent research project and is not affiliated with, endorsed by, or sponsored by Sony Interactive Entertainment. PlayStation and PS5 are Sony marks. References identify the research target; they do not imply access to, endorsement of, or compatibility with Sony software.
 
-PC5 contains no Sony firmware, keys or proprietary libraries, implements no
-decryption or authentication circumvention, and will not redistribute them — see
-[`docs/SECURITY.md`](docs/SECURITY.md) and ADR-022. It vendors no third-party source
-archive and depends on no other project's code: prior art is cited in documentation,
-never copied into the tree (ADR-025), and
-`tests/test_project_independence.py` enforces it.
+The project does not distribute Sony firmware or keys and does not claim a lawful route to decrypt or circumvent protections. Do not add proprietary system-software payloads or extracted components. The repository's grant is **GPL-3.0-only**; see [`LICENSING.md`](LICENSING.md) and the verbatim [`LICENSE`](LICENSE). The grant does not grant rights to Sony's marks, software, or other third-party materials.
 
-Licensed under the GNU General Public License version 3 only — [`LICENSE`](LICENSE).
+PC5-authored tests, fixtures, diagrams and interfaces are engineering materials, not Sony artifacts. Read [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes.

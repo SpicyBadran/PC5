@@ -494,11 +494,14 @@ class BoundaryTests(unittest.TestCase):
         self.assertIn("-windows10.0.19041.0", project)
         self.assertIn('<ProjectReference Include="..\\PC5.Core\\PC5.Core.csproj" />', project)
         self.assertIn("<WindowsPackageType>None</WindowsPackageType>", project,
-                      "unpackaged is what this project builds as, per the error quoted above")
+                      "PC5 remains an unpackaged direct-launch build; package identity stays with M29")
         self.assertNotIn("<WindowsPackageType>MSIX</WindowsPackageType>", project,
-                         "an unsigned build must not invoke the MSIX packaging targets: that is M29")
-        self.assertNotIn("<EnableMsixTooling>", project,
-                         "the tooling switch only pulls in the targets that failed, with nothing to sign")
+                         "an unsigned build must not select MSIX packaging: that is M29")
+        self.assertIn("<EnableMsixTooling>true</EnableMsixTooling>", project,
+                      "unpackaged WinUI still needs the MSIX tooling's PRI-generation target; without it "
+                      "the published app cannot resolve ms-appx:///MainWindow.xaml")
+        self.assertIn("50418262181", project,
+                      "the PRI correction must stay tied to the exact Windows run that reported the missing resource")
 
     def test_a_platform_framework_states_its_minimum(self):
         """A TFM ending in a platform version is a promise the targets have to price.
@@ -1511,8 +1514,21 @@ class SystemImageIntakeGateTests(unittest.TestCase):
         and a matching hash becomes a way past a refusal, which is the difference between a boundary and a
         formality."""
         refused = self.intake.index("SystemImageStatus.RefusedSource,")
-        self.assertLess(refused, self.intake.index("DigestOf(d.PayloadPath)"),
-                        "the refusal now runs after the payload has been hashed, so content decides permission")
+        payload_operations = (
+            "payloadAccess.DirectoryExists(d.PayloadPath)",
+            "payloadAccess.FileExists(d.PayloadPath)",
+            "payloadAccess.ReadAllText(d.PayloadPath)",
+            "payloadAccess.DigestOf(d.PayloadPath)",
+        )
+        first_payload_access = min(self.intake.index(operation) for operation in payload_operations)
+        self.assertLess(refused, first_payload_access,
+                        "the refusal now runs after a payload accessor, so content decides permission")
+        for operation in payload_operations:
+            self.assertEqual(1, self.intake.count(operation), f"payload operation is missing or duplicated: {operation}")
+        for direct_access in ("Directory.Exists(d.PayloadPath)", "File.Exists(d.PayloadPath)",
+                              "File.ReadAllText(d.PayloadPath)", "(computed, read) = DigestOf(d.PayloadPath)"):
+            self.assertNotIn(direct_access, self.intake,
+                             f"payload operation bypasses the injectable accessor: {direct_access}")
         self.assertIn("IsRefusedIdentity", self.intake[:refused], "the refusal is no longer driven by the markers")
 
     def test_the_settings_key_exists_and_is_validated_like_its_sibling(self):
@@ -2577,6 +2593,78 @@ class CompatibilityReadinessGateTests(unittest.TestCase):
             self.assertIn(confidence, ledger, f"the ledger no longer uses {confidence}")
         # The row that must exist: a claim considered and refused, so it stays refused.
         self.assertIn("excluded from every status line", ledger)
+
+
+class UiSmokeEvidenceTests(unittest.TestCase):
+    """The Windows job must exercise the XAML path that the headless probe deliberately skips."""
+
+    def test_the_winui_smoke_path_loads_and_closes_the_real_window(self):
+        app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
+        smoke = (SHELL / "Diagnostics" / "UiSmokeTestRun.cs").read_text(encoding="utf-8")
+        workflow = (REPO / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        step_name = "Exercise the WinUI window initialization path"
+        names = re.findall(r"^      - name: (.+)$", workflow, re.M)
+        self.assertIn(step_name, names, "CI must exercise MainWindow.xaml, not only the headless composition")
+        step = LaunchEvidenceTests.step_body(workflow, step_name)
+        smoke_script = (REPO / "tools/windows_ui_smoke.ps1").read_text(encoding="utf-8")
+        parse_name = "Parse the UI smoke script before letting it run"
+        self.assertIn(parse_name, names, "PowerShell must parse the exact checked-in smoke script before running it")
+        parse_step = LaunchEvidenceTests.step_body(workflow, parse_name)
+        self.assertIn("Parser]::ParseFile", parse_step)
+        self.assertIn("tools/windows_ui_smoke.ps1", parse_step)
+        self.assertIn("--ui-smoke-test", smoke)
+        self.assertIn("UiSmokeTestRun.Requested()", app)
+        self.assertIn("new MainWindow(Host)", app)
+        self.assertIn("window.Activate()", app)
+        self.assertIn("smokeWindow.Close()", app)
+        self.assertIn("pc5.ui-smoke.result ok", smoke_script)
+        self.assertIn("[app.003]", smoke_script,
+                      "a XAML parser failure must fail the smoke instead of timing out silently")
+        self.assertIn("WaitForExit(15000)", smoke_script,
+                      "the smoke must require bounded orderly process exit")
+        self.assertLess(names.index(parse_name), names.index(step_name),
+                        "the parser gate must precede the smoke script")
+        self.assertLess(names.index(step_name), names.index("Launch PC5.exe headlessly and read its own verdict"),
+                        "the UI path should be tested before the independent headless composition path")
+        self.assertIn("does not prove a person saw or interacted with a window", smoke_script,
+                      "activation is not visual/interactivity evidence")
+
+    def test_xaml_initialization_failure_logs_parser_context(self):
+        app = (SHELL / "App.xaml.cs").read_text(encoding="utf-8")
+        self.assertIn("DescribeException(exception)", app,
+                      "the default XamlParseException string omitted context in the real Windows report")
+        self.assertIn("DescribeStartupContext()", app,
+                      "the UI smoke should file its runner context immediately before XAML initialization")
+        for context in ("LineNumber", "LinePosition", "BaseUri", "SourceUri", "ResourceUri", "current.Data", "HResult"):
+            self.assertIn(context, app,
+                          f"startup exception diagnostics must retain {context} where the runtime exposes it")
+        for context in ("Environment.UserInteractive", "SessionId", "Environment.ProcessPath",
+                        "winuiAssemblyVersion", "MergedDictionaries"):
+            self.assertIn(context, app,
+                          f"the smoke log should distinguish runner context: missing {context}")
+
+
+class ProcessTreeTimeoutDiagnosticTests(unittest.TestCase):
+    """A helper-output timeout must say what the Windows process actually did, not only time out."""
+
+    def test_the_real_process_tree_timeout_keeps_its_bound_and_files_process_diagnostics(self):
+        source = (REPO / "app/tests/PC5.Core.Tests/ProcessGuestLauncherTests.cs").read_text(encoding="utf-8")
+        test = source.split("public async Task ARealProcessTreeIsKilledAndReapedWhenTheProbeIsCancelled()", 1)[1]
+        test = test.split("public async Task TheHostProcessFactoryUsesTheRealDotnetVersionCommandWhenAvailable()", 1)[0]
+        self.assertIn("WaitAsync(TimeSpan.FromSeconds(5))", test,
+                      "diagnostics must not make the original five-second test bound disappear")
+        self.assertIn("factory.Describe(temporary, parent)", test,
+                      "a missed stdout signal must include the process state and PID-file result")
+        self.assertIn("cancellation.CancelAsync()", test,
+                      "a diagnostic timeout must still cancel the helper and avoid leaking its process tree")
+        self.assertIn("standardError = new ObservedTextReader(process.StandardError", source,
+                      "the diagnostic must capture helper stderr while the launcher drains it")
+        self.assertIn("startException = exception", source,
+                      "the diagnostic must retain a process start exception that the launcher otherwise classifies")
+        self.assertIn("stdout=<", source)
+        self.assertIn("stderr=<", source)
+        self.assertIn("probe.Exception?.ToString()", source,
+                      "if the probe task itself faults, its exception must be included rather than just its status")
 
 
 class LaunchEvidenceTests(unittest.TestCase):
@@ -4634,6 +4722,8 @@ class GuestEvidenceTests(unittest.TestCase):
         for case in (
             "ABuilderRecordLoadsIntoAnImageAMarkerAndACommandLine",
             "TheArgumentsFollowTheRecordAndNotTheCdromShapeTheOptionsDefaultTo",
+            "ProductionRecordCompositionUsesKernelAndInitramfsArgumentsAndOmitsConfiguredFirmwarePath",
+            "DefaultQemuArgumentBuilderHasASeparateRawPflashAndCdromShape",
             "ARecordMissingAnyHalfOfItsIdentityIsRefusedByName",
             "ASizeOrDigestThatCannotBeCheckedIsRefusedRatherThanRepaired",
             "AnOriginThatIsNotRecordedNamesTheRecordAndNotAProvenance",
@@ -4655,8 +4745,8 @@ class GuestEvidenceTests(unittest.TestCase):
             "QemuCannotBePointedAtAFileOtherThanTheHashedInitramfs",
         ):
             self.assertIn(case, tests, f"the reader lost its case `{case}`")
-        self.assertEqual(tests.count("[Fact]"), 17,
-                         "17 cases, all named above; an eighteenth is a new rule about what this reader may refuse or "
+        self.assertEqual(tests.count("[Fact]"), 19,
+                         "19 cases, all named above; a twentieth is a new rule about what this reader may refuse or "
                          "pass on, and it has to be written down to be kept")
         for needle in ("\"the xunit fixture itself\"", "declared by the record at", "`kernel.sha256`",
                        "`kernel.bytes`"):

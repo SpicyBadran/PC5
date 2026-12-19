@@ -315,6 +315,41 @@ class OnlyFilterTests(unittest.TestCase):
                                 "nothing is not a check" % seen)
 
 
+class ProtectedSubsetTests(unittest.TestCase):
+    def test_safe_subset_lists_every_restricted_module_and_case_without_selecting_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            names = set(ci_triage.safe_test_runner.EXCLUDED)
+            names.update(ci_triage.safe_test_runner.EXCLUDED_CASES)
+            names.add("test_safe_fixture.py")
+            for name in names:
+                with open(os.path.join(tmp, name), "w", encoding="utf-8") as handle:
+                    handle.write("# harmless selector fixture\\n")
+
+            selected = ci_triage.test_files(tmp, safe_subset=True)
+            self.assertEqual(selected, sorted(names - set(ci_triage.safe_test_runner.EXCLUDED)))
+            not_run = ci_triage.safe_not_run()
+            modules = [item["test"] for item in not_run if "::" not in item["test"]]
+            cases = [item["test"] for item in not_run if "::" in item["test"]]
+            self.assertEqual(len(modules), 6)
+            self.assertEqual(len(cases), 6)
+
+    def test_safe_module_execution_delegates_to_the_policy_runner(self):
+        from unittest.mock import patch
+        done = subprocess.CompletedProcess([], 0, stdout="safe subset", stderr="")
+        with patch.object(ci_triage.subprocess, "run", return_value=done) as mocked:
+            rc, output = ci_triage.run_file(sys.executable, ROOT,
+                                            "tests.test_architecture", 30,
+                                            safe_subset=True)
+        self.assertEqual(rc, 0)
+        self.assertIn("safe subset", output)
+        command = mocked.call_args.args[0]
+        self.assertTrue(command[1].endswith(os.path.join("tools", "safe_test_runner.py")))
+        self.assertEqual(command[2:], ["--modules", "test_architecture.py", "--quiet"])
+        env = mocked.call_args.kwargs["env"]
+        self.assertEqual(env["GIT_LFS_SKIP_SMUDGE"], "1")
+        self.assertEqual(env["GIT_NO_LAZY_FETCH"], "1")
+
+
 class SuiteTotalProvenance(unittest.TestCase):
     """A suite total is a claim about an invocation, and this is the evidence for that sentence.
 

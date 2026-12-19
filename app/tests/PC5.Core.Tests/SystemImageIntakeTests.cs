@@ -180,6 +180,20 @@ public sealed class SystemImageIntakeTests : IDisposable
     }
 
     [Fact]
+    public void RefusedPs5IdentityNeverCallsAnyPayloadAccessor()
+    {
+        var payloadPath = Path.Combine(directory, "synthetic-payload-must-not-be-opened.bin");
+        var descriptor = WriteDescriptor("ps5-system-software", payloadPath, new string('0', 64), 123);
+        var accessor = new FailFastPayloadAccess();
+
+        var report = SystemImageIntake.Evaluate(descriptor, accessor);
+
+        Assert.Equal(SystemImageStatus.RefusedSource, report.Status);
+        Assert.Null(report.ComputedSha256);
+        Assert.Equal(0, accessor.CallCount);
+    }
+
+    [Fact]
     public void RelabellingTheIdentityDoesNotBuyAPastTheRefusal()
     {
         var payload = Encoding.UTF8.GetBytes("same bytes, different label\n");
@@ -241,6 +255,41 @@ public sealed class SystemImageIntakeTests : IDisposable
         Assert.Contains("NotConfigured", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("will not accept PS5 system", thrown.NextStep, StringComparison.Ordinal);
         Assert.Contains("systemImageIntake", thrown.NextStep, StringComparison.Ordinal);
+    }
+
+    private sealed class FailFastPayloadAccess : ISystemImagePayloadAccess
+    {
+        public int CallCount { get; private set; }
+
+        public bool DirectoryExists(string path)
+        {
+            Refuse(path, "directory check");
+            return false;
+        }
+
+        public bool FileExists(string path)
+        {
+            Refuse(path, "existence check");
+            return false;
+        }
+
+        public string ReadAllText(string path)
+        {
+            Refuse(path, "text read");
+            return string.Empty;
+        }
+
+        public (string Sha256, long Bytes) DigestOf(string path)
+        {
+            Refuse(path, "digest read");
+            return (string.Empty, 0);
+        }
+
+        private void Refuse(string path, string operation)
+        {
+            CallCount++;
+            throw new InvalidOperationException($"unexpected payload {operation}: {path}");
+        }
     }
 
     public void Dispose()

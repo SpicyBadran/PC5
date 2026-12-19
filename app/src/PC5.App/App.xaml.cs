@@ -1,4 +1,8 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Reflection;
 using Microsoft.UI.Xaml;
 using Pc5.App.Diagnostics;
 using Pc5.App.Platform;
@@ -48,12 +52,14 @@ public sealed partial class App : Application
     /// for the same reason and report through the same log, so the difference between them is what they did with
     /// the composition and not how they were started.</summary>
     private static bool guestBoot;
+    private static bool uiSmokeTest;
     private static int headlessExit = StartupSelfCheck.ExitCrashed;
 
     public App()
     {
         headless = StartupSelfCheck.Requested();
         guestBoot = GuestBootRun.Requested();
+        uiSmokeTest = UiSmokeTestRun.Requested();
         if (headless || guestBoot)
         {
             // Deliberately before InitializeComponent(), and deliberately synchronous. The argument
@@ -148,15 +154,143 @@ public sealed partial class App : Application
                 System.IO.Path.GetDirectoryName(settingsPath), log).Load();
             Host = new HostComposition(log, settings);
             Host.Log.Info("app.001", $"PC5 launched; settings read from {settingsPath}");
+            if (uiSmokeTest)
+            {
+                Host.Log.Debug("ui-smoke.context", DescribeStartupContext());
+            }
 
             window = new MainWindow(Host);
             window.Activate();
+            if (uiSmokeTest)
+            {
+                Host.Log.Info("ui-smoke", UiSmokeTestRun.PassedLine);
+                var smokeWindow = window;
+                if (smokeWindow is null)
+                {
+                    throw new InvalidOperationException("UI smoke test lost its window reference after activation");
+                }
+                if (!smokeWindow.DispatcherQueue.TryEnqueue(() => smokeWindow.Close()))
+                {
+                    throw new InvalidOperationException("UI smoke test could not queue a clean window close");
+                }
+            }
         }
         catch (Exception exception)
         {
-            log?.Error("app.003", $"initialization failed: {exception}");
+            log?.Error("app.003", $"initialization failed: {exception}; diagnostic={DescribeException(exception)}");
             throw;
         }
+    }
+
+    /// <summary>
+    /// Captures the host and WinUI resource state immediately before the smoke path constructs
+    /// MainWindow. This makes a runner-context difference visible without changing the XAML or
+    /// suppressing a parser failure.
+    /// </summary>
+    private string DescribeStartupContext()
+    {
+        var details = new List<string>();
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            details.Add($"os=\"{Environment.OSVersion.VersionString}\"");
+            details.Add($"userInteractive={Environment.UserInteractive}");
+            details.Add($"sessionId={process.SessionId}");
+            details.Add($"processPath=\"{Environment.ProcessPath ?? "<unknown>"}\"");
+            details.Add($"baseDirectory=\"{AppContext.BaseDirectory}\"");
+            details.Add($"currentDirectory=\"{Environment.CurrentDirectory}\"");
+            details.Add($"process64Bit={Environment.Is64BitProcess}");
+            details.Add($"winuiAssemblyVersion={typeof(Application).Assembly.GetName().Version?.ToString() ?? "<unknown>"}");
+            details.Add($"applicationResourceCount={Resources.Count}");
+
+            try
+            {
+                var merged = new List<string>();
+                foreach (var dictionary in Resources.MergedDictionaries)
+                {
+                    merged.Add(dictionary.GetType().FullName ?? dictionary.GetType().Name);
+                }
+
+                details.Add($"mergedResourceDictionaries=[{string.Join(",", merged)}]");
+            }
+            catch (Exception exception)
+            {
+                details.Add($"mergedResourceDictionariesUnavailable={exception.GetType().FullName}: {exception.Message}");
+            }
+        }
+        catch (Exception exception)
+        {
+            details.Add($"startupContextUnavailable={exception.GetType().FullName}: {exception.Message}");
+        }
+
+        return details.Count == 0 ? "startup context unavailable" : string.Join("; ", details);
+    }
+
+    /// <summary>
+    /// Adds XAML parser context not included in Exception.ToString() on some WinUI failures.
+    /// In particular, LineNumber, LinePosition, and BaseUri are exposed by some XamlParseException
+    /// versions but are not printed by the default exception formatter.
+    /// </summary>
+    private static string DescribeException(Exception exception)
+    {
+        var chain = new List<string>();
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            var detail = $"{current.GetType().FullName} HResult=0x{current.HResult:X8}";
+            foreach (var propertyName in new[]
+                     {
+                         "LineNumber", "LinePosition", "BaseUri", "SourceUri", "ResourceUri", "XamlFile", "Position", "Line", "Column"
+                     })
+            {
+                try
+                {
+                    var property = current.GetType().GetProperty(propertyName,
+                        BindingFlags.Instance | BindingFlags.Public);
+                    var value = property?.GetValue(current);
+                    if (value is not null)
+                    {
+                        detail += $" {propertyName}={value}";
+                    }
+                }
+                catch (Exception)
+                {
+                    // Diagnostics must never mask the initialization failure they are describing.
+                }
+            }
+
+            try
+            {
+                foreach (DictionaryEntry entry in current.Data)
+                {
+                    var key = entry.Key?.ToString() ?? "<null-key>";
+                    string value;
+                    try
+                    {
+                        value = entry.Value?.ToString() ?? "<null>";
+                    }
+                    catch (Exception dataException)
+                    {
+                        value = $"<ToString failed: {dataException.GetType().FullName}>";
+                    }
+
+                    if (value.Length > 512)
+                    {
+                        value = value.Substring(0, 512) + "…[truncated]";
+                    }
+
+                    detail += $" data[{key}]=\"{value}\"";
+                }
+            }
+            catch (Exception dataException)
+            {
+                detail += $" exception-data-unavailable={dataException.GetType().FullName}";
+            }
+
+            detail += $" message=\"{current.Message}\"";
+            chain.Add(detail);
+        }
+
+        return string.Join(" --> ", chain);
     }
 }
 
