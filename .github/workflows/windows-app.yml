@@ -530,7 +530,7 @@ jobs:
         run: |
           mkdir -p build/logs
           status=0
-          python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence tests.test_ci_annotations \
+          python3 tools/safe_test_runner.py --modules test_pc5_app_structure.py test_app_evidence.py test_ci_annotations.py --quiet \
             > build/logs/structure-gates-after-build.log 2>&1 || status=$?
           tail -n 40 build/logs/structure-gates-after-build.log
           python3 tools/ci_annotations.py --in build/logs/structure-gates-after-build.log --limit 25 --status $status
@@ -597,7 +597,7 @@ jobs:
           # unittest's `FAIL:` and `AssertionError:` lines as one finding (EXP-M). The `cat`
           # keeps the full text in the step for a reader who can reach the log; the annotation is
           # for the one who cannot.
-          python3 -m unittest tests.test_pc5_app_structure tests.test_app_evidence tests.test_ci_annotations \
+          python3 tools/safe_test_runner.py --modules test_pc5_app_structure.py test_app_evidence.py test_ci_annotations.py --quiet \
             > build/logs/structure-gates.log 2>&1 || status=$?
           cat build/logs/structure-gates.log
           python3 tools/ci_annotations.py --in build/logs/structure-gates.log --limit 25 --status $status

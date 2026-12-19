@@ -527,10 +527,11 @@ class WiringTests(unittest.TestCase):
         found = []
         for match in self.BLOCKS.finditer(self.text):
             shell, body = match.group(1), match.group(2)
-            if "ci_annotations.py" in body:
+            if "tools/ci_annotations.py" in body:
                 # not filtered to `dotnet` steps: the structure gates are python, and the run
                 # that taught this file how to read a log failed in one of *those*, where the
-                # same verdict-capture discipline applies.
+                # same verdict-capture discipline applies. Match the command path, not the
+                # selected safe test module `test_ci_annotations.py` in its runner arguments.
                 found.append((shell, body))
         return found
 
@@ -549,7 +550,7 @@ class WiringTests(unittest.TestCase):
                                 f"expected every annotated step, found {len(blocks)}")
         offenders = []
         for shell, body in blocks:
-            call = body.index("ci_annotations.py")
+            call = body.index("tools/ci_annotations.py")
             capture = "$status = $LASTEXITCODE" if shell == "pwsh" else "|| status=$?"
             if capture not in body[:call]:
                 offenders.append(f"{shell}: the reporter runs before dotnet's status is captured")
@@ -699,8 +700,10 @@ class WiringTests(unittest.TestCase):
         self.assertIn("mkdir -p build/logs", job,
                       "a step that writes a log into a directory another step owns is this "
                       "workflow's oldest defect, and it returned the day the gates moved")
-        self.assertIn("tests.test_ci_annotations", job,
-                      "the reporter that makes failures legible is itself part of the dimension")
+        self.assertIn("test_ci_annotations.py", job,
+                      "the reporter that makes failures legible is itself part of the safe dimension")
+        self.assertIn("tools/safe_test_runner.py --modules", job,
+                      "the gated test subset must explicitly omit its protected-input test cases")
         self.assertIn("--status $status", job,
                       "and it has to know the gates failed, or its silence reads as a pass")
         self.assertNotIn("structure gates", self.text[self.text.index("  core-portable:"):start],

@@ -137,6 +137,8 @@ class WorkflowSafetyTests(unittest.TestCase):
         for module in ("test_completion.py", "test_presentation.py", "test_product_identity.py",
                        "test_project_independence.py", "test_pup_format.py", "test_release_esp.py"):
             self.assertIn(f'"{module}"', runner)
+        self.assertIn("BootDependencyMapTests.test_the_document_is_the_tools_own_output", runner)
+        self.assertIn("BootDependencyMapTests.test_every_cited_evidence_path_exists", runner)
         build = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
         self.assertNotRegex(build, r"(?m)^\s*make\s+presentation-check\b")
         self.assertIn("Presentation check: NOT RUN — protected-input access policy.", build)
@@ -153,6 +155,7 @@ class WorkflowSafetyTests(unittest.TestCase):
 
     def test_windows_required_core_runs_and_exact_regression_cases_are_preserved(self) -> None:
         text = (ROOT / ".github/workflows/windows-app.yml").read_text(encoding="utf-8")
+        self.assertIn("tools/safe_test_runner.py --modules test_pc5_app_structure.py", text)
         self.assertIn("dotnet test tests/PC5.Core.Tests/PC5.Core.Tests.csproj -c Release --no-restore", text)
         for test in ("ProductionRecordCompositionUsesKernelAndInitramfsArgumentsAndOmitsConfiguredFirmwarePath",
                      "DefaultQemuArgumentBuilderHasASeparateRawPflashAndCdromShape",
